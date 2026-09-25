@@ -17,7 +17,18 @@ import java.net.URLEncoder
  * treats Lutris as a cover-art-and-year source and IGDB as the one that
  * can fill a description.
  */
-data class LutrisGameResult(val name: String, val slug: String, val coverUrl: String?, val year: Int?)
+data class LutrisGameResult(
+    val name: String,
+    val slug: String,
+    val coverUrl: String?,
+    val year: Int?,
+    /**
+     * The game's Steam app id, from the result's own `provider_games`
+     * (`{"service": "steam", "slug": "<appid>"}`, confirmed by a live
+     * call): the one identifier ProtonDB is keyed by (docs/SPEC.md 7i).
+     */
+    val steamAppId: Long? = null,
+)
 
 /**
  * Real Lutris (lutris.net) game database client -- genuinely keyless,
@@ -76,6 +87,13 @@ object LutrisScraperClient {
                 // actually populated in practice.
                 coverUrl = row.optString("coverart", "").ifBlank { null },
                 year = row.optInt("year", 0).takeIf { it > 0 },
+                steamAppId = row.optJSONArray("provider_games")?.let { providers ->
+                    (0 until providers.length())
+                        .mapNotNull { providers.optJSONObject(it) }
+                        .firstOrNull { it.optString("service") == "steam" }
+                        ?.optString("slug")
+                        ?.toLongOrNull()
+                },
             )
         }
         return if (parsed.isEmpty()) ScrapeLookup.NoMatch else ScrapeLookup.Found(parsed)
