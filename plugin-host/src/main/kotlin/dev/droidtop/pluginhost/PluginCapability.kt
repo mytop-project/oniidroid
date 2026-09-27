@@ -18,7 +18,7 @@ enum class PluginCapability(val id: String, val display: String) {
     /**
      * Search a source, download into a configured library folder, report
      * progress -- the plugin form of the JSON half's `acquire_content`.
-     * This is what a content-acquisition plugin needs (search, resolve a
+     * This is what a romgi-derived plugin needs (search, resolve a
      * download, write into the folder droidtop hands it): droidtop
      * passes the destination folder PATH and the query, the plugin
      * reports progress back through repeated `invoke` calls or a single

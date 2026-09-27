@@ -211,7 +211,7 @@ class FlutterDroidtopPlugin(
     // DroidtopPlugin default (throws UnsupportedOperationException,
     // turned into a clean "doesn't support jobs" by PluginRuntimeService)
     // is exactly right until a real flutter_embed plugin needs one; the
-    // owner's plan for a Flutter app's own patch-style jobs will need this.
+    // owner's plan for romgi's own patch-style jobs will need this.
 
     /**
      * Overrides the one method [FlutterJNI] uses to load `libflutter.so`

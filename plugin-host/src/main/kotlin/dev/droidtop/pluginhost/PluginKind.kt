@@ -42,9 +42,9 @@ enum class PluginKind(val id: String) {
      * ([FlutterDroidtopPlugin]), driving a real `FlutterEngine` bridged
      * to droidtop over one `MethodChannel` per plugin. **Built
      * 2026-09-26** (docs/SPEC.md 12a has the full feasibility citation
-     * trail) for the real candidate that motivated it: an existing
-     * Flutter app the owner wants to turn into a plugin rather than
-     * rewrite it (2026-09-25).
+     * trail) for the real candidate that motivated it: romgi, an
+     * existing Flutter app the owner wants to turn into a plugin rather
+     * than rewrite (2026-09-25).
      *
      * [FlutterRuntimeManager] downloads the shared Flutter engine binary
      * (`libflutter.so`, per ABI) the same "official upstream artifact,

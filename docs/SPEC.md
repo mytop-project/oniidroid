@@ -8952,7 +8952,7 @@ one runner per kind:
     how plugin bundles themselves are installed today).
 - **`flutter_embed`** — **built 2026-09-26**, added 2026-09-25 for a
   real forthcoming case: an existing Flutter/Dart app the owner wants to
-  turn into a plugin rather than rewrite natively. Its own
+  turn into a plugin rather than rewrite natively (romgi). Its own
   paragraphs below ("The `flutter_embed` kind") have the full design and
   feasibility citation trail; **not rig-verified yet** (queued,
   `dq-flutterembed-01`).
@@ -9289,15 +9289,15 @@ the runtime-download cost twice, which this satisfies; a literally shared
 *instance* running two plugins' Dart code in one isolate group is a
 different, larger feature this build didn't attempt).
 
-**For the private Flutter-app plugin plan:** the recommended route A (embed a
-Flutter engine, reuse the app's real Dart code) is now backed by a real,
+**For the private romgi plugin plan:** the recommended route A (embed a
+Flutter engine, reuse romgi's real Dart code) is now backed by a real,
 buildable runner rather than a hypothesis — the fallback route B (Kotlin
 port) in that repo's `PLUGIN-PLAN.md` is no longer the only sequencing
-option. What the app's own plan still needs to work out, unaffected by this
+option. What romgi's own plan still needs to work out, unaffected by this
 build: how its own `acquire_content`-shaped calls map onto the plugin's
 Dart `main()` and its MethodChannel handler for `"invoke"` (this build's
 sample only exercises `status_tile`, the simplest capability), and
-whether the app's own Dart dependencies (image/network libraries with their
+whether romgi's own Dart dependencies (image/network libraries with their
 OWN native code) fit inside a single `FlutterEngine`'s asset/native-lib
 model the same way this sample's trivial UI-less Dart does — untested
 here.
