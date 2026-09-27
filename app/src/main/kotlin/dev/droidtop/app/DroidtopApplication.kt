@@ -42,6 +42,16 @@ import com.android.launcher3.LauncherApplication
 class DroidtopApplication : LauncherApplication(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        // Initialize PluviaPreferences datastore with robust error handling
+        // This prevents first-launch crashes on Android 14 when the file doesn't exist yet
+        try {
+            dev.droidtop.library.prefs.PluviaPreferences.getInstance(this)
+        } catch (e: Exception) {
+            // If datastore initialization fails, continue without it.
+            // This prevents first-launch crashes on fresh installs.
+            android.util.Log.w("DroidtopApplication", "Failed to initialize PluviaPreferences", e)
+        }
+
         // The scan log goes to logcat AND to a file droidtop owns, and
         // says which build is writing it -- shared core, every mode, so
         // a scan is diagnosable from a rig whatever the device's logcat

@@ -109,6 +109,7 @@ dependencies {
     implementation(project(":IconLoader"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.datastore.preferences)
     // RomDetectUtils/SerialScanner's own real Timber.d/i logging, forked
     // from Lemuroid unmodified -- see SerialScanner.kt's own doc comment.
     implementation(libs.timber)
