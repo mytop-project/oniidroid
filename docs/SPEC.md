@@ -38,7 +38,7 @@ its group, is placed in numeric order, and gets a line in the contents below.
 - [7e. Second-screen / ambient integrations (Spotify now-playing, Discord presence)](#7e-second-screen--ambient-integrations-spotify-now-playing-discord-presence)
 - [7e2. Data-driven player/platform database (directed 2026-08-30)](#7e2-data-driven-playerplatform-database-directed-2026-08-30)
 - [7e2b. Launch resolution FROM the platforms database (directed 2026-08-31)](#7e2b-launch-resolution-from-the-platforms-database-directed-2026-08-31)
-- [7e3. Lutris install-script integration (directed 2026-08-30, scoped and built 2026-09-25)](#7e3-lutris-install-script-integration-directed-2026-08-30-scoped-and-built-2026-09-25)
+- [7e3. Lutris install-script integration (directed 2026-08-30, backlog)](#7e3-lutris-install-script-integration-directed-2026-08-30-backlog)
 - [7e4. Emulator setup helpers (directed 2026-08-31, EmuDeck-style)](#7e4-emulator-setup-helpers-directed-2026-08-31-emudeck-style)
 - [7f. Gaming mode: real, generic ES-DE theme engine](#7f-gaming-mode-real-generic-es-de-theme-engine)
 - [7g. One library across every source (audit + plan, directed 2026-09-01)](#7g-one-library-across-every-source-audit--plan-directed-2026-09-01)
@@ -525,83 +525,7 @@ list and of Desktop's settings as well as Gaming's; turning a mode off is
 always reversible from the UI (it once took a data clear, dq-coordinator-23
 F5).
 
-### "Full computer", and where Launcher mode stands against Nova/Apex (survey + decided 2026-09-25)
-
-The owner's direction: droidtop on the console "needs to make the android
-device really feel like a full computer, that means being a real
-enhancement every way it can", and Launcher mode specifically "needs to
-look better, have more features (all the stuff nova and apex added, for
-instance...)".
-
-**The survey's finding reframes the work.** `:shell-default` is not a bare
-Launcher3 checkout; it is Murine Launcher (github.com/alesimula/Murine-launcher)
-forked in whole (`826fb3bb`), and Murine is already a Nova/Apex-class
-launcher in its own right. Checked directly against the fork's own
-sources rather than assumed from Nova/Apex's feature lists:
-
-| Feature | State | Where |
-|---|---|---|
-| Dock, folders, drawer, widgets, rotation, grid size | HAVE (stock Launcher3 + Murine) | `com.android.launcher3.Workspace`/`CellLayout`/`Folder`; grid size `SettingsHomeFragment.GRID_SIZE_WIDTH`/`HEIGHT` |
-| Icon packs, including **per-app** override | HAVE | `app/murinelauncher/icons/IconPackManager.kt:1067` (`buildIconPackEntries(perAppComponent)`), `SettingsIconPackFragment.kt` |
-| Notification badges/dots | HAVE, wired | `NotificationBadgeCounter.kt`, consumed by `BubbleTextView.java` and `FolderIcon.java` |
-| Hidden apps / app lock | HAVE | `settings/hiddenapps/{AppLock,HiddenAppsRepository}.kt` |
-| Backup/restore | HAVE, wired to Settings | `backup/BackupHelper.kt`, `SettingsMiscFragment.BACKUP_EXPORT`/`BACKUP_IMPORT` |
-| Smartspace/clock widget | HAVE | `widget/smartspace/{MurineClockView,SmartspaceMode}.kt` |
-| Configurable QSB with web search providers | HAVE | `widget/search/{SearchProvider,MurineSearchBarView}.kt` (8 providers + custom) |
-| Gestures: double-tap to sleep, swipe-down to notifications | HAVE, exposed in Settings | `LauncherPrefs.GESTURE_DOUBLE_TAP_SLEEP`/`GESTURE_SWIPE_DOWN_NOTIFICATIONS`, toggled from `SettingsHomeFragment` (`DOUBLE_TAP_TO_SLEEP`, `SWIPE_DOWN_NOTIFICATIONS`), applied in `WorkspaceTouchListener.java`/`NotificationSwipeController.kt` |
-| Assignable gesture *actions* (Nova's "map any gesture to any action", not just the two fixed ones above) | **LACK** | no such mapping layer exists; backlog |
-| App-drawer/QSB search over droidtop's own library (games, not just installed apps) | **LACK** | `DefaultAppSearchAlgorithm.java` only ever produces `AdapterItem.asApp`; backlog |
-| A home-screen widget of droidtop's own (a "full computer" feature neither Nova nor Apex can offer, since they have no game library) | **built this change** | `ContinuePlayingWidgetProvider.kt` (see below) |
-| Global settings, Desktop settings rendered in the shell's own row component, pad-navigable | HAVE (fixed 2026-09-24/25, UI pass H4) | `DroidtopWideSettings.kt`, `SettingsGlobalFragment.kt`'s `CatalogPreferenceNavigator` |
-| Icon-pack/drawer/hidden-apps settings pages left as stock Android preference UI | HAVE, and correct: H4's own fix text scopes the shell's row component to Global/Desktop only, and explicitly keeps these stock | `docs/audit-2026-09-24/ui-assessment.md` H4 |
-| Plugin contributions in the launcher (status tiles, search providers, app actions, launcher widgets from third-party engines/tools) | **not yet buildable** — plugin API is being rebuilt (agent `plugins`, §12/12a) | seam only, see below |
-
-**The target feature set, decided:** Launcher mode keeps inheriting Nova/Apex-class
-functionality from Murine wholesale rather than droidtop reimplementing any
-of the rows marked HAVE above — the vendored-tree rule (hook or extend, never
-rewrite) applies here as much as anywhere. droidtop's own work is the rows
-marked LACK, plus the "full computer" rows that are droidtop's alone because
-they need the shared library: a games-aware search algorithm, and
-launcher-native surfaces (widgets now, plugin-fed tiles once §12a lands) that
-no general-purpose launcher can offer since it has no library to draw from.
-
-**How plugin contributions reach the launcher (seam, not built here).** Once
-§12a's plugin API exists, a plugin-contributed status tile, search provider,
-app action or widget reaches Launcher mode through the same catalog pattern
-`DroidtopWideSettings`/`SettingsScreenRegistry` already uses for Global
-settings: a registry `:app` (or a new small module both `:shell-default` and
-the Gaming shell can see) populates from installed plugins, and each surface
-(the QSB's search results, a home-screen widget slot, a long-press app
-action) reads that registry rather than knowing about plugins directly. This
-keeps Launcher mode buildable now and the plugin surface pluggable in later
-without a second registration mechanism. Left undone deliberately: no
-plugin-facing API, no plugin search results, no plugin widgets. Agent
-`plugins` owns when §12a is ready for this to be wired up for real.
-
-**Handheld constraint, restated for this work specifically:** every row above
-must work by controller AND touch, pointer and focus as one selection (§7j),
-same as the rest of droidtop's chrome — Murine's stock pages already satisfy
-this by inheriting Launcher3's own d-pad/keyboard navigation, and
-`ContinuePlayingWidgetProvider`'s rows are ordinary focusable/clickable
-widget views, reachable the same way any home-screen widget is. Root stays
-what it has always been for the launcher: never used, never required: none
-of Launcher mode's rows above touch `runtime-linux-root`.
-
-**Built this change: the "Continue playing" home-screen widget.** A tap-to-launch
-list of the library's most recently played games (up to four), placed on
-the home screen like any other app's widget through Launcher3's own stock
-widget picker (no droidtop-specific picker UI needed). It reads the same
-in-RAM index every other surface reads (`Library.backgroundScanState`,
-never a folder walk from the widget itself — the perf rule in §7g), and a
-tap dispatches through the same `GameLaunchActivity.intentFor` path a
-pinned game icon already uses (launch-screen memory and play history
-included, no second launch mechanism). `GameLaunchActivity.dispatch` pushes
-an immediate widget refresh on `LaunchResult.Launched` so the widget shows
-the just-played game without waiting for the next 30-minute system tick.
-
 ### Gaming mode — the gaming-focused shell (renamed from Handheld)
-
-
 
 The mode was never about the form factor; it is the gaming shell, and it
 is offered on devices that are not handhelds. It contributes:
@@ -3120,37 +3044,9 @@ app-drawer icon or a floating switcher button:
   build and, once it is gone, shows only a row saying so: its fields
   would write the deleted row back (platform edit, 2026-09-24). Its
   field writes are Room `@Update`, never an insert-or-replace, so an
-  edit committed after a delete changes nothing. Global settings and Desktop mode's settings are
-  catalogs too (`DroidtopWideSettings`, screens `global_settings`/`desktop_settings`), fixed onto
-  the shared model in the same UI pass (H4) that moved them off launcher3 preference XML — the
-  paragraph that used to say this was still XML is stale; `SettingsGlobalFragment`/
-  `SettingsDesktopFragment` and Gaming's in-shell Settings both chrome the same catalog now. What
-  is still stock launcher3 preferences, deliberately, is only Standard mode's OWN launcher pages
-  (icons, drawer, home screen, rotation) — the fork's settings for the fork's own surface, not a
-  droidtop-wide setting, so migrating them onto the catalog model is not the goal.
-  - **Settings polish pass (settingsui, 2026-09-25), what was already real versus what this
-    found stale.** Owner direction was "significant improvements to polish, layout, and all of
-    that" across every settings surface. Auditing against the catalog architecture above and
-    the 2026-09-24 UI assessment (H1 to H8) found the shell/row-component consolidation this
-    would otherwise have built had already landed the same day, in commits this pass rebased
-    onto rather than duplicated: the shared catalog model and its two renderers (H4); a nested
-    sub-screen restoring the list where it was instead of dropping the user at the top (H3,
-    `a4b0e295`); Browse themes claiming its own hint row instead of stacking under the shell's
-    (`eabd684d`); the mode switcher drawing a real focus ring on its rows (`c31af69b`). Build
-    861, the one `dq-onboard-02`'s rig report is against, was cut before all three landed
-    (06:55 vs 09:09-09:13), so that report's "stale sub-page"/"stacked hint row"/"no focus ring"
-    findings are already fixed on `main` and not evidence of a live gap; only a fresh rig item
-    against a post-09:13 build confirms it (`dq-settingsui-01`). What this pass found and fixed
-    instead: the paragraph above claiming Global/Desktop settings were still XML — stale, left
-    over from before H4 landed and corrected in this change.
-  - **Still open, not built in this pass**: search across settings (the design target of typing
-    a few letters and jumping to any row in any catalog, across every screen the registry
-    knows) — the catalog model's per-screen, lazily-built `groups` lambdas make a flat searchable
-    index a real feature (walk every registered `CatalogScreen`, force-build its groups, index
-    row titles/subtitles), not a small addition, and was not attempted here rather than shipped
-    partial. A `CatalogScreen`/row family is exactly the seam agent `scrape`'s SteamGridDB
-    credential row and agent `plugins`' plugin-contributed integration rows both already use —
-    no new mechanism needed for either.
+  edit committed after a delete changes nothing. Desktop/Standard settings are still XML-declared Preference
+  screens — migrating them onto catalogs is the follow-up that makes
+  their settings renderable inside Desktop's own shell the same way.
   - **Known real gap, confirmed on-device**: the Standard shell as it
     ships from Murine Launcher upstream is functional but plain — first
     real-device testing surfaced this directly, not a guess. Backlog item,
@@ -4184,83 +4080,60 @@ otherwise it changes nothing for anyone who has already scanned.
 `game_metadata` and the collection tables are preserved -- favorites,
 completed flags and collection membership are real user data.
 
-## 7e3. Lutris install-script integration (directed 2026-08-30, scoped and built 2026-09-25)
+## 7e3. Lutris install-script integration (built 6caabf95, backlog)
 
-Beyond cover art (§7h's Lutris scraper source), lutris.net's real public
-install-script database is a fit for the PC side: per-game scripts that
-declare how a game from an arbitrary source (user-provided installers,
-GOG/itch builds, engine games) gets set up — files, Wine settings,
-required runtime pieces. The standing risk this backlog note flagged —
-consuming a script the way Lutris does means running an unsigned
-installer from whoever last edited its page — is why the importer is
-built as a DATA TRANSLATION step and never a live interpreter; its full
-threat model, written before any of this code, is
-`docs/security/2026-09-25-lutris-importer.md`. Format reference:
-`github.com/lutris/lutris`, `docs/installers.rst`.
+Built (commit 6caabf95, "Lutris install-script importer, and a ProtonDB link
+on a PC game"): `LutrisImport.translate` (`library-core/.../lutris/
+LutrisImport.kt`) reads a Lutris `script` into exactly two closed shapes —
+`WineGameSettings` (the executable, arguments, working directory) and
+`WinePrefixChanges` (DXVK/esync, gamenative component ids from a fixed
+`winetricks` table, DLL overrides, environment variables from a fixed
+allowlist). Every `execute`/`task` (except `winetricks`/`create_prefix`/
+`winekill`/`eject_disc`), `write_file`/`write_config`/`write_json`,
+`insert-disc`, `extract`/`move`/`copy`, `input_menu`, `gogdl_setup`, registry
+edits (`set_regedit`, `delete_registry_key`), script variables, and any
+unknown directive or key is refused: listed in the preview as "not
+imported, needs manual setup" with its plain-word explanation, never run,
+never partially executed. A script over parse limits (500 directives, 200
+files, 4 KiB strings, depth > 16) is refused whole (`LutrisScriptRefused`).
+The executable is matched against the game's own folder by trailing path
+components, must be a regular `.exe` inside it (no absolute paths, no
+`..` climbs, no `$GAMEDIR` variables except at the root), and arguments
+are split quote-aware into a separate list (no `$` variables, no control
+characters, never through a shell). The threat model is
+`docs/security/2026-09-25-lutris-importer.md`.
 
-**What is imported.** `LutrisImport.translate` (`:library-core`,
-`library/lutris/LutrisImport.kt`) reads one Lutris installer's `script`
-JSON into two closed shapes and nothing else: a `WineGameSettings`
-(executable, arguments, working directory — all relative paths inside
-the game's own folder, re-validated against it canonically on every
-launch by `WindowsLaunchResolver`, never only at import time) and a
-`WinePrefixChanges` (DXVK, esync, a fixed set of gamenative Windows
-components reached only through a closed `winetricks`-verb table, DLL
-overrides, and an environment-variable allowlist). Every directive that
-would execute, fetch, write a file, touch the registry or ask the
-installer a question (`execute`, `task: wineexec`, `write_file`,
-`write_config`, `write_json`, `extract`/`move`/`merge`/`copy`,
-`insert-disc`, `input_menu`, `gogdl_setup`, `set_regedit*`) is refused
-and listed to the person as **not imported, needs manual setup**, in
-plain words, never run, emulated or partially run. Only `runner: wine`
-scripts are offered; every other runner is shown, named, and cannot be
-picked, because §7i's own runner resolution is the authority on how a
-game runs. Runner-execution mapping goes through the existing launch
-path (`WindowsLaunchResolver`, `PcGameRuntime.launchWindows`) and
-gamenative's own container save path (`ContainerUtils`), never a new
-parallel launch path — the same rule this section always had, now with
-code behind it.
+Reaching it: `LutrisImportScreen` (`shell-gamepad/pc/LutrisImportScreen.kt`)
+is reached from a PC game's own detail screen, beside "Prefix and
+graphics", per §7i's per-game override model (search by game name -> pick
+a Lutris installer -> preview -> Apply / "This game only" / Cancel). Only
+`runner: wine` scripts are importable; other runners (`linux`, `dosbox`,
+`steam`, emulators) are shown with their runner name and refused. The
+preview is the truth: three lists (what will be set for this game, what
+will change on the shared prefix — named and stated shared — and
+everything not imported with why). Nothing is written until Apply; "This
+game only" writes only the game's executable/settings and leaves the
+prefix unchanged. The prefix changes are applied through gamenative's own
+`ContainerUtils` round trip (`PcGameRuntime.applyPrefixChanges`), the
+same path its configuration dialog uses.
 
-**Entry point (§7i, beside the per-game overrides).** "Import a Lutris
-install script" is a row in the PC detail's "Runs on Windows" runner
-section (`PcGameDetail.kt`, `runnerGroup`), reached the user way from the
-game whose settings it would change — never a global screen, because an
-import is always for one game. `LutrisImportScreen` (`:shell-gamepad`)
-walks: search lutris.net for the game's own name, pick one of its
-installers (Wine ones pickable, others shown with their runner and
-disabled), then a preview that is the whole point. The preview lists,
-before anything is written: what changes for this game, what changes on
-the prefix (named, and stated as shared with every other Windows game
-without a prefix of its own when it is), what the script asked for that
-droidtop already does its own way, and everything not imported with why.
-Apply writes both; "This game only" writes just the game's own settings
-and leaves the prefix alone. Nothing is written on open, on search, or in
-the background. A game an import touched shows its own "Program: …" row
-in the same section, naming the import as its source and clearing back
-to detection on selection — the per-game override this section already
-promises, now with a second way to set it besides picking a file by
-hand.
-
-**Where the settings live.** `WineGameSettings` (`:library-core`,
-per-game, keyed like `LaunchStrategyOverridePrefs`) is read by both PC
-launch paths — `PcGameProvider` and `GameEngineDetector`'s
-`EngineGameProvider` — through the one `WindowsLaunchResolver.resolve`,
-so an imported game and a detected one share the same launch code past
-that point. `PcGameRuntime.applyPrefixChanges` writes prefix-wide changes
-through gamenative's own `ContainerUtils.toContainerData`/
-`applyToContainer` round trip, the same path its own configuration
-dialog saves through, so an import and a hand edit land in the prefix
-identically.
-
-**Confirmed against the real API.** `LutrisInstallerClient` reads
-`GET https://lutris.net/api/installers/<slug>`, keyless like the
-existing `LutrisScraperClient` search it reuses to find the slug from
-the game's own name. The response is read to 2 MiB and refused past it;
-at most 500 installer steps and 200 files are read per script, each
-string capped at 4 KiB (threat model, decision 8) — a script over a
-limit is refused whole, never half-read.
-
-Needs a rig check: dq-lutrisimp-01.
+Why Lutris specifically: its install-script database is the richest
+public per-game source of Wine settings for arbitrary game sources (user
+installers, GOG/itch, engine games), diversifying droidtop away from
+relying solely on GameNative's community-config backend. Not exclusively:
+its coverage and format may not be the best fit for every game; the
+"not exclusively" caveat stands. Any runner-execution mapping still goes
+through the existing strategy resolver (§7e2) and gamenative-tux's
+container backends (`PcGameRuntimeRegistry`, `WindowsLaunchResolver`),
+never a new parallel launch path. A game that has no Lutris installer is
+a "No match" message; a script whose executable does not exist in the
+game folder shows the missing-file reason in the preview and produces a
+working `InFolder` with no executable. Needs a rig check: `dq-lutrisimp-01`
+(queued in `/root/coordination/device/QUEUE.md`) — neither the importer's
+preview against a real `lutris.net` script nor the `ProtonDB` lookup
+(`ProtonDbClient`, added in the same commit, read-only, looked up by
+Steam id or exact-name match against `provider_games`, never fetched on
+open) has run on device.
 
 ## 7e4. Emulator setup helpers (directed 2026-08-31, EmuDeck-style)
 
@@ -5085,100 +4958,7 @@ carousel art like `auto-allgames.png` resolve). Groups keep their own
 display names (`fullname` still says "Ren'Py" etc.) — only the art/
 metadata lookup folder is shared.
 
-### Default theme: Art Book Next, downloaded during setup (decided 2026-09-25)
-
-**Decided (owner, via coordinator, 2026-09-25): "Art book next works well."** This replaces the
-2026-09-25 survey's own "PROPOSAL pending owner decision" framing below with the shipped
-mechanism. DEcaffe is NOT removed from the APK — it stays bundled as the offline fallback
-(NOTICE.md) — and the bundled *asset* default (`ThemeAssets.DEFAULT_THEME_NAME`) is unchanged, so
-every path that doesn't go through onboarding (a fresh install with onboarding skipped, a device
-provisioned without setup) still lands on DEcaffe exactly as before. What changed is onboarding's
-own Appearance step:
-
-1. The step starts downloading Art Book Next (`art-book-next-es-de`) through the real theme
-   downloader (`ThemeDownloader`, `runtime-common/.../theme/ThemeDownloader.kt` — the same
-   mechanism "Browse themes" uses, not a second one) the moment it is shown
-   (`OnboardingThemeDownload.ensureStarted`, `app/.../OnboardingActivity.kt`), on its own
-   `CoroutineScope` that outlives the step's own composition — leaving the step (Next, Back) does
-   not cancel the download.
-2. Progress is shown inline in the step (a status line above the theme list: downloading / failed)
-   and does **not** block "Next" — the person can finish setup while it is still running.
-3. If the download succeeds — at any point up to and including after the person has moved past the
-   Appearance step — and no explicit theme choice has been stored yet (`ThemePrefs.get() == null`),
-   Art Book Next is written as the active theme (`ThemePrefs.set`), through the exact same call the
-   Appearance step's own row-tap uses. An explicit tap on any row, before or after the download
-   finishes, always wins — this is a pre-selected default, not a forced one.
-4. If setup finishes (`finishOnboarding`) while the download is still in flight, it is cancelled and
-   its partial clone removed (`OnboardingThemeDownload.cancelIfIncomplete`) rather than left to
-   finish and swap the theme out from under someone who is already looking at Gaming mode —
-   `ThemeAssets.defaultThemeFor`'s own doc comment already states this rule for the portrait
-   default ("the theme moving under the user is the one thing this rule must not do"); the same
-   rule applies here. A cancelled/failed/offline download leaves `ThemePrefs` unset, so
-   `ThemeAssets.resolveActiveTheme`'s existing fallback (DEcaffe, or Slate on a portrait screen)
-   applies exactly as it did before this section — no second fallback mechanism was added.
-5. "Browse themes" (Settings, and onboarding's own "Get more themes") offers Art Book Next exactly
-   as it offers every other theme in the index, whether or not onboarding's own download reached
-   it — a person who skipped or lost the setup-time download is never blocked from getting it
-   later the same way as any other theme.
-
-Licence credit lives in `NOTICE.md`'s new "Downloaded default theme" section, next to the two
-already-bundled themes' own entries (CC-BY-NC-SA 4.0, by anthonycaccese) — droidtop's one existing
-place themes are credited; nothing about the credit mechanism itself needed inventing.
-
-**Why Art Book Next, from the 2026-09-25 survey** (ES-DE's own downloader index,
-`gitlab.com/es-de/themes/themes-list.git`, `themes.json`, 66 entries checked; each candidate's own
-repo for licence/maintenance/size; droidtop's renderer code for support evidence):
-
-- **Licence — clear.** `README.md`'s own License section: "Creative Commons CC-BY-NC-SA -
-  https://creativecommons.org/licenses/by-nc-sa/2.0/" (fetched 2026-09-25) — the same licence
-  class as both currently-bundled themes (DEcaffe, Slate; NOTICE.md). No LICENSE file in the
-  repo, only the README clause, same as most of this author's themes.
-- **droidtop renderer support — proven, not assumed.** Art Book Next was one of the two themes
-  bundled in the APK earlier in the theme engine's build specifically to stress-test the renderer
-  against a second real theme shape (this section's own opening paragraph, above), and one of the
-  ten real themes shallow-cloned to MEASURE which of ES-DE's 472 schema properties real themes
-  actually use (the "measured against real themes" pass, above) — the carousel/grid/textlist
-  parity work in this section's R2 pass and the property-closing passes that followed were tuned
-  against it directly, more than any other non-bundled theme.
-- **Handheld fit — the widest aspect-ratio coverage of any surveyed theme.** `themes.json`:
-  `16:9, 16:10, 3:2, 4:3, 5:3_vertical, 5:4, 8:7, 19.5:9, 20:9, 21:9, 32:9, 1:1` — the RP5's exact
-  16:9 is native, and it is one of the very few surveyed themes with a declared vertical variant
-  at all (`5:3_vertical`). 20 variants, 30 colour schemes, 4 font sizes.
-- **Coverage.** Generic per-`${system.theme}` art with no per-franchise character folders — covers
-  every console `system.theme` plus the `pc` metacategory droidtop routes engine/PC/Linux/WINE
-  games through (this section, "pc as the theme metacategory").
-- **Maintenance.** Pushed 2026-02-07 (most recent of the shortlist survey).
-- **Looks.** A clean "coffee table book" metadata-forward layout with a real box art/screenshot/
-  marquee sidebar.
-- **APK/storage cost.** ~205 MB (GitHub repo size 209,605 KB) — no longer an APK-size question
-  since it is downloaded, not bundled; it is a setup-time download size and app-private storage
-  cost instead, on a network the onboarding flow already assumes for other setup steps.
-
-Runners-up from the same survey — **Alekfull NX (Revisited)** (cheapest, ~85 MB, CC-BY-NC-SA,
-narrower widget coverage), **Canvas** (richest variant set, but a genuine licence conflict: its
-repo's own `LICENSE` file reads CC0-1.0 while its README pastes the same CC-BY-NC-SA clause as
-this author's other themes, plus franchise-character wallpaper folders — not resolved, not used),
-**Colorful (Revisited)** and **Iconic** (same Canvas-author licence conflict, heaviest franchise-art
-exposure surveyed) — are recorded for reference; none is wired into onboarding.
-
-**Rig checks.** `dq-deftheme-01` (queued, `/root/coordination/device/QUEUE.md`) screenshots Art
-Book Next/Canvas/Alekfull NX installed through Browse themes against the DEcaffe baseline (system
-carousel, game list, detail, no-art system) — the look-and-feel evidence for the table above, not
-yet run as of this writing. `dq-deftheme-02` (queued the same place) is the activation check: a
-fresh onboarding on BlueStacks the user way, confirming the download starts on the Appearance
-step, does not block finishing setup, and Art Book Next is actually active in Gaming mode
-afterward — plus the offline/skipped path staying on DEcaffe with its note. Neither has run yet;
-nothing above is confirmed by an on-device screenshot.
-
-**Renderer gaps this survey exposes as follow-up work** (filed to
-`/root/coordination/INBOX.md`, not yet built): Canvas's `[Grid]`/`[Carousel]`-prefixed variant
-names suggest a theme-level "which primary widget family" switch beyond the per-view
-carousel/grid/textlist choice droidtop already parses — moot unless Canvas is revisited, since it
-is not the theme shipping. Art Book Next's `5:3_vertical` and other non-16:9-family aspect ratios
-are the first surveyed theme to exercise `8:7`/`20:9`/`32:9`/`1:1` against droidtop's
-`EsDeAspectRatio` port in any real, non-synthetic theme, now that it actually ships — worth a
-screenshot diff against those specific ratios beyond the automatic-selection logic this section
-already verified.
+### Credentials transfer (directed 2026-08-31, twice)
 
 Superseded same day: the app-private debug-credentials file below was
 built, then retired by direction once the existing whole-prefs settings
@@ -5686,68 +5466,6 @@ and it is the only thing that decides whether a walk happens at all. Play
 history and favourites are applied to whatever list the library hands out,
 index or walk (`withLibraryFacts`), so nothing about an entry differs by
 where it came from.
-
-### Where an update comes from (2026-09-25)
-
-`GameVersion.latestKnown` / "an update is available" (7m) has one source:
-**F95Checker's public index, `api.f95checker.dev`**, for games the user has
-linked to their F95zone thread. It is the index F95Checker itself reads
-(its `modules/api.py`, `fast_check` and `full_check`), ported through the
-user's own Pythia (`plugin_sources/library/f95/f95_update_check.py`), and
-it needs no F95zone account: neither call sends a cookie. Nothing else
-claims an update; a game with no link says nothing about updates, which is
-not the same as "up to date" and is not shown as such.
-
-**How droidtop learns a game's thread: the user tells it.** A folder game's
-detail has an "F95zone thread" row; the user pastes the thread's link (the
-browser's `f95zone.to/threads/<name>.<id>/`, the short form, or the bare
-number, `F95Thread.parse`). Nothing on disk says which thread a game is --
-a game's own files do not carry it, and a folder name is not an id -- and
-Pythia learns it the same way, from what the user told F95Checker (its
-watch list, imported), never by guessing from a name. The link is the
-GAME's, so it is written to every folder of the game at once and read from
-whichever folder holds it (`LibraryGameGroup.f95Thread`); a missing game
-folded into its replacement carries its link across (`GameLinksStore.moveTo`,
-only into an empty place).
-
-**What is kept.** Two tables in the library's own database beside play
-history and favourites (`PlayHistoryDatabase`, `game_links` and
-`f95_threads`): the user's links, and for each linked thread the index's
-last-changed stamp, the version it gave, when it was asked and whether the
-thread is gone. They are LIBRARY FACTS like play history: joined onto every
-list the library publishes (`LibraryEntry.f95Thread`, `latestKnown`), never
-written by a walk, never in a game record.
-
-**When it asks, and how little** (`F95UpdateCheck`). Rounds ride the slow
-pass's clock and its conditions -- only while something observes the
-library, never in battery saver -- but run in their own coroutine: a walk
-never waits for the network, and an answer reaches the lists when it
-arrives (`Library.checkUpdatesInBackground`, then `republish`). A thread is
-asked about at most once every six hours; linking a thread, or the detail's
-"Check for an update now", asks about that one thread at once, but not
-twice within a minute. A round is Pythia's: one fast check of up to ten
-threads per request, and a full check only for a thread whose last-changed
-stamp moved past the one kept (or that has no version yet). Requests are a
-second apart; one round runs at a time; a failure (the index down, no
-network) changes nothing it did not finish and the next round asks again.
-The index refuses a whole batch when one id in it is not a thread, so a
-refused batch is asked one thread at a time, and a thread it does not know,
-or answers 400/403/404 for, is recorded as gone.
-
-**When it is an update** (`GameUpdates.available`). Pythia's rule: the
-version the thread gives is an update when it is none of the game's own
-versions, compared as both sides write them less a leading `v`. It is the
-game's fact, so a game that already has the thread's version in any folder
-claims nothing, and every version row of a game that lacks it says so. Two
-cases claim nothing: a thread that gives no version (blank, F95Checker's
-`N/A`), and a game none of whose folders names a version, where there is
-nothing to compare -- Pythia skips that case too.
-
-**One wording, everywhere it shows** (`GameUpdates.line`, "v0.9.6 is
-available"): the card's second line (from `LibraryGameGroup.displayEntry`'s
-`availableUpdate`, which only the whole game can know), the detail's
-identity line under the title, the F95zone thread row, and every "Parts and
-versions" row.
 
 ### One file per game is the truth; the index is a light layer over it (directed 2026-09-21)
 
@@ -6453,64 +6171,14 @@ identity line.
 sources that actually cover them, tied into the same pipeline as the ROM scrapers (one mechanism):
 SteamGridDB (grids, heroes, logos, icons; it needs the user's own free API key, entered once and
 stored like the ScreenScraper login; droidtop's own client, not the art-only copy inside
-vendored gamenative) and Lutris (cover art and year from its search; a description and genres
-from its per-game record), alongside the Steam store data already used for games with a Steam app id. Which
-source won for each field is recorded per game, for ROMs and PC games alike.
-All of a game's flavour is scraped, not only art (for PC games the text comes first from IGDB, as
-for ROMs; SteamGridDB has none and Lutris only a description and genres): descriptions, genres, developers and
+vendored gamenative) and Lutris (cover art and year: its public search API carries no
+descriptions, genres, developers or ratings), alongside the Steam store data already used for games with a Steam app id. Which
+source won for each field is recorded per game, as for ROMs.
+All of a game's flavour is scraped, not only art (for PC games the text comes from IGDB, as
+for ROMs, since neither Lutris nor SteamGridDB has it): descriptions, genres, developers and
 publishers, release dates, ratings, series, platforms, links, and the game's profile as the source
 presents it. That text is shown to players (detail pages, the companion screen), so it is worth
 the same care as the art.
-
-**How that is built (decided 2026-09-25).**
-- **One source searches by name; every other source is asked by identity.** The selected
-  PC source (Lutris, IGDB or SteamGridDB, `PcScraperSource`) is the only one ever given a
-  game's name, so the "one source, never a silent fallback chain" rule below still holds for
-  guesses. Once a game is identified -- by its own store id, by an exact unique name match,
-  or by the person's pick -- `PcFlavour` asks every other configured source for THAT game by
-  an id: IGDB by the game's Steam or GOG id (`external_games`, `external_game_source` 1 and
-  5), the Steam store by its app id, Lutris's per-game record by its slug, SteamGridDB by its
-  own id or the game's Steam or GOG id. No source can put another game's text on this one,
-  because none of them is asked by name. A source with no key set is not asked; only the
-  selected source's missing key refuses the pass (`ScraperReadiness`).
-- **Ids travel.** Lutris's `provider_games` names a result's Steam app id and GOG product id,
-  and IGDB's `external_games` does the same, so a Lutris or IGDB match of a folder game
-  becomes a Steam/GOG identity and the keyless Steam store fills its developer, publisher and
-  date. A GOG entry is identified by IGDB's record of its GOG id when IGDB is set up, as a
-  Steam entry is by the store's own record.
-- **Which source wins each field.** Text (description, developer, publisher, genre, date,
-  rating, series, links): IGDB, then the Steam store, then Lutris's per-game record, then the
-  match itself. Covers: SteamGridDB's portrait grid, then Steam's library capsule and header,
-  then IGDB's cover, then the match's own; the first that downloads is kept. Hero, logo and
-  icon: SteamGridDB. Hero art is filed as ES-DE's `fanart` and a logo as its `marquees` (what
-  ES-DE's own scraper files a wheel logo under), so themes asking for those types find them;
-  an icon has no ES-DE type and goes to droidtop's own `icons` folder. A store install has no
-  layout lookup, so the row also carries each path (`hero_path`, `logo_path`, `icon_path`),
-  and `LibraryEntry.mediaForImageTypes` answers `fanart` and `marquee` from them.
-- **The per-field record.** `game_metadata.field_sources` (JSON, `FieldSources`) names the
-  source of every field a scrape wrote -- ScreenScraper, TheGamesDB, libretro database,
-  libretro thumbnails, gamelist.xml, IGDB, Steam store, Lutris, SteamGridDB -- and "you" for
-  a field changed in the metadata editor. A scrape never writes over a field whose source is
-  "you"; that is what makes "a rescrape keeps your edits" true for text, not only for
-  favourites.
-- **A refusal on the way is reported, not swallowed.** A source asked by identity that
-  refuses is not asked again in that pass once it rejected its key (401, 403) or refused five
-  times in a row, and the pass's summary (and a manual match's result) names it with its own
-  sentence and, for a key, the setting to fix. The game is still written with what the
-  other sources gave.
-- **Lutris, definitively.** Its search (`/api/games?search=`) carries a cover and a year and
-  nothing else; its per-game record (`/api/games/<slug>`, keyless JSON, checked live
-  2026-09-25) adds a description and genres. Neither has a developer, publisher, full date,
-  rating, series or links. The 2026-09-24 survey expected the per-game record to be HTML only;
-  it is not. Its `gogslug` is not used (for Hollow Knight it names the soundtrack), its
-  `provider_games` is.
-- **Where players see it.** A PC or engine game's detail page opens with the hero art (the
-  cover when there is none) and the logo in place of the title text, and has an "About this
-  game" section under Play: the description (a stop for the pad; A shows the rest), the
-  developer, publisher, date, genre, series and rating, each link as a row that opens it, and
-  one line saying where each field came from. ES-DE's hide-metadata flag hides the section.
-  The companion screen adds the publisher (when it is not the developer) and the series. A
-  pinned home-screen shortcut uses the scraped icon before the cover.
 
 An overnight ScreenScraper pass over the user's real library — 46 ROMs
 across 11 systems — returned HTTP 403 for **all 46** requests: zero
@@ -6558,7 +6226,7 @@ would be refused the same way; it never reports a bare count of systems
 fix it** (decided 2026-09-25, after "Scraped 3 systems." with TheGamesDB
 selected and no key). `ScraperReadiness` is the one check: a selected source
 whose key or account is not set (TheGamesDB's API key, IGDB's Twitch
-credentials, SteamGridDB's API key, ScreenScraper with no application credentials) returns a
+credentials, ScreenScraper with no application credentials) returns a
 sentence naming where to get the key, the setting it goes in (Settings >
 Library > Scraper > the source's group) and the sources that need none,
 before any folder is walked or any request made; every ROM and PC pass, the
@@ -6606,11 +6274,7 @@ never-clobber-a-user's-edits write.
 - **Title sources, one selected at a time.** Lutris (keyless; the default,
   because it works on a fresh install) returns covers and a year; IGDB
   (the user's own free Twitch application credentials, never droidtop's)
-  also returns description, developer, publisher, genre, date, rating,
-  series and links; SteamGridDB (the user's own free key) returns names
-  and years, and its art once a match is chosen. Whichever is selected,
-  the rest of an identified game comes from the others by identity (see
-  "How that is built" above).
+  also returns description, developer, publisher, genre, date and rating.
   A folder name is cleaned of version and platform tags before it is
   searched (`PcScrapeTitle`), and a result is applied without asking only
   when exactly one candidate matches the cleaned title exactly
@@ -6981,21 +6645,6 @@ other people's results on other hardware. It is shown factually, it may be
 filtered on by the user's own act, and it may never hide an entry, reorder
 the library, or block a download (directed 2026-09-01).
 
-**ProtonDB, read-only, asked for rather than fetched (§7e3, built
-2026-09-25).** For a game with a Windows route or a known Steam app id,
-the detail offers a "ProtonDB" row; selecting it looks up
-`protondb.com`'s own public summary endpoint and, once found, opens
-ProtonDB's own page for that app rather than droidtop rendering a
-verdict of its own. The lookup runs only on selection, never on open —
-the same "asked for, not fetched" rule gamenative's compatibility badge
-already follows — and every outcome, including no reports, no known
-Steam app id, or the request being refused, is a sentence on the row
-itself rather than a silent blank. The Steam app id it looks up is the
-game's own when it is a Steam entry, otherwise the id Lutris lists for a
-game of EXACTLY the same name (`ProtonDbClient.steamAppIdFor`) — a
-similar name is a suggestion, not an automatic identity, so it is never
-guessed.
-
 **First run.** An empty PC library offers concrete repairs — sign in to a
 store, add a games folder, set up Windows games, see what is downloading
 — never an empty grid. They are optional, skippable, and reachable again
@@ -7086,18 +6735,6 @@ runner section at all, because the primary button already says a game
 cannot run and a section of dead rows repeating that is not information.
 No section is titled like its own first row -- "Prefix and graphics" over
 a row called "Prefix and graphics" says one thing twice.
-
-**The Lutris import entry point sits beside the per-game override it
-sets (§7e3, built 2026-09-25).** A game taking the Windows route gets an
-"Import a Lutris install script" row in its "Runs on Windows" section,
-next to "Prefix and graphics" — the same section, because setting a
-game's program from an imported script is the same kind of act as
-picking one by hand, not a separate mechanism. Once an import has set a
-game's program, that same section shows it as its own row ("Program:
-…", naming the import as its source), selectable to clear back to what
-droidtop detects on its own. This is the Daijishō default-with-override
-model this section already commits to (see "Overrides" above), reached
-by a second path.
 
 ## 7j. Portrait and touch-first chrome (directed 2026-09-10)
 
@@ -7306,30 +6943,6 @@ Rigs: the emulator `droidtop-portrait` AVD (1080x1920 at 420dpi = 411 x
 `run.ps1` with `-Portrait`; and a portrait BlueStacks instance.
 Screenshots of both belong in the evidence for any chrome change.
 
-**A handheld console is not "phone-sized" just because its short side is
-compact.** `ShellWindow.touchFirst` treated any window whose short side
-is under 600dp as a phone's, to catch a real phone rotated into
-landscape (above). A Retroid Pocket 5's 5.5" 1080x1920 panel is a
-768x432dp window in landscape, so its 432dp short side tripped that same
-branch even though it is a console with its own D-pad and face buttons,
-never a screen someone holds with no pad. On the owner's console this
-put the shell's touch-sized pills (`ButtonHintFooter`, `minTouchTarget`
-48dp) over the theme's own thin `<helpsystem>` legend instead of leaving
-the legend to draw --- the pills are sized and padded for a fingertip,
-the legend is not, so the substituted bar visually overlapped the system
-carousel and the gamelist above it. The fix reuses the one existing
-gamepad-detection rule (`ControllerPrefs.attachedControllers`, already
-how droidtop asks "is a pad attached" everywhere else) rather than adding
-a second, geometry-based guess: `ShellWindow.padPresent` carries that
-answer, and the short-side branch of `touchFirst` only fires when no pad
-is registered. A console's own buttons register exactly like an external
-pad does, so this is the same rule, asked once. Portrait alone still
-means touch-first regardless of a pad, unchanged from above: a pad
-plugged into a portrait phone still gets the touch bar. No canvas
-reservation was added for the pills --- the decision two paragraphs up
-holds --- because the real bug was never the layout, it was believing a
-dense small landscape panel was a phone.
-
 ## 7k. The design system: one spacing scale, one type scale, one colour source
 
 droidtop draws two kinds of surface. A **themed view** takes every colour, typeface and
@@ -7367,64 +6980,19 @@ inline: a hex value or a named platform colour in a screen is a defect. Every te
 pair in both palettes is covered by a contrast test — each text role over each ground and card
 it is drawn on, not only the menu overlay.
 
-**One anatomy per thing.** One row (optional leading category icon, title, optional supporting
-line cut to one line, optional value, optional chevron; a chevron means "this opens", a value
-means "this is set to", and neither stands in for the other). One selectable choice row. One
-tile. One section label. One empty state. One selection idiom — an accent ring over a raised
-fill (`Modifier.selectionFrame`, ring width `MenuTokens.FocusRingWidth`) — on every
-droidtop-drawn focusable: rows, chips, tabs, buttons, cards and tiles alike; a focus rectangle
-in one place and a card in another is two answers to one question, and a brightened card alone
-is too faint to find at arm's length (UI pass 2026-09-24, M1). The ring means "the pad is here"
-and nothing else: a current tab keeps only the raised fill, and a filter that is on is filled
-with the accent and carries a check, so neither reads as focus. One chip (`ShellChip`). One
-help/hint bar per screen, positioned inside the window. A settings row's whole text is on its
-Info sheet: Y on the row, or a long press, shows its name, value, full explanation and last
-status; the row itself keeps one line, so every row with a supporting line is the same height
-(UI pass 2026-09-24, M14).
-
-**Settings polish: category icons, real grouping, search (owner direction 2026-09-25, "settings
-needs significant improvements to polish, layout, and all of that"; built by settingsui).** The
-consolidated catalog/row-component shell (H4, above) was the foundation; the owner looked at it
-running on the console and asked for the visual pass on top of it. Decided and built:
-
-- **A category icon, on rows that open something.** `CatalogItem.icon` (`CatalogIcon`, an enum
-  in `:runtime-common` so the model stays renderer-agnostic) is drawn once per
-  `NestedScreenItem`/`SubScreenItem` — never on a leaf toggle/choice/slider, which would compete
-  with the value column instead of helping the list scan by shape (Switch and Steam Deck icon
-  categories, not every control). The Gaming shell's `MenuRow` (`:shell-gamepad`) maps it to a
-  real Material Symbols glyph via `CatalogIconGlyphs.kt`'s one `CatalogIcon -> ImageVector`
-  table, drawn in the same leading slot a row's accent rail uses (a row carries at most one of
-  the two). The glyphs come from `androidx.compose.material:material-icons-extended`, pinned by
-  the same Compose BOM every other Compose dependency here is, so a name this module references
-  either compiles or fails the build — nothing hand-drawn, matching the "no fabricated assets"
-  rule. **Not yet on the touch/Preference surface**: `CatalogPreferenceBuilder`
-  (`:shell-default`) still sets `isIconSpaceReserved = false` on every preference it builds. Real
-  vendored Murine/launcher3 drawables exist for some of these concepts (`ic_settings_general`,
-  `round_rect_folder`, `ic_palette`, `ic_allapps_search`, `cloud_download_24px`…) but picking the
-  right one per `CatalogIcon` needs a working build-and-screenshot loop to confirm they read
-  right at row size, which this pass did not have; left open rather than shipped unverified.
-- **Real section grouping wherever a screen had gone flat.** Console systems (`AppSettingsCatalogs.
-  consoleSystemsGroups`) was the one management screen with no section label at all — six rows in
-  one undifferentiated run, the same shape the Gaming settings home itself had before the
-  2026-09-24 UI pass split it into `SHELL`/`LIBRARY`/`System`/`Input`/`Appearance` (`GROUP_GAMING`
-  etc., `GamingSettingsCatalog`). Split into `Management`/`Integrations`/`Platform database`, the
-  same section-label component every other screen already draws.
-- **Search across settings, on the settings home, by pad and by touch.** `SettingsSearchIndex`
-  (`:runtime-common`) builds a flat index ONCE per search session (`build`, suspend, IO-bound —
-  the same real cost as opening every top-level settings screen once) by walking the root's own
-  groups (depth 0) and, for a `NestedScreenItem` found there, one level into whatever
-  `CatalogScreen` it opens (depth 1) — never further, and never into a screen a catalog builds
-  for one instance (a single ROM folder, one platform, one container), which is what keeps this
-  flat against the size of anyone's library instead of growing with it (the performance rule:
-  no work that grows with the square of the library). `search` is then a pure, in-memory
-  substring filter, safe on every keystroke. In the Gaming shell, a synthetic "Search settings"
-  row (`SEARCH_ROW_ID`) is prepended to the settings home's own row list — it rides the exact
-  same focus order, Up/Down, A/touch and icon slot as every real row instead of a second
-  mechanism beside them — and opens a full-screen `SettingsSearchOverlay` (a text field plus
-  matching rows, each showing which screen it lives on); picking a result pushes that screen
-  onto the settings home's own navigation stack, so B from it returns to Settings same as
-  opening the row by hand would have. Not yet built on the touch/Preference surface, which has
-  no search entry point of its own yet — left open with the icon work above.
+**One anatomy per thing.** One row (title, optional supporting line cut to one line, optional
+value, optional chevron; a chevron means "this opens", a value means "this is set to", and neither stands in
+for the other). One selectable choice row. One tile. One section label. One empty state. One
+selection idiom — an accent ring over a raised fill (`Modifier.selectionFrame`, ring width
+`MenuTokens.FocusRingWidth`) — on every droidtop-drawn focusable: rows, chips, tabs, buttons,
+cards and tiles alike; a focus rectangle in one place and a card in another is two answers to
+one question, and a brightened card alone is too faint to find at arm's length (UI pass
+2026-09-24, M1). The ring means "the pad is here" and nothing else: a current tab keeps only
+the raised fill, and a filter that is on is filled with the accent and carries a check, so
+neither reads as focus. One chip (`ShellChip`). One help/hint bar per screen, positioned
+inside the window. A settings row's whole text is on its Info sheet: Y on the row, or a long
+press, shows its name, value, full explanation and last status; the row itself keeps one line,
+so every row with a supporting line is the same height (UI pass 2026-09-24, M14).
 
 **Copy is part of the system.** Sentence case, one dash convention (a spaced em dash, never
 `--`), one name per concept, verb labels on buttons, no developer notation and no backend error
@@ -7613,36 +7181,6 @@ rather than a second measure of its own. A missing folder is still one of
 the game's versions until it is folded away, so it keeps its row in
 "Parts and versions" and that row's detail is where "Find its
 replacement" lives.
-
-### The same game: two entries made one by the user (2026-09-25)
-
-A third question, and the one Pythia found live in its own library: a
-game whose folder names drifted apart -- a rename between releases, two
-roots that spell it differently -- lands as two cards, and never goes
-missing, so the fold above never offers it. Pythia answers it with
-`reconciliation.find_merge_candidates` and `merge`: pairs at least 0.6
-alike, confirmed by a person. droidtop takes the answer and not the
-all-pairs scan: a game that is here has "The same game as..." on its own
-detail, offered only when some other game's name is at least 0.6 alike
-(`SimilarGames.candidates`, `GameNaming.similarity`, most alike first),
-computed for THAT game against each other game once, from that screen,
-and nowhere else. Only games that are folders on this device are offered
-on either side (a store row's name is the store's), and not a game that is
-only missing (that is the fold's question).
-
-Picking one (`Library.mergeGames`, one-way, confirmed with a second press)
-makes the other game's every folder part of this game: the one fact kept
-is the name those folders are grouped under (`GameLinksStore.setGameName`,
-`LibraryEntry.gameName`, `GameGrouping.Found.name`), which the grouping
-takes over the name a folder derives. Both games' folders stay where they
-are and stay playable, as the merged game's versions and parts; nothing on
-disk moves. What the two cards carried becomes the one card's, as the fold
-does it: play history (counts added, the later last-played kept), the
-favourite and collection memberships move from each card's entry to the
-entry the merged card draws (its newest version). A scraped metadata row is
-COPIED into an empty place and not taken, because its folder is still here
-(`EntryFactsOwner.moveEntryFacts(keepSource = true)`). There is no unmerge
-yet.
 
 ### The UI this needs, and no more
 
@@ -8350,207 +7888,141 @@ or a destination, and extras are simply ignored. Making that case work
 needs an intent surface added to the *target* app, not more integration
 machinery here.
 
-### 12a. Plugin half — REDECIDED (2026-09-25)
+### 12a. Plugin half — DECIDED (2026-09-02)
 
-**This replaces the whole of the previous 12a (2026-09-02/09-24).** That
-text routed integration plugins through Enginehost as signed subplugins
-running in Enginehost's own process, reached over its capabilities
-`ContentProvider`. The owner withdrew that on 2026-09-25: droidtop and
-Enginehost are separate apps, and nothing in droidtop's plugin system may
-depend on Enginehost, run inside it, or be installed through it — to
-droidtop, Enginehost stays just another emulator (§7d). What survives
-from the old text: the JSON/plugin split from §12 ("a plugin exists
-where droidtop needs something back"), and the trust-boundary checklist
-below, now applied to droidtop's own install path instead of
-Enginehost's.
+The one line already decided in §12 is the constraint that shapes
+everything else: *integrations do not reach into droidtop's internals;
+droidtop exposes a surface and the integration talks to that surface.*
 
-**Plugins are installed, approved and run in droidtop's own context.**
-droidtop downloads or accepts nothing through Enginehost's apparatus; it
-has its own manifest format, its own signing/pinning, its own install
-path, and its own approval screen (Settings → App integrations →
-Plugins, beside the JSON integrations §12 already built — the two are
-the same idea, "hook something into droidtop", at different trust
-levels, and belong on the same path for that reason).
+**Where the JSON/plugin line falls.** JSON owns everything expressible as
+one outbound, fire-and-forget Intent — "go do this over there". A plugin
+exists only where droidtop needs something **back**: a search that returns
+results droidtop renders, a now-playing state it polls, a metadata source
+it queries. Every example in §12 sorts cleanly under that, so no case is
+served by both halves.
 
-**The sandbox is for compatibility and stability, not security.** A
-plugin here can do anything droidtop's own UID can do — there is no
-second permission model, no dropped capability, no [SecurityManager].
-What droidtop buys instead is crash containment: a `native_bundle`
-plugin's code runs in an isolated `:pluginhost` process (same UID,
-separate process), reached over one binder interface
-(`IPluginRuntime`/`IPluginRuntimeCallback`, `plugin-host` module). A
-plugin that throws, hangs, or native-crashes takes `:pluginhost` down,
-never `:app`; the binder `DeathRecipient` and a per-plugin crash
-callback both funnel into `PluginCrashPolicy`, which disables that one
-plugin and shows why, and the launcher keeps working. This is
-deliberately weaker than Enginehost's own "no internet, no arbitrary
-file access" runtime sandbox direction (§7d) — droidtop's plugins share
-droidtop's actual permissions — and every doc comment on the binder
-boundary says so again, so nobody mistakes crash containment for a
-security boundary later.
+**Form: a downloadable SUBPLUGIN, distributed and verified by exactly the
+same engine that distributes engine plugins. Not a separate APK, not a
+bound Service, not a third-party app droidtop talks to.**
 
-**Plugin kinds, and the one that's built.** `PluginKind` is an open set,
-one runner per kind:
+An earlier proposal here argued for an installed APK exposing a bound
+Service, on the grounds that a separate app is a separate uid and
+therefore the only sandbox Android gives for free. That is rejected. The
+reason is the directive this project keeps returning to: one mechanism
+per job, and shared modules wherever a capability already exists. The
+project already has a complete apparatus for distributing third-party
+extension code — enginehost's signed `.enginehost.tar.xz` bundles,
+per-origin pinned keys certified under one root, an install path that
+verifies every payload file, and a trust screen the user approves before
+anything runs. Tying integrations to APKs would mean a second
+distribution channel, a second trust model, a second install flow and a
+second failure mode, to solve a problem the first one already solves.
+Python modules are out for the same reason, and for a worse one: running
+foreign source inside droidtop's own process, with droidtop's
+permissions, is the opposite of a sandbox.
 
-- **`native_bundle`** — real Android/Kotlin code: a dex payload
-  (`classes.jar`, a zip containing `classes.dex`) plus optional native
-  `.so` libraries, loaded by `DexClassLoader` in `:pluginhost` and driven
-  through `DroidtopPlugin` (`onLoad`/`invoke`/`startJob`/`onUnload`).
-  Native code ships arm64-v8a AND x86_64 whenever it ships any `.so` at
-  all — the standing bundle rule (§7d) — enforced by
-  `PluginBundleInstaller.structuralProblems()`. **This is the only kind
-  with a working runner today.**
-- **`python`** — documented, not built. droidtop vendors no Python
-  runtime; bundling one (Chaquopy, python-for-android) is real, scoped
-  follow-up work, not a stub worth shipping now. A manifest declaring it
-  validates like any other and is refused ACTIVATION with a clear reason
-  — never silently ignored.
-- **`flutter_embed`** — documented, not built, added 2026-09-25 for a
-  real forthcoming case: an existing Flutter/Dart app the owner wants to
-  turn into a plugin rather than rewrite natively. Same treatment as
-  `python`: validates, refused at activation.
+So an integration plugin is a subplugin: the same bundle format, the
+same signing and pinning, the same catalogue and download path, the same
+approval. The subplugin concept is not integration-specific — it exists
+because engine plugins need extensions too (the Godot Spine runtime is
+the first), and integrations are simply another consumer of it.
 
-**The API surface** (`PluginCapability`, a closed set — the trust shape
-differs per capability, same reasoning §12's `IntegrationCapability`
-already uses):
+Consequences that follow and are therefore also decided: a plugin is
+never "an app the user already installed", so discovery is a catalogue
+question rather than a package-manager query; not-installed still means
+hidden rather than offered-and-broken; and the trust boundary is the one
+that already exists, so discovery does not equal activation — a
+downloaded subplugin is approved before it runs, per the existing trust
+screen.
 
-- `acquire_content` — search a source, download into a configured
-  library folder, report progress. The plugin form of the JSON half's
-  `acquire_content`: droidtop hands over the destination folder PATH and
-  the query, never a database handle, and results become games only
-  because droidtop's own scan finds the files afterward — a plugin never
-  registers a second `LibraryProvider` and never contributes a library
-  entry directly. (This resolves §12a's old "may a plugin contribute
-  library entries" question: no, only by writing real files into a real
-  folder droidtop already scans, same as the JSON half.)
-- `metadata_source` — a scrape source: given a game's known facts,
-  returns candidate metadata/media alongside droidtop's built-in
-  scrapers.
-- `library_action` — an action on a game's own entry, the plugin
-  analogue of `open_with` for cases a bare Intent can't cover.
-- `status_tile` — a status/control on droidtop's quick surfaces
-  (network, VPN, a reading), refreshed on droidtop's own schedule, never
-  a background loop the plugin owns.
-- `settings_rows` — rows rendered in droidtop's own settings style (the
-  existing `CatalogScreen`/`CatalogItem` model), never plugin-drawn UI.
-- `app_status` — status and actions for ONE OTHER INSTALLED APP the
-  plugin manages, distinct from `status_tile` (droidtop's own ambient
-  state) and from a per-system/per-library-entry row. Added 2026-09-25
-  for a real cross-cutting need: an app-management/patch-tool-shaped
-  plugin reporting what it knows about a specific package and offering
-  actions on it.
+**Where the code runs and how droidtop reaches it (2026-09-24).** The
+apparatus above lives in enginehost, and droidtop never downloads or
+side-loads extension code itself (§7d). An integration subplugin is
+therefore installed, approved and run by enginehost, in enginehost's
+process, and droidtop reaches it the way it already reaches everything
+enginehost owns: through enginehost's exported surface — the
+capabilities ContentProvider it already reads installed bundles from
+(`EnginehostCapabilities`) for discovery, and a request/response call on
+that same provider for the "something back" a plugin exists to give.
+droidtop passes values out and takes values back; it never hands over a
+handle to the library, the database or a directory, and file access
+stays what the JSON half already does: a read-only per-call `content://`
+grant for one named file. With enginehost absent, no plugin integration
+is shown, the same rule as a JSON integration whose app is missing.
 
-A plugin declares the subset it implements; droidtop never calls a
-capability a plugin didn't declare.
+**Trust boundary: the checklist plugin-install code must meet (decided
+2026-09-25, before any of it exists).** It comes from an audit of another
+launcher's plugin loader, which shipped with every one of the gaps these
+points close. Each is a requirement, checked in review, on enginehost's
+subplugin install path and on droidtop's side of the call; none is
+satisfied by "the catalogue is ours".
 
-**The long-running job shape.** `invoke()` is a single request/response
-call bounded end to end by a watchdog (`PluginRunner.CALL_TIMEOUT_MS`,
-15s). A real job — a patch, an install, a multi-minute scan — needs more:
-`IPluginRuntime.startJob` returns a `jobId` immediately and the plugin
-reports progress/completion later through
-`IPluginRuntimeCallback.onJobProgress`/`onJobComplete`, running on its
-own thread in `:pluginhost` between binder calls, not bounded by the
-per-call watchdog. `DroidtopPlugin.startJob` defaults to throwing
-`UnsupportedOperationException`, which the runner turns into a clean "no
-job support" result rather than a crash — most plugins only ever
-implement `invoke`.
+1. **A hash is always required and always verified.** The signed
+   manifest lists every payload file with its SHA-256. A file present in
+   the bundle but not in the manifest, a manifest entry with no hash, and
+   a hash that does not match are each a refused install. There is no
+   "no hash recorded, so nothing to check" path: a missing hash is a
+   failure, not a skip. The hashes are checked again before every
+   activation, not only at install, so a file changed on disk after
+   approval is a plugin that does not run.
+2. **No plugin may shadow a protected or built-in id.** Built-in ids
+   (droidtop's own integrations and capabilities, the closed
+   `IntegrationCapability` set, enginehost's engine and bundle ids) are
+   resolved first and are never replaceable by a plugin. A plugin that
+   declares one, or declares an id another origin already owns, is
+   refused at install; it is never "resolved" by load order or by which
+   was installed last. Plugin ids are namespaced by origin.
+3. **Everything is validated before any plugin code runs.** Signature
+   against the pinned origin key, every hash, the manifest schema, the
+   declared capabilities against the closed set, the contract version,
+   and both ABIs (arm64-v8a and x86_64, the standing bundle rule) are all
+   checked first. A plugin that fails any step never has its code loaded,
+   not even to ask it to describe itself: its name, capabilities and
+   settings come from the validated manifest, never from running it.
+4. **Signing and trust are at least as strict as the engine bundles'.**
+   The same per-origin pinned P-256 keys certified under the one root,
+   the same approval bound to the exact archive digest and signer, the
+   same trust screen before first run, and approval that never carries
+   over to a new digest (§7d). No unsigned or "developer" bypass exists
+   in a release build, and an install never replaces a newer installed
+   version of the same id unless the person asks for that downgrade.
+5. **droidtop treats what a plugin returns as untrusted input.** Values
+   coming back through enginehost's provider are size-capped, parsed
+   against the capability's own schema, and never used as a path, a URI
+   on droidtop's own FileProvider authority, an intent target or a
+   launch template; a malformed answer is that call's failure, shown on
+   the row that asked.
+6. **Disable and uninstall leave nothing running.** A disabled or
+   removed plugin's rows disappear with it and no call reaches it again.
+   What becomes of data it already contributed is the open question
+   below; whatever the answer, that data is never re-labelled as
+   something droidtop found itself.
 
-**A plugin may declare it holds a live connection to another app.**
-`PluginManifest.boundServiceTargets` names package(s) a plugin may bind
-a live service/binder connection to, alongside its one-shot
-`PluginContext` calls. Declaring a target is not itself a grant droidtop
-can enforce technically (the isolation is process-crash containment, not
-a permission system, as above) — it is what the approval screen shows
-before the user approves, exactly like `requestsRoot`, so "this plugin
-talks to app X in the background" is never a silent surprise.
+**What this waits on.** enginehost has no subplugin mechanism yet (the
+Spine runtime is still compiled into the Godot plugins), so droidtop has
+nothing to discover or call. droidtop's half — the provider reader, the
+integrations-screen rows and the per-capability call sites — is built
+against enginehost's published contract once that exists, not ahead of
+it against a guessed one.
 
-**A shared Shizuku-availability check.** `PluginContext.hasShizukuAccess()`
-answers "is Shizuku's manager installed and has the user granted
-droidtop its permission" with one lightweight, no-client-library check
-(package presence + `checkSelfPermission` on Shizuku's own granted
-permission string), so plugins that want a privileged call without full
-root don't each reimplement the pairing handshake. It only answers
-whether the path is available; a plugin still declares `requestsRoot` or
-`boundServiceTargets` for what it actually intends to do with it.
+**Still open, for the user to settle:**
 
-**Root is an opt-in, per-plugin enhancement — never a requirement, never
-standard.** droidtop's own launcher and handheld code still never needs
-root (§3d, §7); that standing rule is unchanged. The one exception is
-plugin-level and narrow: a plugin may declare `requestsRoot` and, when
-the user approves BOTH the plugin and its root request
-(`PluginRecord.rootApproved`), use root on a device that actually has it
-— an example being a plugin built from an existing ROM-downloader app's
-own code, where root lets it interface directly with other apps' code
-and data instead of only through droidtop's narrower API. Three things
-hold this to "enhancement, not mechanism" (owner directive, 2026-09-25):
+- May a plugin contribute **library entries** — things that show up as
+  games — or only metadata, media and actions attached to entries
+  droidtop found itself? This is the largest open question, because
+  "yes" turns plugins into a second library-source mechanism alongside
+  the existing `LibraryProvider`s, and §7g just spent a whole pass
+  unifying those.
+- Does a plugin get to declare a capability outside the closed
+  `IntegrationCapability` set, and if so, what stops the trust model
+  from becoming per-plugin freeform?
+- What happens to entries or state a plugin contributed once the user
+  uninstalls or disables it.
 
-1. A plugin that never declares `requestsRoot` never gets it — there is
-   no implicit or ambient root for plugin code.
-2. A plugin's CORE function must keep working on a device with no root
-   and on one where the user declined the root grant; `PluginContext.
-   hasRootApproval()` folds "device has root" and "user approved" into
-   one check specifically so a plugin can gate the enhancement cleanly
-   rather than building two divergent code paths that both have to work.
-3. droidtop never treats root as the normal path anywhere in the plugin
-   host itself — `PluginRuntimeService` and `PluginStore` need no root
-   for anything they do; only plugin code that explicitly asked, and was
-   explicitly granted, ever calls into it.
-
-**Install sources.** Today: a user-picked file through the system picker
-(`PluginStore.importFromPicker`), the same "Add integration file" shape
-§12's JSON half already uses. A catalog-repo source — the "official
-origin + third-party key" idea droidtop-platforms already uses for its
-own lists — fits the same shape later (an origin is already a first-class
-concept in the manifest and the pinned-key map) but is not built: nothing
-today resolves a plugin id against a remote catalog, so adding one is a
-`PluginOriginKeys` entry and a fetch step in front of the same install
-path, not a redesign.
-
-**The trust-boundary checklist** (unchanged in substance from the
-2026-09-02 text, now checked against `PluginBundleInstaller` and
-`PluginStore` instead of Enginehost's install path):
-
-1. A hash is always required and always verified — every payload file's
-   SHA-256, checked at install AND re-checked before every activation
-   (`PluginBundleInstaller.verifyInstalled`), so a file edited on disk
-   after approval is a plugin that stops running, not one that keeps
-   going unverified.
-2. No plugin may shadow a protected id (`PluginBundleInstaller.
-   PROTECTED_IDS`) or an id another origin already installed under;
-   plugin ids are namespaced `<origin>.<name>` and the namespace is
-   itself a structural validation failure, not a runtime check.
-3. Everything validates before any plugin code runs: signature, every
-   hash, the manifest schema, capabilities against the closed set, the
-   contract version, both ABIs when native libraries ship. A plugin that
-   fails any step never has its code loaded, not even to ask it to
-   describe itself.
-4. Signing is real, not a placeholder gesture: ECDSA P-256/SHA-256 over
-   the exact manifest bytes, verified against a per-origin pinned public
-   key (`BundleSignature`, `PluginOriginKeys`). Approval is bound to the
-   exact archive digest (`PluginRecord.archiveDigest`, a SHA-256 over the
-   signed manifest) and never carries over to a new digest — an update
-   with different bytes starts back at PENDING, even for an id already
-   approved.
-5. droidtop treats what a plugin returns as untrusted input: every
-   binder payload is capped (`PluginRunner.MAX_RESULT_BYTES`, 256 KiB),
-   parsed against the capability's own shape, and never used as a path,
-   a FileProvider URI, an intent target or a launch template without
-   droidtop's own validation.
-6. Disable and uninstall leave nothing running: `PluginStore.setEnabled`/
-   `uninstall` and `PluginCrashPolicy`'s own disable path all go through
-   the one `PluginRecord`, and `PluginStore.runnableFor` is the only
-   thing a real call site should iterate, so a disabled plugin's rows
-   simply stop appearing rather than needing every caller to re-check.
-
-**What is built vs. open.** Built: the manifest format and validation,
-signing/hashing, install/uninstall/enable/approve, the approval screen,
-the `native_bundle` runner (isolated process, binder API, crash
-containment via `PluginCrashPolicy`), the job shape, and a sample plugin
-(`samples/plugin-sample-statustile`) exercising `status_tile` end to end,
-including a deliberate forced crash for testing the disable path. Open:
-the `python` and `flutter_embed` runners; a catalog-repo install source;
-and producing/signing the sample's actual bundle, which needs a compiled
-`:plugin-host` classpath and a dex compiler this change's session did not
-have without a local Gradle build (against this project's own "CI
-builds, never local" rule) — `samples/plugin-sample-statustile/build.sh`
-is the real, unexecuted recipe.
+§12's original open questions — the shape of the internal API surface,
+how a plugin is sandboxed and invoked, how droidtop discovers what is
+installed and integration-capable, and what the permission/trust model
+is — are answered above for the plugin half, and in fact for the JSON
+half by what is built: the surface is the closed `IntegrationCapability`
+set plus the placeholders each one is given, the manifest is the `.json`
+file, and the trust model is per-capability rather than per-app.
