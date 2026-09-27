@@ -198,9 +198,34 @@ class MainActivity : AppCompatActivity() {
         gamingDeepLinkToken++
     }
 
+    /** Track crashes for safe mode (SPEC 10c): after 2 crashes in a minute, fall back to unthemed Gaming. */
+    private fun recordCrashAndCheckSafeMode(): Boolean {
+        val prefs = getSharedPreferences("droidtop_crash_tracking", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastCrash = prefs.getLong("last_crash_time", 0)
+        val crashCount = prefs.getInt("crash_count", 0)
+        val isCrashLoop = now - lastCrash < 60_000 && crashCount >= 1
+        val newCount = if (now - lastCrash < 60_000) crashCount + 1 else 1
+        prefs.edit()
+            .putLong("last_crash_time", now)
+            .putInt("crash_count", newCount)
+            .apply()
+        // Reset counter after a minute of no crashes
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(60_000)
+            val currentPrefs = getSharedPreferences("droidtop_crash_tracking", Context.MODE_PRIVATE)
+            if (currentPrefs.getLong("last_crash_time", 0) == now) {
+                currentPrefs.edit().putInt("crash_count", 0).apply()
+            }
+        }
+        return isCrashLoop || newCount >= 3
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyGamingDeepLink(intent)
+        val restartAfterCrash = intent.getBooleanExtra("droidtop.restartAfterCrash", false)
+        val forceSafeMode = restartAfterCrash && recordCrashAndCheckSafeMode()
 
         // Unfinished setup is resumed instead of drawing a shell under it
         // (docs/SPEC.md 7b): onboarding ends by opening the mode it set up,
@@ -279,6 +304,7 @@ class MainActivity : AppCompatActivity() {
                     startSectionName = gamingStartSection,
                     triggerRescan = gamingTriggerRescan,
                     triggerBrowseThemes = gamingTriggerBrowseThemes,
+                    forceSafeMode = forceSafeMode,
                 )
                 Mode.DESKTOP -> {
                     val sessionState by DesktopSessionService.state.collectAsState()

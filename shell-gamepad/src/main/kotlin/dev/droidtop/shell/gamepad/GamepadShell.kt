@@ -91,6 +91,7 @@ import dev.droidtop.library.theme.ThemeAssets
 import dev.droidtop.library.scanFollowingGamesRoots
 import dev.droidtop.library.theme.EsDeTransitionAnimation
 import dev.droidtop.library.theme.primaryListElement
+import dev.droidtop.shell.gamepad.DesignTokens
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.GamepadKeyMap
 import dev.droidtop.shell.gamepad.input.ownPadButtons
@@ -178,6 +179,9 @@ fun GamepadShell(
     startSectionName: String? = null,
     triggerRescan: Boolean = false,
     triggerBrowseThemes: Boolean = false,
+    // Safe mode after crash loop (SPEC 10c): when true, render unthemed
+    // fallback surface instead of the active theme.
+    forceSafeMode: Boolean = false,
 ) {
     val context = LocalContext.current
     // One layout system for both orientations: every screen below reads
@@ -1589,7 +1593,8 @@ private fun GameGroup.themeKey() = GroupThemeKey(
  * [wanted] false is "no group is open": no parse, and null.
  */
 @Composable
-private fun rememberActiveTheme(group: GameGroup?, wanted: Boolean = true): dev.droidtop.library.theme.EsDeTheme? {
+private fun rememberActiveTheme(group: GameGroup?, wanted: Boolean = true, forceSafeMode: Boolean = false): dev.droidtop.library.theme.EsDeTheme? {
+    if (forceSafeMode) return null
     val context = LocalContext.current
     val key = group?.themeKey() ?: GroupThemeKey(null, null, null, EsDeCollectionKind.NONE)
     val version = ThemePrefs.version
@@ -1628,7 +1633,7 @@ private fun rememberEsDeSystemSlot(
     entries: List<LibraryEntry>,
     countsOnly: Boolean,
 ): EsDeSystemSlot? {
-    val theme = rememberActiveTheme(group)
+    val theme = rememberActiveTheme(group, forceSafeMode = forceSafeMode)
     val view = theme?.views?.get("system") ?: return null
     return EsDeSystemSlot(
         view = view,
@@ -1826,7 +1831,7 @@ private fun GamesSection(
     // changes, matching real ES-DE's own "selection resets per gamelist"
     // convention.
     val selectedGroupLabel = selectedGroup?.label
-    val gamelistTheme = rememberActiveTheme(selectedGroup, wanted = selectedGroup != null)
+    val gamelistTheme = rememberActiveTheme(selectedGroup, wanted = selectedGroup != null, forceSafeMode = forceSafeMode)
     // Real navigation-sound (re)binding -- <sound> elements are parsed
     // like any other themed element (declared under the special `all`
     // view, expanded into system+gamelist by the parser), so whichever
@@ -2247,6 +2252,43 @@ private fun GamesSection(
                     // own addition layered over the theme rather than part of it.
                     Box(modifier = Modifier.fillMaxSize()) {
                         val context = LocalContext.current
+                        // Safe mode banner (SPEC 10c): shown after 2 crashes in a minute
+                        if (forceSafeMode) {
+                            val bannerScope = rememberCoroutineScope()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 16.dp, horizontal = LocalShellWindow.current.edgePadding)
+                                    .background(MenuTokens.SurfaceContainerHighest.copy(alpha = 0.95f))
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        "Safe mode: theme disabled after repeated crashes. ",
+                                        color = MenuTokens.OnSurface,
+                                        style = DesignTokens.TypeRole.body
+                                    )
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            bannerScope.launch {
+                                                // Clear crash tracking to re-enable theme
+                                                context.getSharedPreferences("droidtop_crash_tracking", Context.MODE_PRIVATE)
+                                                    .edit().putInt("crash_count", 0).apply()
+                                                // Restart the shell by navigating away and back
+                                                nav.openGroup(null)
+                                            }
+                                        },
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                                    ) {
+                                        androidx.compose.material3.Text("Re-enable theme", color = MenuTokens.Primary)
+                                    }
+                                }
+                            }
+                        }
                         // Real per-system metadata (systemName/systemManufacturer/
                         // systemReleaseYear/...) needs a theme parsed with the
                         // CURRENTLY FOCUSED system's own ${system.theme}
@@ -2289,7 +2331,7 @@ private fun GamesSection(
                         }
                         val focusedGroup = orderedGroups.getOrNull(elementSystemIndex)
                         val focusedGroupLabel = focusedGroup?.label
-                        val theme = rememberActiveTheme(focusedGroup)
+                        val theme = rememberActiveTheme(focusedGroup, forceSafeMode = forceSafeMode)
                         // Same real navigation-sound rebinding as the gamelist
                         // screen's own hook (see that LaunchedEffect's comment)
                         // -- this is the site that runs FIRST after app start /

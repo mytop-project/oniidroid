@@ -99,6 +99,12 @@ object DroidtopWideSettings {
                                 )
                             },
                         ),
+                        ActionItem(
+                            id = "pref_global_share_diagnostics",
+                            title = "Share diagnostics",
+                            subtitle = "Zip logs, settings and theme info to send with a bug report",
+                            run = { ctx -> dev.droidtop.app.shareDiagnostics(ctx) },
+                        ),
                         DocumentPickItem(
                             id = "pref_global_backup",
                             title = "Back up settings",
