@@ -155,7 +155,11 @@ jobs:
         # without inlining, which is what made droidtop slow before 558.
         # The on-device check APK (app/src/androidTest) comes from the same run, so it matches these APKs; it is never
         # published, only uploaded below for a rig to run with am instrument.
-        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        run: |
+          # AGP 9 builds ended with the runner cancelled during :app:minifyReleaseWithR8 (runs 45293187058, 45301725655);
+          # this samples memory and the biggest processes every 30 seconds so the next log says what filled it.
+          ( while sleep 30; do echo "memwatch $(date +%T) $(free -m | sed -n 2p)"; ps -eo rss,args --sort=-rss | head -4 | cut -c1-120; done ) &
+          ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Write release-info.json
         # Beside the APKs, in the same artifact, so that release-promote.yml
