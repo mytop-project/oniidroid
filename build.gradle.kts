@@ -1,3 +1,11 @@
+// R8 newer than the one AGP bundles: the release build loses the CI runner in :app:minifyReleaseWithR8 and R8 logged
+// "An error occurred when parsing kotlin metadata" for Kotlin 2.4 classes. The buildscript classpath is where AGP
+// looks for an R8 to use first.
+buildscript {
+    repositories { google() }
+    dependencies { classpath("com.android.tools:r8:9.5.33") }
+}
+
 // Root build file — no build logic here, plugins are applied per-module.
 plugins {
     alias(libs.plugins.android.application) apply false
