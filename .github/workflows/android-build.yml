@@ -141,6 +141,18 @@ jobs:
           nproc
           free -m
 
+      - name: Add swap
+        # AGP 9 builds lost the hosted runner (45293187058, 45326264384, no log survives) or had it cancelled during
+        # :app:minifyReleaseWithR8 (45301725655), where the AGP 8 build of the same code takes 14 minutes. The runner has
+        # 15.7 GB and 3 GB of swap and the daemons budget about 13; another 8 GB of swap on its disk keeps a peak from
+        # killing the runner agent.
+        run: |
+          sudo fallocate -l 8G /swapfile2
+          sudo chmod 600 /swapfile2
+          sudo mkswap /swapfile2
+          sudo swapon /swapfile2
+          free -m
+
       - name: Build release and debug APKs
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -159,6 +171,7 @@ jobs:
           # AGP 9 builds ended with the runner cancelled during :app:minifyReleaseWithR8 (runs 45293187058, 45301725655);
           # this samples memory and the biggest processes every 30 seconds so the next log says what filled it.
           ( while sleep 30; do echo "memwatch $(date +%T) $(free -m | sed -n 2p)"; ps -eo rss,args --sort=-rss | head -4 | cut -c1-120; done ) &
+          trap 'kill %1 2>/dev/null || true' EXIT
           ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Write release-info.json
