@@ -155,7 +155,36 @@ jobs:
         # without inlining, which is what made droidtop slow before 558.
         # The on-device check APK (app/src/androidTest) comes from the same run, so it matches these APKs; it is never
         # published, only uploaded below for a rig to run with am instrument.
-        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        run: |
+          echo "runner image: $ImageOS $ImageVersion"
+          uname -a
+          java -version 2>&1
+          ./gradlew :app:buildEnvironment --quiet 2>&1 | grep -iE "com.android.tools:r8|com.android.tools.build:gradle:" | sort -u || true
+          # A diagnostic run (mytop-project/droidtop, 2026-11-24): the debug variant alone first (no R8), then the
+          # release variant with a watcher that prints the Gradle and worker JVMs' thread stacks from the tenth
+          # minute, and a timeout so a hang fails with the log flushed instead of the runner being lost.
+          timeout 25m ./gradlew :app:assembleDebug --stacktrace
+          echo "DEBUG VARIANT OK"
+          (
+            sleep 600
+            while true; do
+              echo "=== watcher $(date -u +%T)"
+              free -m
+              "$JAVA_HOME/bin/jps" -lv 2>&1 | cut -c1-200
+              for pid in $("$JAVA_HOME/bin/jps" -q); do
+                echo "--- jstack $pid"
+                "$JAVA_HOME/bin/jstack" "$pid" 2>&1 | grep -B2 -A25 -E "r8|R8|minify" | head -80
+              done
+              sleep 120
+            done
+          ) &
+          watcher=$!
+          set +e
+          timeout 25m ./gradlew :app:assembleRelease :app:assembleDebugAndroidTest --info --stacktrace
+          code=$?
+          kill "$watcher" 2>/dev/null
+          echo "RELEASE BUILD EXIT $code"
+          exit "$code"
 
       - name: Write release-info.json
         # Beside the APKs, in the same artifact, so that release-promote.yml
