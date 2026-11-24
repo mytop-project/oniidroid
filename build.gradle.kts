@@ -1,3 +1,17 @@
+// R8 newer than the one AGP 8.13.2 brings: its R8 predates Kotlin 2.4's metadata, and a release build under Kotlin
+// 2.4.21 printed "R8: An error occurred when parsing kotlin metadata" for the classes and then lost its runner in
+// :app:minifyReleaseWithR8 (Android build runs 45297656679, 45301653681 and 45328213860 on main's own commit). A newer
+// R8 on the build script classpath is what AGP uses for the minify step.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.android.tools:r8:9.5.33")
+    }
+}
+
 // Root build file — no build logic here, plugins are applied per-module.
 plugins {
     alias(libs.plugins.android.application) apply false
