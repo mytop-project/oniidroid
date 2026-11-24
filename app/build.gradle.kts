@@ -131,7 +131,7 @@ android {
         // it) and the launcher and gamenative look some up by name. Debug
         // stays unminified.
         release {
-            isMinifyEnabled = true
+            isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android.txt"),
