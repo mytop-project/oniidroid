@@ -155,7 +155,25 @@ jobs:
         # without inlining, which is what made droidtop slow before 558.
         # The on-device check APK (app/src/androidTest) comes from the same run, so it matches these APKs; it is never
         # published, only uploaded below for a rig to run with am instrument.
-        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        run: |
+          echo "runner image: $ImageOS $ImageVersion"
+          # A diagnostic run (mytop-project/droidtop, 2026-11-24): the same build as before, with a sampler that writes
+          # memory, memory pressure and the largest processes every 15 seconds, so the last lines the runner flushes
+          # before it is lost show what was using the machine.
+          (
+            while true; do
+              echo "=== sample $(date -u +%T) $(free -m | awk '/Mem:/{print "used="$3" free="$4" avail="$7}') swap=$(free -m | awk '/Swap:/{print $3}') psi=$(head -1 /proc/pressure/memory 2>/dev/null | cut -c1-60) load=$(cut -d' ' -f1-3 /proc/loadavg)"
+              echo "top: $(ps -eo rss,pcpu,comm --sort=-rss | sed -n 2,4p | paste -sd ';')"
+              sleep 15
+            done
+          ) &
+          sampler=$!
+          set +e
+          timeout 40m ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          code=$?
+          kill "$sampler" 2>/dev/null
+          echo "BUILD EXIT $code"
+          exit "$code"
 
       - name: Write release-info.json
         # Beside the APKs, in the same artifact, so that release-promote.yml
