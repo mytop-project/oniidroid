@@ -195,13 +195,13 @@ internal fun StoreContentSheet(
             if (shown == null || picked == null) {
                 when {
                     loadError != null -> MenuRow(
-                        title = "Try again",
+                        title = words(R.string.gamepad_try_again),
                         subtitle = userFacingErrorMessage(loadError),
                         selected = true,
                         onClick = { reload++ },
                     )
-                    loaded == null -> MenuRow(title = "Reading")
-                    else -> MenuRow(title = "Nothing to choose")
+                    loaded == null -> MenuRow(title = words(R.string.gamepad_reading))
+                    else -> MenuRow(title = words(R.string.gamepad_nothing_to_choose))
                 }
             } else {
                 if (shown.extras.isNotEmpty()) SectionLabel("DLC")

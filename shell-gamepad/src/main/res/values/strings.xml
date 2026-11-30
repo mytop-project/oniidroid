@@ -155,6 +155,9 @@
     <string name="gamepad_from_the_sources_you_have_for">From your sources</string>
     <string name="gamepad_search_for_a_game">Search for a game</string>
     <string name="gamepad_every_source_you_have_and_the">Your sources and sites</string>
+    <string name="gamepad_choose_enginehost_runtime">Choose an Enginehost runtime</string>
+    <string name="gamepad_reading">Reading</string>
+    <string name="gamepad_nothing_to_choose">Nothing to choose</string>
     <string name="gamepad_try_again">Try again</string>
     <string name="gamepad_new_versions_of_your_games">New versions of your games</string>
     <string name="gamepad_more_from_x_because_you_played">More from %1$s, because you played %2$s</string>

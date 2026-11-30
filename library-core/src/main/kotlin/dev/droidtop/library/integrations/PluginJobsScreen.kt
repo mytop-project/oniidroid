@@ -712,7 +712,7 @@ object PluginJobsScreen {
                                     entry.paused -> "Could not resume this job."
                                     else -> "Could not pause this job."
                                 }
-                                android.widget.Toast.makeText(ctx, message, android.widget.Toast.LENGTH_SHORT).show()
+                                dev.droidtop.library.settings.Notices.flash(message, tone = dev.droidtop.library.settings.NoticeTone.Caution, context = ctx)
                             }
                         },
                     ),
@@ -747,7 +747,7 @@ object PluginJobsScreen {
                     confirmTitle = if (dev.droidtop.pluginhost.PluginJobsCenter.isDownloadKind(entry.nativeKind)) "Cancel this download?" else "Cancel this job?",
                     run = { ctx ->
                         if (!PluginJobsCenter.cancel(jobId)) {
-                            android.widget.Toast.makeText(ctx, "This job has already ended.", android.widget.Toast.LENGTH_SHORT).show()
+                            dev.droidtop.library.settings.Notices.flash("This job has already ended.", context = ctx)
                         }
                     },
                 ),
@@ -783,7 +783,7 @@ object PluginJobsScreen {
                     title = "Retry",
                     run = { ctx ->
                         if (PluginJobsCenter.retry(ctx, jobId) == null) {
-                            android.widget.Toast.makeText(ctx, "Could not retry this job.", android.widget.Toast.LENGTH_SHORT).show()
+                            dev.droidtop.library.settings.Notices.flash("Could not retry this job.", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = ctx)
                         }
                     },
                 ),

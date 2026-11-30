@@ -151,12 +151,12 @@ class LauncherGamesActivity : AppCompatActivity() {
                     Box(Modifier.weight(1f).then(gridInsets)) {
                         LauncherGamesScreen(
                             games = shown,
-                            onPlay = { GameLaunchActivity.dispatch(this, it) },
+                            onPlay = { GameLaunchActivity.dispatch(this@LauncherGamesActivity, it) },
                             onPin = { pin(applicationContext, it) },
                             library = library,
                             onOpenDownloads = {
                                 startActivity(
-                                    dev.droidtop.library.settings.Place.openIntent(this, dev.droidtop.library.settings.Place.DOWNLOADS),
+                                    dev.droidtop.library.settings.Place.openIntent(this@LauncherGamesActivity, dev.droidtop.library.settings.Place.DOWNLOADS),
                                 )
                             },
                             openPageId = intent?.getStringExtra(EXTRA_PAGE_ID),

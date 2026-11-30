@@ -1,5 +1,6 @@
 package dev.droidtop.shell.gamepad
 
+import dev.droidtop.library.settings.words
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +79,7 @@ private fun EnginehostChoiceDialog(
             GatePadInThisDialog()
             MenuPanel(
                 modifier = Modifier.width(window.panelWidth(440.dp)),
-                title = "Choose an Enginehost runtime",
+                title = words(R.string.gamepad_choose_enginehost_runtime),
                 focusLabel = "Enginehost runtime chooser",
                 onPad = { press ->
                     when (press.action) {

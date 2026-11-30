@@ -24,7 +24,8 @@ jobs:
     if: github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'
     uses: ./.github/workflows/android-checks.yml
   build:
-    if: github.ref != 'refs/heads/develop'
+    # develop is not built on push (the push trigger names the channels), but a build of it can be requested by hand:
+    # workflow_dispatch on develop builds the APK. Only the publish job below is tied to a channel.
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout (with submodules)

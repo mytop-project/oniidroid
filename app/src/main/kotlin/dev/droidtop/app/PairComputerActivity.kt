@@ -405,7 +405,7 @@ private fun PairScreen(
                 Text(stringResource(R.string.pair_computer_connecting), modifier = statusAnnouncement, style = MaterialTheme.typography.bodyMedium)
             }
             connectionError?.let {
-                Text(it, modifier = statusAnnouncement, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(it, modifier = statusAnnouncement, color = dev.droidtop.ui.shared.LocalNoticePalette.current.ink(dev.droidtop.library.settings.NoticeTone.Danger), style = MaterialTheme.typography.bodyMedium)
             }
             Button(
                 onClick = ::submit,

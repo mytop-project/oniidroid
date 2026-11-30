@@ -97,7 +97,6 @@ import dev.droidtop.library.settings.FolderPickItem
 import dev.droidtop.library.settings.CatalogIcon
 import dev.droidtop.library.settings.GamingSettingsCatalog
 import dev.droidtop.library.settings.NestedScreenItem
-import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.Notice
 import dev.droidtop.library.settings.NoticeAction
 import dev.droidtop.library.settings.NoticeItem

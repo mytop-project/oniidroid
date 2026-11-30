@@ -17,7 +17,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.concurrent.ConcurrentHashMap
@@ -64,7 +63,7 @@ class BrowserSurfaceActivity : Activity() {
         val asked = sessions[token]
         if (asked == null) {
             if (state != null) {
-                Toast.makeText(applicationContext, R.string.browser_surface_disconnected, Toast.LENGTH_LONG).show()
+                dev.droidtop.library.settings.Notices.flash(getString(R.string.browser_surface_disconnected), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
             }
             return finish()
         }
@@ -408,7 +407,7 @@ class BrowserSurfaceActivity : Activity() {
                 // The Binder reply can arrive before Gecko commits the history change.
                 val navigated = withTimeoutOrNull(BACK_NAVIGATION_WAIT_MS) { navigation.await() }
                 if (navigated == null && !isFinishing && !isDestroyed) {
-                    Toast.makeText(this@BrowserSurfaceActivity, R.string.browser_surface_back_pending, Toast.LENGTH_SHORT).show()
+                    dev.droidtop.library.settings.Notices.flash(getString(R.string.browser_surface_back_pending), context = applicationContext)
                 }
             }
             catch (_: TimeoutCancellationException) { failed() }
@@ -461,7 +460,7 @@ class BrowserSurfaceActivity : Activity() {
             } else {
                 R.string.browser_surface_start_failed
             }
-            Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+            dev.droidtop.library.settings.Notices.flash(getString(message), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
         }
         finish()
     }

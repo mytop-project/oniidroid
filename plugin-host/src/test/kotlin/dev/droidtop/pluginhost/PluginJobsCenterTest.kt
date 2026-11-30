@@ -391,7 +391,7 @@ class PluginJobsCenterTest {
 
 
     @Test
-    fun aJobThatCannotPauseComesBackFromARestartEndedSoItsKindRunsAgain() = runBlocking {
+    fun aJobThatCannotPauseComesBackFromARestartEndedSoItsKindRunsAgain(): Unit = runBlocking {
         // mytop-project/tracker#837: the update check, running when a self-update restarted droidtop, came back paused with
         // no Resume, and Check now joined it and waited for ever.
         PluginJobsCenter.nativeDispatcher = Dispatchers.Default

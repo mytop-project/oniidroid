@@ -81,7 +81,7 @@ object ComputersCatalog {
                     title = null,
                     items = buildList {
                         if (!AgentNative.available) {
-                            add(ActionItem(id = "computers_missing", title = "Device pairing is unavailable in this build"))
+                            add(ActionItem(id = "computers_missing", title = "Pairing is unavailable in this build"))
                         } else {
                             add(
                                 ActionItem(
@@ -160,9 +160,7 @@ object ComputersCatalog {
         }
         if (error != null) {
             withContext(Dispatchers.Main) {
-                android.widget.Toast.makeText(
-                    context, error, android.widget.Toast.LENGTH_LONG,
-                ).show()
+                dev.droidtop.library.settings.Notices.flash(context.getString(error), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = context)
             }
             return false
         }
@@ -283,19 +281,14 @@ object ComputersCatalog {
                 throw cancelled
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(
-                        app, dev.droidtop.app.R.string.pair_computer_forget_failed, android.widget.Toast.LENGTH_LONG,
-                    ).show()
+                    dev.droidtop.library.settings.Notices.flash(app.getString(dev.droidtop.app.R.string.pair_computer_forget_failed), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = app)
                 }
                 return@launch
             }
             pairingsChanged()
             withContext(Dispatchers.Main) {
                 if (!device.handheld) refreshLibrary(app)
-                android.widget.Toast.makeText(
-                    app, app.getString(dev.droidtop.app.R.string.pair_computer_forgotten, device.name),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                dev.droidtop.library.settings.Notices.flash(app.getString(dev.droidtop.app.R.string.pair_computer_forgotten, device.name), context = app)
             }
             runCatching { PairedDevices.changed(app) }
         }

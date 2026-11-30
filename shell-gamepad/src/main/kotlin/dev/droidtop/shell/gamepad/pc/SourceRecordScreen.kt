@@ -77,12 +77,13 @@ object SourceRecordScreen {
         val answer = library.sourceRecord(facet.source.key, facet.externalId)
         val record = answer.record
         val retry = answer.failure?.takeUnless { answer.unsupported }?.let { failure ->
-            ActionItem(
+            // Asks the source again and says what it answered; the catalog host rebuilds these groups after the action,
+            // so the page then shows the new answer.
+            AsyncActionItem(
                 id = "update_record_retry",
                 title = words(R.string.gamepad_try_again),
                 subtitle = failure.takeIf { record != null },
-                // The catalog host rebuilds these groups after the action and fetches the record again.
-                run = {},
+                run = { _, _ -> library.sourceRecord(facet.source.key, facet.externalId).failure ?: "Done" },
             )
         }
         val signedOut = library.sourceSignedOut(facet.source.key)

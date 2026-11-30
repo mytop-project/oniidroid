@@ -413,7 +413,7 @@ class DownloadJobsTest {
     }
 
     @Test
-    fun aReattachingJobThePersonPausedStaysPausedAfterARestart() = runBlocking {
+    fun aReattachingJobThePersonPausedStaysPausedAfterARestart(): Unit = runBlocking {
         PluginJobsCenter.nativeDispatcher = Dispatchers.Default
         val starts = CopyOnWriteArrayList<String?>()
         val running = CompletableDeferred<Unit>()

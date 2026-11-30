@@ -491,7 +491,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     val report: (Throwable) -> Unit = { error ->
                         val message = dev.droidtop.shell.gamepad.LaunchFailureMessage.userMessage(null, error)
-                        android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_LONG).show()
+                        dev.droidtop.library.settings.Notices.flash(message, tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
                     }
                     dev.droidtop.library.LaunchDisplay.onLaunchFailed = report
                     onDispose {

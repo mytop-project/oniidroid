@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   checks:
-    if: github.ref != 'refs/heads/develop'
+    # Runs for a channel's build (workflow_call) and by hand on any branch, develop included.
     runs-on: ubuntu-24.04
     env:
       # Compose compiler reports for every Gradle run in this job (mytop-project/tracker#941). Lint compiles the main sources

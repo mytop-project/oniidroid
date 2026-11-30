@@ -24,7 +24,6 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
@@ -77,7 +76,7 @@ class WebSessionActivity : Activity() {
         val id = intent.getStringExtra(EXTRA_ID)
         val asked = id?.let { requests[it] }
         if (id == null || asked == null || closers[id] == null) {
-            Toast.makeText(applicationContext, R.string.browser_surface_disconnected, Toast.LENGTH_LONG).show()
+            dev.droidtop.library.settings.Notices.flash(getString(R.string.browser_surface_disconnected), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
             finish()
             return
         }
@@ -182,7 +181,7 @@ class WebSessionActivity : Activity() {
                 }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     destroyWebView(rendererGone = true)
-                    Toast.makeText(applicationContext, R.string.browser_surface_disconnected, Toast.LENGTH_LONG).show()
+                    dev.droidtop.library.settings.Notices.flash(getString(R.string.browser_surface_disconnected), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
                     finishWith(completed = false, download = null)
                     return true
                 }
