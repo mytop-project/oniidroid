@@ -33,7 +33,10 @@ class WebSessionsTest {
         fake.states["acme.web"] = mutableMapOf("web.session" to GrantState.GRANTED, "vault.own" to GrantState.GRANTED)
         fake.vaultStore = PluginVault(fake.vaultDir, { Reversing })
         return fake to object : BrokerEnvironment by fake {
-            override fun webSession(request: WebSessionRequest): WebSessionResult? = answer(request)
+            override fun webSession(pluginId: String, request: WebSessionRequest): WebSessionResult? {
+                assertEquals(webUser.manifest.id, pluginId)
+                return answer(request)
+            }
         }
     }
 

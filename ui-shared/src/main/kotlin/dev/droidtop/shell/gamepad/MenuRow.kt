@@ -357,7 +357,7 @@ fun MenuRow(
                     color = if (danger) MenuTokens.NoticeDanger else MenuTokens.OnSurface,
                     fontWeight = FontWeight.Medium,
                     style = MaterialTheme.typography.bodyLarge,
-                    maxLines = if (progress != null || chip != null) 1 else 2,
+                    maxLines = if (progress != null || progressLook != null || chip != null) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )

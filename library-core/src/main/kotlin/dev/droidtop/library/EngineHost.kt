@@ -7,8 +7,14 @@ import dev.droidtop.shared.launchcontract.EnginehostConfig
 import dev.droidtop.shared.launchcontract.EnginehostIntents
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.Serializable
 import dev.droidtop.runtime.prefs.PrefsFile
+import dev.droidtop.runtime.util.AppScopes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * `dev.enginehost` (`bi0shacker001/enginehost`) — a standalone, separately
@@ -35,6 +41,7 @@ import dev.droidtop.runtime.prefs.PrefsFile
  * itself keeps its own name.
  */
 object EngineHost {
+    private val launchRequest = AtomicLong()
 
     /**
      * Installed by the shell that owns launch UI: presents the real
@@ -184,8 +191,11 @@ object EngineHost {
         // The game's saves are synced by droidtop (inline `savesSynced`, tracker#580): Enginehost then reports in
         // GAME_ENDED why it did not take saveRoot, so droidtop can bring the saves over from where they went.
         savesSynced: Boolean = false,
+        launchContext: LaunchContext? = LaunchDisplay.launchContext,
+        selectedRuntime: EnginehostManualChoicePrefs.Choice? = null,
     ) {
         check(isInstalled(context)) { "enginehost ($PACKAGE_NAME) isn't installed" }
+        val request = launchRequest.incrementAndGet()
         val hasOwnConfig = File(gameFolder, "enginehost.json").isFile
         val intent = launchIntent().apply {
             // The one inline field that is always worth sending: the folder
@@ -198,7 +208,7 @@ object EngineHost {
             if (!hasOwnConfig) {
                 // An answer already recorded for this game makes every
                 // later launch fully programmatic.
-                val remembered = EnginehostManualChoicePrefs.get(context, gameFolder)
+                val remembered = selectedRuntime ?: EnginehostManualChoicePrefs.get(context, gameFolder, target.engine)
                 if (remembered != null) {
                     putExtra(
                         EnginehostIntents.EXTRA_CONFIG,
@@ -210,7 +220,7 @@ object EngineHost {
                     )
                     if (remembered.engineContext != null) putExtra(EnginehostIntents.EXTRA_AUTOINSTALL_PLUGIN, true)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    LaunchDisplay.start(context, this)
+                    LaunchDisplay.start(context, this, launchContext)
                     return
                 }
 
@@ -222,34 +232,71 @@ object EngineHost {
                     // game's own enginehost.json when the folder is
                     // writable, so any caller benefits and it travels with
                     // the game, otherwise into droidtop's preferences.
-                    val options = EnginehostCapabilities.runOptionsFor(context, target.engine)
-                    val ask = runOptionChooser
-                    if (options.isNotEmpty() && ask != null) {
-                        ask(gameFolder, options) { chosen ->
-                            val choice = EnginehostManualChoicePrefs.Choice(
-                                chosen.engineContext,
-                                chosen.engineVersion,
-                            )
-                            val wroteFolder = EnginehostManualChoicePrefs
-                                .writeFolderConfig(gameFolder, target.engine, choice)
-                            if (!wroteFolder) {
-                                EnginehostManualChoicePrefs.set(context, gameFolder, choice)
-                            }
-                            launch(context, gameFolder, target, chosen.engineVersion, title, saveRoot, savesSynced)
+                    AppScopes.main.launch resolve@{
+                        val options = if (runOptionChooser == null) emptyList() else withContext(Dispatchers.IO) {
+                            EnginehostCapabilities.runOptionsFor(context, target.engine)
                         }
-                        return
+                        if (launchRequest.get() != request) return@resolve
+                        val ask = runOptionChooser
+                        if (options.isNotEmpty() && ask != null) {
+                            ask(gameFolder, options) chosen@{ chosen ->
+                                if (launchRequest.get() != request) return@chosen
+                                val choice = EnginehostManualChoicePrefs.Choice(
+                                    chosen.engineContext,
+                                    chosen.engineVersion,
+                                )
+                                AppScopes.io.launch {
+                                    if (launchRequest.get() != request) return@launch
+                                    try {
+                                        val wroteFolder = EnginehostManualChoicePrefs
+                                            .writeFolderConfig(gameFolder, target.engine, choice)
+                                        if (!wroteFolder) {
+                                            EnginehostManualChoicePrefs.set(context, gameFolder, target.engine, choice)
+                                        }
+                                        withContext(Dispatchers.Main) {
+                                            if (launchRequest.get() != request) return@withContext
+                                            launch(
+                                                context, gameFolder, target, chosen.engineVersion, title, saveRoot, savesSynced,
+                                                launchContext = launchContext, selectedRuntime = choice,
+                                            )
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            if (launchRequest.get() != request) return@withContext
+                                            val report = LaunchDisplay.onLaunchFailed ?: throw error
+                                            report(error)
+                                        }
+                                    }
+                                }
+                            }
+                            return@resolve
+                        }
+                        // The contract's own flow for an undetectable
+                        // version: open enginehost's CONFIGURE screen (with
+                        // what droidtop DID determine prefilled) so the user
+                        // completes detection in the emulator's own UI and
+                        // it writes the folder's authoritative
+                        // enginehost.json -- after which every future launch
+                        // is a plain LAUNCH. This replaced a hard error:
+                        // "add an enginehost.json by hand" was droidtop
+                        // refusing to use the mechanism built for exactly
+                        // this case.
+                        try {
+                            val setup = configureIntent(gameFolder, target)
+                            check(setup.resolveActivity(context.packageManager) != null) {
+                                "Enginehost’s Game setup isn’t available. Open Enginehost or update it, then try again."
+                            }
+                            // Opening the editor has not started the game.
+                            LaunchDisplay.start(context, setup, ctx = null)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            val report = LaunchDisplay.onLaunchFailed ?: throw error
+                            report(error)
+                        }
                     }
-                    // The contract's own flow for an undetectable
-                    // version: open enginehost's CONFIGURE screen (with
-                    // what droidtop DID determine prefilled) so the user
-                    // completes detection in the emulator's own UI and
-                    // it writes the folder's authoritative
-                    // enginehost.json -- after which every future launch
-                    // is a plain LAUNCH. This replaced a hard error:
-                    // "add an enginehost.json by hand" was droidtop
-                    // refusing to use the mechanism built for exactly
-                    // this case.
-                    LaunchDisplay.start(context, configureIntent(gameFolder, target))
                     return
                 }
                 putExtra(EnginehostIntents.EXTRA_CONFIG, target.toConfigJson(effectiveVersion).withTitle(title).withSaveRoot(saveRoot, savesSynced).toString())
@@ -262,7 +309,7 @@ object EngineHost {
             }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        LaunchDisplay.start(context, intent)
+        LaunchDisplay.start(context, intent, launchContext)
     }
 
     private fun JSONObject.withTitle(title: String?): JSONObject = apply {

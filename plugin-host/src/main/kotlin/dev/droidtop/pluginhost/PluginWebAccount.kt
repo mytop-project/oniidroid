@@ -14,6 +14,7 @@ import org.json.JSONObject
  * [HostWebApis]'s `sign_in` keeps: the plugin's vault entry [WebSessions.VAULT_KEY], cookies the plugin never reads.
  */
 object PluginWebAccount {
+    private const val MAX_DOWNLOAD_PAGES = 8
     /** Why a source could not answer until the person acts in the site's page. */
     enum class Need { SIGN_IN, BROWSER_CHECK }
 
@@ -139,11 +140,8 @@ object PluginWebAccount {
      * plugin afterwards. A plugin with no process running is not started for it.
      */
     private fun showKept(context: Context, record: PluginRecord, request: WebSessionRequest): WebSessionResult {
-        val kept = PluginProcesses.keep(record.manifest.id)
-        try {
-            return WebSessionActivity.show(context, request)
-        } finally {
-            if (kept) PluginProcesses.release(context, record.manifest.id)
+        return PluginProcesses.withKept(context, record.manifest.id) {
+            WebSessionActivity.show(context, request)
         }
     }
 
@@ -170,8 +168,30 @@ object PluginWebAccount {
      * same way. Only a page the person has something to do on opens in the visible view.
      * Blocks until the view closes: never on the main thread.
      */
-    fun openForDownloads(context: Context, record: PluginRecord, url: String, max: Int, refresh: (() -> String?)? = null): List<WebSessionDownload> {
-        if (!NetScope.isHttps(url) || NetScope.hostOf(url) == null) return emptyList()
+    fun openForDownloads(
+        context: Context,
+        record: PluginRecord,
+        url: String,
+        max: Int,
+        refresh: (() -> String?)? = null,
+        onHandoffStopped: (String) -> Unit = {},
+    ): List<WebSessionDownload> =
+        openForDownloads(context, record, url, max, refresh, onHandoffStopped, visited = mutableSetOf())
+
+    private fun openForDownloads(
+        context: Context,
+        record: PluginRecord,
+        url: String,
+        max: Int,
+        refresh: (() -> String?)?,
+        onHandoffStopped: (String) -> Unit,
+        visited: MutableSet<String>,
+    ): List<WebSessionDownload> {
+        if (max <= 0 || !NetScope.isHttps(url) || NetScope.hostOf(url) == null) return emptyList()
+        if (visited.size >= MAX_DOWNLOAD_PAGES || !visited.add(url)) {
+            onHandoffStopped("The download link kept redirecting. Try a different mirror.")
+            return emptyList()
+        }
         // A link a host account, a debrid account or the host's own API serves comes from there, without the page (#638).
         var refusal: String? = null
         // The debrid accounts' host lists first, so the view hands on a mirror they serve as it navigates (#638).
@@ -187,23 +207,35 @@ object PluginWebAccount {
         val shared = if (grant == GrantState.GRANTED) runCatching { DownloadSites.sharedWith(context, record.manifest.id, domains) }.getOrDefault(emptyMap()) else emptyMap()
         val borrowed = shared.keys.filter { stored?.cookies?.get(it).isNullOrBlank() }
         val inUse = DownloadSites.borrow(stored, shared)
-        val request = WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.OPEN, url, if (inUse != null) domains else emptyList(), inUse, null, maxDownloads = max.coerceIn(1, 16), signInUrl = signInUrl(record))
+        val request = WebSessionRequest(
+            record.manifest.label, WebSessionRequest.Mode.OPEN, url, if (inUse != null) domains else emptyList(), inUse, null,
+            maxDownloads = max.coerceIn(1, 16), signInUrl = signInUrl(record),
+            allowHostHandoff = !dev.droidtop.pluginhost.hosts.HostLinks.served(url),
+        )
         val hidden = HiddenWebSession.open(context, request, expiredText(record))
         if (hidden?.end == HiddenWebSession.End.EXPIRED) {
             keepAfter(context, record, vault, stored, borrowed, hidden.result)
             val fresh = refresh?.invoke() ?: return emptyList()
-            return openForDownloads(context, record, fresh, max, refresh = null)
+            // A refreshed link may keep its URL after the site updates its session.
+            visited.remove(url)
+            return openForDownloads(context, record, fresh, max, null, onHandoffStopped, visited)
         }
         // What the hidden view cleared on the way is kept before the person's view opens with it.
-        if (hidden?.end == HiddenWebSession.End.PERSON) keepAfter(context, record, vault, stored, borrowed, hidden.result)
-        val result = if (hidden == null || hidden.end == HiddenWebSession.End.PERSON) showKept(context, record, request) else hidden.result
+        val result = when {
+            hidden == null -> showKept(context, record, request)
+            hidden.end == HiddenWebSession.End.PERSON -> {
+                keepAfter(context, record, vault, stored, borrowed, hidden.result)
+                showKept(context, record, request.copy(session = hidden.result.session ?: request.session))
+            }
+            else -> hidden.result
+        }
         keepAfter(context, record, vault, stored, borrowed, result)
         // The page led to a host droidtop serves (a masked link the person unmasked, mytop-project/tracker#650): that link
-        // goes through the resolvers above, and opens its own page only if none serves it (the view does not hand off
-        // the page it was opened on, so this ends there).
-        result.handoff?.let { return openForDownloads(context, record, it, max) }
+        // goes through the resolvers above, and opens its own page only if none serves it.
         // A host whose API refused the link (Mega's limit on anonymous downloads) says so in the job's line.
-        return result.downloads.take(max).map { download -> refusal?.let { download.copy(via = "from the web page ($it)") } ?: download }
+        val captured = result.downloads.take(max).map { download -> refusal?.let { download.copy(via = "from the web page ($it)") } ?: download }
+        val handoff = result.handoff ?: return captured
+        return captured + openForDownloads(context, record, handoff, max - captured.size, null, onHandoffStopped, visited)
     }
 
     /** What a view of [record]'s site left: its clearance, a shared site's renewed cookies, and the plugin's renewed session. */

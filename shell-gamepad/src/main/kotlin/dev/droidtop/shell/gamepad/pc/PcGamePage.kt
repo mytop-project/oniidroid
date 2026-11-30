@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import dev.droidtop.library.PcRunnerOptions
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,7 @@ internal fun PcGamePage(
     // nothing to group with.
     siblings: List<LibraryEntry>,
     onPlay: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenOptions: () -> Unit,
     // "Choose a runner" on a game no runner offers: opens the Engine picker (mytop-project/tracker#287).
@@ -113,8 +115,14 @@ internal fun PcGamePage(
     var setupLine by remember(entry.id) { mutableStateOf<String?>(null) }
     var setupRunning by remember(entry.id) { mutableStateOf(false) }
     var reloadToken by remember(entry.id) { mutableIntStateOf(0) }
-    val (resolvedPlay, runner) = rememberPcPlayState(entry, reloadToken)
-    val play = resolvedPlay.withSetupLine(setupLine, setupRunning)
+    val (resolvedPlay, runner, runnerRevision) = key(entry.id) { rememberPcPlayState(entry, reloadToken) }
+    var alternateLaunchRunning by remember(entry.id) { mutableStateOf(false) }
+    val play = resolvedPlay.withSetupLine(
+        if (alternateLaunchRunning) "Waiting for the launch to start…" else setupLine,
+        setupRunning || alternateLaunchRunning,
+    )
+    val primaryOutsideRunners = resolvedPlay.pressable &&
+        (entry.id.startsWith("computer:") || resolvedPlay.store == StoreStage.INSTALL || resolvedPlay.store == StoreStage.UPDATE)
     val folderSize by produceState<Long?>(null, entry.id) {
         val path = entry.groupingPath() ?: return@produceState
         value = withContext(Dispatchers.IO) { folderSizeBytes(path) }
@@ -125,8 +133,12 @@ internal fun PcGamePage(
     val scope = rememberCoroutineScope()
     // Every way it can run, for the dropdown beside Play (docs/SPEC.md "How it runs, beside Play", tracker#965): runner
     // checks, the store's files and the paired computers, read off the main thread with the runner itself.
-    val howItRuns by produceState<HowItRuns?>(null, entry.id, reloadToken) {
-        value = withContext(Dispatchers.IO) { runCatching { HowItRuns.load(context, entry) }.getOrNull() }
+    val remoteLibrary = dev.droidtop.library.computers.ComputerLibrary
+    val remoteRevision by remoteLibrary.changes.collectAsState()
+    val howItRuns by key(entry.id, reloadToken, runnerRevision, remoteRevision) {
+        produceState<HowItRuns?>(null, entry) {
+            value = withContext(Dispatchers.IO) { runCatching { HowItRuns.load(context, entry) }.getOrNull() }
+        }
     }
     var scrapeStatus by remember(entry.id) { mutableStateOf<String?>(null) }
     // What the action band's Edit metadata and Options open over the page.
@@ -152,6 +164,8 @@ internal fun PcGamePage(
     // A linked source's record page (docs/SPEC.md 7g, "Getting an update"): the source, its record, the tab it opens on.
     var viewingRecord by remember(entry.id) { mutableStateOf<Triple<UpdateSources.Source, String, RecordTab>?>(null) }
     var updateStatus by remember(entry.id) { mutableStateOf<String?>(null) }
+    var sourceCheckStatus by remember(entry.id) { mutableStateOf(emptyMap<dev.droidtop.library.SourceKey, String>()) }
+    var sourceCheckRunning by remember(entry.id) { mutableStateOf(false) }
     val links by produceState<GameLinks?>(null, gameIds, linksToken) {
         value = if (library != null && isFolder) library.gameLinks(gameIds) else null
     }
@@ -216,8 +230,10 @@ internal fun PcGamePage(
     var cloudToken by remember(entry.id) { mutableIntStateOf(0) }
     // The copies a settled save conflict kept (mytop-project/tracker#822): each can be brought back from Details. Read off the
     // main thread, again after a sync or a restore.
-    val keptCopies by produceState(emptyList<dev.droidtop.library.computers.ComputerSaves.KeptCopy>(), entry.id, cloudToken) {
-        value = dev.droidtop.library.stores.StoreSaves.keptCopies(context, entry.id)
+    val keptCopies by androidx.compose.runtime.key(entry.id) {
+        produceState(emptyList<dev.droidtop.library.computers.ComputerSaves.KeptCopy>(), cloudToken) {
+            value = dev.droidtop.library.stores.StoreSaves.keptCopies(context, entry.id)
+        }
     }
     var restoreAsk by remember(entry.id) { mutableStateOf<dev.droidtop.library.computers.ComputerSaves.KeptCopy?>(null) }
     var restoring by remember(entry.id) { mutableStateOf<dev.droidtop.library.computers.ComputerSaves.KeptCopy?>(null) }
@@ -255,18 +271,19 @@ internal fun PcGamePage(
         }
     }
     // The game's versions on the person's other devices (docs/SPEC.md 7o, "Versions").
-    val elsewhere by produceState(emptyList<dev.droidtop.library.computers.ComputerLibrary.VersionElsewhere>(), entry.id) {
+    val remoteKeys = remember(entry) { remoteLibrary.keysOf(entry) }
+    val elsewhere by produceState(emptyList<dev.droidtop.library.computers.ComputerLibrary.VersionElsewhere>(), remoteKeys, remoteRevision) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                dev.droidtop.library.computers.ComputerLibrary.versionsElsewhere(
+                remoteLibrary.versionsElsewhere(
                     context,
-                    dev.droidtop.library.computers.ComputerLibrary.keyOf(entry),
+                    remoteKeys,
                     dev.droidtop.net.peer.DeviceIdentity.id(context),
                 )
             }.getOrDefault(emptyList())
         }
     }
-    val pairedComputers by produceState(emptyList<dev.droidtop.net.peer.Computer>(), entry.id) {
+    val pairedComputers by produceState(emptyList<dev.droidtop.net.peer.Computer>(), entry.id, remoteRevision) {
         value = withContext(Dispatchers.IO) { runCatching { dev.droidtop.net.peer.Computers.list(context) }.getOrDefault(emptyList()) }
     }
     val originText by produceState<String?>(null, entry.id) {
@@ -290,7 +307,7 @@ internal fun PcGamePage(
         val (value, subtitle) = dev.droidtop.library.OfflineReadiness.line(dev.droidtop.library.OfflineReadiness.need(entry), artNotSaved)
         PageFact(OFFLINE_ROW, value, subtitle = subtitle, tab = PageTab.DETAILS)
     }
-    val rows = remember(entry, play, runner, siblings, scrapeStatus, updateStatus, links, updateSources, setVersion, moreOpen, cloudRow, sizeLine, originText, elsewhere, pairedComputers, offlineRow) {
+    val rows = remember(entry, play, runner, siblings, scrapeStatus, updateStatus, sourceCheckStatus, sourceCheckRunning, links, updateSources, setVersion, moreOpen, cloudRow, sizeLine, originText, elsewhere, pairedComputers, offlineRow) {
         pageRows(
             entry, play, runner, siblings,
             origin = originText,
@@ -346,7 +363,36 @@ internal fun PcGamePage(
                             }
                         }
                     },
-                )
+                ) + updateSources.mapNotNull { source ->
+                    val link = links?.link(source.key) ?: return@mapNotNull null
+                    PageFact(
+                        title = if (updateSources.size > 1) "Check ${source.label} for updates" else "Check for update",
+                        subtitle = sourceCheckStatus[link.key],
+                        tab = PageTab.VERSIONS,
+                        onActivate = if (sourceCheckRunning) null else {
+                            {
+                                if (!sourceCheckRunning) {
+                                    sourceCheckRunning = true
+                                    sourceCheckStatus = sourceCheckStatus + (link.key to "Checking…")
+                                    scope.launch {
+                                        try {
+                                            val result = checkSourceAndSay(library, gameIds, link.key, versions, entry.latestKnown)
+                                            sourceCheckStatus = sourceCheckStatus + (link.key to result)
+                                            linksToken++
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            sourceCheckStatus = sourceCheckStatus - link.key
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            sourceCheckStatus = sourceCheckStatus + (link.key to "The update check failed. Try again.")
+                                        } finally {
+                                            sourceCheckRunning = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
             } else {
                 emptyList()
             } + elsewhereRows(
@@ -354,7 +400,7 @@ internal fun PcGamePage(
                 here = dev.droidtop.library.SetVersions.shown(entry, setVersion)?.first,
                 computers = pairedComputers,
                 onGet = if (entry.groupingPath() != null) {
-                    { computer, version -> dev.droidtop.library.computers.ComputerGames.get(context, computer, entry, version) }
+                    { computer, version -> dev.droidtop.library.computers.ComputerGames.get(context, computer, entry, version.version, version.gameKey) }
                 } else {
                     null
                 },
@@ -520,6 +566,7 @@ internal fun PcGamePage(
 
     // The primary action, from its button and from X.
     fun pressPrimary() {
+        if (setupRunning || alternateLaunchRunning) return
         val step = runnerSetupStep(play, entry, runner)
         if (step != null) {
             // Runs here, not through the launch: a step that cannot finish says why on the button's line (Desktop mode
@@ -535,6 +582,24 @@ internal fun PcGamePage(
         } else if (play.chooseEngine) {
             onChooseEngine()
         } else if (play.pressable) {
+            when (val storeStage = play.store) {
+                StoreStage.DOWNLOADING, StoreStage.PAUSED, StoreStage.WAITING, StoreStage.FAILED -> {
+                    setupRunning = true
+                    setupLine = "Working…"
+                    scope.launch {
+                        try {
+                            setupLine = continueStoreDownload(context, entry, checkNotNull(storeStage), play.downloadJobId) {
+                                onClose()
+                                onOpenDownloads()
+                            }
+                        } finally {
+                            setupRunning = false
+                        }
+                    }
+                    return
+                }
+                else -> Unit
+            }
             // The setup step runs over the page, which stays: closing it
             // hid the page behind the offer (mytop-project/tracker#293).
             if (play.ready) playAt?.takeIf { it.isAttached }?.let { FloodOrigin.markLaunch(screenRect(it, view)) }
@@ -639,15 +704,25 @@ internal fun PcGamePage(
                     )
                 },
                 onPrimary = { pressPrimary() },
-                runWithRows = howItRuns?.takeIf { it.hasChoice }?.let { how ->
+                runWithRows = howItRuns?.takeIf { it.hasChoice(primaryOutsideRunners) }?.let { how ->
                     { close ->
                         howItRunsRows(
                             context,
                             entry,
                             how,
-                            launch = { start ->
+                            launch = request@{ start ->
+                                if (alternateLaunchRunning) return@request
+                                alternateLaunchRunning = true
                                 scope.launch {
-                                    val said = withContext(Dispatchers.IO) { start() }
+                                    val said = try {
+                                        withContext(Dispatchers.IO) { start() }
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        dev.droidtop.library.userFacingErrorMessage(error)
+                                    } finally {
+                                        alternateLaunchRunning = false
+                                    }
                                     if (said.isNotBlank()) {
                                         dev.droidtop.library.settings.Notices.flash(said, source = GameNaming.displayName(entry.title), context = context)
                                     }
@@ -695,7 +770,11 @@ internal fun PcGamePage(
     restoreAsk?.let { copy ->
         dev.droidtop.shell.gamepad.ConfirmDialog(
             question = words(R.string.gamepad_bring_back_saves_from_x_question, copy.device),
-            detail = words(R.string.gamepad_bring_back_saves_detail),
+            detail = if (keptCopies.count { it.device == copy.device } > 1) {
+                words(R.string.gamepad_kept_copy_archive_x, copy.computer.name) + "\n" + words(R.string.gamepad_bring_back_saves_detail)
+            } else {
+                words(R.string.gamepad_bring_back_saves_detail)
+            },
             action = words(R.string.gamepad_bring_them_back),
             keep = words(R.string.gamepad_keep_these_saves),
             onConfirm = {
@@ -759,7 +838,7 @@ internal fun PcGamePage(
             externalId = viewing.second,
             gameName = links?.gameName ?: entry.title,
             newest = entry,
-            scope = scope,
+            downloadScope = scope,
             say = { updateStatus = it },
             onRelink = {
                 viewingRecord = null
@@ -1320,19 +1399,26 @@ internal fun keptSaveRows(
     restoring: dev.droidtop.library.computers.ComputerSaves.KeptCopy?,
     now: Long,
     onRestore: (dev.droidtop.library.computers.ComputerSaves.KeptCopy) -> Unit,
-): List<PageFact> = copies.map { copy ->
-    val busy = copy == restoring
-    PageFact(
-        title = words(R.string.gamepad_bring_back_saves_from_x, copy.device),
-        value = if (busy) {
-            words(R.string.gamepad_bringing_back)
-        } else {
-            dev.droidtop.library.format.ValueFormat.daysAgo(now, copy.newestMs).replaceFirstChar { it.uppercase() }
-        },
-        subtitle = words(R.string.gamepad_kept_copy_files_x, copy.files),
-        onActivate = if (restoring == null) ({ onRestore(copy) }) else null,
-        tab = PageTab.DETAILS,
-    )
+): List<PageFact> {
+    val counts = copies.groupingBy { it.device }.eachCount()
+    return copies.map { copy ->
+        val busy = copy == restoring
+        PageFact(
+            title = words(R.string.gamepad_bring_back_saves_from_x, copy.device),
+            value = if (busy) {
+                words(R.string.gamepad_bringing_back)
+            } else {
+                dev.droidtop.library.format.ValueFormat.daysAgo(now, copy.newestMs).replaceFirstChar { it.uppercase() }
+            },
+            subtitle = if (counts.getValue(copy.device) > 1) {
+                words(R.string.gamepad_kept_copy_files_x, copy.files) + " · " + words(R.string.gamepad_kept_copy_archive_x, copy.computer.name)
+            } else {
+                words(R.string.gamepad_kept_copy_files_x, copy.files)
+            },
+            onActivate = if (restoring == null) ({ onRestore(copy) }) else null,
+            tab = PageTab.DETAILS,
+        )
+    }
 }
 
 /** The one quiet line under the home's hero card: "Played yesterday · 2 h 5 min". */
@@ -1378,16 +1464,16 @@ internal fun elsewhereRows(
     seen: List<dev.droidtop.library.computers.ComputerLibrary.VersionElsewhere>,
     here: String? = null,
     computers: List<dev.droidtop.net.peer.Computer> = emptyList(),
-    onGet: ((dev.droidtop.net.peer.Computer, String) -> Unit)? = null,
+    onGet: ((dev.droidtop.net.peer.Computer, dev.droidtop.library.computers.ComputerLibrary.VersionElsewhere) -> Unit)? = null,
     onSend: ((dev.droidtop.net.peer.Computer) -> Unit)? = null,
-): List<PageFact> = seen.groupBy { it.device }.map { (device, versions) ->
+): List<PageFact> = seen.groupBy { it.deviceId.isNotBlank() to it.deviceId.ifBlank { it.device } }.values.map { versions ->
     val now = versions.firstOrNull { it.current }
-    val before = versions.filter { it != now }.map { it.version }.distinct()
+    val before = versions.map { it.version }.distinct().filter { it != now?.version }
     val computer = now?.let { n -> computers.firstOrNull { it.id == n.deviceId } }
     val newer = now != null && (here == null || dev.droidtop.library.computers.ComputerLibrary.newerThan(now.version, here))
-    val get = if (computer != null && newer && onGet != null) ({ onGet(computer, now.version) }) else null
+    val get = if (computer != null && now != null && newer && onGet != null) ({ onGet(computer, now) }) else null
     PageFact(
-        title = words(R.string.gamepad_on_x, device),
+        title = words(R.string.gamepad_on_x, computer?.name ?: (now ?: versions.first()).device),
         value = (now ?: versions.first()).version.let { if (it.firstOrNull()?.isDigit() == true) "v$it" else it },
         subtitle = listOfNotNull(
             if (now == null) "No longer installed there" else null,

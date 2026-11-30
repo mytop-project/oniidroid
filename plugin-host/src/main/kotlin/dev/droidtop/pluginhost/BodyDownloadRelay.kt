@@ -3,12 +3,10 @@ package dev.droidtop.pluginhost
 import android.content.Context
 import android.os.Binder
 import android.os.IBinder
-import android.os.ParcelFileDescriptor
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 
 /** API 26+ body capability for a browser-owned Activity, independent of embedded SurfacePackage interfaces. */
@@ -23,13 +21,16 @@ internal object BodyDownloadRelay {
         scope.launch {
             var lease: AppInterfaceConnections.Lease? = null
             val release = { lease?.close(); Unit }
-            try {
+            val prepared = try {
                 withTimeout(10_000) {
                     check(allowed(app, record))
                     val held = AppInterfaceConnections.acquireLease(app, record) ?: error("The browser could not be reached")
                     lease = held
                     val runtime = held.runtime
-                    if (!WebViewProviders.keepBodyProvider(token, release)) { release(); return@withTimeout }
+                    if (!WebViewProviders.keepBodyProvider(token, release)) {
+                        release()
+                        return@withTimeout false
+                    }
                     val connection = synchronized(connections) {
                         connections[record.manifest.id]?.takeIf { it.runtime === runtime.asBinder() && it.record.archiveDigest == record.archiveDigest }
                             ?: Connection(app, record, runtime).also { fresh ->
@@ -38,14 +39,20 @@ internal object BodyDownloadRelay {
                             }
                     }
                     val transport = connection.ready.await() ?: error("The browser needs its response capability update")
+                    if (!transport.binder.isBinderAlive || !transport.runtime.isBinderAlive) {
+                        connections.remove(record.manifest.id, connection)
+                        error("The browser disconnected while preparing the download")
+                    }
                     check(allowed(app, record))
-                    if (!WebViewProviders.bodyReady(token, transport)) return@withTimeout
-                    withContext(Dispatchers.Main) { ready() }
+                    WebViewProviders.bodyReady(token, transport)
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 release()
+                if (error is CancellationException && error !is TimeoutCancellationException) throw error
                 withContext(Dispatchers.Main) { unavailable() }
+                false
             }
+            if (prepared) withContext(Dispatchers.Main) { ready() }
         }
     }
 
@@ -66,49 +73,79 @@ internal object BodyDownloadRelay {
                 call {
                     val manifest = java.io.File(PluginStore.payloadDirFor(app, record), "manifest.json").readText()
                     check(plugin.loadContained(record.manifest.id, manifest, emptyArray(), emptyArray(), PluginBrokers.binderFor(app, record.manifest.id)))
+                    // Loading can finish after the caller times out and a new connection starts.
+                    if (connections[record.manifest.id] !== this) return@call
                     plugin.attachRelay(record.manifest.id, CAPABILITY, host.asBinder())
                 }
                 withTimeout(5_000) { ready.await() }
-            } catch (_: Exception) {
-                ready.complete(null)
-                connections.remove(record.manifest.id, this)
+            } catch (error: Exception) {
+                synchronized(this) { failConnection() }
+                if (error is CancellationException && error !is TimeoutCancellationException) throw error
             }
+        }
+
+        private fun failConnection() {
+            connections.remove(record.manifest.id, this)
+            ready.complete(null)
         }
 
         private val host = object : IWebDownloadHost.Stub() {
             override fun connected(provider: IWebDownloadProvider?, capabilities: Array<out String>?) {
                 if (Binder.getCallingUid() != uid || provider == null || capabilities == null || capabilities.size > 16 || capabilities.any { it.length > 128 }) return
-                if (CAPABILITY !in capabilities) { ready.complete(null); return }
-                val endpoint = DownloadBodyTransport(provider, runtime)
-                try {
-                    endpoint.binder.linkToDeath({ connections.remove(record.manifest.id, this@Connection) }, 0)
-                    transport = endpoint
-                    ready.complete(endpoint)
-                } catch (_: Exception) { ready.complete(null) }
+                synchronized(this@Connection) {
+                    if (ready.isCompleted) return
+                    if (CAPABILITY !in capabilities) {
+                        failConnection()
+                        return
+                    }
+                    val endpoint = DownloadBodyTransport(provider, runtime)
+                    try {
+                        endpoint.binder.linkToDeath({ connections.remove(record.manifest.id, this@Connection) }, 0)
+                        transport = endpoint
+                        ready.complete(endpoint)
+                    } catch (_: Exception) {
+                        failConnection()
+                    }
+                }
             }
             override fun download(token: String?, offerId: String?, metadataJson: String?) {
                 if (Binder.getCallingUid() != uid || token == null || offerId == null || offerId.length !in 1..128 || metadataJson == null) return
                 val metadata = BrowserBodyMetadata.parse(metadataJson)
                 val endpoint = transport ?: return
                 scope.launch {
-                    val accepted = metadata != null && allowed(app, record) && WebViewProviders.bodyOffer(app, token, offerId, endpoint, metadata)
-                    runCatching { call { endpoint.acknowledge(token, offerId, accepted) } }
+                    val accepted = try {
+                        metadata != null && allowed(app, record) &&
+                            WebViewProviders.bodyOffer(app, token, offerId, endpoint, metadata)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the browser-owned window's offer protocol consistent with the embedded surface.
+                        false
+                    }
+                    try {
+                        call { endpoint.acknowledge(token, offerId, accepted) }
+                    } catch (error: Exception) {
+                        if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    }
                 }
             }
         }
     }
 
-    private suspend fun <T> call(block: () -> T): T {
-        val result = CompletableDeferred<T>()
-        val unclaimed = AtomicReference<ParcelFileDescriptor?>()
-        rpc.execute {
+    private suspend fun call(block: () -> Unit) {
+        val result = CompletableDeferred<Unit>()
+        val request = Runnable {
+            if (!result.isActive) return@Runnable
             try {
-                val value = block()
-                if (value is ParcelFileDescriptor) unclaimed.set(value)
-                if (!result.complete(value)) unclaimed.getAndSet(null)?.close()
+                block()
+                result.complete(Unit)
             } catch (error: Exception) { result.completeExceptionally(error) }
         }
-        return try { withTimeout(5_000) { result.await() }.also { unclaimed.set(null) } }
-        finally { result.cancel(); unclaimed.getAndSet(null)?.close() }
+        rpc.execute(request)
+        try { withTimeout(5_000) { result.await() } }
+        finally {
+            result.cancel()
+            rpc.remove(request)
+        }
     }
 }

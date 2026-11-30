@@ -648,19 +648,27 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
             onStatus("That link had expired. Asking $label for a current one")
             kotlinx.coroutines.runBlocking { currentLink(source, externalId, url) }
         }
-        var captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(app, record, url, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES, refresh)
+        var handoffError: String? = null
+        var captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(
+            app, record, url, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES, refresh,
+        ) { handoffError = it }
         if (captured.isEmpty() && fallbackUrl != null && fallbackUrl != url) {
             onStatus("That link started nothing. Pick the download again on ${label}'s page")
-            captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(app, record, fallbackUrl, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES)
+            captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(
+                app, record, fallbackUrl, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES,
+            ) { handoffError = it }
         }
         if (captured.isEmpty()) {
             Log.w(TAG, "update $source/$externalId: the web view started no download from ${dev.droidtop.pluginhost.NetScope.hostOf(url)}")
-            return dev.droidtop.library.DownloadPick.NOTHING_STARTED
+            return handoffError ?: dev.droidtop.library.DownloadPick.NOTHING_STARTED
         }
         // Where it lands is worked out once the page started something (mytop-project/tracker#859): a page opened only to read
         // (View thread on a game that is up to date) never fails for a folder it was never going to make.
-        val (placement, name) = placementFor(label, gameName, version, newest).getOrElse { return it.message ?: "The update has nowhere to go" }
         val descriptors = UpdateLinks.descriptorsFor(captured)
+        val (placement, name) = placementFor(label, gameName, version, newest).getOrElse { error ->
+            descriptors.forEach { runCatching { it.releaseBrowserResponse() } }
+            return error.message ?: "The update has nowhere to go"
+        }
         val title = "Download $name"
         // Files a host account or the host's own API served say so in the job's line (#638), no page having opened.
         val via = captured.firstNotNullOfOrNull { it.via }

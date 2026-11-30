@@ -29,6 +29,7 @@ sealed interface RecordAction {
      */
     data object OpenThread : RecordAction
     data object Relink : RecordAction
+    data object Retry : RecordAction
 
     /** The Downloads tab's system row: A, Left and Right move to the next or the previous system. */
     data object PickSystem : RecordAction
@@ -67,9 +68,12 @@ fun checkRow(sourceLabel: String): RecordRow =
  * The row the Downloads tab starts with while [sourceLabel]'s site wants the person signed in and the record has links
  * with no address: the source only gives those to signed-in people. Null otherwise. Pure.
  */
-fun signInRow(sourceLabel: String, record: UpdateSources.Record, signedOut: Boolean): RecordRow? =
-    RecordRow("Sign in to $sourceLabel", subtitle = "to get download links", action = RecordAction.SignIn)
-        .takeIf { signedOut && record.downloads.any { it.url == null } }
+fun signInRow(sourceLabel: String, record: UpdateSources.Record?, signedOut: Boolean): RecordRow? =
+    RecordRow(
+        "Sign in to $sourceLabel",
+        subtitle = if (record == null) "to load the update record" else "to get download links",
+        action = RecordAction.SignIn,
+    ).takeIf { signedOut && (record == null || record.downloads.any { it.url == null }) }
 
 /**
  * One row; [on] is an on/off row's state, drawn as a switch rather than said (show, then say: mytop-project/tracker#738).

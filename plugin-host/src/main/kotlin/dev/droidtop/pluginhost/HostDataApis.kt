@@ -2,6 +2,13 @@ package dev.droidtop.pluginhost
 
 import dev.droidtop.net.AtomicWrite
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,7 +19,8 @@ import org.json.JSONObject
  * it keeps its settings, its downloads and anything else of its own. Names are relative paths of `[A-Za-z0-9._-]`
  * segments; nothing outside the folder can be named. Writes stop at [LIMIT_BYTES] (docs/plugin-api.md 8).
  */
-class PluginDataStore(val root: File) {
+class PluginDataStore(val root: File, val limitBytes: Long = LIMIT_BYTES) {
+    private val writeLock = writeLocks[Math.floorMod(root.toPath().toAbsolutePath().normalize().hashCode(), writeLocks.size)]
     /** The file [name] means inside this plugin's folder; throws INVALID_ARGS for a name that is not one. */
     fun resolve(name: String): File {
         val segments = name.split('/')
@@ -23,31 +31,73 @@ class PluginDataStore(val root: File) {
         return File(root, name)
     }
 
+    data class StorageUsage(val savedBytes: Long, val cacheBytes: Long) {
+        val totalBytes: Long get() = savedBytes + cacheBytes
+    }
+
+    /** Count the files owned by this store without following symbolic links. */
+    fun storageUsage(checkCancelled: () -> Unit = {}): StorageUsage {
+        val path = root.toPath()
+        val cacheRoots = cacheRoots(path)
+        var savedBytes = 0L
+        var cacheBytes = 0L
+        Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkCancelled()
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkCancelled()
+                if (attrs.isRegularFile) {
+                    if (cacheRoots.any { file.startsWith(it) }) cacheBytes += attrs.size() else savedBytes += attrs.size()
+                }
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                checkCancelled()
+                if (exc is NoSuchFileException) return FileVisitResult.CONTINUE
+                throw exc
+            }
+        })
+        return StorageUsage(savedBytes, cacheBytes)
+    }
+
     /** Bytes the folder holds now. */
-    fun usage(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    fun usage(): Long = storageUsage().totalBytes
 
     /** Refuses a write that would take the folder past [LIMIT_BYTES]. */
     fun requireRoom(adding: Long, replacing: File? = null) {
         val after = usage() - (replacing?.takeIf { it.isFile }?.length() ?: 0L) + adding
-        if (after > LIMIT_BYTES) throw BrokerException(PluginErrorCode.RATE_LIMITED, "this plugin's data would pass ${LIMIT_BYTES / (1024 * 1024)} MiB")
+        if (after > limitBytes) throw BrokerException(
+            PluginErrorCode.RATE_LIMITED,
+            "This plugin would exceed its ${limitBytes / (1024 * 1024)} MiB storage limit. Open Settings > Plugins > Storage to change the limit or clear data.",
+        )
+    }
+
+    internal fun <T> withQuota(adding: Long, replacing: File? = null, write: () -> T): T = synchronized(writeLock) {
+        requireRoom(adding, replacing)
+        write()
     }
 
     fun write(name: String, bytes: ByteArray, append: Boolean): Long {
         val file = resolve(name)
-        if (file.isDirectory) throw BrokerException(PluginErrorCode.INVALID_ARGS, "$name is a folder")
-        requireRoom(bytes.size.toLong(), if (append) null else file)
-        file.parentFile?.mkdirs()
-        if (append) {
-            file.appendBytes(bytes)
-        } else {
-            // Written whole through AtomicWrite: a crash never leaves half a file under the plugin's name.
-            try {
-                AtomicWrite.bytes(file, bytes)
-            } catch (e: java.io.IOException) {
-                throw BrokerException(PluginErrorCode.FAILED, "$name could not be written")
+        return withQuota(bytes.size.toLong(), if (append) null else file) {
+            if (file.isDirectory) throw BrokerException(PluginErrorCode.INVALID_ARGS, "$name is a folder")
+            file.parentFile?.mkdirs()
+            if (append) {
+                file.appendBytes(bytes)
+            } else {
+                // Written whole through AtomicWrite: a crash never leaves half a file under the plugin's name.
+                try {
+                    AtomicWrite.bytes(file, bytes)
+                } catch (e: java.io.IOException) {
+                    throw BrokerException(PluginErrorCode.FAILED, "$name could not be written")
+                }
             }
+            file.length()
         }
-        return file.length()
     }
 
     fun read(name: String, offset: Long, length: Int): Pair<ByteArray, Long> {
@@ -90,6 +140,14 @@ class PluginDataStore(val root: File) {
     }
 
     companion object {
+        private val writeLocks = Array(64) { Any() }
+
+        internal fun cacheRoots(root: Path): List<Path> = listOf(
+            root.resolve(PluginContext.CACHE_DIR),
+            root.resolve("app-data").resolve(PluginContext.CACHE_DIR),
+            root.resolve("app-data-de").resolve(PluginContext.CACHE_DIR),
+        )
+
         const val LIMIT_BYTES = 512L * 1024 * 1024
         const val MAX_NAME = 255
         const val MAX_DEPTH = 8
@@ -151,7 +209,8 @@ internal object HostDataApis {
             JSONObject().put("path", file.absolutePath)
         },
         HostOp("data", "get_usage") { env, record, _ ->
-            JSONObject().put("bytes", storeOf(env, record).usage()).put("limit", PluginDataStore.LIMIT_BYTES)
+            val store = storeOf(env, record)
+            JSONObject().put("bytes", store.usage()).put("limit", store.limitBytes)
         },
         // The file itself, for anything larger than a chunk: mode r (read), w (replace), a (append) or rw.
         HostOp(

@@ -104,6 +104,8 @@ class XboxStore : StoreLibrary {
         }
     }
 
+    override val installUnavailableReason = "Install Xbox games on Windows or an Xbox console."
+
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String =
         error("Xbox games run only on Windows or an Xbox; droidtop cannot install them")
 

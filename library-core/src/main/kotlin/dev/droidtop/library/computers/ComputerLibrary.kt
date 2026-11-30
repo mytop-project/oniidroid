@@ -11,6 +11,9 @@ import dev.droidtop.library.consoles.RomDatabase
 import dev.droidtop.net.peer.AgentNative
 import dev.droidtop.net.peer.Computer
 import dev.droidtop.net.peer.Computers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -25,6 +28,9 @@ import java.io.File
  * device's games, is the agent core's file `files/agent/library.json`.
  */
 object ComputerLibrary {
+    private val receivedChanges = MutableStateFlow(0)
+    val changes: StateFlow<Int> get() = receivedChanges
+
     fun stateFile(context: Context): File = File(Computers.folder(context), "library.json")
 
     /**
@@ -226,6 +232,7 @@ object ComputerLibrary {
             }
         Computers.noteSync(context, computer.id, line)
         val arrived = AgentNative.failure(reply) == null && (written > 0 || reply.optInt("pulled") > 0 || reply.optInt("applied") > 0)
+        if (arrived) receivedChanges.update { it + 1 }
         return Synced(line, arrived)
     }
 
@@ -246,13 +253,20 @@ object ComputerLibrary {
         val state = runCatching { JSONObject(stateFile(context).readText()).optJSONObject("games") }.getOrNull() ?: return
         val source = versionSource(computer)
         games.groupBy(::keyOf).forEach { (key, entries) ->
-            val theirs = state.optJSONObject(key)?.optJSONObject("installs")?.optJSONObject(computer.id)?.optJSONObject("install")
+            val remote = entries.asSequence().flatMap { keysOf(it).asSequence() }.distinct().firstNotNullOfOrNull { candidate ->
+                state.optJSONObject(candidate)?.optJSONObject("installs")?.optJSONObject(computer.id)?.optJSONObject("install")
+                    ?.let { candidate to it }
+            }
+            val theirs = remote?.second
                 ?.takeIf { it.optBoolean("installed") }?.optString("version")?.takeIf { it.isNotBlank() }
             val mine = entries.mapNotNull { dev.droidtop.library.SetVersions.shown(it, dev.droidtop.library.SetVersions.get(context, it.id))?.first }
             val newer = theirs?.takeIf { v -> mine.isNotEmpty() && mine.all { newerThan(v, it) } }
             val ids = entries.map { it.id }
-            val linked = library.gameLinks(ids)?.link(source)?.answer?.version
-            if (newer != linked) library.noteVersionElsewhere(ids, source, key, newer)
+            val linked = library.gameLinks(ids)?.link(source)
+            val externalId = remote?.first ?: key
+            if (newer != linked?.answer?.version || (newer != null && externalId != linked?.externalId)) {
+                library.noteVersionElsewhere(ids, source, externalId, newer)
+            }
         }
     }
 
@@ -261,18 +275,41 @@ object ComputerLibrary {
         dev.droidtop.shared.version.Versions.compareLoose(a.trim().removePrefix("v").removePrefix("V"), b.trim().removePrefix("v").removePrefix("V")) > 0
 
     /** A version of a game another device had, and when this device first heard of it. */
-    data class VersionElsewhere(val device: String, val version: String, val atMs: Long, val current: Boolean, val deviceId: String = "")
+    data class VersionElsewhere(
+        val device: String,
+        val version: String,
+        val atMs: Long,
+        val current: Boolean,
+        val deviceId: String,
+        val gameKey: String,
+    )
 
     /**
-     * The game [key]'s versions on the person's other devices, newest heard of
+     * The game's versions under any of [keys], newest heard of
      * first, from the agent core's history (docs/SPEC.md 7o, "Versions").
      * [me] is this device's id. Reads a file: never on the main thread.
      */
-    fun versionsElsewhere(context: Context, key: String, me: String?): List<VersionElsewhere> {
-        val game = runCatching { JSONObject(stateFile(context).readText()).optJSONObject("games")?.optJSONObject(key) }.getOrNull() ?: return emptyList()
+    fun versionsElsewhere(context: Context, keys: List<String>, me: String?): List<VersionElsewhere> {
+        val games = runCatching { JSONObject(stateFile(context).readText()).optJSONObject("games") }.getOrNull() ?: return emptyList()
+        val devicesWithInstallRecords = mutableSetOf<String>()
+        return keys.flatMap { key ->
+            val game = games.optJSONObject(key) ?: return@flatMap emptyList()
+            val versions = versionsIn(game, key, me).map {
+                if (it.current && it.deviceId in devicesWithInstallRecords) it.copy(current = false) else it
+            }
+            game.optJSONObject("installs")?.let { installs ->
+                installs.keys().forEach { device ->
+                    if (installs.optJSONObject(device)?.optJSONObject("install") != null) devicesWithInstallRecords += device
+                }
+            }
+            versions
+        }.sortedByDescending { it.atMs }
+    }
+
+    private fun versionsIn(game: JSONObject, key: String, me: String?): List<VersionElsewhere> {
         val installs = game.optJSONObject("installs")
-        val history = game.optJSONArray("versions") ?: return emptyList()
-        return (0 until history.length()).mapNotNull { history.optJSONObject(it) }
+        val history = game.optJSONArray("versions")
+        val seenVersions = (0 until (history?.length() ?: 0)).mapNotNull { history?.optJSONObject(it) }
             .filter { it.optString("device") != me }
             .map { seen ->
                 val device = seen.optString("device")
@@ -283,9 +320,19 @@ object ComputerLibrary {
                     version = seen.optString("version"),
                     atMs = seen.optLong("ms"),
                     current = now?.optBoolean("installed") == true && now.optString("version") == seen.optString("version"),
+                    gameKey = key,
                 )
             }
-            .sortedByDescending { it.atMs }
+        val knownCurrent = seenVersions.filter { it.current }.mapTo(mutableSetOf()) { it.deviceId }
+        val currentWithoutHistory = installs?.keys()?.asSequence().orEmpty()
+            .filter { it != me && it !in knownCurrent }
+            .mapNotNull { device ->
+                val row = installs?.optJSONObject(device) ?: return@mapNotNull null
+                val install = row.optJSONObject("install")?.takeIf { it.optBoolean("installed") } ?: return@mapNotNull null
+                val version = install.optString("version").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                VersionElsewhere(row.optString("device_name").ifBlank { "Another device" }, version, 0L, true, device, key)
+            }.toList()
+        return seenVersions + currentWithoutHistory
     }
 
     /** Time played on another device, as the library sync last heard it: its name, seconds, and when it last played. */
@@ -343,7 +390,8 @@ object ComputerLibrary {
     /** The other applications [computer] has installed (the agent's `app:` entries). Reads a file: never on the main thread. */
     fun appsOn(context: Context, computer: Computer): List<RemoteGame> = installedOn(context, computer).filter { it.platform == APP_PLATFORM }
 
-    private fun installedOn(context: Context, computer: Computer): List<RemoteGame> {
+    /** Games and apps from one read of the paired computer's cached library. Call off the main thread. */
+    fun installedOn(context: Context, computer: Computer): List<RemoteGame> {
         val games = runCatching { JSONObject(stateFile(context).readText()).optJSONObject("games") }.getOrNull() ?: return emptyList()
         val out = mutableListOf<RemoteGame>()
         games.keys().forEach { key ->

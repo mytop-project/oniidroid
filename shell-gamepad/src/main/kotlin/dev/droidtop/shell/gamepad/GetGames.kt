@@ -24,7 +24,7 @@ import dev.droidtop.shell.gamepad.input.DeclareLayerHints
  * neither shows through nor keeps its hints.
  */
 @Composable
-internal fun CatalogSheet(root: CatalogScreen, onExit: () -> Unit) {
+internal fun CatalogSheet(root: CatalogScreen, initialFocusId: String? = null, onExit: () -> Unit) {
     val window = LocalShellWindow.current
     ShellDialog(
         onDismissRequest = onExit,
@@ -38,7 +38,7 @@ internal fun CatalogSheet(root: CatalogScreen, onExit: () -> Unit) {
                 .padding(top = window.frameBarHeight, bottom = window.frameBarHeight)
                 .background(MenuTokens.Ground),
         ) {
-            CatalogNavigator(root = root, onExit = onExit)
+            CatalogNavigator(root = root, onExit = onExit, initialFocusId = initialFocusId)
         }
     }
 }

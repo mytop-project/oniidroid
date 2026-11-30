@@ -35,6 +35,7 @@ import dev.droidtop.library.stores.StoreInstallJob
 import dev.droidtop.library.stores.StoreWeb
 import dev.droidtop.library.stores.StoreLibraries
 import dev.droidtop.library.stores.StoreLibrary
+import dev.droidtop.runtime.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -67,6 +68,7 @@ internal data class PcPlayState(
     val look: dev.droidtop.library.settings.JobLook? = null,
     /** Set when no runner offers the game: the button opens the Engine picker, the one place to say what it is. */
     val chooseEngine: Boolean = false,
+    val downloadJobId: String? = null,
 )
 
 /** Where a store game is in its life on this device, when that is the thing to do next. */
@@ -122,11 +124,24 @@ internal fun LibraryEntry.downloadKey(): String? = pcInfo?.storeId
  * shows its download in the Downloads place; Steam still opens its own screen.
  */
 internal fun storePlayState(stage: StoreStage, entry: LibraryEntry, download: PluginJobsCenter.Entry?): PcPlayState {
-    // The job's own words, as the Downloads place says them ("Waiting for Wi-Fi", "About 3 min left"); the bar under the
-    // button shows how far (mytop-project/tracker#643).
+    val store = entry.ownStore()
+    val unavailable = store?.installUnavailableReason
+    // The job's own words, as the Downloads place says them ("Waiting for Wi-Fi", "About 3 min left").
     val said = download?.let { PluginJobsScreen.oneLine(it) }.orEmpty()
     val look = download?.let { PluginJobsScreen.lookOf(it) }
-    val own = entry.ownStore() != null
+    if (stage != StoreStage.WISHLIST && unavailable != null) {
+        val verb = when (stage) {
+            StoreStage.UPDATE -> "Update unavailable"
+            StoreStage.INSTALL -> "Install unavailable"
+            else -> "Download unavailable"
+        }
+        val detail = listOf(unavailable, said).filter(String::isNotBlank).joinToString("\n")
+        return PcPlayState(
+            verb, detail, pressable = false, ready = false, store = stage,
+            progress = download?.fraction(), look = look, downloadJobId = download?.jobId,
+        )
+    }
+    val own = store != null
     return when (stage) {
         StoreStage.INSTALL -> {
             val size = (entry.pcInfo?.sizeBytes ?: 0L).takeIf { it > 0 }?.let { "Downloads ${dev.droidtop.library.format.ValueFormat.size(it)}" }
@@ -147,18 +162,19 @@ internal fun storePlayState(stage: StoreStage, entry: LibraryEntry, download: Pl
             pressable = true, ready = false, store = stage,
         )
         StoreStage.DOWNLOADING -> PcPlayState(
-            "Downloading", said, pressable = true, ready = false, store = stage, progress = download?.fraction(), look = look,
+            if (download?.canPauseFromGamePage() == true) "Pause download" else "Downloading",
+            said, pressable = true, ready = false, store = stage, progress = download?.fraction(), look = look, downloadJobId = download?.jobId,
         )
         // Held by the download rules: Download now puts it first in line, and it still waits for a connection downloads
         // may use (docs/SPEC.md 12a).
         StoreStage.WAITING -> PcPlayState(
-            "Download now", said, pressable = true, ready = false, store = stage, progress = download?.fraction(), look = look,
+            "Download now", said, pressable = true, ready = false, store = stage, progress = download?.fraction(), look = look, downloadJobId = download?.jobId,
         )
         StoreStage.PAUSED -> PcPlayState(
-            "Resume", said, pressable = true, ready = false, store = stage, progress = download?.fraction(), look = look,
+            "Resume", said, pressable = true, ready = false, store = stage, progress = download?.fraction(), look = look, downloadJobId = download?.jobId,
         )
         StoreStage.FAILED -> PcPlayState(
-            "Try again", said, pressable = true, ready = false, store = stage, look = look,
+            "Try again", said, pressable = true, ready = false, store = stage, look = look, downloadJobId = download?.jobId,
         )
         StoreStage.WISHLIST -> PcPlayState(
             "Find on ${entry.storeLabel() ?: "the store"}",
@@ -180,6 +196,15 @@ internal fun openOnStore(context: Context, entry: LibraryEntry): String? {
 /** The state before the runner has been worked out: nothing to press yet. */
 internal val PcPlayStateLoading = PcPlayState("…", "", pressable = false, ready = false)
 
+internal fun playStateWithoutRunner(entry: LibraryEntry, download: PluginJobsCenter.Entry?): PcPlayState? {
+    if (entry.missing) {
+        return PcPlayState("Folder is missing", missingFolderLine(entry), pressable = false, ready = false)
+    }
+    if (entry.kind == dev.droidtop.library.LibraryEntryKind.COMPUTER_GAME) return computerPlayState(entry)
+    storeStageOf(entry, download)?.let { return storePlayState(it, entry, download) }
+    return entry.pcInfo?.installer?.let(::installerPlayState)
+}
+
 internal fun playStateOf(
     runner: ResolvedRunner?,
     entry: LibraryEntry,
@@ -188,16 +213,7 @@ internal fun playStateOf(
     /** What Windows setup is doing or last did ([WindowsSetup.live]); null when nothing has happened this process. */
     windowsSetup: WindowsSetup.State? = null,
 ): PcPlayState {
-    if (entry.missing) {
-        return PcPlayState("Folder is missing", missingFolderLine(entry), pressable = false, ready = false)
-    }
-    // A game only on one of the person's computers streams from there (docs/SPEC.md 7o): its page says so on its one
-    // button, and A opens it the way the library does (ComputerEntriesProvider.launch), not a runner picker for a
-    // folder this device does not have.
-    if (entry.kind == dev.droidtop.library.LibraryEntryKind.COMPUTER_GAME) return computerPlayState(entry)
-    storeStageOf(entry, download)?.let { return storePlayState(it, entry, download) }
-    // A GOG installer in a games folder: A installs it, whatever runs the game afterwards (docs/SPEC.md 7g).
-    entry.pcInfo?.installer?.let { return installerPlayState(it) }
+    playStateWithoutRunner(entry, download)?.let { return it }
     val option = runner?.option
     val label = runner?.label.orEmpty()
     return when {
@@ -296,6 +312,8 @@ internal object PcPlayRefresh {
     fun bump() = changes.update { it + 1 }
 }
 
+internal data class PcRunnerRevision(val setupRunning: Boolean, val returns: Int, val menuChanges: Int)
+
 /**
  * The focused game's resolved runner and the [PcPlayState] it gives,
  * worked out for ONE entry off the main thread (a folder walk), never per
@@ -303,7 +321,7 @@ internal object PcPlayRefresh {
  * null for a game nothing can run. [reload] changes when something the page did (a setup step) may have changed it.
  */
 @Composable
-internal fun rememberPcPlayState(entry: LibraryEntry, reload: Int = 0): Pair<PcPlayState, ResolvedRunner?> {
+internal fun rememberPcPlayState(entry: LibraryEntry, reload: Int = 0): Triple<PcPlayState, ResolvedRunner?, PcRunnerRevision> {
     val context = LocalContext.current
     val downloads by StoreInstallJob.live.collectAsState()
     val download = entry.downloadKey()?.let { downloads[it] }
@@ -325,7 +343,8 @@ internal fun rememberPcPlayState(entry: LibraryEntry, reload: Int = 0): Pair<PcP
             returns++
         }
     }
-    val resolved by produceState<Triple<Boolean, ResolvedRunner?, String?>>(Triple(false, null, null), entry.id, setupRunning, returns, reload, menuChanges) {
+    val revision = PcRunnerRevision(setupRunning, returns, menuChanges)
+    val resolved by produceState<Triple<Boolean, ResolvedRunner?, String?>>(Triple(false, null, null), entry.id, reload, revision) {
         // Keep the last answer on screen while it is re-asked after a setup, so the button does not flash.
         if (!value.first) value = Triple(false, null, null)
         // A game whose folder is gone has no runner to work out, and a lookup that threw left this at "..." for ever:
@@ -343,17 +362,16 @@ internal fun rememberPcPlayState(entry: LibraryEntry, reload: Int = 0): Pair<PcP
         value = Triple(true, runner, line)
     }
     val (loaded, runner, noRunnerLine) = resolved
-    // A store stage or an installer needs no runner, so neither is held back by the lookup.
-    val state = if (loaded || storeStageOf(entry, download) != null || entry.pcInfo?.installer != null) {
+    val state = if (loaded) {
         if (noRunnerLine != null) {
             playStateOf(runner, entry, download, noRunnerLine, windowsSetup)
         } else {
             playStateOf(runner, entry, download, windowsSetup = windowsSetup)
         }
     } else {
-        PcPlayStateLoading
+        playStateWithoutRunner(entry, download) ?: PcPlayStateLoading
     }
-    return state to runner
+    return Triple(state, runner, revision)
 }
 
 /** The store this game is from (docs/SPEC.md 7g, "Stores"); null for a folder game. */
@@ -370,6 +388,7 @@ internal fun LibraryEntry.ownStore(): StoreLibrary? = StoreLibraries.forKey(pcIn
  * Returns the line to show.
  */
 internal suspend fun startOwnStoreInstall(context: Context, entry: LibraryEntry, store: StoreLibrary, folderPath: String): String {
+    store.installUnavailableReason?.let { return it }
     val key = entry.pcInfo?.storeId ?: entry.id
     val folder = folderPath.ifBlank {
         withContext(Dispatchers.IO) {
@@ -394,20 +413,36 @@ internal suspend fun startOwnStoreInstall(context: Context, entry: LibraryEntry,
  * What a press on a store game's primary action does when the game already
  * has a job: a paused one resumes, a waiting one is Download now (first in
  * line, still waiting for the connection), a failed one runs again, and a
- * running one opens the Downloads place ([onOpenDownloads]). Returns the line
+ * running one pauses when supported or opens the Downloads place ([onOpenDownloads]). Returns the line
  * to show, or null.
  */
-internal fun continueStoreDownload(context: Context, entry: LibraryEntry, stage: StoreStage, onOpenDownloads: () -> Unit): String? {
-    if (entry.ownStore() == null) return NO_STORE_LINE
-    val job = (entry.pcInfo?.storeId ?: entry.id).let { StoreInstallJob.live.value[it] }
+internal suspend fun continueStoreDownload(context: Context, entry: LibraryEntry, stage: StoreStage, expectedJobId: String?, onOpenDownloads: () -> Unit): String? {
+    val store = entry.ownStore() ?: return NO_STORE_LINE
+    store.installUnavailableReason?.let { return it }
+    val shownJob = StoreInstallJob.live.value[entry.downloadKey() ?: entry.id]
+        ?: return "This download is no longer available."
+    if (shownJob.jobId != expectedJobId) return "This download was replaced. Try the action shown now."
+    val job = PluginJobsCenter.find(shownJob.jobId) ?: return "This download is no longer available."
+    if (storeStageOf(entry, job) != stage) return "The download status changed. Try the action shown now."
     when {
-        job == null -> Unit
         stage == StoreStage.PAUSED || stage == StoreStage.WAITING -> if (PluginJobsCenter.resume(job.jobId)) return null
-        stage == StoreStage.FAILED -> return if (PluginJobsCenter.retry(context, job.jobId) != null) null else "This download can no longer be tried again"
+        stage == StoreStage.FAILED -> {
+            val result = withContext(Dispatchers.IO) {
+                runCatchingCancellable { PluginJobsCenter.retry(context, job.jobId) }
+            }
+            result.exceptionOrNull()?.let { error ->
+                android.util.Log.w("droidtop.jobs", "Store download retry failed", error)
+                return "Could not restart this download. Try again from Downloads."
+            }
+            return if (result.getOrNull() != null) null else "This download can no longer be tried again"
+        }
+        stage == StoreStage.DOWNLOADING && job.canPauseFromGamePage() -> if (PluginJobsCenter.pause(job.jobId)) return null
     }
     onOpenDownloads()
     return null
 }
+
+private fun PluginJobsCenter.Entry.canPauseFromGamePage(): Boolean = state == JobState.RUNNING && pausable
 
 /** How far [this] job is, 0 to 1; null while it does not know. */
 internal fun PluginJobsCenter.Entry.fraction(): Float? = shownPercent.takeIf { it >= 0 }?.let { it / 100f }

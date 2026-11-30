@@ -24,13 +24,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.droidtop.library.GameUpdates
@@ -297,7 +301,7 @@ internal fun SourceRecordPage(
     externalId: String,
     gameName: String,
     newest: LibraryEntry,
-    scope: CoroutineScope,
+    downloadScope: CoroutineScope,
     say: (String) -> Unit,
     onRelink: () -> Unit,
     onOpen: (String) -> Unit,
@@ -305,39 +309,89 @@ internal fun SourceRecordPage(
     startTab: RecordTab = RecordTab.OVERVIEW,
     installedVersion: String? = null,
 ) {
+    val pageScope = key(library, source.key, externalId) { rememberCoroutineScope() }
     // droidtop's saved copy first, so the page shows at once, then the source's answer (mytop-project/tracker#599).
     // Asked again after a sign-in, which gives the source's download links.
     var asked by remember(source.key, externalId) { mutableIntStateOf(0) }
-    val answer by produceState<UpdateSources.RecordAnswer?>(null, source.key, externalId, asked) {
-        if (value == null) value = library.savedSourceRecord(source.key, externalId)
-        value = library.sourceRecord(source.key, externalId)
+    var answer by remember(source.key, externalId) { mutableStateOf<UpdateSources.RecordAnswer?>(null) }
+    var retrying by remember(source.key, externalId) { mutableStateOf(false) }
+    var openingAccountBrowser by remember(source.key, externalId) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(library, source.key, externalId, asked) {
+        try {
+            if (answer == null) answer = library.savedSourceRecord(source.key, externalId)
+            answer = library.sourceRecord(source.key, externalId)
+        } finally {
+            retrying = false
+        }
     }
-    val signedOut by produceState(false, source.key, asked) { value = library.sourceSignedOut(source.key) }
+    var signedOut by remember(source.key) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(library, source.key, asked) {
+        signedOut = library.sourceSignedOut(source.key)
+    }
     // Asked after the record: the record's own call is what meets a site's check.
-    val needsCheck by produceState(false, source.key, asked, answer) { value = library.sourceNeedsCheck(source.key) }
+    var needsCheck by remember(source.key) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(library, source.key, asked, answer) {
+        needsCheck = library.sourceNeedsCheck(source.key)
+    }
     var tab by remember(source.key, externalId) { mutableStateOf(startTab) }
     var focusIndex by remember(source.key, externalId, tab) { mutableIntStateOf(0) }
-    var armed by remember(source.key, externalId, tab) { mutableStateOf<Int?>(null) }
-    // A build's host list, open over the page (mytop-project/tracker#859): Try in order first, focused, then each host.
-    var hostsOf by remember(source.key, externalId, tab) { mutableStateOf<RecordAction.Group?>(null) }
+    var runningControls by remember(source.key, externalId) { mutableStateOf(emptySet<String>()) }
+    fun progressSemantics(action: RecordAction?): Modifier {
+        val working = when (action) {
+            RecordAction.SignIn, RecordAction.PassCheck -> openingAccountBrowser
+            RecordAction.Retry -> retrying
+            is RecordAction.Control -> action.control.id in runningControls
+            else -> false
+        }
+        return if (working) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+    }
     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
     val record = answer?.record
+    // The host chooser belongs to the record that supplied its mirror list.
+    var hostsOf by remember(source.key, externalId, tab, record) { mutableStateOf<RecordAction.Group?>(null) }
+    var armed by remember(source.key, externalId, tab, record) {
+        mutableStateOf<Pair<Int, RecordAction>?>(null)
+    }
     // The system last picked on this source's pages is picked again (mytop-project/tracker#617).
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(RECORD_PREFS, Context.MODE_PRIVATE) }
     var picked by remember(source.key, externalId) { mutableStateOf(prefs.getString(SYSTEM_KEY_PREFIX + source.key, null)) }
-    // With no page to show, the one thing to do is Change link: the page never relinks by itself (mytop-project/tracker#619).
-    val rows = remember(record, tab, picked, answer, signedOut, needsCheck) {
-        val check = listOfNotNull(checkRow(source.label).takeIf { needsCheck })
+    // A missing record can be retried or relinked, and account recovery stays available.
+    val rows = remember(record, tab, picked, answer, signedOut, needsCheck, retrying, openingAccountBrowser) {
+        fun accountProgress(row: RecordRow): RecordRow =
+            if (openingAccountBrowser) row.copy(subtitle = words(R.string.record_control_working)) else row
+        val check = listOfNotNull(checkRow(source.label).takeIf { needsCheck }?.let(::accountProgress))
+        val retry = listOfNotNull(
+            RecordRow(
+                words(R.string.gamepad_try_again),
+                subtitle = words(R.string.record_control_working).takeIf { retrying },
+                action = RecordAction.Retry,
+            ).takeIf { answer?.failure != null && answer?.unsupported != true },
+        )
         record?.let { r ->
-            val signIn = signInRow(source.label, r, signedOut).takeIf { tab == RecordTab.DOWNLOADS && !needsCheck }
-            check + listOfNotNull(signIn) + recordRows(r, tab, picked, DownloadPick.isSteamCopy(newest)) { ms -> dateFormat.format(Date(ms)) }
+            val signIn = signInRow(source.label, r, signedOut)
+                .takeIf { tab == RecordTab.DOWNLOADS && !needsCheck }?.let(::accountProgress)
+            check + retry + listOfNotNull(signIn) + recordRows(r, tab, picked, DownloadPick.isSteamCopy(newest)) { ms -> dateFormat.format(Date(ms)) }
         }
-            ?: if (answer != null) check + changeLinkRow() else emptyList()
+            ?: if (answer != null) {
+                val signIn = signInRow(source.label, null, signedOut)
+                    .takeUnless { needsCheck || answer?.unsupported == true }?.let(::accountProgress)
+                check + listOfNotNull(signIn) + retry + changeLinkRow()
+            } else emptyList()
     }
-    // Focus never rests on a heading: the first row that is not one, whenever the rows change.
+    var previousRows by remember(source.key, externalId, tab) { mutableStateOf(emptyList<RecordRow>()) }
+    // Keep the same row selected when recovery actions are inserted or removed above it.
     androidx.compose.runtime.LaunchedEffect(rows) {
-        if (rows.getOrNull(focusIndex)?.heading != false) focusIndex = firstFocusable(rows)
+        armed?.let { (index, action) ->
+            if (rows.getOrNull(index)?.action != action) armed = null
+        }
+        val previous = previousRows.getOrNull(focusIndex)
+        val restored = if (previous == null) -1 else rows.indexOfFirst { row ->
+            !row.heading && if (previous.action != null) row.action == previous.action
+            else row.action == null && row.title == previous.title && row.value == previous.value
+        }
+        focusIndex = if (restored >= 0) restored else firstFocusable(rows)
+        previousRows = rows
     }
 
     fun pickSystem(step: Int) {
@@ -353,6 +407,7 @@ internal fun SourceRecordPage(
 
     fun act(index: Int) {
         val row = rows.getOrNull(index) ?: return
+        if (armed?.first != index) armed = null
         when (val action = row.action) {
             null -> Unit
             is RecordAction.Open -> onOpen(action.url)
@@ -361,34 +416,52 @@ internal fun SourceRecordPage(
                 val current = record ?: return
                 onClose()
                 say("Opening ${source.label}'s page: start the download there")
-                scope.launch { say(library.openUpdateThread(source.key, current.externalId, current.version, gameName, newest, say)) }
+                downloadScope.launch { say(library.openUpdateThread(source.key, current.externalId, current.version, gameName, newest, say)) }
             }
             RecordAction.Relink -> onRelink()
-            RecordAction.PickSystem -> pickSystem(1)
-            RecordAction.SignIn -> scope.launch {
-                if (library.signInToSource(source.key)) asked++
+            RecordAction.Retry -> if (!retrying) {
+                retrying = true
+                asked++
             }
-            RecordAction.PassCheck -> scope.launch {
-                if (library.passSourceCheck(source.key)) asked++
+            RecordAction.PickSystem -> pickSystem(1)
+            RecordAction.SignIn, RecordAction.PassCheck -> {
+                if (openingAccountBrowser) return
+                openingAccountBrowser = true
+                pageScope.launch {
+                    try {
+                        val completed = if (action == RecordAction.SignIn) library.signInToSource(source.key)
+                        else library.passSourceCheck(source.key)
+                        if (completed) asked++
+                    } finally {
+                        openingAccountBrowser = false
+                    }
+                }
             }
             is RecordAction.Control -> {
                 val control = action.control
+                if (control.id in runningControls) return
                 // A button the source marked to confirm asks twice, as a download does.
-                if (control.confirm && armed != index) {
-                    armed = index
+                if (control.confirm && armed != (index to action)) {
+                    armed = index to action
                     return
                 }
                 armed = null
                 val current = record ?: return
-                scope.launch {
-                    library.runSourceControl(source.key, current.externalId, control, pressedState(control)).takeIf { it.isNotBlank() }?.let(say)
-                    // Asked again, so a switch shows what the source now says.
-                    asked++
+                runningControls = runningControls + control.id
+                pageScope.launch {
+                    try {
+                        library.runSourceControl(source.key, current.externalId, control, pressedState(control))
+                            .takeIf { it.isNotBlank() }?.let(say)
+                        // Asked again, so a switch shows what the source now says.
+                        asked++
+                    } finally {
+                        runningControls = runningControls - control.id
+                    }
                 }
             }
             RecordAction.GetBest -> {
-                if (armed != index) {
-                    armed = index
+                if (armed != (index to action)) {
+                    armed = index to action
                     return
                 }
                 armed = null
@@ -396,7 +469,7 @@ internal fun SourceRecordPage(
                 onClose()
                 say("Getting ${current.version?.let { "v" + it.removePrefix("v") } ?: "the new version"}...")
                 val order = HostOrder.get(context)
-                scope.launch { say(getBest(library, source, current, gameName, newest, order, say)) }
+                downloadScope.launch { say(getBest(library, source, current, gameName, newest, order, say)) }
             }
             // A build's hosts to choose from, Try in order first (mytop-project/tracker#859); a second A takes it.
             is RecordAction.Group -> {
@@ -405,16 +478,17 @@ internal fun SourceRecordPage(
             }
             is RecordAction.Download -> {
                 // Two presses: the first says what the second does (the design language's two-step confirm).
-                if (armed != index) {
-                    armed = index
+                if (armed != (index to action)) {
+                    armed = index to action
                     return
                 }
+                armed = null
                 val version = record?.version
                 onClose()
                 say("Getting ${version?.let { "v" + it.removePrefix("v") } ?: "the new version"} from ${action.download.host}...")
                 val picked = action.download
                 val current = record ?: return
-                scope.launch { say(getDownload(library, source, current, picked, gameName, newest, say)) }
+                downloadScope.launch { say(getDownload(library, source, current, picked, gameName, newest, say)) }
             }
         }
     }
@@ -443,10 +517,10 @@ internal fun SourceRecordPage(
                     if (choice.inOrder) {
                         say("Getting $version (${group.downloads.first().section})...")
                         val order = HostOrder.get(context)
-                        scope.launch { say(getGroup(library, source, current, choice.downloads, gameName, newest, order, say)) }
+                        downloadScope.launch { say(getGroup(library, source, current, choice.downloads, gameName, newest, order, say)) }
                     } else {
                         say("Getting $version from ${choice.title}...")
-                        scope.launch { say(getDownload(library, source, current, choice.downloads.single(), gameName, newest, say)) }
+                        downloadScope.launch { say(getDownload(library, source, current, choice.downloads.single(), gameName, newest, say)) }
                     }
                 },
                 onDismiss = { hostsOf = null },
@@ -549,6 +623,7 @@ internal fun SourceRecordPage(
                             title = row.title,
                             value = row.value,
                             switchOn = row.on,
+                            modifier = progressSemantics(row.action),
                             subtitle = row.subtitle,
                             selected = index == focusIndex,
                             chevron = row.action != null,
@@ -569,11 +644,17 @@ internal fun SourceRecordPage(
                             MenuSectionLabel(listOfNotNull(row.title, row.subtitle).joinToString(" \u00b7 "))
                             return@forEachIndexed
                         }
+                        val control = (row.action as? RecordAction.Control)?.control
                         MenuRow(
                             title = row.title,
                             value = row.value,
                             switchOn = row.on,
-                            subtitle = if (armed == index) armedWords(row.action) ?: row.subtitle else row.subtitle,
+                            modifier = progressSemantics(row.action),
+                            subtitle = when {
+                                control != null && control.id in runningControls -> context.getString(R.string.record_control_working)
+                                armed == (index to row.action) -> armedWords(row.action) ?: row.subtitle
+                                else -> row.subtitle
+                            },
                             selected = index == focusIndex,
                             chevron = row.action != null,
                             onClick = {

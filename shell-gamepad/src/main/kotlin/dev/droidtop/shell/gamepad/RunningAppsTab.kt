@@ -43,6 +43,7 @@ import dev.droidtop.shell.gamepad.input.HintBinding
 import dev.droidtop.shell.gamepad.input.HintRow
 import dev.droidtop.shell.gamepad.input.menuStep
 import dev.droidtop.shell.gamepad.input.onPad
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -63,21 +64,89 @@ internal fun AppsTab(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snapshot by TaskManager.snapshot.collectAsState()
     val apps = snapshot?.apps.orEmpty()
-    var focusIndex by remember { mutableStateOf(0) }
+    var selectedApp by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    // Clear all, waiting for its second press: set when it found more than a few apps to close.
-    var clearAllArmed by remember { mutableStateOf(false) }
+    var pendingClearPackages by remember { mutableStateOf<Set<String>?>(null) }
+    var clearAllJob by remember { mutableStateOf<Job?>(null) }
     val focusRequester = remember { FocusRequester() }
     // The other screen, when there is one: a display manager call, read once rather than per recomposition.
     val displays = remember { TaskManager.displayIds(context) }
-    val press = rememberGamepadTouch()
+    fun appKey(app: RunningApp) = app.packageName to app.displayId
     // Row 0 is Clear all apps, then one row per app.
-    val index = focusIndex.coerceIn(0, apps.size)
+    val index = selectedApp?.let { key -> apps.indexOfFirst { appKey(it) == key } + 1 } ?: 0
 
     // Asked each frame until the window is attached: one early request was lost in the Quick Menu over a game,
     // and the first D-pad press only gave the section focus (mytop-project/tracker#820).
     LaunchedEffect(Unit) { requestFocusWhenAttached(focusRequester, "Quick Menu Running apps") }
     LaunchedEffect(Unit) { TaskManager.watch(context) }
+
+    fun perform(action: GamepadAction, app: RunningApp?) {
+        when (action) {
+            GamepadAction.UP, GamepadAction.DOWN -> {
+                val next = menuStep(index, apps.size + 1, if (action == GamepadAction.UP) -1 else 1)
+                selectedApp = apps.getOrNull(next - 1)?.let(::appKey)
+                pendingClearPackages = null
+                message = null
+            }
+            GamepadAction.B -> onDismiss()
+            // With nothing running there is no Clear all row (SharedRunningAppsList), so nothing at row 0.
+            GamepadAction.A -> if (apps.isEmpty()) Unit else if (app == null && selectedApp == null) {
+                if (clearAllJob?.isActive == true) return
+                clearAllJob = scope.launch {
+                    val targets = TaskManager.clearAllTargets(context)
+                    if (selectedApp != null) return@launch
+                    val packages = targets.map { it.packageName }.toSet()
+                    val pending = pendingClearPackages
+                    if (targets.isEmpty()) {
+                        // Every listed app is protected: say so, not "Nothing to close" (mytop-project/tracker#252).
+                        pendingClearPackages = null
+                        message = TaskManager.clearAllKeptLine(context)
+                    } else if (pending?.containsAll(packages) == false ||
+                        (pending == null && TaskPolicy.needsClearAllConfirm(targets.size))
+                    ) {
+                        pendingClearPackages = packages
+                        message = "${PressWords.againSentence}: close ${targets.size}"
+                    } else {
+                        pendingClearPackages = null
+                        message = "Closing…"
+                        val result = TaskManager.clearAll(context, targets)
+                        if (selectedApp == null) message = result.message
+                    }
+                }
+            } else if (app != null) {
+                val failure = TaskActions.bringTo(context, app.packageName, app.displayId)
+                if (failure == null) onDismiss() else message = failure
+            }
+            GamepadAction.X -> if (app != null) {
+                message = "Closing…"
+                scope.launch {
+                    val outcome = TaskManager.close(context, app.packageName)
+                    if (selectedApp == appKey(app)) {
+                        message = if (outcome is dev.droidtop.runtime.tasks.CloseOutcome.Closed) null else outcome.text
+                    }
+                    TaskManager.refresh(context)
+                }
+            }
+            GamepadAction.Y -> if (app != null) {
+                val target = TaskPolicy.otherDisplay(app.displayId, TaskManager.displayIds(context))
+                message = when {
+                    target == null -> "One screen only"
+                    else -> TaskActions.bringTo(context, app.packageName, target)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun tap(action: GamepadAction, app: RunningApp?) {
+        val key = app?.let(::appKey)
+        if (selectedApp != key) {
+            selectedApp = key
+            pendingClearPackages = null
+            message = null
+        }
+        perform(action, app)
+    }
 
     Column(
         modifier = Modifier
@@ -85,59 +154,14 @@ internal fun AppsTab(onDismiss: () -> Unit) {
             .focusRequester(focusRequester)
             .focusable()
             .onPad { press ->
-                val app = apps.getOrNull(index - 1)
-                when (press.action) {
-                    GamepadAction.UP, GamepadAction.DOWN -> {
-                        focusIndex = menuStep(index, apps.size + 1, if (press.action == GamepadAction.UP) -1 else 1)
-                        clearAllArmed = false
-                        message = null
-                    }
-                    GamepadAction.B -> onDismiss()
-                    // With nothing running there is no Clear all row (SharedRunningAppsList), so nothing at row 0.
-                    GamepadAction.A -> if (apps.isEmpty()) Unit else if (index == 0) {
-                        scope.launch {
-                            val targets = TaskManager.clearAllTargets(context)
-                            if (targets.isEmpty()) {
-                                // Every listed app is protected: say so, not "Nothing to close" (mytop-project/tracker#252).
-                                clearAllArmed = false
-                                message = TaskManager.clearAllKeptLine(context)
-                            } else if (TaskPolicy.needsClearAllConfirm(targets.size) && !clearAllArmed) {
-                                clearAllArmed = true
-                                message = "${PressWords.againSentence}: close ${targets.size}"
-                            } else {
-                                clearAllArmed = false
-                                message = "Closing…"
-                                message = TaskManager.clearAll(context, targets).message
-                            }
-                        }
-                    } else if (app != null) {
-                        val failure = TaskActions.bringTo(context, app.packageName, app.displayId)
-                        if (failure == null) onDismiss() else message = failure
-                    }
-                    GamepadAction.X -> if (app != null) {
-                        message = "Closing…"
-                        scope.launch {
-                            val outcome = TaskManager.close(context, app.packageName)
-                            message = if (outcome is dev.droidtop.runtime.tasks.CloseOutcome.Closed) null else outcome.text
-                            TaskManager.refresh(context)
-                        }
-                    }
-                    GamepadAction.Y -> if (app != null) {
-                        val target = TaskPolicy.otherDisplay(app.displayId, TaskManager.displayIds(context))
-                        message = when {
-                            target == null -> "One screen only"
-                            else -> TaskActions.bringTo(context, app.packageName, target)
-                        }
-                    }
-                    else -> Unit
-                }
+                perform(press.action, apps.getOrNull(index - 1))
                 true
             },
     ) {
         if (snapshot?.note != null && apps.isNotEmpty()) {
             Text(stringResource(R.string.limited_list), color = MenuTokens.OnSurfaceMuted, style = MaterialTheme.typography.bodySmall)
         }
-        // Scrolls, and MenuRow brings the selected row into view itself.
+        // The running-app list brings the selected control into view.
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -156,18 +180,18 @@ internal fun AppsTab(onDismiss: () -> Unit) {
             SharedRunningAppsList(
                 apps = apps,
                 displays = displays,
-                selectedIndex = index,
-                clearLabel = (if (index == 0) message else null) ?: "Clear all",
+                selectedIndex = index.takeUnless { it == 0 && selectedApp != null },
+                clearLabel = (if (selectedApp == null) message else null) ?: "Clear all",
                 rowMessage = { i -> if (i + 1 == index) message else null },
-                onClear = { focusIndex = 0; press(GamepadAction.A) },
-                onSwitch = { i, app -> focusIndex = i + 1; press(GamepadAction.A) },
-                onClose = { i, app -> focusIndex = i + 1; press(GamepadAction.X) },
-                onMove = { i, app -> focusIndex = i + 1; press(GamepadAction.Y) },
+                onClear = { tap(GamepadAction.A, null) },
+                onSwitch = { _, app -> tap(GamepadAction.A, app) },
+                onClose = { _, app -> tap(GamepadAction.X, app) },
+                onMove = { _, app -> tap(GamepadAction.Y, app) },
             )
         }
         HintRow(
             bindings = listOf(
-                HintBinding(GamepadAction.A, "Clear all") { index == 0 && apps.isNotEmpty() },
+                HintBinding(GamepadAction.A, "Clear all") { selectedApp == null && apps.isNotEmpty() },
                 HintBinding(GamepadAction.A, "Switch to") { index > 0 },
                 HintBinding(GamepadAction.X, "Close") { index > 0 },
                 HintBinding(GamepadAction.Y, "Other screen") { index > 0 && TaskManager.displayIds(context).size > 1 },
@@ -198,7 +222,19 @@ fun SharedRunningAppsList(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MenuTokens.RowSpacing)) {
         // Nothing running: no button to close nothing.
-        if (apps.isNotEmpty()) SharedTaskAction(clearLabel, selectedIndex == 0, onClear)
+        if (apps.isNotEmpty()) {
+            val clearSelected = selectedIndex == 0
+            val bringClearIntoView = remember { BringIntoViewRequester() }
+            LaunchedEffect(clearSelected) {
+                if (clearSelected) bringClearIntoView.bringIntoView()
+            }
+            SharedTaskAction(
+                clearLabel,
+                clearSelected,
+                modifier = Modifier.bringIntoViewRequester(bringClearIntoView),
+                onClick = onClear,
+            )
+        }
         apps.forEachIndexed { i, app ->
             val selected = selectedIndex == i + 1
             // The pad's cursor is virtual (the Quick Menu's index), so the scrolling column is asked to show
@@ -234,8 +270,13 @@ fun SharedRunningAppsList(
 }
 
 @Composable
-private fun SharedTaskAction(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(modifier = Modifier.padding(horizontal = 4.dp).clip(Corners.Crisp)
+private fun SharedTaskAction(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(modifier = modifier.padding(horizontal = 4.dp).clip(Corners.Crisp)
         .background(if (selected) MenuTokens.Selected else MenuTokens.CardInset)
         .padRow(onClick = onClick).heightIn(min = 48.dp).widthIn(min = 64.dp).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center) {

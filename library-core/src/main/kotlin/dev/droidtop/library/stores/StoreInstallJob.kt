@@ -68,7 +68,7 @@ object StoreInstallJob {
         val app = context.applicationContext
         PluginJobsCenter.registerNative(
             kind = KIND,
-            onCancel = { args, _ -> discard(app, args[ARG_KEY]) },
+            onCancel = { _, args, _ -> discard(app, args[ARG_KEY]) },
             download = true,
         ) { args, _, report -> execute(app, args, report) }
     }
@@ -96,6 +96,9 @@ object StoreInstallJob {
 
     private fun keyOf(entry: PluginJobsCenter.Entry): String? = PluginJobsCenter.argsOf(entry.jobId)?.get(ARG_KEY) ?: entry.resumePayload
 
+    internal fun installUnavailableReason(entry: PluginJobsCenter.Entry): String? =
+        if (entry.nativeKind == KIND) StoreLibraries.forKey(keyOf(entry))?.installUnavailableReason else null
+
     /**
      * Starts installing (or updating) the store row [key] under [root], or
      * returns the job already doing it. Null when no store owns [key]. [sizeBytes] (0 when unknown) and [automatic]
@@ -104,6 +107,7 @@ object StoreInstallJob {
      */
     fun start(context: Context, key: String, title: String, root: File, sizeBytes: Long = 0L, automatic: Boolean = false): String? {
         val store = StoreLibraries.forKey(key) ?: return null
+        if (store.installUnavailableReason != null) return null
         return PluginJobsCenter.startNative(
             context = context,
             kind = KIND,
@@ -136,6 +140,8 @@ object StoreInstallJob {
         val entry = PluginJobsCenter.entries().value.firstOrNull { it.jobId == jobId && it.nativeKind == KIND } ?: return false
         val args = PluginJobsCenter.argsOf(jobId) ?: return false
         val key = args[ARG_KEY] ?: return false
+        val store = StoreLibraries.forKey(key) ?: return false
+        if (store.installUnavailableReason != null) return false
         val root = args[ARG_ROOT]?.let(::File) ?: return false
         val app = context.applicationContext
         PluginJobsCenter.cancel(jobId)
@@ -163,6 +169,7 @@ object StoreInstallJob {
         val key = args[ARG_KEY] ?: error("This download names no game")
         val root = args[ARG_ROOT]?.let(::File) ?: error("This download names no folder")
         val store = StoreLibraries.forKey(key) ?: error("No store in this build owns $key")
+        store.installUnavailableReason?.let { error(it) }
         // The key goes in as the checkpoint at once, so the game's own
         // capsule says Downloading from the first moment, not the first byte.
         report(0, "Starting", key)

@@ -1,14 +1,21 @@
 package dev.droidtop.library.integrations
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import dev.droidtop.library.settings.CatalogScreen
+import dev.droidtop.library.settings.NoticeTone
+import dev.droidtop.library.settings.Notices
 import dev.droidtop.library.settings.PluginShellHooks
 import dev.droidtop.pluginhost.PluginEpoch
 import dev.droidtop.pluginhost.PluginModes
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +41,15 @@ object PluginHub {
             .setPackage(context.packageName)
             .putExtra(EXTRA_TOKEN, token)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (error: RuntimeException) {
+            release(token)
+            if (error !is ActivityNotFoundException && error !is SecurityException) throw error
+            Handler(Looper.getMainLooper()).post {
+                Notices.flash("Droidtop couldn't open the plugin page. Try opening it again.", tone = NoticeTone.Caution, context = context)
+            }
+        }
     }
 
     /** The page a hub activity was opened for; null when this process no longer has it (the hub then closes). */
@@ -88,6 +103,10 @@ object PluginStandardHooks : PluginShellHooks.Provider {
                         .map { it.second }
                         .filter { "app" in dev.droidtop.pluginhost.ContextActionFilter.targets(it) },
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("droidtop.plugins", "Could not refresh the launcher plugin menu", error)
             } finally {
                 refreshing.set(false)
             }

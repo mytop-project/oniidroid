@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the watchdog found wrong with a launch. */
 enum class LaunchTrouble {
@@ -150,7 +151,7 @@ internal object LaunchWatchPolicy {
      * call) before the task list ([taskList]); null when neither can say. An Enginehost launch waiting on its own
      * question (the no-sandbox warning) is open, still launching, whatever the task list shows. Pure.
      */
-    fun listed(appSays: Boolean?, taskList: Boolean?): Boolean? = appSays ?: taskList
+    inline fun listed(appSays: Boolean?, taskList: () -> Boolean?): Boolean? = appSays ?: taskList()
 
     fun leftBeforePlaying(packageName: String, trouble: LaunchTrouble): Boolean =
         packageName == EngineHost.PACKAGE_NAME && trouble == LaunchTrouble.EXITED_AT_ONCE
@@ -300,6 +301,7 @@ object LaunchWatchdog {
         val note = expectation?.advice
         expected = null
         val checkStall = retroArchCorePath != null || expectation != null
+        val session = LaunchDisplay.running.value
         job = scope.launch {
             val appName = TaskManager.appLabel(appContext, packageName) ?: packageName
             val started = System.currentTimeMillis()
@@ -340,6 +342,7 @@ object LaunchWatchdog {
                     missedBefore = missedBefore,
                     seenListed = seenListed,
                 )
+                if (!isActive) return@launch
                 missedBefore = if (listed == false) missedBefore + 1 else 0
                 if (listed == true) seenListed = true
                 when (val verdict = LaunchWatchPolicy.judge(observation)) {
@@ -349,7 +352,11 @@ object LaunchWatchdog {
                     is WatchVerdict.Trouble -> {
                         if (LaunchWatchPolicy.leftBeforePlaying(packageName, verdict.trouble)) {
                             ScanLog.write("launch watchdog: $packageName returned after $elapsed ms with nothing open: left before playing, no alert")
-                            if (LaunchDisplay.runningPackageName == packageName) LaunchDisplay.clearRunning()
+                            withContext(Dispatchers.Main.immediate) {
+                                if (LaunchDisplay.running.value === session && LaunchDisplay.runningPackageName == packageName) {
+                                    LaunchDisplay.clearRunning()
+                                }
+                            }
                             return@launch
                         }
                         ScanLog.write("launch watchdog: $packageName ${verdict.trouble} after $elapsed ms")
@@ -358,6 +365,7 @@ object LaunchWatchdog {
                         val leftOver = verdict.trouble != LaunchTrouble.NOT_RESPONDING && verdict.trouble != LaunchTrouble.STALLED &&
                             observation.freshProcess == true
                         val closed = leftOver && TaskManager.close(appContext, packageName).sessionOver
+                        if (!isActive) return@launch
                         if (leftOver) ScanLog.write("launch watchdog: $packageName left a process with no window: ${if (closed) "closed" else "could not close it"}")
                         val core = retroArchCorePath?.let { runCatching { RetroArchCores.suspect(packageName, it) }.getOrNull() }
                         alertFlow.value = LaunchAlert(
@@ -382,8 +390,11 @@ object LaunchWatchdog {
     }
 
     /** The alert's "Close it": ends the app by the task manager's one close path, and clears the alert only when that really closed it. */
-    suspend fun closeIt(context: Context, alert: LaunchAlert): CloseOutcome {
+    suspend fun closeIt(context: Context, alert: LaunchAlert): CloseOutcome? {
+        if (alertFlow.value !== alert) return null
+        val session = LaunchDisplay.running.value
         val outcome = TaskManager.close(context.applicationContext, alert.packageName)
+        if (alertFlow.value !== alert || LaunchDisplay.running.value !== session) return null
         if (outcome.sessionOver) {
             LaunchDisplay.clearRunning()
             dismiss()
@@ -392,15 +403,16 @@ object LaunchWatchdog {
     }
 
     /**
-     * The alert's "Get the core" for a stuck RetroArch launch ([LaunchAlert.retroArchCore]): closes the
-     * stuck RetroArch by the one close path, then hands the core to [RetroArchCores.ensure], which
-     * installs it without opening RetroArch where the root helper can place it, and otherwise opens
-     * RetroArch for its Core Downloader (RetroArch has no command that installs a core). Returns the
-     * line to show; null when there is nothing to say.
+     * The alert's "Open RetroArch" for a stuck RetroArch launch ([LaunchAlert.retroArchCore]): closes the
+     * stuck RetroArch through the task manager, then opens it for its Core Downloader if the core
+     * still needs setup. Returns the follow-up message when the alert has a core to check.
      */
     suspend fun getCore(context: Context, alert: LaunchAlert): String? {
+        if (alertFlow.value !== alert) return null
+        val session = LaunchDisplay.running.value
         val need = alert.retroArchCore ?: return null
         val closed = TaskManager.close(context.applicationContext, alert.packageName)
+        if (alertFlow.value !== alert || LaunchDisplay.running.value !== session) return null
         if (closed.sessionOver) LaunchDisplay.clearRunning()
         dismiss()
         return when (val outcome = RetroArchCores.ensure(context.applicationContext, need, asked = true)) {
@@ -472,7 +484,7 @@ object LaunchWatchdog {
         } else {
             null
         }
-        return LaunchWatchPolicy.listed(enginehost, snapshotListed(context, packageName))
+        return LaunchWatchPolicy.listed(enginehost) { snapshotListed(context, packageName) }
     }
 
     private suspend fun snapshotListed(context: Context, packageName: String): Boolean? {

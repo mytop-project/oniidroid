@@ -41,6 +41,7 @@ import dev.droidtop.shell.gamepad.input.menuStep
 import dev.droidtop.shell.gamepad.theme.EsDeNavigationSounds
 import dev.droidtop.shell.gamepad.theme.UiSound
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.droidtop.shell.gamepad.ShellDialog
@@ -70,17 +71,50 @@ internal fun StoreContentSheet(
     val gameId = (entry.pcInfo?.storeId ?: entry.id).substringAfter(':')
     // Bumped when a password was accepted, so the unlocked branch shows as open.
     var reload by remember { mutableIntStateOf(0) }
-    val loaded by produceState<StoreContentOptions?>(null, entry.id, reload) {
-        value = withContext(Dispatchers.IO) { runCatching { store.contentOptions(context, gameId) }.getOrNull() }
+    val loaded by produceState<Result<StoreContentOptions?>?>(null, store, gameId, reload) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                Result.success(store.contentOptions(context, gameId))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+        }
     }
-    val options = loaded
-    var choice by remember(options) { mutableStateOf(options?.let { StoreContent.current(it) }) }
-    var selected by remember { mutableIntStateOf(0) }
+    val options = loaded?.getOrNull()
+    val loadError = loaded?.exceptionOrNull()
+    var draft by remember(store, gameId) { mutableStateOf<StoreContentChoice?>(null) }
+    val choice = options?.let { draft ?: StoreContent.current(it) }
+    var selected by remember(store, gameId, options?.extras?.map { it.id }, options?.branches?.map { it.id }) {
+        mutableIntStateOf(0)
+    }
     var status by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<StoreBranch?>(null) }
 
     val rowCount = (options?.extras?.size ?: 0) + (options?.branches?.size ?: 0) + 1
+    fun <T> storeAction(work: suspend () -> Result<T>, onSuccess: (T) -> Unit) {
+        if (working) return
+        working = true
+        status = null
+        scope.launch {
+            val result = try {
+                work()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            } finally {
+                working = false
+            }
+            result.fold(onSuccess) { error ->
+                if (error is CancellationException) throw error
+                status = userFacingErrorMessage(error)
+            }
+        }
+    }
+
     fun apply() {
         val picked = choice ?: return
         val shown = options ?: return
@@ -92,32 +126,21 @@ internal fun StoreContentSheet(
             onDismiss()
             return
         }
-        working = true
-        scope.launch {
-            store.chooseContent(context, gameId, picked)
-                .onSuccess { installNeeded ->
-                    working = false
-                    onApplied(installNeeded)
-                }
-                .onFailure {
-                    working = false
-                    status = userFacingErrorMessage(it)
-                }
-        }
+        storeAction({ store.chooseContent(context, gameId, picked) }, onApplied)
     }
 
     fun press(index: Int) {
         val shown = options ?: return
         val picked = choice ?: return
-        if (working) return
+        if (working || index !in 0 until rowCount) return
         selected = index
         status = null
         val extras = shown.extras.size
         when {
-            index < extras -> choice = StoreContent.toggled(picked, shown.extras[index].id)
+            index < extras -> draft = StoreContent.toggled(picked, shown.extras[index].id)
             index < extras + shown.branches.size -> {
                 val branch = shown.branches[index - extras]
-                if (branch.locked && !branch.unlocked) asking = branch else choice = picked.copy(branchId = branch.id)
+                if (branch.locked && !branch.unlocked) asking = branch else draft = picked.copy(branchId = branch.id)
             }
             else -> apply()
         }
@@ -128,18 +151,9 @@ internal fun StoreContentSheet(
     fun unlock(branch: StoreBranch, typed: String) {
         asking = null
         if (typed.isEmpty()) return
-        working = true
-        scope.launch {
-            store.unlockBranch(context, gameId, branch.id, typed)
-                .onSuccess {
-                    working = false
-                    choice = choice?.copy(branchId = branch.id)
-                    reload++
-                }
-                .onFailure {
-                    working = false
-                    status = userFacingErrorMessage(it)
-                }
+        storeAction({ store.unlockBranch(context, gameId, branch.id, typed) }) {
+            draft = (draft ?: choice)?.copy(branchId = branch.id)
+            reload++
         }
     }
     ShellDialog(onDismissRequest = onDismiss) {
@@ -158,7 +172,7 @@ internal fun StoreContentSheet(
                             EsDeNavigationSounds.play(UiSound.MOVE)
                         }
                     }
-                    GamepadAction.A -> press(selected)
+                    GamepadAction.A -> if (loadError != null) reload++ else press(selected)
                     GamepadAction.B -> onDismiss()
                     else -> Unit
                 }
@@ -179,7 +193,16 @@ internal fun StoreContentSheet(
             val shown = options
             val picked = choice
             if (shown == null || picked == null) {
-                MenuRow(title = if (loaded == null && !working) "Reading" else "Nothing to choose")
+                when {
+                    loadError != null -> MenuRow(
+                        title = "Try again",
+                        subtitle = userFacingErrorMessage(loadError),
+                        selected = true,
+                        onClick = { reload++ },
+                    )
+                    loaded == null -> MenuRow(title = "Reading")
+                    else -> MenuRow(title = "Nothing to choose")
+                }
             } else {
                 if (shown.extras.isNotEmpty()) SectionLabel("DLC")
                 shown.extras.forEachIndexed { index, extra ->

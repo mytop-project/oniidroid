@@ -407,6 +407,9 @@ interface StoreLibrary {
      */
     suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String
 
+    /** User-facing reason when this store can list games but cannot install them here. */
+    val installUnavailableReason: String? get() = null
+
     /** After a Cancel: removes what a download that never finished left behind. An installed game is never touched. */
     suspend fun discardPartial(context: Context, gameId: String) {}
 

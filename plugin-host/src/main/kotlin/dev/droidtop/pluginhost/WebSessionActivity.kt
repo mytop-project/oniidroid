@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceResponse
 import android.webkit.WebChromeClient
@@ -23,6 +24,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
@@ -75,6 +77,7 @@ class WebSessionActivity : Activity() {
         val id = intent.getStringExtra(EXTRA_ID)
         val asked = id?.let { requests[it] }
         if (id == null || asked == null || closers[id] == null) {
+            Toast.makeText(applicationContext, R.string.browser_surface_disconnected, Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -105,6 +108,11 @@ class WebSessionActivity : Activity() {
         }
         titles.addView(location)
         bar.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val retryPage = Button(this).apply {
+            setText(R.string.browser_page_retry)
+            visibility = View.GONE
+        }
+        bar.addView(retryPage)
         val several = asked.mode == WebSessionRequest.Mode.OPEN && asked.maxDownloads > 1
         // Each button says what it does (owner, 2026-11-21: a "done" and a "close" button "that don't clearly
         // differentiate what they're supposed to do"): the one that finishes, named for its mode, and Cancel or Close.
@@ -156,15 +164,30 @@ class WebSessionActivity : Activity() {
             // that runs the check, and a kept one from an older WebView made Cloudflare ask again and again
             // (mytop-project/tracker#600). What the view ends with is kept, and droidtop's requests send that one.
             cookies.setAcceptThirdPartyCookies(this, true)
-            // What the page reports, in droidtop's log (mytop-project/tracker#600: a site's own error, such as a failed
-            // sign-in request, was otherwise invisible on a device).
+            // Keep the source and severity for diagnostics without recording text controlled by the page.
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                    Log.i(LOG_TAG, "console ${message.messageLevel()}: ${message.message()} (${NetScope.hostOf(message.sourceId().orEmpty()).orEmpty()}:${message.lineNumber()})")
+                    Log.i(LOG_TAG, "console ${message.messageLevel()} (${NetScope.hostOf(message.sourceId().orEmpty()).orEmpty()}:${message.lineNumber()})")
                     return true
                 }
             }
             webViewClient = object : WebViewClient() {
+                private var failedPage: String? = null
+
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    failedPage = null
+                    location?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+                    retryPage.visibility = View.GONE
+                    location?.text = url?.let { NetScope.hostOf(it) }.orEmpty()
+                }
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    destroyWebView(rendererGone = true)
+                    Toast.makeText(applicationContext, R.string.browser_surface_disconnected, Toast.LENGTH_LONG).show()
+                    finishWith(completed = false, download = null)
+                    return true
+                }
+
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // Only web pages: an intent:, market: or other app link never leaves droidtop from here. A store's
                     // pages, where people pay, load only over https.
@@ -173,7 +196,7 @@ class WebSessionActivity : Activity() {
                     // mytop-project/tracker#650) closes there: the host's resolvers serve the link, through the person's
                     // account or a debrid one, where its own page would build the file where no download can reach it.
                     val target = request.url.toString()
-                    if (asked.mode == WebSessionRequest.Mode.OPEN && request.isForMainFrame && scheme == "https" &&
+                    if (asked.mode == WebSessionRequest.Mode.OPEN && asked.allowHostHandoff && request.isForMainFrame && scheme == "https" &&
                         captured.isEmpty() && dev.droidtop.pluginhost.hosts.HostLinks.served(target)
                     ) {
                         Log.i(LOG_TAG, "${NetScope.hostOf(target)}: handed to droidtop's host resolvers")
@@ -187,16 +210,37 @@ class WebSessionActivity : Activity() {
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (response.statusCode >= 400) {
-                        val kind = if (request.isForMainFrame) "page" else request.requestHeaders["X-Requested-With"]?.let { "request ($it)" } ?: "request"
-                        Log.w(LOG_TAG, "$kind ${request.method} ${NetScope.hostOf(request.url.toString())}${request.url.path.orEmpty()} answered ${response.statusCode}")
+                        val kind = if (request.isForMainFrame) "page" else "request"
+                        Log.w(LOG_TAG, "$kind ${request.method} ${NetScope.hostOf(request.url.toString())} answered ${response.statusCode}")
                     }
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    Log.w(LOG_TAG, "${if (request.isForMainFrame) "page" else "request"} ${NetScope.hostOf(request.url.toString())}${request.url.path.orEmpty()} failed: ${error.description} (${error.errorCode})")
+                    if (request.isForMainFrame) {
+                        failedPage = request.url.toString()
+                        location?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                        val scheme = request.url.scheme?.lowercase()
+                        if (request.method == "GET" && (scheme == "https" || (!browse && scheme == "http"))) {
+                            val failedUrl = request.url.toString()
+                            retryPage.setOnClickListener {
+                                if (retryPage.visibility == View.VISIBLE && failedPage == failedUrl) {
+                                    retryPage.visibility = View.GONE
+                                    view.loadUrl(failedUrl)
+                                }
+                            }
+                            retryPage.visibility = View.VISIBLE
+                            location?.setText(R.string.browser_surface_page_failed)
+                        } else {
+                            retryPage.visibility = View.GONE
+                            location?.setText(R.string.browser_page_load_failed)
+                        }
+                    }
+                    val kind = if (request.isForMainFrame) "page" else "request"
+                    Log.w(LOG_TAG, "$kind ${request.method} ${NetScope.hostOf(request.url.toString())} failed (${error.errorCode})")
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
+                    if (failedPage != null && failedPage == url) return
                     location?.text = url?.let { NetScope.hostOf(it) }.orEmpty()
                     // The same probe as the hidden views', so the two can be compared in a device's log (mytop-project/tracker#783).
                     url?.let { NetScope.hostOf(it) }?.let {
@@ -264,6 +308,7 @@ class WebSessionActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            if (event.repeatCount > 0 || answered) return true
             val view = webView
             if (view != null && view.canGoBack()) {
                 view.goBack()
@@ -290,17 +335,22 @@ class WebSessionActivity : Activity() {
         // An Open view answers with everything it took; a single capture is the first of them.
         val taken = (captured + listOfNotNull(download)).distinctBy { it.url }
         id?.let { closers.remove(it)?.invoke(WebSessionResult(completed, session, taken.firstOrNull(), taken, handoff)) }
-        webView?.apply {
-            stopLoading()
-            destroy()
-        }
-        webView = null
+        destroyWebView()
         finish()
+    }
+
+    private fun destroyWebView(rendererGone: Boolean = false) {
+        val view = webView ?: return
+        webView = null
+        if (!rendererGone) view.stopLoading()
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.destroy()
     }
 
     override fun onDestroy() {
         // Gone without an answer (Android took the activity away): nothing is kept, and nothing stays in the store.
         if (!answered && isFinishing) finishWith(completed = false, download = null)
+        destroyWebView()
         super.onDestroy()
     }
 
@@ -337,7 +387,14 @@ class WebSessionActivity : Activity() {
             val app = context.applicationContext
             val shownInApp = WebViewProviders.open(context, request, sites, onClosed) {
                 // The app never took the page: droidtop's own view shows it, and the caller is answered from there.
-                if (!openOwn(app, request, sites, onClosed)) onClosed(WebSessionResult(false, null, null))
+                if (!openOwn(app, request, sites, onClosed)) {
+                    dev.droidtop.library.settings.Notices.flash(
+                        "The browser page could not open. Try opening it again.",
+                        tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                        context = app,
+                    )
+                    onClosed(WebSessionResult(false, null, null))
+                }
             }
             return shownInApp || openOwn(context, request, sites, onClosed)
         }

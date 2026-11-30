@@ -12,14 +12,14 @@ name: x86_64 graphics
 # downloaded archive.
 #
 # Moved from GameNative (by way of droidtop's former fork of it) with the
-# Windows runtime (docs/SPEC.md 9). A run on main publishes a prerelease of
+# Windows runtime (docs/SPEC.md 9). A run on unstable, the first channel a change reaches (develop is not built on push), publishes a prerelease of
 # this repository (prerelease so the app's update check, which reads this
 # repository's releases, never mistakes it for a build); the pin in the code
 # moves to a new one after a rig check.
 
 on:
   push:
-    branches: [main]
+    branches: [unstable]
     paths:
       - 'build-scripts/x86_64-lavapipe/**'
       - 'build-scripts/x86_64-venus/**'
@@ -266,7 +266,7 @@ jobs:
   release:
     needs: [build, vtest-server]
     # A hand-started run on another branch builds and checks everything but publishes nothing.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/unstable'
     runs-on: ubuntu-24.04
     # The only job that can write releases; it runs no build code.
     permissions:

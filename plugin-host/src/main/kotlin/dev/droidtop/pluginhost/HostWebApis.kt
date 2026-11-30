@@ -31,9 +31,11 @@ internal object HostWebApis {
     private fun inUse(env: BrokerEnvironment, record: PluginRecord): WebSessions.Stored? =
         DownloadSites.borrow(stored(env, record), env.sharedSites(record.manifest.id, WebSessions.declaredDomains(record.manifest.v2.permissions)))
 
-    /** [session] as a view left it, split: the plugin's own sites are its to keep; a shared site goes back to droidtop. */
+    /** Keeps browser clearance and splits renewed sign-ins between the plugin's vault and Droidtop's shared sites. */
     private fun keepAfterView(env: BrokerEnvironment, record: PluginRecord, session: WebSessions.Stored?) {
         session ?: return
+        env.vault()?.let { SiteChecks.keep(it, record.manifest.id, session) }
+        if (session.cookies.isEmpty()) return
         val shared = env.sharedSites(record.manifest.id, WebSessions.declaredDomains(record.manifest.v2.permissions))
         val own = stored(env, record)
         val borrowed = shared.keys.filter { own?.cookies?.get(it).isNullOrBlank() }
@@ -59,7 +61,7 @@ internal object HostWebApis {
     }
 
     private fun show(env: BrokerEnvironment, record: PluginRecord, request: WebSessionRequest): WebSessionResult =
-        env.webSession(request)
+        env.webSession(record.manifest.id, request)
             ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop cannot show a web view for plugins")
 
     val ops: List<HostOp> = listOf(
@@ -135,22 +137,36 @@ internal object HostWebApis {
                 // expired link is the plugin's to ask its site for again; only a page the person must act on is shown.
                 val hidden = env.hiddenWebSession(request, PluginWebAccount.expiredText(record))
                 if (hidden?.end == HiddenWebSession.End.EXPIRED) {
-                    env.vault()?.let { SiteChecks.keep(it, record.manifest.id, hidden.result.session) }
+                    keepAfterView(env, record, hidden.result.session)
                     return@HostOp JSONObject().put("captured", false).put("expired", true)
                 }
-                hidden?.takeIf { it.end == HiddenWebSession.End.PERSON }?.let { env.vault()?.let { v -> SiteChecks.keep(v, record.manifest.id, it.result.session) } }
-                val result = hidden?.takeIf { it.end != HiddenWebSession.End.PERSON }?.result ?: show(env, record, request)
-                // A browser check passed in the view clears droidtop's requests to that site too (mytop-project/tracker#600).
-                env.vault()?.let { SiteChecks.keep(it, record.manifest.id, result.session) }
-                // The site may have renewed the session while the person was there: the plugin's own sites are kept for
-                // it, a shared download site's go back to droidtop.
-                result.session?.takeIf { it.cookies.isNotEmpty() }?.let { keepAfterView(env, record, it) }
+                val result = when {
+                    hidden == null -> show(env, record, request)
+                    hidden.end == HiddenWebSession.End.PERSON -> {
+                        val session = hidden.result.session
+                        keepAfterView(env, record, session)
+                        show(env, record, request.copy(session = session ?: request.session))
+                    }
+                    else -> hidden.result
+                }
+                keepAfterView(env, record, result.session)
                 // The person followed the page to a host droidtop serves (a masked link, #650): its resolvers take it, and
                 // when none can, the view opens that host's page as it would have.
-                result.handoff?.let { link ->
-                    dev.droidtop.pluginhost.hosts.HostLinks.resolve(link)
-                        ?: show(env, record, WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.OPEN, link, domains, inUse(env, record), null, maxDownloads = max)).downloads
-                } ?: result.downloads
+                val remaining = max - result.downloads.size
+                val link = result.handoff
+                if (link == null || remaining <= 0) {
+                    result.downloads
+                } else {
+                    val handedOff = dev.droidtop.pluginhost.hosts.HostLinks.resolve(link) ?: run {
+                        val next = show(env, record, WebSessionRequest(
+                            record.manifest.label, WebSessionRequest.Mode.OPEN, link, domains, inUse(env, record), null,
+                            maxDownloads = remaining, allowHostHandoff = false,
+                        ))
+                        keepAfterView(env, record, next.session)
+                        next.downloads
+                    }
+                    result.downloads + handedOff
+                }
             }
             if (downloads.isEmpty()) return@HostOp JSONObject().put("captured", false)
             val described = downloads.take(max).map { download ->
@@ -234,6 +250,8 @@ data class WebSessionRequest(
      * (no in-page overlay), and with [doneCookie] a check stays open until the person is signed in (mytop-project/tracker#600).
      */
     val signInUrl: String? = null,
+    /** False when reopening a file host after its resolver declined the link. */
+    val allowHostHandoff: Boolean = true,
 ) {
     /**
      * A plugin's sign-in, a site's browser check passed in the plugin's session (docs/plugin-api.md 1.3

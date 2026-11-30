@@ -3,6 +3,13 @@ package dev.droidtop.pluginhost
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 
 /**
  * The install/uninstall/enable-disable/approve surface (docs/SPEC.md
@@ -23,7 +30,136 @@ object PluginStore {
     }
 
     fun dataDirFor(context: Context, pluginId: String): File =
-        File(root(context), "$pluginId/data").apply { mkdirs() }
+        dataPathFor(context, pluginId).apply { mkdirs() }
+
+    fun dataPathFor(context: Context, pluginId: String): File =
+        File(root(context), "$pluginId/data")
+
+    val storageLimits = listOf(128L, 256L, 512L, 1024L, 2048L).map { it * 1024 * 1024 }
+
+    private fun storagePreferences(context: Context) =
+        context.getSharedPreferences("plugin-storage-limits", Context.MODE_PRIVATE)
+
+    fun storageLimit(context: Context, pluginId: String): Long =
+        storagePreferences(context).getLong(pluginId, PluginDataStore.LIMIT_BYTES)
+            .takeIf { it in storageLimits } ?: PluginDataStore.LIMIT_BYTES
+
+    fun setStorageLimit(context: Context, pluginId: String, bytes: Long) {
+        require(bytes in storageLimits)
+        if (storageLimit(context, pluginId) == bytes) return
+        if (PluginJobsCenter.entries().value.any { it.pluginId == pluginId && !it.done }) {
+            throw IOException("Finish or cancel this plugin’s jobs before changing its storage limit")
+        }
+        val edit = storagePreferences(context).edit()
+        if (bytes == PluginDataStore.LIMIT_BYTES) edit.remove(pluginId) else edit.putLong(pluginId, bytes)
+        if (!edit.commit()) throw IOException("Couldn’t save the plugin’s storage limit")
+        PluginProcesses.retire(pluginId)
+    }
+
+    /** Detach only the managed cache before deleting it, so new writes can recreate it independently. */
+    fun clearCache(context: Context, pluginId: String) {
+        val data = verifiedDataPath(context, pluginId)
+        discardStorage(context, PluginDataStore.cacheRoots(data))
+    }
+
+    /** Clear the sandbox files while keeping the installed plugin and its grants. */
+    fun clearData(context: Context, pluginId: String) {
+        val data = verifiedDataPath(context, pluginId)
+        if (PluginJobsCenter.entries().value.any { it.pluginId == pluginId && !it.done }) {
+            throw IOException("Finish or cancel this plugin’s jobs before clearing its data")
+        }
+        PluginProcesses.retire(pluginId)
+        try {
+            discardStorage(context, listOf(data))
+        } finally {
+            // A request may have reopened the runtime while the old data was being detached.
+            PluginProcesses.retire(pluginId)
+        }
+    }
+
+    fun canKeepData(record: PluginRecord): Boolean =
+        record.manifest.kind != PluginKind.APP_INTERFACE &&
+            record.replacedKeySha256 == null && record.replacedOrigin == null &&
+            record.approvedKeySha256.matches(Regex("[a-fA-F0-9]{64}"))
+
+    fun backupDataKey(record: PluginRecord): String? {
+        if (!canKeepData(record)) return null
+        val identity = listOf(record.manifest.id, record.manifest.origin, record.approvedKeySha256.lowercase())
+            .joinToString("\u0000")
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return hash
+    }
+
+    private fun retainedRoot(pluginsRoot: File): File = File(pluginsRoot, ".retained-data")
+
+    private fun retainedDataPath(pluginsRoot: File, record: PluginRecord): Path =
+        File(retainedRoot(pluginsRoot), requireNotNull(backupDataKey(record))).toPath()
+
+    fun retainedDataBytes(context: Context, checkCancelled: () -> Unit): Long =
+        PluginDataStore(retainedRoot(root(context))).storageUsage(checkCancelled).totalBytes
+
+    fun clearRetainedData(context: Context) {
+        val folder = retainedRoot(File(context.filesDir.canonicalFile, "plugins"))
+        discardStorage(context, listOf(folder.toPath()))
+    }
+
+    fun stageRestoredData(context: Context, key: String, source: File) {
+        require(key.matches(Regex("[a-f0-9]{64}")))
+        val target = File(retainedRoot(root(context)), key).toPath()
+        if (!Files.notExists(target, NOFOLLOW_LINKS)) return
+        Files.createDirectories(target.parent)
+        Files.move(source.toPath(), target, ATOMIC_MOVE)
+    }
+
+    internal fun restoreRetainedData(pluginsRoot: File, record: PluginRecord) {
+        if (!canKeepData(record)) return
+        val retained = retainedDataPath(pluginsRoot, record)
+        val destination = File(pluginsRoot, "${record.manifest.id}/data").toPath()
+        if (Files.exists(retained, NOFOLLOW_LINKS) && Files.notExists(destination, NOFOLLOW_LINKS)) {
+            Files.move(retained, destination, ATOMIC_MOVE)
+        }
+    }
+
+    private fun verifiedDataPath(context: Context, pluginId: String): Path {
+        require(pluginId.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*"))) { "Invalid plugin ID" }
+        val data = dataPathFor(context, pluginId)
+        val expected = File(context.filesDir.canonicalFile, "plugins/$pluginId/data")
+        if (data.canonicalFile != expected) throw IOException("Couldn’t verify the plugin storage location")
+        return expected.toPath()
+    }
+
+    private fun discardStorage(context: Context, paths: List<Path>) {
+        val present = paths.filter { !Files.notExists(it, NOFOLLOW_LINKS) }
+        if (present.isEmpty()) return
+        if (present.any { it.parent.toFile().canonicalFile != it.parent.toFile() }) {
+            throw IOException("Couldn’t verify the plugin storage location")
+        }
+
+        val quarantine = Files.createTempDirectory(context.cacheDir.toPath(), "plugin-storage-")
+        var moveFailure: IOException? = null
+        try {
+            present.forEachIndexed { index, path ->
+                Files.move(path, quarantine.resolve(index.toString()), ATOMIC_MOVE)
+            }
+        } catch (e: IOException) {
+            moveFailure = e
+        }
+        Files.walkFileTree(quarantine, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: java.nio.file.attribute.BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) throw exc
+                Files.deleteIfExists(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+        moveFailure?.let { throw it }
+    }
 
     /** The folder [record]'s version runs from ([PluginBundleInstaller.installedDir]); what it was verified against. */
     fun payloadDirFor(context: Context, record: PluginRecord): File = PluginBundleInstaller.installedDir(root(context), record)
@@ -243,12 +379,29 @@ object PluginStore {
     @Volatile var onUninstalled: (context: Context, pluginId: String) -> Unit = { _, _ -> }
 
     /** Removes the plugin, its data and its grants; its activity ring is kept 7 days and marked removed (docs/plugin-api.md 1.5, 4.6). */
-    fun uninstall(context: Context, pluginId: String) {
+    fun uninstall(context: Context, pluginId: String, keepData: Boolean = false) {
+        val pluginsRoot = root(context)
+        if (keepData) {
+            val record = PluginBundleInstaller.readRecord(pluginsRoot, pluginId)
+                ?.takeIf(::canKeepData) ?: throw IOException("This plugin’s data cannot be kept for reinstall")
+            if (PluginJobsCenter.entries().value.any { it.pluginId == pluginId && !it.done }) {
+                throw IOException("Finish or cancel this plugin’s jobs before uninstalling it")
+            }
+            val data = verifiedDataPath(context, pluginId)
+            val retained = retainedDataPath(pluginsRoot, record)
+            PluginProcesses.retire(pluginId)
+            if (Files.exists(data, NOFOLLOW_LINKS)) {
+                Files.createDirectories(retained.parent)
+                if (!Files.notExists(retained, NOFOLLOW_LINKS)) throw IOException("A retained copy already exists for this plugin")
+                Files.move(data, retained, ATOMIC_MOVE)
+            }
+        }
         runCatching { onUninstalled(context, pluginId) }
         val audit = PluginAudit.forContext(context)
         audit.markRemoved(pluginId)
         audit.purgeExpired()
         PluginGrants.forContext(context).delete(pluginId)
+        storagePreferences(context).edit().remove(pluginId).apply()
         // Its secrets and their key go with it (docs/plugin-api.md 3 G1), and so do the files it was handed (D4).
         PluginVault.forContext(context).clear(pluginId)
         PluginFileTokens.forPluginsRoot(root(context)).delete(pluginId)

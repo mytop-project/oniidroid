@@ -30,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,8 @@ import dev.droidtop.library.settings.ChoiceItem
 import dev.droidtop.library.settings.NestedScreenItem
 import dev.droidtop.library.settings.NoticeItem
 import dev.droidtop.library.settings.NoticeTone
+import dev.droidtop.library.settings.Notices
+import dev.droidtop.runtime.FailureText
 import dev.droidtop.library.settings.SliderItem
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.FolderPickItem
@@ -54,6 +58,7 @@ import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.library.settings.confirmText
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.QuickTiles
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -221,7 +226,15 @@ internal fun CompanionCatalogItems(
                 is SliderItem -> CatalogSliderRow(item, onChanged)
                 is ToggleItem -> CatalogToggleRow(item, onChanged)
                 is ChoiceItem -> CatalogChoiceRow(item, onChanged)
-                is NestedScreenItem -> CatalogRow(item.title, item.subtitle, null, iconFile = item.iconFile, progress = item.progress, look = item.progressLook, statusMark = item.statusMark) { nested = item.resolve() }
+                is NestedScreenItem -> CatalogRow(
+                    item.title,
+                    item.subtitle,
+                    item.valueLabel?.invoke(context),
+                    iconFile = item.iconFile,
+                    progress = item.progress,
+                    look = item.progressLook,
+                    statusMark = item.statusMark,
+                ) { nested = item.resolve() }
                 is ActionItem, is AsyncActionItem -> CatalogActionRow(item, onChanged, asks(item))
                 is NoticeItem -> CompanionNotice(item, onChanged, onOpen = { nested = it })
                 // A page's header and bar (docs/SPEC.md 7k, "Page anatomy"): the shared pieces, touch only.
@@ -294,22 +307,31 @@ internal fun CompanionNestedScreen(
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (resumedOnce) version++ else resumedOnce = true
     }
-    val groups by produceState<List<dev.droidtop.library.settings.CatalogGroup>?>(null, screen, version) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val groups = screen.groups(context)
-                // A strip page (Updates' views) is drawn as its top and its first view, All, until the companion
-                // has the strip (mytop-project/tracker#786 S2a2): every view in a row would list each item twice.
-                val shown = if (screen.layout == dev.droidtop.library.settings.CatalogLayout.STRIP) {
-                    val top = groups.filter { it.id == dev.droidtop.library.settings.CatalogPage.TOP_GROUP_ID }
-                    top + groups.filterNot { it.id == dev.droidtop.library.settings.CatalogPage.TOP_GROUP_ID }.take(1)
-                } else {
-                    groups
+    val loaded by androidx.compose.runtime.key(screen.id) {
+        produceState<Result<List<dev.droidtop.library.settings.CatalogGroup>>?>(null, screen, version) {
+            if (value?.isFailure == true) value = null
+            value = withContext(Dispatchers.IO) {
+                try {
+                    val groups = screen.groups(context)
+                    // A strip page (Updates' views) is drawn as its top and its first view, All, until the companion
+                    // has the strip (mytop-project/tracker#786 S2a2): every view in a row would list each item twice.
+                    val shown = if (screen.layout == dev.droidtop.library.settings.CatalogLayout.STRIP) {
+                        val top = groups.filter { it.id == dev.droidtop.library.settings.CatalogPage.TOP_GROUP_ID }
+                        top + groups.filterNot { it.id == dev.droidtop.library.settings.CatalogPage.TOP_GROUP_ID }.take(1)
+                    } else {
+                        groups
+                    }
+                    Result.success(shown)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("CompanionCatalog", "Could not load catalog screen ${screen.id}", failure)
+                    Result.failure(failure)
                 }
-                shown
-            }.getOrDefault(emptyList())
+            }
         }
     }
+    val groups = loaded?.getOrNull()
     val items = groups?.flatMap { it.items }
     val headings = remember(groups) { companionHeadings(groups.orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -328,7 +350,17 @@ internal fun CompanionNestedScreen(
         lead?.let { CompanionNote(it) }
         val list = items
         CompositionLocalProvider(LocalOneLineSubtitles provides screen.panel) {
-            if (list == null) CompanionNote("Reading…") else CompanionCatalogItems(list, onChanged = { version++; onChanged() }, asks = asks, headings = headings)
+            when {
+                loaded?.isFailure == true -> {
+                    CompanionNote("Couldn’t load this page.")
+                    CompanionPill("Try again", onClick = { version++ })
+                }
+                list == null -> CompanionNote("Reading…")
+                list.isEmpty() -> CompanionNote("Nothing to show here yet.")
+                else -> androidx.compose.runtime.key(screen.id) {
+                    CompanionCatalogItems(list, onChanged = { version++; onChanged() }, asks = asks, headings = headings)
+                }
+            }
         }
     }
 }
@@ -351,6 +383,7 @@ private fun CatalogRow(
     statusMark: dev.droidtop.library.settings.StatusMark? = null,
     // An on/off state (ActionItem.state), drawn as the switch a toggle row draws, not said (mytop-project/tracker#738).
     switchOn: Boolean? = null,
+    announceValue: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -373,7 +406,14 @@ private fun CatalogRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = if (look != null && look != dev.droidtop.library.settings.JobLook.LEVEL) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (progress == null && look != null) dev.droidtop.ui.shared.JobMark(look, companionJobColors(), Modifier.padding(start = 8.dp))
                 if (statusMark != null) dev.droidtop.ui.shared.StatusGlyph(statusMark, MaterialTheme.colorScheme.primary, Modifier.padding(start = 8.dp))
             }
@@ -402,7 +442,14 @@ private fun CatalogRow(
                 )
             } else {
                 // One value colour with the shell's rows (tracker#515): muted, not the accent, which is for what acts.
-                Text(value, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+                Text(
+                    value,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp).then(
+                        if (announceValue) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                    ),
+                )
             }
         }
         if (switchOn != null) Switch(checked = switchOn, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
@@ -456,15 +503,30 @@ private fun CatalogToggleRow(item: ToggleItem, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var on by remember(item) { mutableStateOf(item.current) }
+    var saving by remember(item.id) { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(8.dp))
-            .toggleable(value = on, role = Role.Switch) { next ->
-                on = next
-                scope.launch { item.onToggle(context, next); onChanged() }
+            .toggleable(value = on, enabled = !saving, role = Role.Switch) { next ->
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            item.onToggle(context, next)
+                            on = next
+                            onChanged()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Notices.flash(FailureText.of("Settings", error), tone = NoticeTone.Caution, context = context)
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
             }
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
@@ -472,7 +534,7 @@ private fun CatalogToggleRow(item: ToggleItem, onChanged: () -> Unit) {
             Text(item.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             if (!item.subtitle.isNullOrBlank()) RowSubtitle(item.subtitle!!)
         }
-        Switch(checked = on, onCheckedChange = null)
+        Switch(checked = on, onCheckedChange = null, enabled = !saving)
     }
 }
 
@@ -509,21 +571,39 @@ private fun CatalogActionRow(item: CatalogItem, onChanged: () -> Unit, asksFirst
     // nothing at all (rig, build 1809). The gamepad's Settings keeps statusById the same way.
     var status by remember(item.id) { mutableStateOf<String?>(null) }
     var asking by remember(item.id) { mutableStateOf(false) }
+    var running by remember(item.id) { mutableStateOf(false) }
     val state = (item as? ActionItem)?.state
     val value = status ?: item.value
     fun run() {
+        if (running) return
         asking = false
         when (item) {
             is ActionItem -> { item.run(context); onChanged() }
-            is AsyncActionItem -> scope.launch {
+            is AsyncActionItem -> {
+                running = true
                 status = "Working…"
-                status = withContext(Dispatchers.IO) { item.run(context) { line -> status = line } }.ifBlank { null }
-                onChanged()
+                scope.launch {
+                    try {
+                        status = withContext(Dispatchers.IO) { item.run(context) { line -> status = line } }.ifBlank { null }
+                        onChanged()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        status = FailureText.of("Settings", error)
+                    } finally {
+                        running = false
+                    }
+                }
             }
             else -> Unit
         }
     }
-    CatalogRow(item.title, item.subtitle, value, progress = item.progress, look = item.progressLook, statusMark = item.statusMark, switchOn = state) { if (asksFirst) asking = true else run() }
+    CatalogRow(
+        item.title, item.subtitle, value,
+        progress = item.progress, look = item.progressLook, statusMark = item.statusMark, switchOn = state,
+        announceValue = status != null,
+        onClick = if (running) null else { { if (asksFirst) asking = true else run() } },
+    )
     if (asking) {
         CompanionAsk(item.confirmText ?: "${item.title}?", "Cancel", item.title, onSafe = { asking = false }, onAction = { run() })
     }

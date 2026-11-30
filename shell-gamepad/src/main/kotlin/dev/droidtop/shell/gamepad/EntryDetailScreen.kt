@@ -1,7 +1,13 @@
 package dev.droidtop.shell.gamepad
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -98,6 +104,7 @@ internal fun EntryDetailScreen(
     val kind = PageKind.of(entry)
 
     var editingMetadata by remember(entry.id) { mutableStateOf(false) }
+    var savingEmulator by remember(entry.id) { mutableStateOf(false) }
     var viewingMedia by remember(entry.id) { mutableStateOf(false) }
     var pickingMatch by remember(entry.id) { mutableStateOf(false) }
     var editingCollections by remember(entry.id) { mutableStateOf(false) }
@@ -106,6 +113,24 @@ internal fun EntryDetailScreen(
     // An app's update while it runs: its line on the Update row; the facts are read again once it ends.
     var appUpdateStatus by remember(entry.id) { mutableStateOf<String?>(null) }
     var appFactsToken by remember(entry.id) { mutableIntStateOf(0) }
+    if (isApp) {
+        DisposableEffect(context, entry.id) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.data?.schemeSpecificPart == entry.id) appFactsToken++
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+            context.registerReceiver(receiver, filter)
+            onDispose { context.unregisterReceiver(receiver) }
+        }
+    }
     // The star shows the press at once; the list learns it through [onEntryChanged].
     var favourite by remember(entry.id, entry.favorite) { mutableStateOf(entry.favorite) }
     val shown = if (favourite == entry.favorite) entry else entry.copy(favorite = favourite)
@@ -251,7 +276,14 @@ internal fun EntryDetailScreen(
             update = if (isApp) app?.availableUpdate else entry.availableUpdate,
         )
     }
-    val strip = remember(entry, emulator, app) { factsStrip(entry, folderSizeBytes = null, installedVersion = app?.version, runsWith = emulator?.name) }
+    val strip = remember(entry, isApp, emulator, app) {
+        factsStrip(
+            entry,
+            folderSizeBytes = null,
+            installedVersion = app?.version,
+            runsWith = if (isApp) NativeAppLaunch.RUNNER else emulator?.name,
+        )
+    }
 
     // The console scrape, for this one game (docs/SPEC.md 7h): its line is the Scrape row's while it runs, and what
     // it said is a flash.
@@ -330,24 +362,72 @@ internal fun EntryDetailScreen(
     val emulatorChoices = emulators?.takeIf { isRomEntry && GameEmulatorChoice.offered(it) }
         ?.let { GameEmulatorChoice.options(it, entry.altEmulator) }
         ?.takeIf { it.size > 1 }
+    val peerRevision by dev.droidtop.library.computers.ComputerLibrary.changes.collectAsState()
+    val appStreams by key(entry.id, peerRevision) {
+        produceState(emptyList<Pair<dev.droidtop.net.peer.Computer, String>>(), entry) {
+            if (isApp) value = withContext(Dispatchers.IO) {
+                dev.droidtop.shell.gamepad.pc.HowItRuns.streamSources(context, entry)
+            }
+        }
+    }
+    var streamingApp by remember(entry.id) { mutableStateOf(false) }
 
     GamePageFrame(
         entry = shown,
-        play = play,
+        play = if (savingEmulator) play.copy(detail = "Saving emulator choice…", pressable = false) else play,
         runWithRows = emulatorChoices?.let { options ->
             { close ->
-                options.map { option ->
+                if (savingEmulator) listOf(ActionRow("Saving emulator choice…", onSelect = null))
+                else options.map { option ->
                     ActionRow(option.label + if (option.current) " (current)" else "", option.detail) {
+                        if (savingEmulator) return@ActionRow
                         close()
                         if (!option.current) {
+                            savingEmulator = true
                             scope.launch {
-                                if (GameEmulatorChoice.save(library, entry, option.id)) onEntryChanged(entry.copy(altEmulator = option.id))
+                                try {
+                                    if (GameEmulatorChoice.save(library, entry, option.id)) {
+                                        onEntryChanged(entry.copy(altEmulator = option.id))
+                                    } else {
+                                        Notices.flash("Couldn’t save the emulator choice. Try again.", tone = NoticeTone.Caution, context = context)
+                                    }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    Notices.flash(
+                                        "Couldn’t save the emulator choice. ${userFacingErrorMessage(failure)}",
+                                        tone = NoticeTone.Caution,
+                                        context = context,
+                                    )
+                                } finally {
+                                    savingEmulator = false
+                                }
                             }
                         }
                     }
                 }
             }
-        },
+        } ?: if (appStreams.isNotEmpty()) {
+            { close ->
+                dev.droidtop.shell.gamepad.pc.streamLaunchRows(context, entry, appStreams, launch = { run ->
+                    if (!streamingApp) {
+                        streamingApp = true
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) { run() }
+                                Notices.flash(result, context = context)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                Notices.flash(userFacingErrorMessage(failure), tone = NoticeTone.Caution, context = context)
+                            } finally {
+                                streamingApp = false
+                            }
+                        }
+                    }
+                }, close = close)
+            }
+        } else null,
         statuses = statuses,
         strip = strip,
         rowsByTab = rowsByTab,
@@ -409,7 +489,7 @@ internal fun EntryDetailScreen(
             ) + if (isApp) appOptionRows(close) else emptyList()
         },
         // The frame's pad A/X path also invokes this callback; a disabled touch chip alone is not a launch gate.
-        onPrimary = { if (play.pressable) onLaunch() },
+        onPrimary = { if (play.pressable && !savingEmulator) onLaunch() },
         onToggleFavorite = {
             scope.launch {
                 // Null is a kind with no favourite of its own: no sound, nothing changes.

@@ -223,7 +223,15 @@ object DroidtopWideSettings {
                             title = "Back up droidtop",
                             mimeType = "application/zip",
                             createName = "droidtop-backup.zip",
-                            onPicked = ::writeBackup,
+                            onPicked = { ctx, uri -> writeBackup(ctx, uri) },
+                        ),
+                        DocumentPickItem(
+                            id = "pref_global_backup_with_plugin_data",
+                            title = "Back up droidtop with plugin data",
+                            subtitle = "Includes saved files from supported signed plugins. These files may contain credentials.",
+                            mimeType = "application/zip",
+                            createName = "droidtop-backup-with-plugin-data.zip",
+                            onPicked = { ctx, uri -> writeBackup(ctx, uri, includePluginData = true) },
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore",
@@ -232,6 +240,16 @@ object DroidtopWideSettings {
                             mimeType = "*/*",
                             confirmTitle = "Replace this device's library data with the backup's?",
                             onPicked = ::readBackup,
+                        ),
+                        DocumentPickItem(
+                            id = "pref_global_restore_with_plugin_data",
+                            title = "Restore droidtop with plugin data",
+                            subtitle = "Keeps plugin files for reinstalling the matching signed plugins",
+                            mimeType = "*/*",
+                            confirmTitle = "Restore library and plugin data from a backup you trust?",
+                            onPicked = { ctx, uri ->
+                                readBackupFrom(ctx, includePluginData = true) { ctx.contentResolver.openInputStream(uri) }
+                            },
                         ),
                     ) + shareBackupRows(context),
                 ),
@@ -759,8 +777,8 @@ object DroidtopWideSettings {
      * JSON. Not a device backup: the scan cache, downloaded themes and
      * folder grants are separate state, and grants need consent again.
      */
-    private fun writeBackup(context: Context, uri: Uri): String = runCatching {
-        DroidtopBackup.write(context, uri, settingsJson(context))
+    private fun writeBackup(context: Context, uri: Uri, includePluginData: Boolean = false): String = runCatching {
+        DroidtopBackup.write(context, uri, settingsJson(context), includePluginData)
     }.getOrElse {
         android.util.Log.w("droidtop.settings", "Backup failed", it)
         "Backup failed. Check there is space left on the storage you chose and try again."
@@ -807,11 +825,16 @@ object DroidtopWideSettings {
     private fun readBackup(context: Context, uri: Uri): String = readBackupFrom(context) { context.contentResolver.openInputStream(uri) }
 
     /** [readBackup] from whatever [open] opens anew each time it is called: a picked file, or a file fetched from a share. */
-    private fun readBackupFrom(context: Context, open: () -> java.io.InputStream?): String = runCatching {
+    private fun readBackupFrom(
+        context: Context,
+        includePluginData: Boolean = false,
+        open: () -> java.io.InputStream?,
+    ): String = runCatching {
         val head = open()?.use { stream -> ByteArray(2).also { stream.read(it) } }
             ?: error("the file could not be opened")
         if (head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
-            val staged = open()?.use { DroidtopBackup.stage(context, it) } ?: error("the file could not be opened")
+            val staged = open()?.use { DroidtopBackup.stage(context, it, includePluginData) }
+                ?: error("the file could not be opened")
             staged.settings?.let { applySettings(context, it) }
             val plugins = if (staged.plugins.isEmpty()) "" else
                 " Reinstall these plugins from Plugins: ${staged.plugins.joinToString(", ")}."

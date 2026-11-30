@@ -231,6 +231,16 @@ interface RomDao {
     @Query("UPDATE game_metadata SET favorite = :favorite WHERE id = :id")
     suspend fun updateFavorite(id: String, favorite: Boolean): Int
 
+    @Query("UPDATE game_metadata SET alt_emulator = :choice WHERE id = :id")
+    suspend fun updateEmulatorChoice(id: String, choice: String?): Int
+
+    @androidx.room.Transaction
+    suspend fun setEmulatorChoice(id: String, choice: String?) {
+        if (updateEmulatorChoice(id, choice) == 0) {
+            upsertGameMetadata(GameMetadataEntity(id = id, altEmulator = choice))
+        }
+    }
+
     /**
      * Real, user-driven favorite toggle -- previously nothing in droidtop
      * ever set `favorite = true` anywhere (confirmed by grep before

@@ -38,6 +38,20 @@ internal object StoreFiles {
         return candidate
     }
 
+    /** Reserves a new directory without taking ownership of an existing folder, even an empty one. */
+    fun reserveFolder(root: File, title: String, fallback: String): File {
+        val name = folderName(title, fallback)
+        var number = 1
+        while (true) {
+            val candidate = File(root, if (number == 1) name else "$name ($number)")
+            try {
+                return java.nio.file.Files.createDirectory(candidate.toPath()).toFile()
+            } catch (_: java.nio.file.FileAlreadyExistsException) {
+                number++
+            }
+        }
+    }
+
     /**
      * [relativePath] under [baseDir] matched case-insensitively segment by
      * segment, the way Windows reads a path a store's file list names, or

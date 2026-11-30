@@ -20,6 +20,11 @@
     <string name="page_not_in_build">This page is not available in this build.</string>
     <string name="windows_setup_title">Windows games need a one-time download</string>
     <string name="no_games_match_view">No games match this view</string>
+    <string name="pc_clear_view_filters">Clear filters</string>
+    <string name="no_kids_games">No games marked for kids</string>
+    <string name="no_kids_pc_games">No PC games marked for kids</string>
+    <string name="home_no_games_yet">No games yet</string>
+    <string name="pc_no_games_yet">No PC games yet</string>
     <string name="run_with_wine_instead">Run with Wine instead</string>
     <string name="run_with_wine_instead_detail">Play it as a Windows game</string>
     <string name="shelves_empty">Nothing on the shelves yet</string>
@@ -44,6 +49,7 @@
     <string name="guides_none_in_folder">None in the game\'s folder</string>
     <string name="guide_unreadable">Couldn\'t read this guide.</string>
     <string name="guide_opening_page">Opening the page</string>
+    <string name="guide_empty">This guide has no text.</string>
     <string name="guide_pdf_heading">%1$s  ·  page %2$d of %3$d</string>
     <string name="guide_notes">Notes</string>
     <string name="guide_notes_none">None yet</string>
@@ -176,5 +182,8 @@
     <string name="gamepad_keep_these_saves">Keep these saves</string>
     <string name="gamepad_bringing_back">Bringing back…</string>
     <string name="gamepad_kept_copy_files_x">%1$d files from a settled conflict</string>
+    <string name="gamepad_kept_copy_archive_x">Saved during sync with %1$s</string>
     <string name="gamepad_app_update_key_differs">From %1$s, different key: Android refuses it</string>
+    <string name="launch_alert_applying_fix">Working…</string>
+    <string name="record_control_working">Working…</string>
 </resources>

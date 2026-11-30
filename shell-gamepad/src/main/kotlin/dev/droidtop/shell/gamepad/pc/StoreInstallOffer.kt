@@ -39,6 +39,7 @@ import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.menuMove
 import dev.droidtop.shell.gamepad.selectionFrame
 import dev.droidtop.shell.gamepad.input.GamepadAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.droidtop.shell.gamepad.ShellDialog
@@ -89,18 +90,35 @@ internal fun StoreInstallOfferSheet(
     val own = entry.ownStore() != null
     // null until the folders are read, so "no game folder yet" is never
     // drawn for the frame before the list arrives.
-    val read by produceState<List<InstallVolume>?>(null, entry.id) {
-        value = if (own) withContext(Dispatchers.IO) { installVolumes(context) } else emptyList()
+    var folderRetry by remember(offer) { mutableIntStateOf(0) }
+    val read by produceState<Result<List<InstallVolume>>?>(null, offer, folderRetry) {
+        value = null
+        value = try {
+            Result.success(if (own) withContext(Dispatchers.IO) { installVolumes(context) } else emptyList())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
-    val places = read.orEmpty()
-    // "DLC and versions" is offered when the store has anything to choose for this game (read off the main thread).
+    val places = read?.getOrNull().orEmpty()
+    val folderReadFailed = read?.isFailure == true
+    val readingFolders = own && read == null
+    // Keep the picker reachable after a failed lookup so it can show the error and offer a retry.
     val contentStore = entry.ownStore()
-    val hasContent by produceState(false, entry.id) {
+    val canOpenContent by produceState(false, entry.id, contentStore) {
         value = contentStore != null && withContext(Dispatchers.IO) {
-            runCatching { contentStore.contentOptions(context, (entry.pcInfo?.storeId ?: entry.id).substringAfter(':')) }.getOrNull()
-        } != null
+            try {
+                contentStore.contentOptions(context, (entry.pcInfo?.storeId ?: entry.id).substringAfter(':')) != null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                true
+            }
+        }
     }
     var contentOpen by remember(offer) { mutableStateOf(false) }
+    var proceeded by remember(offer) { mutableStateOf(false) }
     val rememberedPath = if (store.isNotEmpty()) StoreInstallVolumePrefs.remembered(context, store) else null
     // The folder the install would go to now: the remembered one when it
     // is still one of the person's game folders, otherwise the first.
@@ -110,8 +128,8 @@ internal fun StoreInstallOfferSheet(
     var selected by remember(offer) { mutableIntStateOf(0) }
     // A folder row each (Steam: one "Open the store's screen" row; no game
     // folder: none), and "Not now" last: every A press is progress.
-    val choices = if (own) places.size else 1
-    val rows = choices + (if (hasContent) 1 else 0) + 1
+    val choices = if (own && !folderReadFailed) places.size else 1
+    val rows = choices + (if (canOpenContent) 1 else 0) + 1
     LaunchedEffect(rows) { selected = selected.coerceIn(0, rows - 1) }
     // The cursor starts on the folder the install would go to, whatever
     // the remembered choice is; once the folders are read it is the
@@ -119,16 +137,22 @@ internal fun StoreInstallOfferSheet(
     LaunchedEffect(places) { if (places.isNotEmpty()) selected = current }
 
     fun pick(index: Int) {
+        if (proceeded || contentOpen || index !in 0 until rows) return
         when {
-            !own && index == 0 -> onProceed(offer, "")
+            !own && index == 0 -> {
+                proceeded = true
+                onProceed(offer, "")
+            }
+            folderReadFailed && index == 0 -> folderRetry++
             own && index < places.size -> {
                 val place = places[index]
                 if (store.isNotEmpty() && place.path != rememberedPath) {
                     StoreInstallVolumePrefs.remember(context, store, place.path)
                 }
+                proceeded = true
                 onProceed(offer, place.path)
             }
-            hasContent && index == choices -> contentOpen = true
+            canOpenContent && index == choices -> contentOpen = true
             else -> onDismiss()
         }
     }
@@ -150,7 +174,9 @@ internal fun StoreInstallOfferSheet(
             onPad = { press ->
                 when (press.action) {
                     GamepadAction.UP, GamepadAction.DOWN -> selected = menuMove(selected, rows, press)
-                    GamepadAction.A -> pick(selected)
+                    GamepadAction.A -> {
+                        if (selected in 0 until rows && (!readingFolders || selected != rows - 1)) pick(selected)
+                    }
                     GamepadAction.B -> onDismiss()
                     else -> Unit
                 }
@@ -163,7 +189,11 @@ internal fun StoreInstallOfferSheet(
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                if (own) "A picks the game folder it installs to · B cancels" else "A opens the store's screen · B cancels",
+                when {
+                    readingFolders -> "Reading game folders… · B cancels"
+                    own -> "A picks the game folder it installs to · B cancels"
+                    else -> "A opens the store's screen · B cancels"
+                },
                 color = MenuTokens.OnSurfaceMuted,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
@@ -177,6 +207,7 @@ internal fun StoreInstallOfferSheet(
                     formatSize = formatSize,
                 )
                 read == null -> emptyList()
+                folderReadFailed -> listOf("Couldn’t read the game folders. Check that storage is available.")
                 place == null -> listOf(NO_GAME_FOLDER_LINE)
                 else -> storeInstallOfferLines(
                     update = offer.stage == StoreStage.UPDATE,
@@ -199,6 +230,8 @@ internal fun StoreInstallOfferSheet(
                     selected = selected == 0,
                     action = { pick(0) },
                 )
+            } else if (folderReadFailed) {
+                volumeRow(text = "Retry game folders", selected = selected == 0, action = { pick(0) })
             } else {
                 places.forEachIndexed { index, folder ->
                     val marker = if (index == current) " · current" else ""
@@ -210,7 +243,7 @@ internal fun StoreInstallOfferSheet(
                     )
                 }
             }
-            if (hasContent) {
+            if (canOpenContent) {
                 volumeRow(
                     text = "DLC and versions",
                     selected = selected == choices,

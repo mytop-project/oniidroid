@@ -29,9 +29,9 @@ object WirelessPairing {
 
     /** Opens Wireless debugging in Developer options and posts the notification the code is typed into. */
     fun start(context: Context): String {
-        if (!canNotify(context)) return "Allow droidtop's notifications first: the code is typed into one"
-        notify(context, "Pair with wireless debugging", "In Wireless debugging, tap Pair device with pairing code, then reply here with the six digits", withReply = true)
+        if (!canNotify(context)) return "Allow droidtop's Wireless debugging notifications first so you can enter the code"
         if (!openDeveloperOptions(context)) return "Turn on Developer options first: Settings > About > tap Build number seven times"
+        notify(context, "Pair with wireless debugging", "In Wireless debugging, tap Pair device with pairing code, then reply here with the six digits", withReply = true)
         // Over Settings, a guide the pad can reach takes the code too (mytop-project/tracker#363).
         return if (PairingGuide.show(context)) "Type the code into droidtop's guide over Settings, or reply to its notification"
         else "Reply to droidtop's notification with the code"
@@ -53,9 +53,14 @@ object WirelessPairing {
         notify(context.applicationContext, "Paired with wireless debugging", "droidtop can now use it while Wireless debugging is on", withReply = false)
     }
 
-    private fun canNotify(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    private fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     private fun notify(context: Context, title: String, text: String, withReply: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return

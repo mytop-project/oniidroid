@@ -26,6 +26,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,11 +83,13 @@ internal object StorageCatalog {
     fun screen() = CatalogScreen(
         id = SCREEN_ID,
         title = "Storage",
-        subtitle = "What your games take, and how much room is left",
+        subtitle = "What your games and plugins take, and how much room is left",
         groups = { context -> groups(context) },
         // The search index must not read every store's tables for rows that are only data.
         indexGroups = { emptyList() },
-        live = sizesChanged,
+        live = combine(sizesChanged, pluginStorageUpdates) { folderVersion, pluginVersion ->
+            folderVersion to pluginVersion
+        },
         onLeave = {
             measuring?.cancel()
             measuring = null
@@ -212,6 +215,7 @@ internal object StorageCatalog {
         )
         listOfNotNull(
             CatalogGroup("storage_space", "Room left", space),
+            pluginStorageGroup(context),
             CatalogGroup("storage_retro", "Retro", retro).takeIf { retro.isNotEmpty() },
         ) + pc.ifEmpty {
             listOf(CatalogGroup("storage_none", "PC", listOf(ActionItem("storage_nothing", "No PC games installed yet"))))

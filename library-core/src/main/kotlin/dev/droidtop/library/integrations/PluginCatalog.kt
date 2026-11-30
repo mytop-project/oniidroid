@@ -22,7 +22,10 @@ import dev.droidtop.shared.trust.Sha256
 import dev.droidtop.shared.version.Versions
 import java.io.File
 import kotlin.math.sign
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -113,15 +116,21 @@ object PluginCatalog {
         }
 
     /** What a catalog screen shows: the cache when it is recent, otherwise a fresh fetch; a failed fetch falls back to the cache and the [Load.note] says so. Never throws. */
-    suspend fun currentIndex(context: Context, source: PluginCatalogSource = PluginCatalogSources.OFFICIAL): Load = withContext(Dispatchers.IO) {
+    suspend fun currentIndex(
+        context: Context,
+        source: PluginCatalogSource = PluginCatalogSources.OFFICIAL,
+        refreshStale: Boolean = true,
+    ): Load = withContext(Dispatchers.IO) {
         val cached = lastGoodIndex(context, source)
         val stale = cached == null ||
             System.currentTimeMillis() - cacheFile(context, source).lastModified() >= REFETCH_AFTER_MS
-        if (!stale) return@withContext Load(cached, null)
+        if (!stale || (cached != null && !refreshStale)) return@withContext Load(cached, null)
         try {
             Load(fetchAndCache(context, source), null)
         } catch (failure: NotPublished) {
             Load(cached, null, published = cached != null)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             Load(
                 cached,
@@ -151,15 +160,17 @@ object PluginCatalog {
      */
     suspend fun refresh(context: Context, source: PluginCatalogSource = PluginCatalogSources.OFFICIAL): String = withContext(Dispatchers.IO) {
         try {
-            val parsed = fetchAndCache(context, source)
+            fetchAndCache(context, source)
             noteRefresh(context, source, null)
             "Up to date"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             // Kept for Updates (mytop-project/tracker#882): a catalog refused on every check left its plugins at the copy
             // fetched before, and Updates showed no row and no reason. A plain "no network" is not worth a row.
             if (failure !is NotPublished && failure !is java.io.IOException) noteRefresh(context, source, describe(failure))
             if (lastGoodIndex(context, source) != null) {
-                "Couldn't refresh: ${describe(failure)}"
+                "Couldn't refresh: ${describe(failure)}. Showing the last saved catalog."
             } else if (failure is NotPublished) {
                 "Nothing published yet"
             } else {
@@ -414,9 +425,12 @@ object PluginCatalog {
         // the transfer itself is one resumable download job in "Downloads and installs".
         val (url, headers) = try {
             GitHubAuth.downloadRequestFor(release.bundle.url, token(context))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             return@withContext InstallOutcome(false, "Couldn't download ${plugin.label}: the connection failed (${failure.message ?: "no network"})")
         }
+        currentCoroutineContext().ensureActive()
         val result = DownloadJobs.run(
             context = context,
             title = "${plugin.label} ${release.version}",
@@ -475,51 +489,68 @@ object PluginCatalog {
      * comparison and named in the summary), then the same [install] path
      * for every installed plugin that has an update in one of them. With
      * [only] it is that one catalog's "Update all": only it is fetched and
-     * compared. The return is the summary line.
+     * compared. Returns the summary and IDs of plugins changed by the batch.
      */
-    suspend fun updateAll(context: Context, onStatus: (String) -> Unit, only: PluginCatalogSource? = null): String = withContext(Dispatchers.IO) {
+    suspend fun updateAll(context: Context, onStatus: (String) -> Unit, only: PluginCatalogSource? = null): BulkResult = withContext(Dispatchers.IO) {
         onStatus("Loading the catalogs...")
         val (fresh, skipped) = freshListings(context, only)
         val notes = if (skipped.isEmpty()) "" else " Not compared: ${skipped.joinToString("; ")}."
         if (fresh.isEmpty()) {
-            return@withContext if (skipped.isEmpty()) "Nothing published yet" else "Nothing was compared or updated.$notes"
+            return@withContext BulkResult(if (skipped.isEmpty()) "Nothing published yet" else "Nothing was compared or updated.$notes", incomplete = skipped.isNotEmpty())
         }
         val updates = offersFor(PluginStore.installed(context), fresh, userKeys(context))
-        if (updates.isEmpty()) return@withContext "Up to date$notes"
+        if (updates.isEmpty()) {
+            return@withContext BulkResult(if (skipped.isEmpty()) "Up to date" else "No updates found in the catalogs checked.$notes", incomplete = skipped.isNotEmpty())
+        }
         val failures = mutableListOf<String>()
+        val updatedIds = mutableSetOf<String>()
         updates.forEachIndexed { i, (record, offer) ->
+            currentCoroutineContext().ensureActive()
             onStatus("Updating ${i + 1}/${updates.size}")
             val outcome = installOutcome(context, offer.plugin, offer.release) { status -> onStatus("${record.manifest.label}: $status") }
-            if (!outcome.installed) {
+            if (outcome.installed) {
+                updatedIds.add(record.manifest.id)
+            } else {
                 failures.add("${record.manifest.label}: ${outcome.line}")
             }
         }
-        if (failures.isEmpty()) {
-            "Updated ${updates.size}$notes"
+        val approval = pendingApprovalNote(context, updatedIds)
+        val summary = if (failures.isEmpty()) {
+            "Updated ${updates.size}.$approval$notes"
         } else {
-            "Updated ${updates.size - failures.size} of ${updates.size}: ${failures.joinToString("; ")}.$notes"
+            "Updated ${updates.size - failures.size} of ${updates.size}: ${failures.joinToString("; ")}.$approval$notes"
         }
+        BulkResult(summary, updatedIds.toList(), incomplete = failures.isNotEmpty() || skipped.isNotEmpty())
     }
 
     /**
      * Every catalog's index fetched fresh ([only] limits it to one), the listable ones, and a line for each
      * that could not be compared. The official catalog being unpublished is not worth a line.
      */
-    private fun freshListings(context: Context, only: PluginCatalogSource?): Pair<List<Listing>, List<String>> {
+    private suspend fun freshListings(context: Context, only: PluginCatalogSource?): Pair<List<Listing>, List<String>> {
         val fresh = mutableListOf<Listing>()
         val skipped = mutableListOf<String>()
         for (source in if (only != null) listOf(only) else PluginCatalogSources.all(context)) {
+            currentCoroutineContext().ensureActive()
             try {
                 val index = fetchAndCache(context, source)
                 // A source whose stored state changed during the fetch (a newly recorded signing key) is read again.
-                val current = PluginCatalogSources.byId(context, source.id) ?: source
-                if (listable(current, index)) fresh.add(Listing(current, index))
+                currentCoroutineContext().ensureActive()
+                val current = PluginCatalogSources.byId(context, source.id)
+                when {
+                    current == null -> skipped.add("${source.name}: the catalog was removed")
+                    !listable(current, index) -> skipped.add("${source.name}: review the catalog notice")
+                    else -> fresh.add(Listing(current, index))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: NotPublished) {
                 if (!source.official) skipped.add("${source.name}: nothing is published at its address")
             } catch (failure: Exception) {
                 skipped.add("${source.name}: couldn't refresh (${describe(failure)})")
             }
         }
+        currentCoroutineContext().ensureActive()
         return fresh to skipped
     }
 
@@ -543,34 +574,68 @@ object PluginCatalog {
         }
     }
 
+    data class BulkResult(
+        val summary: String,
+        val changedIds: List<String> = emptyList(),
+        val incomplete: Boolean = false,
+    )
+
     /**
      * "Install all" for one catalog: a fresh fetch of it, then the same [install] path for each plugin it offers
      * that is not installed. A plugin still lands waiting for the person's approval, as a single install does.
-     * The return is the summary line.
+     * Returns the summary and IDs of plugins changed by the batch.
      */
-    suspend fun installAll(context: Context, source: PluginCatalogSource, onStatus: (String) -> Unit): String = withContext(Dispatchers.IO) {
+    suspend fun installAll(context: Context, source: PluginCatalogSource, onStatus: (String) -> Unit): BulkResult = withContext(Dispatchers.IO) {
         onStatus("Loading ${source.name}...")
         val (fresh, skipped) = freshListings(context, source)
         val listing = fresh.firstOrNull()
-            ?: return@withContext if (skipped.isEmpty()) "Nothing is published in ${source.name} yet." else "Couldn't load ${source.name}: ${skipped.joinToString("; ")}."
-        val todo = installable(listing.source, listing.index, PluginStore.installed(context), userKeys(context))
-        if (todo.isEmpty()) return@withContext "All installed"
-        val failures = mutableListOf<String>()
-        todo.forEachIndexed { i, (plugin, release) ->
-            onStatus("Installing ${i + 1}/${todo.size}")
-            val outcome = installOutcome(context, plugin, release) { status -> onStatus("${plugin.label}: $status") }
-            if (!outcome.installed) failures.add("${plugin.label}: ${outcome.line}")
+            ?: return@withContext BulkResult(
+                if (skipped.isEmpty()) "Nothing is published in ${source.name} yet." else "Couldn't load ${source.name}: ${skipped.joinToString("; ")}.",
+                incomplete = skipped.isNotEmpty(),
+            )
+        val installed = PluginStore.installed(context)
+        val todo = installable(listing.source, listing.index, installed, userKeys(context))
+        if (todo.isEmpty()) {
+            val installedIds = installed.mapTo(mutableSetOf()) { it.manifest.id }
+            val plugins = listing.index.origins.flatMap { it.plugins }
+            val summary = when {
+                plugins.isEmpty() -> "There are no plugins in this catalog."
+                plugins.all { it.id in installedIds } -> "All installed"
+                else -> "No eligible plugins to install."
+            }
+            return@withContext BulkResult(summary)
         }
-        val done = todo.size - failures.size
-        val names = todo.map { it.first.label }.filter { label -> failures.none { it.startsWith("$label:") } }
-        buildString {
+        val failures = mutableListOf<String>()
+        val installedIds = mutableListOf<String>()
+        todo.forEachIndexed { i, (plugin, release) ->
+            currentCoroutineContext().ensureActive()
+            onStatus("Installing ${i + 1}/${todo.size}")
+            val outcome = installOutcome(context, plugin, release) { status -> onStatus("${i + 1}/${todo.size} · $status") }
+            if (outcome.installed) installedIds.add(plugin.id) else failures.add("${plugin.label}: ${outcome.line}")
+        }
+        val done = installedIds.size
+        val summary = buildString {
             if (done > 0) {
-                append("Installed $done. Approve them in Plugins")
+                append(if (done == 1) "Installed 1 plugin." else "Installed $done plugins.")
+                append(pendingApprovalNote(context, installedIds.toSet()))
             }
             if (failures.isNotEmpty()) {
                 if (done > 0) append(' ')
                 append("Not installed: ${failures.joinToString("; ")}.")
             }
+        }
+        BulkResult(summary, installedIds.toList(), incomplete = failures.isNotEmpty())
+    }
+
+    private fun pendingApprovalNote(context: Context, pluginIds: Set<String>): String {
+        if (pluginIds.isEmpty()) return ""
+        val pending = PluginStore.installed(context).count {
+            it.manifest.id in pluginIds && it.trust == PluginTrustState.PENDING
+        }
+        return when (pending) {
+            0 -> ""
+            1 -> " One plugin needs approval in Plugins."
+            else -> " $pending plugins need approval in Plugins."
         }
     }
 

@@ -7,6 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
 import dev.droidtop.library.Library
@@ -45,7 +48,9 @@ fun GamePageStandalone(
         library.scanInBackground(LibraryKinds.APPS)
     }
     // Android apps are in APPS, even when their own page calls them a game. A games-only lookup silently closed it.
-    val entry = games?.firstOrNull { it.id == entryId } ?: apps?.firstOrNull { it.id == entryId }
+    val indexedEntry = games?.firstOrNull { it.id == entryId } ?: apps?.firstOrNull { it.id == entryId }
+    var editedEntry by remember(entryId, indexedEntry) { mutableStateOf<LibraryEntry?>(null) }
+    val entry = editedEntry ?: indexedEntry
     LaunchedEffect(entry, games == null, apps == null) {
         if ((entry == null && games != null && apps != null) || (entry != null && !hasGamePage(entry))) onClose()
     }
@@ -71,6 +76,7 @@ fun GamePageStandalone(
                         onClose()
                     },
                     onClose = onClose,
+                    onEntryChanged = { editedEntry = it },
                 )
             }
         }

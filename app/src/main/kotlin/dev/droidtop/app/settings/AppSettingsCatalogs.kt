@@ -693,9 +693,10 @@ object AppSettingsCatalogs {
         title = "Enginehost",
         groups = { context ->
             val installed = dev.droidtop.library.EngineHost.isInstalled(context)
-            val bundles = if (installed) {
-                dev.droidtop.library.EnginehostCapabilities.installedBundles(context)
-            } else emptyList()
+            val runtimeRead = if (installed) {
+                dev.droidtop.library.EnginehostCapabilities.readInstalledBundles(context)
+            } else null
+            val bundles = runtimeRead?.getOrNull().orEmpty()
             listOf(
                 CatalogGroup(
                     id = "enginehost_actions",
@@ -736,6 +737,15 @@ object AppSettingsCatalogs {
                     title = "Installed engine runtimes",
                     items = if (!installed) {
                         emptyList()
+                    } else if (runtimeRead?.isFailure == true) {
+                        listOf(
+                            ActionItem(
+                                id = "enginehost_bundles_unavailable",
+                                title = "Try again",
+                                subtitle = "Couldn’t read installed Enginehost runtimes",
+                                run = { /* The catalog refreshes this screen after the action. */ },
+                            ),
+                        )
                     } else if (bundles.isEmpty()) {
                         listOf(
                             ActionItem(
@@ -749,24 +759,35 @@ object AppSettingsCatalogs {
                         // plugin version and source address are on its
                         // Details page, not in the row (UI pass
                         // 2026-09-24, M5: package ids and URLs in the list).
-                        bundles.map { bundle ->
+                        bundles.distinct().mapIndexed { index, bundle ->
                             val name = engineRuntimeName(bundle.engine, bundle.engineContext)
+                            val rowId = "enginehost_bundle_${bundle.bundleId}_$index"
+                            val supported = (bundle.supportedVersions +
+                                bundle.supportedSeries.map { "$it.x" } +
+                                bundle.supportedRanges.map { (min, max) -> if (min == max) min else "$min–$max" })
+                                .distinct()
+                            val availability = when {
+                                !bundle.launchCandidate -> "Unavailable for default launches"
+                                bundle.needsApproval -> "Approval required in Enginehost"
+                                else -> null
+                            }
                             NestedScreenItem(
-                                id = "enginehost_bundle_${bundle.bundleId}",
+                                id = rowId,
                                 title = name,
-                                subtitle = bundle.supportedSeries.takeIf { it.isNotEmpty() }
+                                subtitle = availability ?: bundle.supportedSeries.takeIf { it.isNotEmpty() }
                                     ?.let { "Runs versions ${it.joinToString(", ") { series -> "$series.x" }}" },
                                 valueLabel = { bundle.runtimeVersion },
                                 inline = CatalogScreen(
-                                    id = "enginehost_bundle_detail_${bundle.bundleId}",
+                                    id = "${rowId}_details",
                                     title = name,
                                     groups = {
-                                        listOf(
+                                        listOfNotNull(
                                             CatalogGroup(
                                                 id = "enginehost_bundle_details",
                                                 title = "Details",
                                                 items = listOfNotNull(
                                                     ActionItem(id = "bundle_id", title = "Bundle", value = bundle.bundleId),
+                                                    availability?.let { ActionItem(id = "bundle_availability", title = it) },
                                                     bundle.runtimeVersion?.let {
                                                         ActionItem(id = "bundle_runtime", title = "Engine version", value = it)
                                                     },
@@ -777,6 +798,13 @@ object AppSettingsCatalogs {
                                                         ActionItem(id = "bundle_origin", title = "Source", subtitle = it)
                                                     },
                                                 ),
+                                            ),
+                                            if (supported.isEmpty()) null else CatalogGroup(
+                                                id = "enginehost_bundle_supported",
+                                                title = "Supported game versions",
+                                                items = supported.mapIndexed { versionIndex, version ->
+                                                    ActionItem(id = "bundle_supported_$versionIndex", title = version)
+                                                },
                                             ),
                                         )
                                     },
@@ -1115,11 +1143,12 @@ object AppSettingsCatalogs {
         id = id,
         title = "Network",
         groups = { context -> networkGroups(context) },
+        live = ComputersCatalog.pairingChanges,
     )
 
     private suspend fun networkGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
         val status = dev.droidtop.runtime.systemstatus.SystemStatus.snapshot(context)
-        val pairedComputers = dev.droidtop.net.peer.Computers.list(context).size
+        val pairedDevices = dev.droidtop.net.peer.Computers.devices(context).size
         listOf(
             CatalogGroup(
                 id = "network_connection",
@@ -1133,7 +1162,7 @@ object AppSettingsCatalogs {
                 title = "Devices",
                 items = listOf(
                     // The person's computers running droidtop-agent (docs/SPEC.md 7o).
-                    ComputersCatalog.linkRow(pairedComputers),
+                    ComputersCatalog.linkRow(pairedDevices),
                     // Phones and computers with KDE Connect, and Pythia (docs/SPEC.md "KDE Connect").
                     KdeConnectCatalog.linkRow(dev.droidtop.net.kdeconnect.KdeConnect.isOn(context)),
                 ),

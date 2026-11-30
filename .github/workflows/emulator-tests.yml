@@ -2,22 +2,30 @@ name: Emulator tests
 
 # The on-device tests, run (mytop-project/tracker#735): the x86_64 debug build and its test APK from one android-build run
 # on an Android emulator, with the rig tests that make sense on a stock emulator and a start-up check
-# (scripts/emulator-tests.sh). Nightly, by hand (optionally for a given android-build run), and when this workflow,
-# its script or the tests change. It tests the APKs android-build already made, so it does not build droidtop a
-# second time. Which build: a push tests the build of the SAME commit (waiting for it, or starting it: ci/ branches are not
-# built on push), main's nightly and by-hand runs test main's latest successful build, and another commit's build is
-# never the fallback (scripts/emulator-build.py; a batch that tested main's build never tested its own change). The emulator is started the way mytop-project/enginehost's conformance-emulator.yml starts its own.
+# (scripts/emulator-tests.sh). Nightly, by hand (optionally for one channel or a given android-build run), and when this
+# workflow, its script or the tests change. It tests the APKs android-build already made, so it does not build droidtop
+# a second time. Which builds (scripts/emulator-build.py): the nightly, and a by-hand run without a run id, test the
+# latest successful build of every release channel, unstable, testing and stable, or the one channel picked (the
+# owner, 2026-11-29: "We also need those tests to check all three channels"); a push tests the same commit
+# on the channel that received the push. A channel with no successful build fails its test rather than being left out. The emulator is started
+# the way mytop-project/enginehost's conformance-emulator.yml starts its own.
 on:
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
+      channel:
+        description: "The channel whose latest successful build is tested (all: unstable, testing and stable)"
+        required: false
+        type: choice
+        options: [all, unstable, testing, stable]
+        default: all
       run_id:
-        description: "The android-build run whose APKs are tested (default: main's latest successful one on main, this commit's own build on any other branch)"
+        description: "One android-build run to test instead (its id)"
         required: false
         type: string
   push:
-    branches-ignore: [develop]
+    branches: [unstable, testing, stable]
     paths:
       - ".github/workflows/emulator-tests.yml"
       - "scripts/emulator-tests.sh"
@@ -35,16 +43,11 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref != 'refs/heads/develop'
-    name: Find the build to test
+    name: Find the builds to test
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    # Starting a build of a branch that has none needs actions: write; nothing else here writes.
-    permissions:
-      contents: read
-      actions: write
     outputs:
-      id: ${{ steps.build.outputs.id }}
+      targets: ${{ steps.build.outputs.targets }}
     steps:
       - name: Checkout (scripts only)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -55,25 +58,26 @@ jobs:
       - name: The choice's own tests
         run: python3 -m unittest discover -s scripts -p 'test_emulator_build.py' -v
 
-      - name: Find the build to test
+      - name: Find the builds to test
         id: build
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID_INPUT: ${{ inputs.run_id }}
+          CHANNEL_INPUT: ${{ inputs.channel }}
         run: |
-          python3 scripts/emulator-build.py --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME" \
-            --ref-name "$GITHUB_REF_NAME" --sha "$GITHUB_SHA" --run-id "$RUN_ID_INPUT" | tee -a "$GITHUB_OUTPUT"
-          echo "Testing the APKs of android-build run $(sed -n 's/^id=//p' "$GITHUB_OUTPUT" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/emulator-build.py --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME"             --ref-name "$GITHUB_REF_NAME" --sha "$GITHUB_SHA" --run-id "$RUN_ID_INPUT" --channel "${CHANNEL_INPUT:-all}"             | tee -a "$GITHUB_OUTPUT"
+          echo "Testing: $(sed -n 's/^targets=//p' "$GITHUB_OUTPUT" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   emulator:
     needs: build
     # Android 13 is the rig's (BlueStacks) and 14 is what newer handhelds ship: a test that passes on one and fails on the
     # other is a difference in Android, not in the emulator.
-    name: Android API ${{ matrix.api-level }}
+    name: ${{ matrix.target.channel }}, Android API ${{ matrix.api-level }}
     strategy:
       fail-fast: false
       matrix:
+        target: ${{ fromJSON(needs.build.outputs.targets) }}
         api-level: [33, 34]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -84,31 +88,23 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Find the build to test
-        id: build
+      - name: The build to test
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID_INPUT: ${{ inputs.run_id }}
+          CHANNEL: ${{ matrix.target.channel }}
+          RUN: ${{ matrix.target.id }}
         run: |
-          id="$RUN_ID_INPUT"
-          if [ -z "$id" ]; then
-            id="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/android-build.yml/runs?branch=stable&status=success&per_page=1" \
-              | python3 -c 'import json, sys; runs = json.load(sys.stdin)["workflow_runs"]; print(runs[0]["id"] if runs else "")')"
-          fi
-          if [ -z "$id" ]; then
-            echo "No successful android-build run on main to test." >&2
+          if [ -z "$RUN" ]; then
+            echo "No successful android-build run on $CHANNEL to test." | tee -a "$GITHUB_STEP_SUMMARY" >&2
             exit 1
           fi
-          echo "Testing the APKs of android-build run $id" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Testing $CHANNEL: the APKs of android-build run $RUN" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Download the build's APKs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: droidtop-apk
           path: apk
-          run-id: ${{ needs.build.outputs.id }}
+          run-id: ${{ matrix.target.id }}
           github-token: ${{ github.token }}
 
       - name: Download the build's test APK
@@ -116,7 +112,7 @@ jobs:
         with:
           name: droidtop-android-test
           path: apk
-          run-id: ${{ needs.build.outputs.id }}
+          run-id: ${{ matrix.target.id }}
           github-token: ${{ github.token }}
 
       - name: Let the emulator use KVM
@@ -142,13 +138,13 @@ jobs:
       - name: Summarise
         if: always()
         run: |
-          echo "### Android API ${{ matrix.api-level }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ${{ matrix.target.channel }}, Android API ${{ matrix.api-level }}" >> "$GITHUB_STEP_SUMMARY"
           if [ -f results/summary.md ]; then cat results/summary.md >> "$GITHUB_STEP_SUMMARY"; else echo "No summary was written." >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: emulator-tests-api-${{ matrix.api-level }}
+          name: emulator-tests-${{ matrix.target.channel }}-api-${{ matrix.api-level }}
           path: results
           if-no-files-found: warn

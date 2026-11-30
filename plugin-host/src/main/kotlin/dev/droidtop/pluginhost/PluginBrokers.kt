@@ -458,17 +458,19 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
             // The download engine fetches it like every other download (docs/SPEC.md 12a "One download engine"), into
             // droidtop's downloads area, and only a whole file is moved into the plugin's data. Every address, the
             // redirects included, is put to the plugin's `net.domains` check before the engine is given it.
-            val area = DownloadJobs.fileFor(appContext, "plugin_${System.nanoTime()}_" + file.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").trimStart('.', '_', '-').take(80).ifEmpty { "file" })
+            val filename = file.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").trimStart('.', '_', '-').take(80).ifEmpty { "file" }
+            val area = DownloadJobs.pluginDownloadFile(appContext, record.manifest.id, "${System.nanoTime()}-$filename")
             try {
                 DownloadJobs.fetchWithEngine(
-                    appContext, url, emptyMap(), area, PluginDataStore.LIMIT_BYTES, DownloadJobs.TransferNumbers(JobHandle.current()),
+                    appContext, url, emptyMap(), area, minOf(store.limitBytes, PluginDataStore.LIMIT_BYTES), DownloadJobs.TransferNumbers(JobHandle.current()),
                     { percent, line, _ -> PluginJobsCenter.progressBrokered(jobId, percent, line) },
                     allow,
                 )
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    store.requireRoom(area.length(), file)
-                    file.parentFile?.mkdirs()
-                    DownloadJobs.moveFile(area, file)
+                    store.withQuota(area.length(), file) {
+                        file.parentFile?.mkdirs()
+                        DownloadJobs.moveFile(area, file)
+                    }
                 }
                 PluginReply.ok(JSONObject().put("name", name).put("size", file.length()))
             } catch (e: BrokerException) {
@@ -486,7 +488,8 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
 
     // ---- A plugin's own data and the files it was handed (docs/plugin-api.md 3 H1, D3, D4, D5) ----
 
-    override fun dataStore(pluginId: String): PluginDataStore = PluginDataStore(PluginStore.dataDirFor(appContext, pluginId))
+    override fun dataStore(pluginId: String): PluginDataStore =
+        PluginDataStore(PluginStore.dataDirFor(appContext, pluginId), PluginStore.storageLimit(appContext, pluginId))
 
     private val contextStore by lazy { PluginContexts(appContext) }
 
@@ -519,7 +522,8 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
         return PickedDocument(uri.toString(), display, size, writable)
     }
 
-    override fun webSession(request: WebSessionRequest): WebSessionResult? = WebSessionActivity.show(appContext, request)
+    override fun webSession(pluginId: String, request: WebSessionRequest): WebSessionResult =
+        PluginProcesses.withKept(appContext, pluginId) { WebSessionActivity.show(appContext, request) }
 
     override fun webViewFinish(pluginId: String, token: String, args: JSONObject): Boolean = WebViewProviders.finish(appContext, pluginId, token, args)
 
@@ -645,8 +649,7 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
 
     override fun cancelBrokeredJob(caller: PluginRecord, jobId: String): Boolean {
         val entry = PluginJobsCenter.find(jobId)?.takeIf { it.pluginId == caller.manifest.id && !it.done } ?: return false
-        PluginJobsCenter.cancel(entry.jobId)
-        return true
+        return PluginJobsCenter.cancel(entry.jobId)
     }
 
     override fun brokeredJobStatus(caller: PluginRecord, jobId: String): PluginReply {

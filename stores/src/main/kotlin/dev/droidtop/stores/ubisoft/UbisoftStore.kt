@@ -14,6 +14,7 @@ import dev.droidtop.stores.util.StoreHttp
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -32,6 +33,8 @@ import timber.log.Timber
  * through Ubisoft Connect, so this store lists them and does not install them here.
  */
 class UbisoftStore : StoreLibrary {
+    private val accountLock = Any()
+    private var accountGeneration = 0L
     override val id = "ubisoft"
     override val label = "Ubisoft Connect"
     override val siteUrl = "https://store.ubisoft.com/"
@@ -49,7 +52,7 @@ class UbisoftStore : StoreLibrary {
     private fun authFile(context: Context) = File(dir(context), "session.json")
     private fun libraryFile(context: Context) = File(dir(context), "library.json")
 
-    override fun signedIn(context: Context): Boolean = authFile(context).isFile
+    override fun signedIn(context: Context): Boolean = readSession(context) != null
 
     override fun accountName(context: Context): String? = readSession(context)?.name
 
@@ -64,8 +67,18 @@ class UbisoftStore : StoreLibrary {
     override suspend fun completeSignIn(context: Context, secret: String): Result<String?> = withContext(Dispatchers.IO) {
         val session = runCatchingCancellable {
             val fromPage = sessionOf(secret) ?: error("Ubisoft's page gave no session; sign in again")
+            val generation = synchronized(accountLock) { ++accountGeneration }
             // The site's own next step: the session is opened for the client's application, which also proves it.
-            renewed(fromPage, open(fromPage)).also { write(context, it) }
+            val signedIn = renewed(fromPage, open(fromPage))
+            synchronized(accountLock) {
+                requireCurrentAccount(generation)
+                if (signedIn.userId.isBlank() || readSession(context)?.userId != signedIn.userId) {
+                    java.nio.file.Files.deleteIfExists(libraryFile(context).toPath())
+                }
+                write(context, signedIn)
+                accountGeneration++
+            }
+            signedIn
         }.getOrElse { return@withContext Result.failure(it) }
         StoreSyncs.run(context, this@UbisoftStore).onFailure { Timber.tag(TAG).w(it, "First Ubisoft library read failed") }
         Result.success(session.name)
@@ -73,35 +86,95 @@ class UbisoftStore : StoreLibrary {
 
     override suspend fun signOut(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            authFile(context).delete()
-            libraryFile(context).delete()
+            synchronized(accountLock) {
+                accountGeneration++
+                java.nio.file.Files.deleteIfExists(authFile(context).toPath())
+                java.nio.file.Files.deleteIfExists(libraryFile(context).toPath())
+            }
             Unit
         }
     }
 
     override suspend fun sync(context: Context): Result<Int> = withContext(Dispatchers.IO) {
+        val generation = synchronized(accountLock) { accountGeneration }
+        var attemptedSession: Session? = null
         runCatchingCancellable {
-            val session = fresh(context, readSession(context) ?: error("Not signed in to Ubisoft Connect"))
-            val body = JSONObject().put("operationName", "AllGames").put("variables", JSONObject().put("owned", true)).put("query", ALL_GAMES).toString()
-            val request = authed(Request.Builder().url(GRAPHQL), session)
-                .post(body.toRequestBody("application/json".toMediaType()))
-                .build()
-            val answer = StoreHttp.http.newCall(request).execute().use { response ->
-                if (response.code == 401) throw SignedOut()
-                check(response.isSuccessful) { "Ubisoft did not answer (HTTP ${response.code})" }
-                response.body?.string().orEmpty()
+            val current = synchronized(accountLock) {
+                requireCurrentAccount(generation)
+                readSession(context) ?: error("Not signed in to Ubisoft Connect")
             }
-            val games = gamesOf(answer)
-            AtomicWrite.text(libraryFile(context), encode(games))
+            attemptedSession = current
+            val session = fresh(current)
+            attemptedSession = session
+            check(session.userId == current.userId) { "Ubisoft returned a different account. Sign in again." }
+            synchronized(accountLock) {
+                requireCurrentAccount(generation)
+                if (session != current) write(context, session)
+            }
+            val games = LinkedHashMap<String, Game>()
+            val seenProducts = HashSet<String>()
+            var expectedTotal: Int? = null
+            var offset = 0
+            for (pageIndex in 0 until MAX_LIBRARY_PAGES) {
+                ensureActive()
+                synchronized(accountLock) { requireCurrentAccount(generation) }
+                val variables = JSONObject().put("limit", LIBRARY_PAGE_SIZE).put("offset", offset)
+                val body = JSONObject().put("operationName", "AllGames").put("variables", variables)
+                    .put("query", ALL_GAMES).toString()
+                val request = authed(Request.Builder().url(GRAPHQL), session)
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
+                val answer = StoreHttp.http.newCall(request).execute().use { response ->
+                    if (response.code == 401) throw SignedOut()
+                    check(response.isSuccessful) { "Ubisoft did not answer (HTTP ${response.code})" }
+                    response.body?.string().orEmpty()
+                }
+                val page = pageOf(answer)
+                check(expectedTotal == null || page.total == expectedTotal) {
+                    "The Ubisoft library changed during refresh. Try refreshing again."
+                }
+                expectedTotal = page.total
+                check(page.productIds.all { seenProducts.add(it) }) {
+                    "Ubisoft repeated a library entry. Try refreshing again."
+                }
+                page.games.forEach { games.putIfAbsent(it.id, it) }
+                offset += page.productIds.size
+                check(offset <= page.total) {
+                    "Ubisoft returned more library entries than it reported. Try refreshing again."
+                }
+                if (offset == page.total) break
+                check(page.productIds.isNotEmpty() && pageIndex + 1 < MAX_LIBRARY_PAGES) {
+                    "Ubisoft did not return the complete library. Try refreshing again."
+                }
+            }
+            ensureActive()
+            synchronized(accountLock) {
+                requireCurrentAccount(generation)
+                AtomicWrite.text(libraryFile(context), encode(games.values.toList()))
+            }
             games.size
-        }.also { result -> if (result.exceptionOrNull() is SignedOut) authFile(context).delete() }
+        }.also { result ->
+            if (result.exceptionOrNull() is SignedOut) synchronized(accountLock) {
+                if (accountGeneration == generation && attemptedSession == readSession(context)) {
+                    accountGeneration++
+                    runCatching { java.nio.file.Files.deleteIfExists(authFile(context).toPath()) }
+                        .onFailure { Timber.tag(TAG).w(it, "Could not remove the expired Ubisoft session") }
+                }
+            }
+        }
     }
 
     override suspend fun games(context: Context): List<StoreGame> = withContext(Dispatchers.IO) {
-        libraryFile(context).takeIf { it.isFile }?.let { decode(it.readText()) }.orEmpty().map { game ->
+        val games = synchronized(accountLock) {
+            if (readSession(context) == null) emptyList()
+            else libraryFile(context).takeIf { it.isFile }?.let { decode(it.readText()) }.orEmpty()
+        }
+        games.map { game ->
             StoreGame(store = id, gameId = game.id, title = game.title, installed = false, installPath = null, sizeBytes = 0L, artUrl = game.artUrl)
         }
     }
+
+    override val installUnavailableReason = "Ubisoft games install through Ubisoft Connect."
 
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String =
         error("Ubisoft games install through Ubisoft's own Ubisoft Connect, which droidtop does not run")
@@ -120,7 +193,9 @@ class UbisoftStore : StoreLibrary {
     class SignedOut : IllegalStateException("Sign in to Ubisoft Connect again")
 
     private fun readSession(context: Context): Session? =
-        authFile(context).takeIf { it.isFile }?.let { runCatching { decodeSession(it.readText()) }.getOrNull() }
+        authFile(context).takeIf { it.isFile }
+            ?.let { runCatching { decodeSession(it.readText()) }.getOrNull() }
+            ?.takeIf { it.ticket.isNotBlank() && it.sessionId.isNotBlank() }
 
     private fun write(context: Context, session: Session) {
         AtomicWrite.text(authFile(context), encodeSession(session))
@@ -148,7 +223,11 @@ class UbisoftStore : StoreLibrary {
      * [session], renewed when it is due: the ticket first (`PUT /v3/profiles/sessions`), else the remember-me ticket
      * (`POST` with `rm_v1`), the way Ubisoft's site keeps a sign-in; kept again when renewed.
      */
-    private fun fresh(context: Context, session: Session): Session {
+    private fun requireCurrentAccount(generation: Long) {
+        check(accountGeneration == generation) { "The Ubisoft account changed. Refresh the current account again." }
+    }
+
+    private fun fresh(session: Session): Session {
         if (System.currentTimeMillis() < session.renewAtMs) return session
         fun call(authorization: String, method: String, body: String?): JSONObject? {
             val builder = Request.Builder().url("$SERVICES/v3/profiles/sessions")
@@ -162,13 +241,26 @@ class UbisoftStore : StoreLibrary {
                 else -> builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
             }.build()
             return StoreHttp.http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                when (response.code) {
+                    401 -> null
+                    else -> {
+                        check(response.isSuccessful) {
+                            "Ubisoft could not renew the session (HTTP ${response.code}). Try refreshing again."
+                        }
+                        val answer = response.body?.string().orEmpty()
+                        val renewedSession = runCatching { JSONObject(answer) }.getOrNull()
+                        check(renewedSession != null && renewedSession.optString("ticket").isNotBlank()) {
+                            "Ubisoft returned an incomplete session. Try refreshing again."
+                        }
+                        renewedSession
+                    }
+                }
             }
         }
         val answer = call("Ubi_v1 t=${session.ticket}", "PUT", null)
             ?: session.rememberMe?.let { call("rm_v1 t=$it", "POST", JSONObject().put("rememberMe", true).toString()) }
             ?: throw SignedOut()
-        return renewed(session, answer).also { write(context, it) }
+        return renewed(session, answer)
     }
 
     internal companion object {
@@ -193,9 +285,11 @@ class UbisoftStore : StoreLibrary {
             "var o={};['PRODloginData','PRODrememberMe','PRODlastProfile'].forEach(function(k){try{var v=JSON.parse(localStorage.getItem(k));" +
             "if(v&&typeof v==='object'){for(var p in v){if(!(p in o)){o[p]=v[p];}}}}catch(e){}});return o.ticket?JSON.stringify(o):null;})();"
 
-        private const val ALL_GAMES = "query AllGames { viewer { id ...ownedGamesList } } " +
-            "fragment gameProps on Game { id spaceId name coverUrl } " +
-            "fragment ownedGamesList on User { ownedGames: games(filterBy: {isOwned: true}) { totalCount nodes { ...gameProps } } }"
+        private const val LIBRARY_PAGE_SIZE = 50
+        private const val MAX_LIBRARY_PAGES = 200
+        private const val ALL_GAMES = "query AllGames(\$limit: Int, \$offset: Int) { viewer { " +
+            "ownedGames: games(filterBy: {isOwned: true}, limit: \$limit, offset: \$offset) " +
+            "{ totalCount nodes { id spaceId name coverUrl } } } }"
 
         fun isReturnPage(address: String): Boolean = address.startsWith(READY) || address.startsWith(CHANGE_DOMAIN)
 
@@ -244,24 +338,47 @@ class UbisoftStore : StoreLibrary {
         }
 
         /** The owned games of an `AllGames` answer, each once, by space id (else id). A GraphQL error fails the sync. Pure. */
-        fun gamesOf(json: String): List<Game> {
+        fun gamesOf(json: String): List<Game> = pageOf(json).games
+
+        private data class LibraryPage(val games: List<Game>, val total: Int, val productIds: List<String>)
+
+        private fun pageOf(json: String): LibraryPage {
             val root = JSONObject(json)
-            root.optJSONArray("errors")?.let { errors -> error("Ubisoft: ${errors.optJSONObject(0)?.optString("message") ?: "an error"}") }
-            val nodes = root.optJSONObject("data")?.optJSONObject("viewer")?.optJSONObject("ownedGames")?.optJSONArray("nodes") ?: return emptyList()
-            return (0 until nodes.length()).mapNotNull { i ->
-                val node = nodes.optJSONObject(i) ?: return@mapNotNull null
-                val title = node.optString("name", "").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                val id = node.optString("spaceId", "").takeIf { it.isNotBlank() && it != "null" } ?: node.optString("id", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            root.optJSONArray("errors")?.takeIf { it.length() > 0 }?.let { errors ->
+                error("Ubisoft: ${errors.optJSONObject(0)?.optString("message") ?: "an error"}")
+            }
+            val owned = root.optJSONObject("data")?.optJSONObject("viewer")?.optJSONObject("ownedGames")
+                ?: error("Ubisoft did not return the owned games list. Try refreshing the library again.")
+            val nodes = owned.optJSONArray("nodes")
+                ?: error("Ubisoft did not return the owned games list. Try refreshing the library again.")
+            val products = (0 until nodes.length()).map { index ->
+                val node = nodes.optJSONObject(index)
+                    ?: error("Ubisoft returned an unreadable library entry. Try refreshing again.")
+                val productId = (node.opt("id") as? String)?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                    ?: error("Ubisoft returned a library entry without a product ID. Try refreshing again.")
+                productId to node
+            }
+            val games = products.map { (productId, node) ->
+                val title = (node.opt("name") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: error("Ubisoft returned a library entry without a game name. Try refreshing again.")
+                val id = (node.opt("spaceId") as? String)?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: productId
                 Game(id, title, node.optString("coverUrl", "").takeIf { it.startsWith("https://") })
             }.distinctBy { it.id }
+            val total = owned.optInt("totalCount", -1)
+            check(total >= 0) { "Ubisoft did not return the owned games count. Try refreshing again." }
+            val productIds = products.map { it.first }
+            return LibraryPage(games, total, productIds)
         }
 
         fun encode(games: List<Game>): String =
             JSONArray(games.map { JSONObject().put("id", it.id).put("title", it.title).put("art", it.artUrl ?: "") }).toString()
 
-        fun decode(text: String): List<Game> = runCatching {
+        fun decode(text: String): List<Game> {
             val array = JSONArray(text)
-            (0 until array.length()).map { i -> array.getJSONObject(i).let { Game(it.getString("id"), it.getString("title"), it.optString("art", "").ifBlank { null }) } }
-        }.getOrDefault(emptyList())
+            return (0 until array.length()).map { i ->
+                val row = array.getJSONObject(i)
+                Game(row.getString("id"), row.getString("title"), row.optString("art", "").ifBlank { null })
+            }
+        }
     }
 }

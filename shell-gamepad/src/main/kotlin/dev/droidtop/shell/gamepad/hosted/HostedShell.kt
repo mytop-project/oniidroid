@@ -107,7 +107,7 @@ class HostedCursor {
  * The text a hardware keyboard's key press types, or null: only a press from a keyboard (not a pad), with no
  * Ctrl or Alt held, of a printable character other than a space (Space is X on the pad's table, 6e).
  */
-private fun typedText(event: android.view.KeyEvent): String? {
+internal fun typedText(event: android.view.KeyEvent): String? {
     if (event.action != android.view.KeyEvent.ACTION_DOWN) return null
     if (!event.isFromSource(android.view.InputDevice.SOURCE_KEYBOARD) || event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)) return null
     if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return null

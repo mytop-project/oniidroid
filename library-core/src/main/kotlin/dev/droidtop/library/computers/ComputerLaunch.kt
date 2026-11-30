@@ -69,7 +69,12 @@ object ComputerLaunch {
     /** The words for one agent reply to `launch_game` for the game [key]. */
     fun describe(reply: JSONObject, computer: String, game: String, handheld: String, key: String): Outcome {
         if (reply.has("unreachable")) {
-            return Outcome(false, "$computer didn't answer (${reply.optString("unreachable")}). It has to be on and reachable, at home or through its WireGuard port.", definitive = false)
+            val detail = reply.optString("unreachable").takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            return Outcome(
+                false,
+                "$computer didn’t answer$detail. Wake it, open Pythia or droidtop-agent there, and check that both devices can reach each other.",
+                definitive = false,
+            )
         }
         reply.optString("error").takeIf { reply.has("error") }?.let { return Outcome(false, "$computer: $it") }
         return when (reply.optString("result")) {
@@ -89,7 +94,7 @@ object ComputerLaunch {
             "not_allowed" -> Outcome(
                 false,
                 // Pythia and droidtop-agent both answer here, and droidtop does not know which one runs there.
-                "$computer hasn't let $handheld start games. Allow it there: in Pythia, Devices, Let it start games here; in droidtop-agent, Settings, Offered, Starting games here.",
+                "$computer hasn’t let $handheld start games. In Pythia, open Devices, find $handheld and turn on Allow starting games here. In droidtop-agent, open Settings → Offered → Starting games here.",
             )
             "unknown_game" -> Outcome(
                 false,
@@ -97,7 +102,7 @@ object ComputerLaunch {
                     "$computer doesn't have $game installed (its last scan didn't list it)."
                 } else {
                     // An agent with no program hosting it (no launch_host) answers this for every key that is not Steam's.
-                    "$computer can't start $game. Only a desktop manager such as Pythia starts games other than Steam's; droidtop-agent alone starts Steam games only."
+                    "$computer couldn’t find $game to launch. If you use Pythia there, check that the game is in its library and opens on the computer. droidtop-agent on its own starts Steam games only."
                 },
             )
             "steam_not_running" -> Outcome(false, "Steam isn't running on $computer. Start Steam there and sign in, then try again.")
@@ -145,7 +150,15 @@ object ComputerLaunch {
      * to show. [entryId] is the library entry the stream runs as. Network and file work: never on the main thread.
      */
     fun stream(context: Context, computer: Computer, key: String, title: String, entryId: String?): String {
-        val viewer = viewerId(context) ?: return "This device's windowcast identity could not be opened, so nothing can be streamed."
+        if (resumeIntent(context).resolveActivity(context.packageManager) == null) {
+            return "This build of Droidtop couldn’t open the Windowcast stream screen."
+        }
+        val viewer = try {
+            viewerId(context)
+        } catch (error: Exception) {
+            Timber.w(error, "Could not open the local Windowcast identity")
+            null
+        } ?: return "Droidtop couldn’t open this device’s Windowcast identity. Check that local storage is available and try again."
         val (_, outcome) = start(context, listOf(computer), key, title, viewer) ?: return "${computer.name} could not be asked."
         if (!outcome.started) {
             Timber.w("Stream from %s (%s): %s", computer.name, key, outcome.line)
@@ -217,9 +230,13 @@ object ComputerLaunch {
      */
     fun windowcastAddress(computer: Computer, answered: String?): String? {
         answered?.takeIf { isHostPort(it) }?.let { return it }
-        val host = computer.addresses.firstNotNullOfOrNull { it.substringBeforeLast(':', "").takeIf { h -> h.isNotEmpty() } } ?: return null
-        val plain = if (host.startsWith("[") || !host.contains(':')) host else "[$host]"
-        return "$plain:$WINDOWCAST_DEFAULT_PORT".takeIf { isHostPort(it) }
+        return computer.addresses.firstNotNullOfOrNull { address ->
+            val agentPort = address.substringAfterLast(':', "").toIntOrNull()
+            if (agentPort == null || agentPort !in 1..65535) return@firstNotNullOfOrNull null
+            val host = address.substringBeforeLast(':', "")
+            val formatted = if (host.startsWith("[") || ':' !in host) host else "[$host]"
+            "$formatted:$WINDOWCAST_DEFAULT_PORT".takeIf(::isHostPort)
+        }
     }
 
     /** The extras of the stream screen's request for [computer] and the game's [window] title, or null when the computer has no address to name. */
@@ -249,14 +266,18 @@ object ComputerLaunch {
      */
     fun openWindowcast(context: Context, computer: Computer, answered: String?, title: String, started: String, entryId: String?): String {
         val open = streamIntent(context, computer, answered, title)
-            ?: return "$started ${computer.name} has no address to show it from."
+            ?: return "$started Droidtop has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computers and handhelds."
+        if (open.resolveActivity(context.packageManager) == null) {
+            return "$started This build of Droidtop couldn’t open the Windowcast stream screen."
+        }
         // The stream is the running game, as a Windows game's screen is (mytop-project/tracker#428): it goes through the one
         // launch path, so the companion's Game tab and the Quick Menu name it and Quit is Disconnect.
         val ctx = entryId?.let { id -> LaunchDisplay.launchContext?.takeIf { it.gameId == id } ?: LaunchContext(id, null) }
         ctx?.let { open.putExtra(EXTRA_ENTRY_ID, it.gameId) }
         val failure = runCatching { LaunchDisplay.start(context, open, ctx) }.exceptionOrNull()
             ?: return "$started Opening ${computer.name} in windowcast."
-        return "$started The stream would not open: ${failure.message}."
+        Timber.w(failure, "Could not open the Windowcast stream screen")
+        return "$started Droidtop couldn’t open the stream screen. Try opening the stream again."
     }
 
     /** The running stream screen to the front, without connecting again: opening a stream that runs resumes it. */

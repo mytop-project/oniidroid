@@ -36,10 +36,11 @@ internal fun LaunchFailureDialog(
     /** One muted line under [message], such as where the log is. */
     detail: String? = null,
 ) {
-    val groups = remember(actions) { listOf(actions.map { DialogChoice(it.label) }, listOf(DialogChoice("OK"))) }
+    val actionLabels = actions.map { it.label }
+    val groups = remember(actionLabels) { listOf(actionLabels.map { DialogChoice(it) }, listOf(DialogChoice("OK"))) }
     val count = actions.size + 1
-    val choose: (Int) -> Unit = { index -> if (index < actions.size) actions[index].run() else onDismiss() }
-    var selected by remember { mutableIntStateOf(0) }
+    val choose: (Int) -> Unit = { index -> if (index == actions.size) onDismiss() else actions.getOrNull(index)?.run() }
+    var selected by remember(message, actionLabels) { mutableIntStateOf(0) }
 
     val window = LocalShellWindow.current
     ShellDialog(onDismissRequest = onDismiss) {

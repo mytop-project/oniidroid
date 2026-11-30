@@ -43,6 +43,8 @@ import dev.droidtop.library.PcFolderScan
 import dev.droidtop.library.GameEngineDetector
 import dev.droidtop.library.EnginesDatabase
 import dev.droidtop.library.ScanPrune
+import dev.droidtop.pluginhost.DownloadJobs
+import dev.droidtop.pluginhost.PluginDataStore
 import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.PluginMainUi
 import dev.droidtop.pluginhost.ApiResolution
@@ -95,6 +97,7 @@ import dev.droidtop.library.settings.FolderPickItem
 import dev.droidtop.library.settings.CatalogIcon
 import dev.droidtop.library.settings.GamingSettingsCatalog
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.Notice
 import dev.droidtop.library.settings.NoticeAction
 import dev.droidtop.library.settings.NoticeItem
@@ -108,8 +111,8 @@ import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.TextInputItem
 import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.library.theme.SystemThemeColors
-import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -286,6 +289,12 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
             id = "plugins_more",
             title = null,
             items = listOf(
+                NestedScreenItem(
+                    id = "plugins_storage_overview",
+                    title = "Plugin storage",
+                    subtitle = "See how much space each installed plugin uses",
+                    inline = pluginStorageOverview(),
+                ),
                 // Which plugin or app opens which kind of link (docs/SPEC.md 12a "Links").
                 NestedScreenItem(
                     id = "plugins_link_handlers",
@@ -1159,6 +1168,11 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
         engineCoresGroup(context, m.id),
         runtimeGroupItem.takeIf { runtimeNeed == null },
         aboutGroup.takeIf { it.isNotEmpty() }?.let { CatalogGroup(id = "plugin_${m.id}_about_group", title = "About", items = it) },
+        CatalogGroup(
+            id = "plugin_${m.id}_storage_group",
+            title = null,
+            items = listOf(NestedScreenItem(id = "plugin_${m.id}_storage", title = "Storage", inline = pluginStorageScreen(m.id))),
+        ),
         CatalogGroup(id = "plugin_${m.id}_update_group", title = "Version", items = updateGroup),
         // Its id, origin, digest and containment check are for finding faults: Developer menu rows (docs/SPEC.md 7, "Developer menu";
         // the owner, 2026-10-17: "moving a lot of the advanced stuff (like the containment checker) to a dev menu").
@@ -1167,13 +1181,204 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
     return pluginPageTop(context, record, userKeys, catalogNames, grantSnapshot, runtimeNeed, catalogOffer, approveAction, groups)
 }
 
+private val pluginStorageChanges = kotlinx.coroutines.flow.MutableStateFlow(0L)
+internal val pluginStorageUpdates: kotlinx.coroutines.flow.StateFlow<Long> = pluginStorageChanges
+
+private fun pluginStorageOverview() = CatalogScreen(
+    id = "plugin_storage_overview",
+    title = "Plugin storage",
+    live = pluginStorageUpdates,
+    groups = { context -> listOf(pluginStorageGroup(context)) },
+    indexGroups = { emptyList() },
+)
+
+internal suspend fun pluginStorageGroup(context: Context): CatalogGroup =
+    withContext(Dispatchers.IO) {
+        val plugins = PluginStore.installed(context).map { record ->
+            ensureActive()
+            val manifest = record.manifest
+            val usage = try {
+                PluginDataStore(PluginStore.dataPathFor(context, manifest.id)).storageUsage { ensureActive() }
+            } catch (_: java.io.IOException) {
+                null
+            }
+            manifest to usage?.totalBytes
+        }.sortedBy { it.first.label.lowercase() }.sortedByDescending { it.second }
+        val rows: List<CatalogItem> = plugins.map { (manifest, bytes) ->
+            NestedScreenItem(
+                id = "plugin_storage_overview_${manifest.id}",
+                title = manifest.label,
+                inline = pluginStorageScreen(manifest.id),
+                valueLabel = { bytes?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure" },
+            )
+        }
+        val retainedBytes = try {
+            PluginStore.retainedDataBytes(context) { ensureActive() }
+        } catch (_: java.io.IOException) {
+            null
+        }
+        val retainedRow = when {
+            retainedBytes == null -> ActionItem("plugin_storage_retained", "Retained plugin data", value = "Couldn’t measure")
+            retainedBytes > 0 -> AsyncActionItem(
+                id = "plugin_storage_retained",
+                title = "Clear retained plugin data",
+                subtitle = "Saved files held for matching signed reinstalls",
+                value = dev.droidtop.library.format.ValueFormat.size(retainedBytes),
+                confirmTitle = "Delete all retained plugin files? This removes saved files held for reinstall.",
+                run = { ctx, _ ->
+                    withContext(Dispatchers.IO) { PluginStore.clearRetainedData(ctx) }
+                    pluginStorageChanges.value++
+                    "Retained plugin data cleared"
+                },
+            )
+            else -> null
+        }
+        CatalogGroup(
+            id = "plugin_storage_overview_installed",
+            title = "Plugins",
+            items = rows.ifEmpty { listOf(ActionItem(id = "plugin_storage_overview_empty", title = "No installed plugins")) } +
+                listOfNotNull(retainedRow),
+        )
+    }
+
+private fun pluginStorageScreen(pluginId: String) = CatalogScreen(
+    id = "plugin_storage_$pluginId",
+    title = "Plugin storage",
+    live = pluginStorageUpdates,
+    groups = { context ->
+        withContext(Dispatchers.IO) {
+            val limitBytes = PluginStore.storageLimit(context, pluginId)
+            val usage = try {
+                PluginDataStore(PluginStore.dataPathFor(context, pluginId)).storageUsage { ensureActive() }
+            } catch (_: java.io.IOException) {
+                null
+            }
+            val staging = try {
+                DownloadJobs.pluginDownloadBytes(context, pluginId)
+            } catch (_: java.io.IOException) {
+                null
+            }
+            val remaining = usage?.let { limitBytes - it.totalBytes }
+            listOf(
+                CatalogGroup(
+                    id = "plugin_storage_usage_$pluginId",
+                    title = null,
+                    items = listOfNotNull(
+                        ActionItem(
+                            id = "plugin_storage_data_$pluginId",
+                            title = "Saved data",
+                            value = usage?.savedBytes?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure",
+                        ),
+                        ActionItem(
+                            id = "plugin_storage_cache_$pluginId",
+                            title = "Cache",
+                            value = usage?.cacheBytes?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure",
+                        ),
+                        ActionItem(
+                            id = "plugin_storage_limit_$pluginId",
+                            title = "Storage used",
+                            subtitle = when {
+                                remaining == null -> "Saved data and cache share this limit"
+                                remaining <= 0 -> "Storage is full. Raise the limit or clear space to allow new files."
+                                remaining <= limitBytes / 10 ->
+                                    "${dev.droidtop.library.format.ValueFormat.size(remaining)} left. Raise the limit or clear space if needed."
+                                else -> "Saved data and cache share this limit"
+                            },
+                            progress = usage?.let {
+                                (it.totalBytes.toDouble() / limitBytes).coerceIn(0.0, 1.0).toFloat()
+                            },
+                            progressLook = usage?.let { dev.droidtop.library.settings.JobLook.LEVEL },
+                            value = usage?.let {
+                                val used = dev.droidtop.library.format.ValueFormat.size(it.totalBytes)
+                                val limit = dev.droidtop.library.format.ValueFormat.size(limitBytes)
+                                "$used of $limit"
+                            } ?: "Couldn’t measure",
+                        ),
+                        ChoiceItem(
+                            id = "plugin_storage_quota_$pluginId",
+                            title = "Storage limit",
+                            subtitle = "A lower limit blocks new writes when storage is full",
+                            options = PluginStore.storageLimits.map { bytes ->
+                                ChoiceOption(bytes.toString(), dev.droidtop.library.format.ValueFormat.size(bytes))
+                            },
+                            current = limitBytes.toString(),
+                            onSelect = { ctx, value ->
+                                val app = ctx.applicationContext
+                                val bytes = value.toLongOrNull()
+                                if (bytes != null) noticeScope.launch {
+                                    val result = dev.droidtop.runtime.util.runCatchingCancellable {
+                                        withContext(Dispatchers.IO) { PluginStore.setStorageLimit(app, pluginId, bytes) }
+                                    }
+                                    result.exceptionOrNull()?.let {
+                                        Notices.flash(it.localizedMessage ?: "Couldn’t change the storage limit", source = "Plugin storage", context = app)
+                                    }
+                                    pluginStorageChanges.value++
+                                }
+                            },
+                        ),
+                        ActionItem(
+                            id = "plugin_storage_staging_$pluginId",
+                            title = "Staged downloads",
+                            subtitle = "Temporary files waiting to move into plugin storage",
+                            value = staging?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure",
+                        ),
+                        clearPluginStorageItem(
+                            pluginId, "cache",
+                            "Clear this plugin’s cache? The plugin may need to download cached files again.",
+                            PluginStore::clearCache,
+                        ).takeIf { (usage?.cacheBytes ?: 0L) > 0 },
+                        clearPluginStorageItem(
+                            pluginId, "data",
+                            "Clear this plugin’s data? This deletes its saved files, preferences, databases, and cache.",
+                            PluginStore::clearData,
+                        ).takeIf { (usage?.totalBytes ?: 0L) > 0 },
+                    ),
+                ),
+            )
+        }
+    },
+    indexGroups = { emptyList() },
+)
+
+private fun clearPluginStorageItem(
+    pluginId: String,
+    name: String,
+    confirmation: String,
+    clear: (Context, String) -> Unit,
+) = ActionItem(
+    id = "plugin_storage_clear_${name}_$pluginId",
+    title = "Clear $name",
+    confirmTitle = confirmation,
+    run = { context ->
+        val app = context.applicationContext
+        noticeScope.launch {
+            val result = dev.droidtop.runtime.util.runCatchingCancellable {
+                withContext(Dispatchers.IO) { clear(app, pluginId) }
+            }
+            val message = result.fold(
+                onSuccess = { "Plugin $name cleared" },
+                onFailure = { it.localizedMessage ?: "Couldn’t clear the plugin $name" },
+            )
+            Notices.flash(message, source = "Plugin storage", context = app)
+            pluginStorageChanges.value++
+        }
+    },
+)
+
 /**
  * An app's engine cores as it last listed them (`engines.cores`, docs/plugin-api.md 3 A7b, mytop-project/tracker#752):
  * installed ones first, then what its catalog can install. Null for a plugin that never listed any.
  */
 internal fun AppSettingsCatalogs.engineCoresGroup(context: Context, pluginId: String): CatalogGroup? {
     val answer = dev.droidtop.library.integrations.EngineCoreList.answers(context)[pluginId] ?: return null
-    if (answer.cores.isEmpty()) return null
+    if (answer.cores.isEmpty()) {
+        val status = if (answer.catalogCheckedAtMs > 0) "No engine cores available" else "Engine core catalog has not been checked yet"
+        return CatalogGroup(
+            id = "plugin_${pluginId}_cores_group",
+            title = "Engine cores",
+            items = listOf(ActionItem(id = "plugin_${pluginId}_cores_empty", title = status)),
+        )
+    }
     val items = answer.cores.sortedWith(compareBy({ !it.installed }, { it.label.lowercase() })).map { core ->
         ActionItem(
             id = "plugin_${pluginId}_core_${core.id}",
@@ -1311,10 +1516,10 @@ internal fun AppSettingsCatalogs.pluginPageTop(
     )
     val uninstall = PageButton(
         id = "plugin_${m.id}_uninstall",
-        label = "Uninstall",
+        label = "Uninstall and delete data",
         role = ButtonRole.DANGER,
         confirmTitle = "Remove ${m.label} and its data?",
-        run = { ctx -> PluginStore.uninstall(ctx, m.id); pluginsChanged(ctx) },
+        run = { later { ctx -> withContext(Dispatchers.IO) { PluginStore.uninstall(ctx, m.id) }; "${m.label} uninstalled" } },
     )
     val buttons = mutableListOf<PageButton>()
     val more = mutableListOf<PageButton>()
@@ -1395,6 +1600,19 @@ internal fun AppSettingsCatalogs.pluginPageTop(
         )
     }
     more += uninstall
+    if (PluginStore.canKeepData(record)) {
+        more += PageButton(
+            id = "plugin_${m.id}_uninstall_keep_data",
+            label = "Uninstall and keep data",
+            confirmTitle = "Uninstall ${m.label} and keep its saved files for a reinstall signed by the same key?",
+            run = {
+                later { ctx ->
+                    withContext(Dispatchers.IO) { PluginStore.uninstall(ctx, m.id, keepData = true) }
+                    "${m.label} uninstalled. Saved files kept."
+                }
+            },
+        )
+    }
     return CatalogPage(header = header, buttons = buttons, more = more, groups = groups)
 }
 
@@ -1507,6 +1725,7 @@ internal fun AppSettingsCatalogs.providesRows(record: dev.droidtop.pluginhost.Pl
             AsyncActionItem(
                 id = "plugin_${m.id}_provides_$point",
                 title = registry.label,
+                subtitle = registry.lets.ifEmpty { null },
                 value = value,
                 run = { ctx, _ ->
                     val on = withContext(Dispatchers.IO) { PluginGrants.askPoint(ctx, record, point, evenIfOff = true) }
@@ -1665,6 +1884,7 @@ internal fun AppSettingsCatalogs.pluginMessagesScreen(pluginId: String, label: S
 
 /** After anything that changes which plugins run or what they may do: the status widget and background work follow. */
 internal fun AppSettingsCatalogs.pluginsChanged(context: Context) {
+    PluginCatalogScreen.installedPluginsChanged()
     PluginStatusWidgetProvider.requestUpdate(context)
     PluginBackground.changed(context)
     // A store a plugin provides comes and goes with it (docs/plugin-api.md 3 A13).

@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import dev.droidtop.library.settings.ActionItem
@@ -126,6 +128,7 @@ import dev.droidtop.shell.gamepad.input.declaresHints
 import dev.droidtop.shell.gamepad.theme.EsDeNavigationSounds
 import dev.droidtop.shell.gamepad.theme.UiSound
 import dev.droidtop.ui.shared.Motion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -197,6 +200,7 @@ fun CatalogNavigator(
     refreshKey: Any? = null,
     // The places the left menu already has (Settings only): a screen opened here leaves out its links to them.
     placeScreenIds: Set<String> = emptySet(),
+    initialFocusId: String? = null,
 ) {
     val context = LocalContext.current
     var version by remember { mutableStateOf(0) }
@@ -231,6 +235,7 @@ fun CatalogNavigator(
     val columnState = rememberLazyListState()
     // Live status text per item id (async progress/outcomes, pick errors).
     val statusById = remember { mutableStateMapOf<String, String>() }
+    val runningAsyncActions = remember { mutableSetOf<String>() }
     // The button under the cursor on a page's bar (docs/SPEC.md 7k, "Page anatomy"), per depth like the row.
     val barSlotByDepth = remember { mutableStateMapOf<Int, Int>() }
     // A page's "More": its overflow buttons as a picker; and a button that asks first, as Cancel-first choices.
@@ -257,7 +262,7 @@ fun CatalogNavigator(
     // reads null as "still indexing", not "no matches" -- the first search
     // straight after opening "Search settings" raced the build and answered
     // "No settings match" over an empty index.
-    var searchIndex by remember { mutableStateOf<List<SettingsSearchResult>?>(null) }
+    var searchIndex by remember(root, version, refreshKey) { mutableStateOf<List<SettingsSearchResult>?>(null) }
     // A search result's row id (docs/SPEC.md 7k, "picking a search result
     // scrolls its screen ... and gives it initial focus"): set on pick,
     // and consumed once the CURRENT screen's rows actually contain it --
@@ -265,7 +270,7 @@ fun CatalogNavigator(
     // freshly pushed screen's groups() finish loading for one that isn't
     // (rig, dq-settingsui-02: a picked result landed on the right screen
     // with focus back at "Search settings" instead of on the row found).
-    var pendingFocusId by remember { mutableStateOf<String?>(null) }
+    var pendingFocusId by remember(root, initialFocusId) { mutableStateOf(initialFocusId) }
     // The category column (docs/SPEC.md "Settings layout"): which category
     // the pane shows, whether the pad is in the column or the pane, and
     // whether the column's cursor is on its search entry. Saveable for the
@@ -279,7 +284,7 @@ fun CatalogNavigator(
     val scope = rememberCoroutineScope()
 
     val depth = stack.lastIndex
-    LaunchedEffect(searchOpen) {
+    LaunchedEffect(searchOpen, root, version, refreshKey) {
         if (searchOpen && searchIndex == null) {
             searchIndex = withContext(Dispatchers.IO) { SettingsSearchIndex.build(context, root) }
         }
@@ -526,12 +531,20 @@ fun CatalogNavigator(
 
     fun adjust(item: CatalogItem, direction: Int) {
         if (item is ToggleItem) {
+            val working = "Working..."
+            if (statusById[item.id] == working) return
+            statusById[item.id] = working
             EsDeNavigationSounds.play(if (item.current) UiSound.TOGGLE_OFF else UiSound.TOGGLE_ON)
             scope.launch {
-                statusById[item.id] = "Working..."
-                runCatching { item.onToggle(context, !item.current) }
-                    .onFailure { statusById[item.id] = "Failed: ${it.message ?: "an unknown error"}" }
-                if (statusById[item.id] == "Working...") statusById.remove(item.id)
+                try {
+                    item.onToggle(context, !item.current)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    statusById[item.id] = "Failed: ${error.message ?: "an unknown error"}"
+                } finally {
+                    if (statusById[item.id] == working) statusById.remove(item.id)
+                }
                 refresh()
             }
         } else if (adjustCatalogItem(context, item, direction)) {
@@ -634,6 +647,7 @@ fun CatalogNavigator(
                 if (item.leaves) pop() else refresh()
             }
             is AsyncActionItem -> {
+                if (item.id in runningAsyncActions) return
                 val gate = item.gate
                 if (gate != null && readGates[gate] != true) {
                     EsDeNavigationSounds.play(UiSound.BUMP)
@@ -644,11 +658,20 @@ fun CatalogNavigator(
                     return
                 }
                 confirmArmedId = null
+                runningAsyncActions.add(item.id)
                 statusById[item.id] = "Working..."
                 scope.launch {
-                    statusById[item.id] = withContext(Dispatchers.IO) {
-                        runCatching { item.run(context) { status -> statusById[item.id] = status } }
-                            .getOrElse { "Failed: ${FailureText.of("Settings", it)}" }
+                    try {
+                        statusById[item.id] = withContext(Dispatchers.IO) {
+                            item.run(context) { status -> statusById[item.id] = status }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        statusById.remove(item.id)
+                        throw cancelled
+                    } catch (error: Exception) {
+                        statusById[item.id] = "Failed: ${FailureText.of("Settings", error)}"
+                    } finally {
+                        runningAsyncActions.remove(item.id)
                     }
                     refresh()
                 }
@@ -1701,6 +1724,7 @@ private fun CatalogMenuRow(
 ) {
     MenuRow(
         title = if (confirmArmed) "${item.title}: ${PressWords.again} to confirm" else item.title,
+        modifier = if (status != null && !locked) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
         value = if (locked) "Read it first" else status ?: value ?: if (placeholder) "Type here" else null,
         chip = item.chip?.label,
         chipTone = item.chip?.tone,
@@ -2077,9 +2101,12 @@ private fun SettingsSearchOverlay(
     // is pure and in-memory, and a null index (still building) filters to
     // nothing so the loading line below is what shows.
     val results = remember(index, query) { SettingsSearchIndex.search(index ?: emptyList(), query) }
-    var selected by remember { mutableStateOf(0) }
-    LaunchedEffect(results.size) {
-        selected = selected.coerceIn(0, (results.size - 1).coerceAtLeast(0))
+    var selected by remember(query, index) { mutableStateOf(0) }
+    val resultsList = rememberLazyListState()
+    LaunchedEffect(results, selected) {
+        if (selected in results.indices && resultsList.layoutInfo.visibleItemsInfo.none { it.index == selected }) {
+            resultsList.scrollToItem(selected)
+        }
     }
     Column(modifier = Modifier.fillMaxSize()) {
         MenuHeader("Search settings", "Type a setting's name")
@@ -2102,6 +2129,9 @@ private fun SettingsSearchOverlay(
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search,
                     showKeyboardOnFocus = raisesKeyboardWithFocus,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    onSearch = { results.getOrNull(selected)?.let(onPick) },
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -2166,6 +2196,7 @@ private fun SettingsSearchOverlay(
                 )
             else -> {
                 LazyColumn(
+                    state = resultsList,
                     modifier = Modifier
                         .fillMaxSize()
                         .focusable()
@@ -2181,7 +2212,7 @@ private fun SettingsSearchOverlay(
                     contentPadding = MenuListContentPadding,
                     verticalArrangement = Arrangement.spacedBy(MenuTokens.RowSpacing),
                 ) {
-                    itemsIndexed(results, key = { _, result -> result.itemId }) { index, result ->
+                    itemsIndexed(results, key = { _, result -> result.resultKey }) { index, result ->
                         MenuRow(
                             title = result.itemTitle,
                             subtitle = result.screenTitle,

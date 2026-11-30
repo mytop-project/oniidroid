@@ -304,6 +304,7 @@ internal enum class PcView { HOME, OVERVIEW, GRID, COLLECTIONS }
 @Composable
 internal fun PcGamesSection(
     entries: List<LibraryEntry>,
+    kidGamesOnly: Boolean,
     /** The Retro library and the launcher apps: Home's Continue playing and Recently added merge them in (docs/SPEC.md 7i, "Home art"). */
     retro: List<LibraryEntry>,
     apps: List<LibraryEntry>,
@@ -335,13 +336,13 @@ internal fun PcGamesSection(
     var progressToken by remember { mutableIntStateOf(0) }
     // A copy chosen for a game ("Use this copy for this game") folds the library again.
     val copyChoices by dev.droidtop.library.CopyChoices.changes.collectAsState()
-    LaunchedEffect(entries, progressToken, copyChoices) {
+    LaunchedEffect(entries, progressToken, copyChoices, kidGamesOnly) {
         // A Windows setup Activity can briefly publish an empty library
-        // while its providers resume. Keep the last usable snapshot until
-        // the refreshed entries arrive instead of replacing the grid with
-        // an empty state during that gap.
-        if (entries.isEmpty() && folded?.games?.isNotEmpty() == true) return@LaunchedEffect
-        folded = withContext(Dispatchers.Default) { foldPcLibrary(context, entries) }
+        // while its providers resume. Keep the last usable snapshot briefly;
+        // the next emission cancels this short delay instead of replacing the grid with
+        // an empty state during that gap. A persistent empty result clears the old cards.
+        if (entries.isEmpty() && folded?.games?.isNotEmpty() == true) kotlinx.coroutines.delay(500)
+        folded = withContext(Dispatchers.Default) { foldPcLibrary(context, entries, pruneCopyChoices = !kidGamesOnly) }
     }
     val games = folded?.games
     // How many folders or store copies of one drawn game are on this device,
@@ -882,7 +883,12 @@ internal fun PcGamesSection(
         // An empty library is its own place's empty state, with Game sources as its button (mytop-project/tracker#533); it
         // opens the Game sources place itself, the "PC setup" screen of links being gone (mytop-project/tracker#571 row 4).
         dev.droidtop.shell.gamepad.EmptyLibrary(
-            line = if (state.home) "No games yet" else "No PC games yet",
+            line = stringResource(when {
+                kidGamesOnly && state.home -> R.string.no_kids_games
+                kidGamesOnly -> R.string.no_kids_pc_games
+                state.home -> R.string.home_no_games_yet
+                else -> R.string.pc_no_games_yet
+            }),
             actionLabel = "Game sources",
             onAction = { onOpenSection(GamingSection.STORES) },
             pc = !state.home,
@@ -922,7 +928,14 @@ internal fun PcGamesSection(
     // Sort By (docs/SPEC.md 7j), L2 the focused thing's menu and Select the
     // list's options: only what dispatches, re-read as the cursor moves.
     val verb = focusedPlay?.first?.verb
-    val hints = remember(verb, playsNow, state.stripFocused, focusedEntry?.id, state.view, onDest, onFreeRow, focusedTile, state.headingFocused, onHomeStrip, homeTab?.cards?.size) {
+    val canClearEmptyView = state.view == PcView.GRID && grid.isEmpty() && !hasFreeRow && state.query != state.query.cleared
+    val onClearEmptyView = canClearEmptyView && !state.stripFocused
+    val clearFiltersLabel = stringResource(R.string.pc_clear_view_filters)
+    fun clearViewFilters() {
+        state.query = state.query.cleared
+        state.itemIndex = 0
+    }
+    val hints = remember(verb, playsNow, state.stripFocused, focusedEntry?.id, state.view, onDest, onFreeRow, focusedTile, state.headingFocused, onHomeStrip, homeTab?.cards?.size, onClearEmptyView, clearFiltersLabel) {
         // Steam's order: the list's own actions, then A and B. Start (Menu)
         // is the shell's, drawn at the row's left; L1/R1 are the glyphs at
         // the strip's ends, not hints.
@@ -933,7 +946,7 @@ internal fun PcGamesSection(
                 HintBinding(GamepadAction.Y, "Search"),
                 HintBinding(GamepadAction.L2, "Options") { focusedEntry != null },
                 HintBinding(GamepadAction.X, "Play now") { playsNow && !onDest && !onHomeStrip },
-                HintBinding(GamepadAction.A, if (onDest || onHomeStrip || focusedEntry != null) "Open" else verb ?: "Play") {
+                HintBinding(GamepadAction.A, if (onClearEmptyView) clearFiltersLabel else if (onDest || onHomeStrip || focusedEntry != null) "Open" else verb ?: "Play") {
                     onDest || focusedEntry != null || (onHomeStrip && homeTab?.cards?.isNotEmpty() == true)
                 },
             )
@@ -945,8 +958,8 @@ internal fun PcGamesSection(
                     (state.stripFocused && (tabs.getOrNull(state.stripIndex) as? PcTab.Grid)?.builtIn == false)
             },
             HintBinding(GamepadAction.SELECT, "List options"),
-            HintBinding(GamepadAction.A, if (onDest || focusedTile != null || (state.onShelves && state.headingFocused) || focusedEntry != null) "Open" else if (state.stripFocused || onFreeRow) "Select" else verb ?: "Play") {
-                onDest || state.stripFocused || onFreeRow || focusedTile != null || focusedEntry != null
+            HintBinding(GamepadAction.A, if (onClearEmptyView) clearFiltersLabel else if (onDest || focusedTile != null || (state.onShelves && state.headingFocused) || focusedEntry != null) "Open" else if (state.stripFocused || onFreeRow) "Select" else verb ?: "Play") {
+                onClearEmptyView || onDest || state.stripFocused || onFreeRow || focusedTile != null || focusedEntry != null
             },
             HintBinding(GamepadAction.B, "Back") { state.view != PcView.HOME },
         )
@@ -1156,6 +1169,7 @@ internal fun PcGamesSection(
                             else if (onDest) openDestination(state.destIndex)
                             else if (state.stripFocused) activateChip(state.stripIndex)
                             else if (onFreeRow) toggleFree()
+                            else if (onClearEmptyView) clearViewFilters()
                             else if (focusedTile != null) state.showGrid(focusedTile.query)
                             else focusedEntry?.let(activate)
                         }
@@ -1212,10 +1226,7 @@ internal fun PcGamesSection(
                         tabMenu = pinned.view
                     }
                 },
-                onClearPill = {
-                    state.query = state.query.cleared
-                    state.itemIndex = 0
-                },
+                onClearPill = ::clearViewFilters,
                 state = stripState,
             )
             when {
@@ -1293,7 +1304,12 @@ internal fun PcGamesSection(
                 else -> {
                     if (grid.isEmpty() && !hasFreeRow) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.no_games_match_view), color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.Md)) {
+                                Text(stringResource(R.string.no_games_match_view), color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+                                if (canClearEmptyView) {
+                                    dev.droidtop.shell.gamepad.ShellChip(clearFiltersLabel, onClick = ::clearViewFilters)
+                                }
+                            }
                         }
                     } else {
                         // Whole capsules at the tier width, 12dp apart, the
@@ -1574,6 +1590,7 @@ internal fun PcGamesSection(
             entry = pageEntry,
             siblings = folded?.siblings?.get(pageEntry.id) ?: listOf(pageEntry),
             onPlay = { launch(pageEntry) },
+            onOpenDownloads = { onOpenSection(GamingSection.DOWNLOADS) },
             // A copy's own row on Versions: its Install, Update or Play.
             onPlayCopy = { copy -> launch(copy) },
             onToggleFavorite = { onToggleFavorite(pageEntry) },

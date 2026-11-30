@@ -3,6 +3,7 @@ package dev.droidtop.shell.gamepad
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.pm.PackageInfoCompat
@@ -65,9 +66,11 @@ internal data class AppPageFacts(
 @Composable
 internal fun rememberAppPageFacts(entry: LibraryEntry, enabled: Boolean, token: Int): AppPageFacts? {
     val context = LocalContext.current
-    return produceState<AppPageFacts?>(null, entry.id, enabled, token) {
-        value = if (enabled) withContext(Dispatchers.IO) { AppPageFacts.read(context, entry) } else null
-    }.value
+    return key(context, entry.id, entry.appFacts, enabled, token) {
+        produceState<AppPageFacts?>(null) {
+            value = if (enabled) withContext(Dispatchers.IO) { AppPageFacts.read(context, entry) } else null
+        }.value
+    }
 }
 
 /**

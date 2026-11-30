@@ -15,14 +15,24 @@ import dev.droidtop.library.settings.ChoiceItem
 import dev.droidtop.library.settings.ChoiceOption
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.SettingsScreenRegistry
 import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.TextInputItem
+import dev.droidtop.pluginhost.DownloadJobs
+import dev.droidtop.pluginhost.PluginJobsCenter
 import dev.droidtop.pluginhost.PluginRecord
 import dev.droidtop.pluginhost.PluginStore
+import dev.droidtop.pluginhost.PluginTrustState
 import dev.droidtop.pluginhost.UserOriginKey
 import dev.droidtop.pluginhost.UserOriginKeys
 import dev.droidtop.shared.trust.Sha256
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
@@ -46,6 +56,7 @@ import kotlinx.coroutines.withContext
  * one place a refresh is automatic; the Plugins screen reads cached copies only.
  */
 object PluginCatalogScreen {
+    private const val CATALOG_REMOVED = "This plugin catalog is no longer available."
     const val ID = "plugins_catalogs"
 
     /** The caution card over a catalog's notice; reserved, so no plugin notice can pose as one (plugin-view-limits.json). */
@@ -71,14 +82,27 @@ object PluginCatalogScreen {
      * What the last Install all or Update all of a catalog did (mytop-project/tracker#517), by catalog id: its row goes once
      * nothing is left to do, so the result is a notice in its place, where the cursor already is, until dismissed.
      */
-    private val lastBulk = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val lastBulk = MutableStateFlow<Map<String, PluginCatalog.BulkResult>>(emptyMap())
+    private val installing = MutableStateFlow<Set<String>>(emptySet())
+    private val installedRevision = MutableStateFlow(0L)
+
+    private fun recordBulkResult(sourceId: String, result: PluginCatalog.BulkResult) {
+        lastBulk.update { batches ->
+            val previousIds = batches[sourceId]?.changedIds.orEmpty()
+            batches + (sourceId to result.copy(changedIds = (previousIds + result.changedIds).distinct()))
+        }
+    }
+
+    fun installedPluginsChanged() {
+        installedRevision.update { it + 1 }
+    }
 
     /**
      * Whether [plugin], listed under [origin], answers a search: every word of [query] is somewhere in its name, id,
      * description or origin, in any case. Pure, over the index already in memory: a search never asks the network.
      */
-    internal fun matchesQuery(plugin: PluginCatalogPlugin, origin: String, query: String): Boolean =
-        matchesWords(query, listOf(plugin.label, plugin.id, plugin.description, origin))
+    internal fun matchesQuery(plugin: PluginCatalogPlugin, origin: String, query: String, catalogName: String? = null): Boolean =
+        matchesWords(query, listOf(plugin.label, plugin.id, plugin.summary, plugin.description, origin, catalogName))
 
     /** Whether every word of [query] is somewhere in [fields], in any case; a blank query matches everything. Pure. */
     internal fun matchesWords(query: String, fields: List<String?>): Boolean {
@@ -97,20 +121,32 @@ object PluginCatalogScreen {
         if (query.isBlank()) return emptyList()
         val installed = PluginStore.installed(context).associateBy { it.manifest.id }
         val userKeys = UserOriginKeys.load(UserOriginKeys.storeFile(context))
-        val seen = mutableSetOf<String>()
-        return PluginCatalog.listings(context).flatMap { listing ->
-            listing.index.origins.flatMap { origin ->
+        val matches = linkedMapOf<String, Pair<Int, CatalogItem>>()
+        for (listing in PluginCatalog.listings(context)) {
+            for (origin in listing.index.origins) {
                 val state = PluginCatalog.originState(listing.source, origin, userKeys)
-                origin.plugins
-                    .filter { it.id !in installed && matchesQuery(it, origin.origin, query) && seen.add(it.id) }
-                    .map { rowFor(listing.source, origin, state, it, null, null) }
+                val offered = state == PluginCatalog.OriginState.Offered
+                for (plugin in origin.plugins) {
+                    if (plugin.id in installed || !matchesQuery(plugin, origin.origin, query, listing.source.name)) continue
+                    val release = if (offered) PluginCatalog.latest(plugin, PluginCatalog.channelFor(listing.source, plugin.id)) else null
+                    val priority = when {
+                        release != null && release.incompatibility() == null -> 2
+                        offered -> 1
+                        else -> 0
+                    }
+                    val existing = matches[plugin.id]
+                    if (existing == null || priority > existing.first) {
+                        matches[plugin.id] = priority to rowFor(listing.source, origin, state, plugin, null, null)
+                    }
+                }
             }
         }
+        return matches.values.map { it.second }
     }
 
     /** Whether the installed plugin [record] answers [query], the same way a catalog's plugins do. Pure. */
     fun matchesInstalled(record: PluginRecord, query: String): Boolean =
-        record.manifest.let { matchesWords(query, listOf(it.label, it.id, it.description, it.origin)) }
+        record.manifest.let { matchesWords(query, listOf(it.label, it.id, it.presentation.summary, it.description, it.origin)) }
 
     fun screen(): CatalogScreen = CatalogScreen(
         id = ID,
@@ -362,26 +398,45 @@ object PluginCatalogScreen {
         needsNetwork = true,
         subtitle = if (sourceId == PluginCatalogSources.OFFICIAL_ID) null else "Unofficial",
         groups = { context -> catalogGroups(context, sourceId) },
+        live = PluginJobsCenter.entries().map { entries ->
+            DownloadJobs.updateJobs(entries).filter { (tag, job) -> tag.startsWith("plugin:") && !job.done }
+        }.distinctUntilChanged()
+            .combine(lastBulk.map { it[sourceId] }.distinctUntilChanged()) { _, _ -> Unit }
+            .combine(installing.map { sourceId in it }.distinctUntilChanged()) { _, _ -> Unit }
+            .combine(installedRevision) { _, _ -> Unit },
+    )
+
+    private fun removedCatalog() = listOf(
+        CatalogGroup(
+            id = "plugins_catalog_gone",
+            title = null,
+            items = listOf(ActionItem(id = "plugins_catalog_gone_row", title = "This catalog was removed")),
+        ),
     )
 
     private suspend fun catalogGroups(context: Context, sourceId: String): List<CatalogGroup> = withContext(Dispatchers.IO) {
-        val source = PluginCatalogSources.byId(context, sourceId)
-            ?: return@withContext listOf(
-                CatalogGroup(
-                    id = "plugins_catalog_gone",
-                    title = null,
-                    items = listOf(ActionItem(id = "plugins_catalog_gone_row", title = "This catalog was removed")),
-                ),
-            )
-        val load = PluginCatalog.currentIndex(context, source)
+        val source = PluginCatalogSources.byId(context, sourceId) ?: return@withContext removedCatalog()
+        val jobs = DownloadJobs.updateJobs().filter { (tag, job) -> tag.startsWith("plugin:") && !job.done }
+        val batchRunning = sourceId in installing.value
+        val load = PluginCatalog.currentIndex(context, source, refreshStale = jobs.isEmpty() && !batchRunning)
         // Read again: a fetch may have recorded the catalog's signing key.
-        val current = PluginCatalogSources.byId(context, sourceId) ?: source
+        val current = PluginCatalogSources.byId(context, sourceId) ?: return@withContext removedCatalog()
         val installed = PluginStore.installed(context).associateBy { it.manifest.id }
         val userKeys = UserOriginKeys.load(UserOriginKeys.storeFile(context))
         val index = load.index
         val query = searches[sourceId].orEmpty()
+        val present = index?.origins.orEmpty().flatMap { it.plugins }.map { it.category }.toSet()
+        val categories = dev.droidtop.pluginhost.PluginPresentation.CATEGORIES.filter { it in present }
+        val kind = kinds[sourceId]?.takeIf { categories.size > 1 && it in categories } ?: ALL_KINDS
+        val bulkResult = lastBulk.value[sourceId]
         val top = buildList<CatalogItem> {
-            if (index != null && PluginCatalog.listable(current, index)) {
+            if (batchRunning) {
+                add(ActionItem(
+                    id = "plugins_catalog_install_all_$sourceId",
+                    title = "Working on catalog plugins",
+                    progress = -1f,
+                ))
+            } else if (index != null && PluginCatalog.listable(current, index)) {
                 val installedList = installed.values.toList()
                 val toInstall = PluginCatalog.installable(current, index, installedList, userKeys).size
                 val toUpdate = PluginCatalog.offersFor(installedList, listOf(PluginCatalog.Listing(current, index)), userKeys).size
@@ -391,8 +446,18 @@ object PluginCatalogScreen {
                             id = "plugins_catalog_install_all_$sourceId",
                             title = "Install all",
                             value = toInstall.toString(),
-                            run = { ctx, onStatus ->
-                                PluginCatalog.installAll(ctx, PluginCatalogSources.byId(ctx, sourceId) ?: current, onStatus).also { lastBulk[sourceId] = it }
+                            run = install@{ ctx, onStatus ->
+                                if (sourceId in installing.getAndUpdate { it + sourceId }) {
+                                    "An install batch is already running."
+                                } else {
+                                    try {
+                                        val source = PluginCatalogSources.byId(ctx, sourceId) ?: return@install CATALOG_REMOVED
+                                        PluginCatalog.installAll(ctx, source, onStatus)
+                                            .also { result -> recordBulkResult(sourceId, result) }.summary
+                                    } finally {
+                                        installing.update { it - sourceId }
+                                    }
+                                }
                             },
                         ),
                     )
@@ -403,25 +468,59 @@ object PluginCatalogScreen {
                             id = "plugins_catalog_update_all_$sourceId",
                             title = "Update all",
                             value = toUpdate.toString(),
-                            run = { ctx, onStatus ->
-                                PluginCatalog.updateAll(ctx, onStatus, only = PluginCatalogSources.byId(ctx, sourceId) ?: current).also { lastBulk[sourceId] = it }
+                            run = update@{ ctx, onStatus ->
+                                if (sourceId in installing.getAndUpdate { it + sourceId }) {
+                                    return@update "A catalog batch is already running."
+                                }
+                                try {
+                                    val source = PluginCatalogSources.byId(ctx, sourceId) ?: return@update CATALOG_REMOVED
+                                    PluginCatalog.updateAll(ctx, onStatus, only = source)
+                                        .also { result -> recordBulkResult(sourceId, result) }.summary
+                                } finally {
+                                    installing.update { it - sourceId }
+                                }
                             },
                         ),
                     )
                 }
-                lastBulk[sourceId]?.let { said ->
+            }
+            bulkResult?.takeUnless { batchRunning }?.changedIds.orEmpty().asSequence()
+                .mapNotNull { installed[it] }
+                .filter { it.trust == PluginTrustState.PENDING }
+                .forEach { plugin ->
+                    val id = plugin.manifest.id
+                    val approval = SettingsScreenRegistry.get(AcquireContentSources.PLUGINS_SCREEN_ID, id)
+                        ?: return@forEach
                     add(
-                        NoticeItem(
-                            id = "plugins_catalog_bulk_result_$sourceId",
-                            notice = Notice(
-                                tone = if (said.contains("Not installed") || said.contains("Couldn't")) NoticeTone.Caution else NoticeTone.Info,
-                                title = if (said.startsWith("Installed") || said.startsWith("Updated")) "Done" else "Finished",
-                                body = said,
-                                action = dev.droidtop.library.settings.NoticeAction("OK") { lastBulk.remove(sourceId) },
-                            ),
+                        NestedScreenItem(
+                            id = "plugins_catalog_review_approval_${sourceId}_$id",
+                            title = "Review plugin approval",
+                            subtitle = approval.title,
+                            inline = approval,
                         ),
                     )
                 }
+            bulkResult?.takeUnless { batchRunning }?.summary?.takeIf { it.isNotEmpty() }?.let { said ->
+                add(
+                    NoticeItem(
+                        id = "plugins_catalog_bulk_result_$sourceId",
+                        notice = Notice(
+                            tone = if (bulkResult?.incomplete == true) NoticeTone.Caution else NoticeTone.Info,
+                            title = if (bulkResult?.incomplete == true) "Batch incomplete" else "Finished",
+                            body = said,
+                            action = dev.droidtop.library.settings.NoticeAction("OK") {
+                                lastBulk.update { batches ->
+                                    val current = batches[sourceId]
+                                    if (current != null && current === bulkResult) {
+                                        batches + (sourceId to current.copy(summary = ""))
+                                    } else {
+                                        batches
+                                    }
+                                }
+                            },
+                        ),
+                    ),
+                )
             }
             if (index != null && PluginCatalog.listable(current, index)) {
                 add(
@@ -435,8 +534,6 @@ object PluginCatalogScreen {
                 )
             }
             if (index != null && PluginCatalog.listable(current, index)) {
-                val present = index.origins.flatMap { it.plugins }.map { it.category }.toSet()
-                val categories = dev.droidtop.pluginhost.PluginPresentation.CATEGORIES.filter { it in present }
                 if (categories.size > 1) {
                     add(
                         ChoiceItem(
@@ -445,7 +542,7 @@ object PluginCatalogScreen {
                             options = listOf(ChoiceOption(ALL_KINDS, "All")) + categories.map {
                                 ChoiceOption(it, dev.droidtop.pluginhost.PluginPresentation.CATEGORY_LABELS.getValue(it))
                             },
-                            current = kinds[sourceId] ?: ALL_KINDS,
+                            current = kind,
                             onSelect = { _, value -> kinds[sourceId] = value },
                         ),
                     )
@@ -465,7 +562,10 @@ object PluginCatalogScreen {
                 AsyncActionItem(
                     id = "plugins_catalog_refresh",
                     title = "Refresh catalog",
-                    run = { ctx, _ -> PluginCatalog.refresh(ctx, PluginCatalogSources.byId(ctx, sourceId) ?: current) },
+                    run = refresh@{ ctx, _ ->
+                        val source = PluginCatalogSources.byId(ctx, sourceId) ?: return@refresh CATALOG_REMOVED
+                        PluginCatalog.refresh(ctx, source)
+                    },
                 ),
             )
             load.note?.let { note ->
@@ -475,8 +575,8 @@ object PluginCatalogScreen {
                 add(
                     ActionItem(
                         id = "plugins_catalog_empty",
-                        title = if (load.published) "Nothing to show yet" else "No catalog is published yet",
-                        subtitle = if (load.published) "Couldn't refresh" else null,
+                        title = if (load.published) "Catalog unavailable" else "No catalog is published yet",
+                        subtitle = if (load.published) "Select Refresh catalog to try again." else null,
                     ),
                 )
             }
@@ -490,16 +590,30 @@ object PluginCatalogScreen {
             }
             val rows = index.origins.flatMap { origin ->
                 val state = PluginCatalog.originState(current, origin, userKeys)
-                val kind = kinds[sourceId] ?: ALL_KINDS
-                origin.plugins.filter { matchesQuery(it, origin.origin, query) && (kind == ALL_KINDS || it.category == kind) }.map { plugin -> rowFor(current, origin, state, plugin, installed[plugin.id], installed[plugin.id]?.let { PluginStore.iconFile(context, it) }) }
+                origin.plugins.filter { matchesQuery(it, origin.origin, query) && (kind == ALL_KINDS || it.category == kind) }.map { plugin ->
+                    val record = installed[plugin.id]
+                    val release = PluginCatalog.latest(plugin, PluginCatalog.channelFor(current, plugin.id))
+                    val job = release?.let { jobs[UpdateTags.plugin(plugin.id, it.version)] }
+                    rowFor(current, origin, state, plugin, record, record?.let { PluginStore.iconFile(context, it) }, job)
+                }
             }
             groups += CatalogGroup(
                 id = "plugins_catalog_list",
                 title = if (query.isBlank()) "Plugins" else "Plugins matching \"$query\"",
-                items = if (rows.isEmpty() && query.isNotBlank()) {
-                    listOf(ActionItem(id = "plugins_catalog_search_none", title = "Nothing matches \"$query\""))
-                } else {
-                    rows
+                items = when {
+                    rows.isNotEmpty() -> rows
+                    query.isNotBlank() || kind != ALL_KINDS -> listOf(
+                        ActionItem(
+                            id = "plugins_catalog_search_none",
+                            title = "Clear search and filters",
+                            subtitle = "No plugins match",
+                            run = {
+                                searches.remove(sourceId)
+                                kinds.remove(sourceId)
+                            },
+                        ),
+                    )
+                    else -> listOf(ActionItem(id = "plugins_catalog_empty", title = "No plugins in this catalog"))
                 },
             )
         }
@@ -589,7 +703,19 @@ object PluginCatalogScreen {
                     subtitle = "Its installed plugins stay",
                     confirmTitle = "Remove \"${source.name}\"?",
                     run = { ctx, _ ->
-                        if (PluginCatalog.removeCatalog(ctx, source)) "Removed" else "Already removed"
+                        if (source.id in installing.getAndUpdate { it + source.id }) {
+                            "Wait for the catalog batch to finish before removing this catalog."
+                        } else {
+                            try {
+                                val removed = PluginCatalog.removeCatalog(ctx, source)
+                                lastBulk.update { it - source.id }
+                                searches.remove(source.id)
+                                kinds.remove(source.id)
+                                if (removed) "Removed" else "Already removed"
+                            } finally {
+                                installing.update { it - source.id }
+                            }
+                        }
                     },
                 ),
             )
@@ -613,11 +739,13 @@ object PluginCatalogScreen {
         installed: PluginRecord?,
         // The installed plugin's own icon; the catalog index carries none, so a plugin not installed has none yet.
         iconFile: String?,
+        job: PluginJobsCenter.Entry? = null,
     ): CatalogItem {
-        val action = actionFor(source, state, plugin, installed)
+        val channel = PluginCatalog.channelFor(source, plugin.id)
+        val action = actionFor(source, channel, state, plugin, installed)
         val id = "plugins_catalog_${plugin.id}"
         val conflict = PluginCatalog.hasOrderConflict(plugin)
-        val incompatible = PluginCatalog.latest(plugin, PluginCatalog.channelFor(source, plugin.id))?.incompatibility()
+        val incompatible = PluginCatalog.latest(plugin, channel)?.incompatibility()
         val page = CatalogScreen(
             id = "${id}_page",
             title = plugin.label,
@@ -631,6 +759,7 @@ object PluginCatalogScreen {
                             (plugin.description ?: plugin.summary)?.let { TextBlockItem(id = "${id}_description", text = it) },
                             ActionItem(id = "${id}_maker", title = "Made by", value = plugin.publisher ?: origin.origin),
                             ActionItem(id = "${id}_from", title = "Listed in", value = if (source.official) "droidtop's catalog" else source.name, chip = chipFor(source)),
+                            ActionItem(id = "${id}_channel", title = "Release channel", value = channel.label),
                             incompatible?.let { why ->
                                 NoticeItem(
                                     id = "${id}_incompatible",
@@ -660,7 +789,8 @@ object PluginCatalogScreen {
             title = plugin.label,
             subtitle = plugin.summary ?: plugin.description?.substringBefore(". ")?.take(120) ?: "No description",
             inline = page,
-            valueLabel = { action.value },
+            valueLabel = { job?.statusLine ?: action.value },
+            progress = job?.let { if (it.percent < 0) -1f else it.percent / 100f },
             chip = if (incompatible != null) dev.droidtop.library.settings.RowTag.INCOMPATIBLE else chipFor(source),
             iconFile = iconFile,
             // The summary is always under the name (#514), not only in Info.
@@ -671,21 +801,28 @@ object PluginCatalogScreen {
     /** The plugin page's one action: install, update, or why neither can happen. */
     private fun actionFor(
         source: PluginCatalogSource,
+        channel: PluginChannel,
         state: PluginCatalog.OriginState,
         plugin: PluginCatalogPlugin,
         installed: PluginRecord?,
     ): CatalogItem {
         val offered = state == PluginCatalog.OriginState.Offered
-        val channel = PluginCatalog.channelFor(source, plugin.id)
         val latest = PluginCatalog.latest(plugin, channel)
         val isUpdate = offered && installed != null && latest != null && PluginCatalog.updateFor(plugin, installed, channel) != null
         val id = "plugins_catalog_${plugin.id}_action"
+        suspend fun installCurrent(ctx: Context, release: PluginCatalogRelease, onStatus: (String) -> Unit): String {
+            val current = PluginCatalogSources.byId(ctx, source.id) ?: return CATALOG_REMOVED
+            if (PluginCatalog.channelFor(current, plugin.id) != channel) {
+                return "The release channel changed. Reopen the plugin details and try again."
+            }
+            return PluginCatalog.install(ctx, plugin, release, onStatus)
+        }
         return when {
             isUpdate -> AsyncActionItem(
                 id = id,
                 title = "Update",
                 value = "Update to ${latest!!.version}",
-                run = { ctx, onStatus -> PluginCatalog.install(ctx, plugin, latest!!, onStatus) },
+                run = { ctx, onStatus -> installCurrent(ctx, latest!!, onStatus) },
             )
             installed != null -> ActionItem(id = id, title = "Installed", value = "Installed ${installed.manifest.version}")
             latest?.incompatibility() != null -> ActionItem(
@@ -698,7 +835,7 @@ object PluginCatalogScreen {
                 id = id,
                 title = "Install",
                 value = "Install ${latest.version}",
-                run = { ctx, onStatus -> PluginCatalog.install(ctx, plugin, latest, onStatus) },
+                run = { ctx, onStatus -> installCurrent(ctx, latest, onStatus) },
             )
             !offered -> ActionItem(
                 id = id,
@@ -711,7 +848,7 @@ object PluginCatalogScreen {
                     PluginCatalog.OriginState.Offered -> ""
                 },
             )
-            else -> ActionItem(id = id, title = "Not offered", value = "No stable release yet")
+            else -> TextBlockItem(id = id, text = "No release is available on ${channel.label} yet.")
         }
     }
 }

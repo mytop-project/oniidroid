@@ -1,0 +1,18 @@
+<resources>
+    <string name="browser_surface_loading">Loading page</string>
+    <string name="browser_surface_connecting">Connecting to Droidtop Browser…</string>
+    <string name="browser_surface_loading_previous">Loading previous page</string>
+    <string name="browser_surface_close">Close</string>
+    <string name="browser_surface_back">Back</string>
+    <string name="browser_surface_back_pending">The previous page hasn\'t opened yet.</string>
+    <string name="browser_surface_disconnected">The browser connection ended. Reopen the page to try again.</string>
+    <string name="browser_surface_access_changed">Droidtop no longer has access to this browser. Check your browser settings and reopen the page.</string>
+    <string name="browser_surface_page_failed">The page could not load.</string>
+    <string name="browser_surface_error_recovery">Reopen the page to try again. %1$s</string>
+    <string name="browser_page_load_failed">Page could not load. Reopen it to try again.</string>
+    <string name="browser_download_offer_rejected">Droidtop could not accept this download. Try the download again or choose another link.</string>
+    <string name="browser_download_offer_accepted">Droidtop accepted the download request.</string>
+    <string name="browser_download_offer_pending">Checking the download request…</string>
+    <string name="browser_page_retry">Retry</string>
+    <string name="browser_surface_start_failed">The browser view could not open. Reopen the page to try again.</string>
+</resources>

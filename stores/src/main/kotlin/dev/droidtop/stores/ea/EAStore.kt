@@ -1,6 +1,7 @@
 package dev.droidtop.stores.ea
 
 import android.content.Context
+import com.droiddeck.launcher.stores.ea.EaNative
 import dev.droidtop.library.stores.StoreGame
 import dev.droidtop.library.stores.StoreLibrary
 import dev.droidtop.library.stores.StoreProgress
@@ -16,6 +17,7 @@ import dev.droidtop.stores.util.StoreFiles
 import dev.droidtop.stores.util.StoreHttp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,11 +52,13 @@ class EAStore : StoreLibrary {
 
     override val signInKind = StoreSignInKind.WEB_PAGE
 
-    private fun dir(context: Context) = File(context.filesDir, "ea")
-    private fun authFile(context: Context) = EaAuth.authFile(context)
-    private fun libraryFile(context: Context) = File(dir(context), "library.json")
+    override val installUnavailableReason: String?
+        get() = EA_ENGINE_UNAVAILABLE.takeIf { com.droiddeck.launcher.stores.StoresNative.loadResult == false }
 
-    @Volatile private var pending: EaAuth.Pending? = null
+    private fun authFile(context: Context) = EaAuth.authFile(context)
+    private fun libraryFile(context: Context) = EaAuth.libraryFile(context)
+
+    private val pending = java.util.concurrent.atomic.AtomicReference<EaAuth.Pending?>()
 
     override fun signedIn(context: Context): Boolean = EaAuth.signedIn(context)
     override fun accountName(context: Context): String? = EaAuth.load(context)?.displayName?.takeIf { it.isNotBlank() }
@@ -62,7 +66,7 @@ class EAStore : StoreLibrary {
     /** The qrc callback is captured by StoreSignInActivity before WebView tries to load it. */
     override fun signIn(context: Context): StoreSignIn {
         val attempt = EaAuth.begin(context)
-        pending = attempt
+        pending.set(attempt)
         return StoreSignIn.WebPage(
             url = attempt.url,
             isReturnPage = ::isReturnPage,
@@ -72,12 +76,12 @@ class EAStore : StoreLibrary {
 
     override suspend fun completeSignIn(context: Context, secret: String): Result<String?> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            val attempt = pending ?: error("Start the EA sign-in again")
+            val attempt = pending.get() ?: error("Start the EA sign-in again")
             val reply = JSONObject(secret)
             check(reply.optString("state") == attempt.state) { "This answer is not from the EA sign-in you started" }
             val code = reply.getString("code").takeIf { it.isNotBlank() } ?: error("EA did not return a sign-in code")
-            pending = null
-            EaAuth.exchange(context, code, attempt.verifier)
+            check(pending.compareAndSet(attempt, null)) { "This EA sign-in is no longer active. Start it again." }
+            EaAuth.exchange(context, code, attempt)
         }.getOrElse { return@withContext Result.failure(it) }
         StoreSyncs.run(context, this@EAStore).onFailure { Timber.tag(TAG).w(it, "First EA library read failed") }
         Result.success(null)
@@ -85,105 +89,217 @@ class EAStore : StoreLibrary {
 
     override suspend fun signOut(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            pending = null
+            pending.set(null)
             EaAuth.signOut(context)
-            libraryFile(context).delete()
             Unit
         }
     }
 
     override suspend fun sync(context: Context): Result<Int> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            var token = EaAuth.accessToken(context) ?: error("Sign in to the EA app again")
+            val owner = EaAuth.libraryOwner(context) ?: error("Sign in to the EA app again")
+            var token = EaAuth.accessToken(context, owner) ?: error("Sign in to the EA app again")
+            fun queryLibrary(query: String, variables: JSONObject): String {
+                fun queryForOwner(): String {
+                    check(EaAuth.libraryOwner(context) == owner) {
+                        "The EA account changed during refresh. Refresh the current account again."
+                    }
+                    return graphql(token, query, variables)
+                }
+                return try {
+                    queryForOwner()
+                } catch (_: SignedOut) {
+                    token = EaAuth.refreshNow(context, token, owner) ?: error("Sign in to the EA app again")
+                    queryForOwner()
+                }
+            }
+
             val offers = ArrayList<String>()
+            val seenCursors = HashSet<String>()
             var next: String? = null
             do {
+                ensureActive()
+                check(seenCursors.size < MAX_LIBRARY_PAGES - 1) { "EA returned too many library pages. Try refreshing again." }
+                next?.let { check(seenCursors.add(it)) { "EA sent the same library page twice. Try refreshing again." } }
                 val variables = JSONObject().put("limit", 100).apply { next?.let { put("next", it) } }
-                val body = try { graphql(token, ENTITLEMENTS, variables) } catch (_: SignedOut) {
-                    token = EaAuth.refreshNow(context, token) ?: error("Sign in to the EA app again")
-                    graphql(token, ENTITLEMENTS, variables)
-                }
+                val body = queryLibrary(ENTITLEMENTS, variables)
                 val page = entitlementsOf(body)
                 offers += page.first
                 next = page.second
-            } while (next != null && offers.size < 10_000)
-            val games = offers.distinct().chunked(100).flatMap { chunk -> productsOf(graphql(token, OFFERS, JSONObject().put("offerIds", JSONArray(chunk)))) }
-                .distinctBy { it.id }
-            AtomicWrite.text(libraryFile(context), encode(games))
+            } while (next != null)
+            val installedOffers = EaInstalls.read(context).associate { it.id to it.offerId }
+            val games = offers.distinct().chunked(100).flatMap { chunk ->
+                ensureActive()
+                productsOf(queryLibrary(OFFERS, JSONObject().put("offerIds", JSONArray(chunk))))
+            }.groupBy { it.id }.map { (gameId, candidates) ->
+                candidates.firstOrNull { it.offerId == installedOffers[gameId] } ?: candidates.first()
+            }
+            val library = encode(games)
+            EaAuth.saveLibrary(context, owner) {
+                ensureActive()
+                AtomicWrite.text(libraryFile(context), library)
+            }
             games.size
         }
     }
 
     override suspend fun games(context: Context): List<StoreGame> = withContext(Dispatchers.IO) {
+        EaNative.ready()
         val owned = readLibrary(context).associateBy { it.id }
         val installs = EaInstalls.read(context).associateBy { it.id }
         (owned.keys + installs.keys).map { gameId ->
             val game = owned[gameId]
             val install = installs[gameId]
-            val folder = install?.takeIf { it.complete }?.let { runCatching { EaInstalls.ownedFolder(it) }.getOrNull() }?.takeIf { it.isDirectory }
+            val folder = install?.let { completedFolder(context, it) }
             StoreGame(store = id, gameId = gameId, title = game?.title ?: install!!.title,
                 installed = folder != null, installPath = folder?.absolutePath, sizeBytes = install?.sizeBytes ?: 0,
-                artUrl = game?.artUrl ?: install?.art, installedVersion = install?.version?.takeIf { it.isNotBlank() },
+                artUrl = game?.artUrl ?: install?.art,
+                installedVersion = install?.version?.takeIf { folder != null && it.isNotBlank() },
                 holding = if (game != null) StoreHolding.OWNED else StoreHolding.NOT_OWNED)
         }
     }
 
-    private fun readLibrary(context: Context): List<Game> = libraryFile(context).takeIf { it.isFile }?.let { decode(it.readText()) }.orEmpty()
+    private fun readLibrary(context: Context, expected: EaAuth.LibraryOwner? = null): List<Game> =
+        EaAuth.readLibrary(context, expected)?.let(::decode).orEmpty()
 
     override suspend fun installedPath(context: Context, gameId: String): String? = withContext(Dispatchers.IO) {
-        EaInstalls.read(context).firstOrNull { it.id == gameId && it.complete }
-            ?.let { runCatching { EaInstalls.ownedFolder(it).absolutePath }.getOrNull() }
+        EaInstalls.read(context).firstOrNull { it.id == gameId }?.let { completedFolder(context, it)?.absolutePath }
+    }
+
+    private fun completedFolder(context: Context, row: EaInstall): File? {
+        if (!row.complete) return null
+        return runCatching {
+            val folder = EaInstalls.ownedFolder(row)
+            val marker = File(folder, StoreInstallJob.IN_PROGRESS_MARKER).toPath()
+            if (java.nio.file.Files.notExists(marker, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                folder
+            } else {
+                withCompletedFolder(context, row) { it }
+            }
+        }.getOrNull()
+    }
+
+    private fun <T> withCompletedFolder(context: Context, row: EaInstall, use: (File) -> T): T {
+        val lock = installLock(row.id)
+        check(lock.tryLock()) { "This EA game's files are being changed. Wait for the operation to finish." }
+        try {
+            check(EaInstalls.read(context).firstOrNull { it.id == row.id } == row) {
+                "This EA install changed. Refresh the library and try again."
+            }
+            val folder = EaInstalls.ownedFolder(row)
+            clearProgressMarker(folder, row.id)
+            return use(folder)
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun clearProgressMarker(folder: File, gameId: String) {
+        val marker = File(folder, StoreInstallJob.IN_PROGRESS_MARKER)
+        val path = marker.toPath()
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        check(java.nio.file.Files.notExists(path, noFollow) ||
+            (java.nio.file.Files.isRegularFile(path, noFollow) && marker.readText() == gameId && marker.delete())
+        ) {
+            "Could not clear the EA install progress marker. Check that the games folder is writable."
+        }
     }
 
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String = withContext(Dispatchers.IO) {
         installLock(gameId).withLock {
-        val game = readLibrary(context).firstOrNull { it.id == gameId } ?: error("EA no longer lists this game. Refresh its library first.")
-        check(game.offerId.isNotBlank()) { "Refresh the EA library once before installing this game" }
-        var token = EaAuth.accessToken(context) ?: error("Sign in to EA before installing this game")
-        progress.report(-1f, "Asking EA for the game files")
-        val url = try { EaApi.downloadUrl(token, game.offerId) } catch (e: EaApiException) {
-            if (e.status != 401) throw e
-            token = EaAuth.refreshNow(context, token) ?: error("Sign in to EA again")
-            EaApi.downloadUrl(token, game.offerId)
+        ensureActive()
+        check(EaNative.ready()) { EA_ENGINE_UNAVAILABLE }
+        val owner = EaAuth.libraryOwner(context) ?: error("Sign in to EA before installing this game")
+        fun checkAccount() {
+            check(EaAuth.libraryOwner(context) == owner) {
+                "The EA account changed during installation. Refresh the current library and try again."
+            }
         }
-        val offer = EaApi.offers(token, listOf(game.offerId)).firstOrNull()
+        val game = readLibrary(context, owner).firstOrNull { it.id == gameId } ?: error("EA no longer lists this game. Refresh its library first.")
+        check(game.offerId.isNotBlank()) { "Refresh the EA library once before installing this game" }
         val existing = EaInstalls.read(context).firstOrNull { it.id == gameId }
-        val row = if (existing != null) {
-            EaInstalls.ownedFolder(existing)
-            existing
-        } else {
-            check(root.isDirectory || root.mkdirs()) { "The EA games folder could not be created" }
-            val folder = StoreFiles.freshFolder(root, game.title, "ea-${StoreFiles.idPart(gameId)}")
-            check(folder.isDirectory || folder.mkdirs()) { "The game's folder could not be created" }
-            check(folder.canonicalFile.parentFile == root.canonicalFile) { "The EA install folder is outside its store folder" }
-            val made = EaInstall(gameId, game.offerId, game.title, game.artUrl, root.canonicalPath, folder.canonicalPath)
-            File(folder, EaInstalls.PROOF).writeText(gameId)
-            File(folder, StoreInstallJob.IN_PROGRESS_MARKER).writeText(gameId)
-            EaInstalls.put(context, made)
+        existing?.let(EaInstalls::ownedFolder)
+        var token = EaAuth.accessToken(context, owner) ?: error("Sign in to EA before installing this game")
+        fun <T> requestForInstall(request: (String) -> T): T =
+            try {
+                checkAccount()
+                request(token)
+            } catch (e: EaApiException) {
+                if (e.status != 401) throw e
+                token = EaAuth.refreshNow(context, token, owner) ?: error("Sign in to EA again")
+                checkAccount()
+                try {
+                    request(token)
+                } catch (retryFailure: EaApiException) {
+                    if (retryFailure.status != 401) throw retryFailure
+                    throw IllegalStateException("EA rejected the refreshed session. Sign in to EA again.", retryFailure)
+                }
+            }
+
+        progress.report(-1f, "Asking EA for the game files")
+        val offer = requestForInstall { token ->
+            EaApi.offers(token, listOf(game.offerId)).firstOrNull { it.offerId == game.offerId }
+        }
+        ensureActive()
+        val url = requestForInstall { EaApi.downloadUrl(it, game.offerId) }
+        ensureActive()
+        checkAccount()
+        val row = existing ?: run {
+            val installRoot = root.canonicalFile
+            check(installRoot.isDirectory || installRoot.mkdirs() || installRoot.isDirectory) {
+                "The EA games folder could not be created"
+            }
+            val folder = StoreFiles.reserveFolder(installRoot, game.title, "ea-${StoreFiles.idPart(gameId)}").canonicalFile
+            check(folder.parentFile == installRoot) { "The EA install folder is outside its store folder" }
+            val made = EaInstall(gameId, game.offerId, game.title, game.artUrl, installRoot.path, folder.path)
+            val proof = File(folder, EaInstalls.PROOF)
+            val marker = File(folder, StoreInstallJob.IN_PROGRESS_MARKER)
+            try {
+                AtomicWrite.text(proof, gameId)
+                AtomicWrite.text(marker, gameId)
+                EaInstalls.put(context, made)
+            } catch (failure: Exception) {
+                // Setup has not started the download. Leave unrelated files alone if the folder changed.
+                runCatching {
+                    if (folder.canonicalFile == folder) {
+                        for (file in listOf(marker, proof)) {
+                            if (file.isFile && file.readText() == gameId) file.delete()
+                        }
+                        folder.delete()
+                    }
+                }
+                throw failure
+            }
             made
         }
-        val outcome = EaInstaller.download(context, row, url, progress)
+        val installedBytes = EaInstaller.download(context, row, url, progress)
         val folder = EaInstalls.ownedFolder(row)
         val manifest = EaManifest.read(folder)
         val launcher = manifest?.launcher()
-        val exe = listOfNotNull(launcher?.path, offer?.executePathOverride)
-            .firstNotNullOfOrNull { EaPaths.relative(it).takeIf(String::isNotBlank)?.let { path -> EaPaths.relativeOnDisk(folder, path) } }.orEmpty()
+        val manifestExe = launcher?.path?.let { EaPaths.relativeOnDisk(folder, EaPaths.relative(it)) }
+        val exe = manifestExe
+            ?: offer?.executePathOverride?.let { EaPaths.relativeOnDisk(folder, EaPaths.relative(it)) }.orEmpty()
+        val launcherArgs = launcher?.parameters?.takeIf { manifestExe != null || exe.isBlank() }
         val registry = JSONArray()
         listOfNotNull(offer?.installCheckOverride, offer?.executePathOverride, launcher?.path).mapNotNull(EaPaths::registered)
             .distinctBy { it.key.lowercase() + "|" + it.value.lowercase() }
             .forEach { registry.put(JSONArray().put(it.key).put(it.value)) }
         val completed = row.copy(
+            offerId = game.offerId,
             complete = true, everInstalled = true, version = offer?.gameVersion?.ifBlank { null } ?: manifest?.version.orEmpty(),
-            sizeBytes = outcome.optLong("totalBytes"), executable = exe,
-            arguments = EaPaths.splitArgs(listOfNotNull(offer?.executeParameters, launcher?.parameters).filter { it.isNotBlank() }.joinToString(" ")),
+            sizeBytes = installedBytes, executable = exe,
+            arguments = EaPaths.splitArgs(listOfNotNull(offer?.executeParameters, launcherArgs).filter { it.isNotBlank() }.joinToString(" ")),
             extra = mapOf("contentId" to gameId, "multiplayerId" to offer?.multiplayerId.orEmpty(),
                 "masterTitleId" to offer?.masterTitleId.orEmpty(), "touchup" to manifest?.touchupPath.orEmpty(),
                 "touchupArgs" to manifest?.touchupParameters.orEmpty(), "contentIds" to manifest?.contentIds.orEmpty().joinToString(","),
                 "locale" to (offer?.locales?.firstOrNull { it == "en_US" } ?: offer?.locales?.firstOrNull() ?: "en_US"),
                 "registry" to registry.toString(), "displayName" to (manifest?.title("en_US") ?: game.title)),
         )
-        check(File(folder, StoreInstallJob.IN_PROGRESS_MARKER).let { !it.exists() || it.delete() }) { "The download finished but its progress marker could not be cleared" }
+        ensureActive()
+        checkAccount()
         EaInstalls.put(context, completed)
+        // Keep the scanner out until the completed install record is durable.
+        clearProgressMarker(folder, gameId)
         progress.report(1f, "Installed ${game.title}")
         "Installed ${game.title}"
         }
@@ -192,7 +308,7 @@ class EAStore : StoreLibrary {
     override suspend fun discardPartial(context: Context, gameId: String) = withContext(Dispatchers.IO) {
         installLock(gameId).withLock {
         val row = EaInstalls.read(context).firstOrNull { it.id == gameId } ?: return@withContext
-        if (!row.everInstalled) { EaInstalls.delete(row); EaInstalls.remove(context, gameId) }
+        if (!row.everInstalled) { EaInstalls.discardPartial(row); EaInstalls.remove(context, gameId) }
         }
     }
 
@@ -207,12 +323,14 @@ class EAStore : StoreLibrary {
     }
 
     override suspend fun launch(context: Context, gameId: String): StoreLaunch? = withContext(Dispatchers.IO) {
-        val row = EaInstalls.read(context).firstOrNull { it.id == gameId && it.complete } ?: return@withContext null
-        val folder = EaInstalls.ownedFolder(row)
-        if (row.executable.isBlank()) return@withContext null // the runtime's existing executable picker handles this
-        val executable = EaPaths.find(folder, row.executable)?.takeIf { it.isFile }
-            ?: error("EA did not name an installed program for this game")
-        StoreLaunch(executable, executable.parentFile ?: folder, row.arguments)
+        val row = EaInstalls.read(context).firstOrNull { it.id == gameId } ?: return@withContext null
+        check(row.complete) { "This EA install is incomplete. Finish installing the game before playing." }
+        withCompletedFolder(context, row) { folder ->
+            if (row.executable.isBlank()) return@withCompletedFolder null // the runtime's executable picker handles this
+            val executable = EaPaths.find(folder, row.executable)?.takeIf { it.isFile }
+                ?: error("The game program recorded by EA is missing. Reinstall the game to restore it.")
+            StoreLaunch(executable, executable.parentFile ?: folder, row.arguments)
+        }
     }
 
     override fun changeStamp(context: Context): Long = StoreFiles.stamp(listOf(authFile(context), libraryFile(context), EaInstalls.file(context)))
@@ -239,6 +357,8 @@ class EAStore : StoreLibrary {
 
     internal companion object {
         private const val TAG = "EAStore"
+        private const val EA_ENGINE_UNAVAILABLE = "The EA store engine is not available in this build"
+        private const val MAX_LIBRARY_PAGES = 200
         private const val API = "https://service-aggregation-layer.juno.ea.com/graphql"
 
         private const val ENTITLEMENTS = "query getEntitlements(${'$'}limit: Int, ${'$'}next: String) { me { ownedGameProducts(locale: \"DEFAULT\", " +
@@ -268,8 +388,9 @@ class EAStore : StoreLibrary {
         fun entitlementsOf(json: String): Pair<List<String>, String?> {
             val root = JSONObject(json)
             root.optJSONArray("errors")?.let { errors -> error("EA: ${errors.optJSONObject(0)?.optString("message") ?: "an error"}") }
-            val owned = root.optJSONObject("data")?.optJSONObject("me")?.optJSONObject("ownedGameProducts") ?: return emptyList<String>() to null
-            val items = owned.optJSONArray("items") ?: JSONArray()
+            val owned = root.optJSONObject("data")?.optJSONObject("me")?.optJSONObject("ownedGameProducts")
+                ?: error("EA did not return your library. Try refreshing again.")
+            val items = owned.optJSONArray("items") ?: error("EA returned an incomplete library page. Try refreshing again.")
             val offers = (0 until items.length()).mapNotNull { i ->
                 val item = items.optJSONObject(i) ?: return@mapNotNull null
                 val type = item.optJSONObject("product")?.optJSONObject("baseItem")?.optString("gameType", "")
@@ -282,11 +403,12 @@ class EAStore : StoreLibrary {
         fun productsOf(json: String): List<Game> {
             val root = JSONObject(json)
             root.optJSONArray("errors")?.let { errors -> error("EA: ${errors.optJSONObject(0)?.optString("message") ?: "an error"}") }
-            val data = root.optJSONObject("data") ?: return emptyList()
+            val data = root.optJSONObject("data") ?: error("EA did not return game details. Try refreshing again.")
             val legacy = data.optJSONArray("legacyOffers") ?: JSONArray()
             val contentIds = (0 until legacy.length()).mapNotNull { legacy.optJSONObject(it) }
                 .associate { it.optString("offerId", "") to it.optString("contentId", "") }
-            val items = data.optJSONObject("gameProducts")?.optJSONArray("items") ?: JSONArray()
+            val items = data.optJSONObject("gameProducts")?.optJSONArray("items")
+                ?: error("EA returned incomplete game details. Try refreshing again.")
             return (0 until items.length()).mapNotNull { i ->
                 val item = items.optJSONObject(i) ?: return@mapNotNull null
                 val base = item.optJSONObject("baseItem") ?: return@mapNotNull null

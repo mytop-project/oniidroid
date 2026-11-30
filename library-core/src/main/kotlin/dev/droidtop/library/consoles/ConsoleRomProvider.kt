@@ -944,7 +944,10 @@ class ConsoleRomProvider(
                 SystemOverridePrefs.resolveForFolder(context, parentFolder?.absolutePath ?: "", parentFolder?.name ?: "", systemsById)
             }
             ?: error("Couldn't resolve a console system for ${entry.id}")
-        val player = resolvePlayer(context, system, entry.altEmulator)
+        // Shortcuts and standalone pages can launch from a record saved before the last edit.
+        val metadata = dao.getGameMetadataSingle(entry.id)
+        val choice = if (metadata == null) entry.altEmulator else metadata.altEmulator
+        val player = resolvePlayer(context, system, choice)
             ?: throw NoEmulatorInstalled(
                 systemId = system.id,
                 systemName = system.displayName,
@@ -1023,6 +1026,8 @@ class ConsoleRomProvider(
      */
     suspend fun getMetadataForEditing(entryId: String): GameMetadataEntity =
         dao.getGameMetadataSingle(entryId) ?: GameMetadataEntity(id = entryId)
+
+    suspend fun setEmulatorChoice(entryId: String, choice: String?) = dao.setEmulatorChoice(entryId, choice)
 
     /**
      * Real save path for [dev.droidtop.shell.gamepad] `GameMetadataEditor`

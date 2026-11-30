@@ -1,6 +1,8 @@
 package dev.droidtop.shell.gamepad.pc
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import dev.droidtop.ui.shared.holdKeyFocus
 import androidx.compose.foundation.horizontalScroll
@@ -181,20 +183,28 @@ internal fun GamePageFrame(
 
     // ONE cursor in three zones: the buttons, the tabs, the tab's rows.
     var zone by remember(entry.id) { mutableStateOf(PageZone.ACTIONS) }
-    var button by remember(entry.id) { mutableIntStateOf(0) }
+    var actionCursor by remember(entry.id) { mutableStateOf(PageButton.PRIMARY) }
     var tab by remember(entry.id) { mutableIntStateOf(0) }
     var row by remember(entry.id) { mutableIntStateOf(0) }
     // The fact typed in its own row, by its index on the tab shown (PageFact.typed); null while none is.
     var typingRow by remember(entry.id) { mutableStateOf<Int?>(null) }
     var heldStep by remember { mutableStateOf(false) }
     val current = rowsByTab[tabs[tab]].orEmpty()
-    val selectedButton = buttons.getOrElse(button) { PageButton.PRIMARY }
+    val selectedButton = actionCursor.takeIf { it in buttons } ?: PageButton.PRIMARY
+    LaunchedEffect(buttons) {
+        if (actionCursor !in buttons) actionCursor = PageButton.PRIMARY
+        if (PageButton.RUN_WITH !in buttons) runWithOpen = false
+        if (PageButton.EDIT_METADATA !in buttons) editOpen = false
+    }
     // ONE scrolling page, as Steam's: the hero, the play row, the tab strip
     // (sticky: it pins to the top once rows pass under it) and the tab's rows.
     val listState = rememberLazyListState()
     val tabState = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requestFocusWhenAttached(focus, focusLabel) }
+    val pageCanTakeFocus = typingRow == null && !runWithOpen && !editOpen && !optionsOpen
+    LaunchedEffect(pageCanTakeFocus) {
+        if (pageCanTakeFocus) requestFocusWhenAttached(focus, focusLabel)
+    }
     LaunchedEffect(tab) { tabState.keepInView(tab) }
     val cursorMoved by rememberUpdatedState(onCursorMoved)
     LaunchedEffect(zone, row, tab) { cursorMoved() }
@@ -236,7 +246,10 @@ internal fun GamePageFrame(
     // L1/R1, Left/Right on the strip, and a tap: one tab change.
     fun selectTab(next: Int) {
         val clamped = next.coerceIn(0, tabs.lastIndex)
-        if (clamped != tab) EsDeNavigationSounds.play(UiSound.TAB)
+        if (clamped != tab) {
+            typingRow = null
+            EsDeNavigationSounds.play(UiSound.TAB)
+        }
         tab = clamped
         row = 0
         if (zone == PageZone.CONTENT && rowsByTab[tabs[clamped]].isNullOrEmpty()) zone = PageZone.TABS
@@ -316,9 +329,10 @@ internal fun GamePageFrame(
                         val step = if (press.action == GamepadAction.LEFT) -1 else 1
                         when (zone) {
                             PageZone.ACTIONS -> {
-                                val next = menuStep(button, buttons.size, step)
-                                if (next != button) EsDeNavigationSounds.play(UiSound.MOVE)
-                                button = next
+                                val index = buttons.indexOf(selectedButton)
+                                val next = menuStep(index, buttons.size, step)
+                                if (next != index) EsDeNavigationSounds.play(UiSound.MOVE)
+                                actionCursor = buttons[next]
                             }
                             PageZone.TABS -> selectTab(tab + step)
                             PageZone.CONTENT -> return@onPad false
@@ -390,7 +404,7 @@ internal fun GamePageFrame(
                             runWithModifier = Modifier.anchorFor(runWithAnchor),
                             onPress = { which ->
                                 zone = PageZone.ACTIONS
-                                button = buttons.indexOf(which).coerceAtLeast(0)
+                                actionCursor = which
                                 pressButton(which)
                             },
                         )
@@ -673,7 +687,7 @@ internal fun pageButtons(hasEditMetadata: Boolean, hasRunWith: Boolean = false):
     }
 
 /** The dropdown beside Play, and its menu's title. */
-internal const val RUN_WITH = "Runs with"
+internal const val RUN_WITH = "How it runs"
 
 /** The two buttons beside the primary action, and the panels they open (mytop-project/tracker#845). */
 internal const val EDIT_METADATA = "Edit metadata"
@@ -861,12 +875,23 @@ private fun PageActionBand(
     runWithModifier: Modifier,
     onPress: (PageButton) -> Unit,
 ) {
+    val actionVisibility = remember { BringIntoViewRequester() }
+    fun Modifier.revealAction(action: PageButton): Modifier =
+        if (portrait && action == selectedButton) bringIntoViewRequester(actionVisibility) else this
+
+    LaunchedEffect(portrait, selectedButton, buttons, play.verb) {
+        if (portrait && selectedButton != null) {
+            androidx.compose.runtime.withFrameNanos { }
+            actionVisibility.bringIntoView()
+        }
+    }
+
     // Play, and right beside it the arrow that opens how it runs (Steam's split Play button): one unit.
     val primary: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.Hair), verticalAlignment = Alignment.CenterVertically) {
             ShellChip(
                 play.verb,
-                modifier = Modifier.onGloballyPositioned(onPlayPlaced),
+                modifier = Modifier.onGloballyPositioned(onPlayPlaced).revealAction(PageButton.PRIMARY),
                 primary = true,
                 large = true,
                 enabled = play.pressable,
@@ -880,7 +905,7 @@ private fun PageActionBand(
                     on = false,
                     selected = selectedButton == PageButton.RUN_WITH,
                     onClick = { onPress(PageButton.RUN_WITH) },
-                    modifier = runWithModifier,
+                    modifier = runWithModifier.revealAction(PageButton.RUN_WITH),
                 )
             }
         }
@@ -890,14 +915,14 @@ private fun PageActionBand(
             if (PageButton.EDIT_METADATA in buttons) {
                 ShellChip(
                     EDIT_METADATA,
-                    modifier = editModifier,
+                    modifier = editModifier.revealAction(PageButton.EDIT_METADATA),
                     selected = selectedButton == PageButton.EDIT_METADATA,
                     onClick = { onPress(PageButton.EDIT_METADATA) },
                 )
             }
             ShellChip(
                 OPTIONS,
-                modifier = optionsModifier,
+                modifier = optionsModifier.revealAction(PageButton.OPTIONS),
                 selected = selectedButton == PageButton.OPTIONS,
                 onClick = { onPress(PageButton.OPTIONS) },
             )
@@ -907,6 +932,7 @@ private fun PageActionBand(
                 on = favourite,
                 selected = selectedButton == PageButton.FAVOURITE,
                 onClick = { onPress(PageButton.FAVOURITE) },
+                modifier = Modifier.revealAction(PageButton.FAVOURITE),
             )
         }
     }

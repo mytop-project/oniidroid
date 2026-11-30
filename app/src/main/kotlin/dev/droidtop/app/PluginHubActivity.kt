@@ -1,6 +1,7 @@
 package dev.droidtop.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ class PluginHubActivity : AppCompatActivity() {
         token = intent?.getStringExtra(PluginHub.EXTRA_TOKEN)
         // The page lives in this process only; after the process was gone there is nothing to show.
         val screen = PluginHub.screen(token) ?: run {
+            Toast.makeText(this, R.string.plugin_page_expired, Toast.LENGTH_LONG).show()
             finish()
             return
         }

@@ -20,6 +20,9 @@ object StoresNative {
     @Volatile private var versionText: String? = null
     @Volatile private var failure: String? = null
 
+    /** Last load result, without starting native library loading on the caller's thread. */
+    val loadResult: Boolean? get() = loaded
+
     /** Whether the engines loaded. A build without them (a local build that skipped the script) answers false. */
     val available: Boolean get() = ensureLoaded()
 

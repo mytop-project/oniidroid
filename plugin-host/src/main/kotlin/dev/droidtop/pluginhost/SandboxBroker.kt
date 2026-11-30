@@ -147,7 +147,7 @@ internal object SandboxBroker {
         val fd = nativeServe(
             pluginId, rules.keys.toTypedArray(), rules.values.toIntArray(),
             aliases.map { it.first }.toTypedArray(), aliases.map { it.second }.toTypedArray(),
-            PluginStore.dataDirFor(context, pluginId).path, PluginDataStore.LIMIT_BYTES,
+            PluginStore.dataDirFor(context, pluginId).path, PluginStore.storageLimit(context, pluginId),
             // The network hole: out, in and name lookups, made by this broker for a process that may make no socket (5.6).
             if (PluginTiers.NET_SOCKETS in holes) NET_CONNECT or NET_LISTEN or NET_RESOLVE else 0,
             // An isolated process holds its folders by path; a process under droidtop's UID takes their descriptors.

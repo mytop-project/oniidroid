@@ -5,14 +5,19 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.RemoteException
 import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -24,16 +29,27 @@ import kotlinx.coroutines.*
 internal object BrowserBodyOffers {
     const val TOKEN = "X-Droidtop-Browser-Body-Token"
     const val REQUIRED = "X-Droidtop-Browser-Body-Required"
+    const val RESTART_REQUIRED = "This browser download cannot resume after a restart; open the page and start it again"
+    private const val OFFER_LIFETIME_MS = 60_000L
+    private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
         val claimed = AtomicBoolean()
+        val expiresAt = SystemClock.elapsedRealtime() + OFFER_LIFETIME_MS
         val descriptor = AtomicReference<ParcelFileDescriptor?>()
         lateinit var death: IBinder.DeathRecipient
+        lateinit var expiry: Runnable
     }
     private val offers = ConcurrentHashMap<String, Offer>()
     private val active = AtomicInteger()
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val rpc = ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64), { task -> Thread(task, "browser-body").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
+    // Cleanup must still run if both descriptor workers are waiting on the browser.
+    private val cancelRpc = ThreadPoolExecutor(
+        1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(64),
+        { task -> Thread(task, "browser-body-cancel").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy(),
+    ).apply { allowCoreThreadTimeOut(true) }
 
     @Synchronized
     fun offer(context: Context, pluginId: String, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): WebSessionDownload? {
@@ -46,74 +62,142 @@ internal object BrowserBodyOffers {
         val id = UUID.randomUUID().toString()
         val entry = Offer(context.applicationContext, record, token, providerId, provider, metadata, lease)
         entry.death = IBinder.DeathRecipient { revoke(id) }
+        entry.expiry = Runnable { if (entry.claimed.compareAndSet(false, true)) revoke(id) }
         offers[id] = entry
         try { provider.binder.linkToDeath(entry.death, 0) }
         catch (_: Exception) { revoke(id); return null }
-        main.postDelayed({ if (!entry.claimed.get()) revoke(id) }, 60_000)
+        // Claim and expiry compete for the same bit. A timer that loses cannot
+        // revoke a transfer that just claimed the offer.
+        main.postDelayed(entry.expiry, OFFER_LIFETIME_MS)
+        if (offers[id] !== entry) {
+            main.removeCallbacks(entry.expiry)
+            return null
+        }
         return WebSessionDownload.direct(metadata.sourceUrl, metadata.fileName, metadata.size.takeIf { it >= 0 }, mapOf(TOKEN to id, REQUIRED to "1")).copy(mimeType = metadata.mimeType)
     }
 
     fun revoke(headers: Map<String, String>) { headers[TOKEN]?.let(::revoke) }
+
+    fun discardUnused(headers: Map<String, String>) {
+        val id = headers[TOKEN] ?: return
+        val entry = offers[id] ?: return
+        if (entry.claimed.compareAndSet(false, true)) revoke(id)
+    }
+
     private fun revoke(id: String) {
         val entry = offers.remove(id) ?: return
+        main.removeCallbacks(entry.expiry)
         runCatching { entry.descriptor.getAndSet(null)?.close() }
         runCatching { entry.provider.binder.unlinkToDeath(entry.death, 0) }
-        runCatching { rpc.execute { runCatching { entry.provider.cancel(entry.token, entry.providerId) } } }
+        if (entry.provider.binder.isBinderAlive) {
+            runCatching { cancelRpc.execute { runCatching { entry.provider.cancel(entry.token, entry.providerId) } } }
+        }
         entry.lease.close()
     }
+
+    private const val BROWSER_DISCONNECTED = "The browser disconnected. Reopen the page and start the download again."
 
     private suspend fun descriptor(entry: Offer): ParcelFileDescriptor {
         val answer = CompletableDeferred<ParcelFileDescriptor?>()
         val unclaimed = AtomicReference<ParcelFileDescriptor?>()
-        rpc.execute {
+        val request = Runnable {
+            if (!answer.isActive) return@Runnable
             try {
                 val fd = entry.provider.download(entry.token, entry.providerId)
                 unclaimed.set(fd)
                 if (!answer.complete(fd)) unclaimed.getAndSet(null)?.close()
-            } catch (error: Exception) { answer.completeExceptionally(error) }
+            } catch (error: RemoteException) {
+                answer.completeExceptionally(IOException(BROWSER_DISCONNECTED, error))
+            } catch (error: Exception) {
+                answer.completeExceptionally(error)
+            }
         }
-        return try { (withTimeout(5_000) { answer.await() } ?: error("The browser no longer has this download")).also { unclaimed.set(null) } }
-        finally { answer.cancel(); unclaimed.getAndSet(null)?.close() }
+        try {
+            rpc.execute(request)
+        } catch (failure: RejectedExecutionException) {
+            throw IOException("The browser is busy. Reopen the page and start the download again.", failure)
+        }
+        return try {
+            val fd = withTimeoutOrNull(5_000) {
+                answer.await() ?: error("The browser no longer has this download. Open the page and start it again.")
+            } ?: error("The browser did not respond. Open the page and start the download again.")
+            unclaimed.set(null)
+            fd
+        } finally {
+            answer.cancel()
+            rpc.remove(request)
+            unclaimed.getAndSet(null)?.close()
+        }
     }
 
-    suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit): Boolean {
-        if (REQUIRED !in headers && TOKEN !in headers) return false
-        val id = headers[TOKEN] ?: error("This browser download cannot resume after a restart; open the page and start it again")
-        val entry = offers[id] ?: error("This browser download expired; open the page and start it again")
-        check(entry.claimed.compareAndSet(false, true)) { "This browser download was already used" }
-        if (active.incrementAndGet() > 4) { active.decrementAndGet(); revoke(id); error("Four browser downloads are already transferring; try again after one finishes") }
+    suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit) {
+        val id = headers[TOKEN] ?: error(RESTART_REQUIRED)
+        val entry = offers[id] ?: error(OFFER_EXPIRED)
+        check(entry.claimed.compareAndSet(false, true)) { "This browser download was already used. Open the page and start it again." }
+        if (SystemClock.elapsedRealtime() >= entry.expiresAt) {
+            revoke(id)
+            error(OFFER_EXPIRED)
+        }
+        main.removeCallbacks(entry.expiry)
+        if (active.incrementAndGet() > 4) {
+            active.decrementAndGet()
+            revoke(id)
+            error("Four browser downloads are already transferring. After one finishes, open the page and start this download again.")
+        }
         try {
             check(permitted(entry.context, entry.record)) { "The browser permission changed; start the download again after allowing it" }
-            val fd = descriptor(entry)
-            entry.descriptor.set(fd)
-            check(offers[id] === entry) { "The browser disconnected" }
             withContext(Dispatchers.IO) {
                 val cap = minOf(BrowserBodyMetadata.MAX_BYTES, maxBytes.takeIf { it > 0 } ?: BrowserBodyMetadata.MAX_BYTES)
                 check(entry.metadata.size <= cap) { "The browser download exceeds this job's size limit" }
-                destination.parentFile?.mkdirs()
-                val free = destination.parentFile?.usableSpace ?: 0L
-                check(entry.metadata.size < 0 || entry.metadata.size <= free) { "There is not enough space for this download" }
-                val started = SystemClock.elapsedRealtime()
-                var lastRead = started
-                var lastPolicy = 0L
+                val directory = requireNotNull(destination.absoluteFile.parentFile)
+                check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
+                    "The download folder is unavailable. Check the folder and start the download again."
+                }
+                check(entry.metadata.size < 0 || entry.metadata.size <= directory.usableSpace) { "There is not enough space for this download" }
+                val staged = try {
+                    Files.createTempFile(directory.toPath(), ".browser-download-", ".part")
+                } catch (failure: IOException) {
+                    throw BrowserDownloadDestinationFailure("Droidtop could not write to the download folder. Check the folder and start the download again.", failure)
+                }
                 val coroutine = currentCoroutineContext()
                 try {
-                    ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
-                        destination.outputStream().use { output ->
+                    check(offers[id] === entry) { BROWSER_DISCONNECTED }
+                    val fd = descriptor(entry)
+                    entry.descriptor.set(fd)
+                    check(offers[id] === entry) { BROWSER_DISCONNECTED }
+                    val started = SystemClock.elapsedRealtime()
+                    var lastRead = started
+                    var lastPolicy = 0L
+                    val receivedBytes = ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
+                        val destinationStream = try {
+                            staged.toFile().outputStream()
+                        } catch (failure: IOException) {
+                            throw BrowserDownloadDestinationFailure(
+                                "Droidtop could not write to the download folder. Check the folder and start the download again.",
+                                failure,
+                            )
+                        }
+                        destinationStream.use { output ->
                             val poll = StructPollfd().apply { this.fd = fd.fileDescriptor; events = (OsConstants.POLLIN or OsConstants.POLLHUP or OsConstants.POLLERR).toShort() }
-                            BrowserBodyCopy.receive(input, output, entry.metadata.size, cap,
+                            val copied = BrowserBodyCopy.receive(input, output, entry.metadata.size, cap,
                                 beforeRead = {
                                     do {
                                         coroutine.ensureActive()
+                                        check(offers[id] === entry) { BROWSER_DISCONNECTED }
                                         val now = SystemClock.elapsedRealtime()
-                                        check(now - lastRead < 60_000 && now - started < 3_600_000) { "The browser download stopped sending data" }
+                                        check(now - lastRead < 60_000) {
+                                            "The browser stopped sending data. Reopen the page and start the download again."
+                                        }
+                                        check(now - started < 3_600_000) {
+                                            "The browser download reached its one-hour time limit. Reopen the page and start the download again."
+                                        }
                                         if (now - lastPolicy >= 1_000) {
                                             check(permitted(entry.context, entry.record)) { "The browser permission changed during this download" }
                                             lastPolicy = now
                                         }
                                     } while (Os.poll(arrayOf(poll), 250) == 0)
                                 },
-                                beforeWrite = { count -> check(destination.parentFile!!.usableSpace >= count) { "There is not enough space for this download" } },
+                                beforeWrite = { count -> check(directory.usableSpace >= count) { "There is not enough space for this download" } },
                                 progress = { done ->
                                     lastRead = SystemClock.elapsedRealtime()
                                     numbers.bytes(done, entry.metadata.size, if (lastRead > started) done * 1000 / (lastRead - started) else 0)
@@ -121,12 +205,37 @@ internal object BrowserBodyOffers {
                                 },
                             )
                             fd.checkError()
-                            output.fd.sync()
+                            try {
+                                output.fd.sync()
+                            } catch (failure: IOException) {
+                                throw BrowserDownloadDestinationFailure(
+                                    "Droidtop could not save the finished download. Check the destination and start the download again.", failure,
+                                )
+                            }
+                            copied
                         }
                     }
-                } catch (error: Throwable) { destination.delete(); throw error }
+                    coroutine.ensureActive()
+                    check(offers[id] === entry) { BROWSER_DISCONNECTED }
+                    check(permitted(entry.context, entry.record)) { "The browser permission changed during this download" }
+                    try {
+                        Files.move(staged, destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    } catch (failure: IOException) {
+                        throw BrowserDownloadDestinationFailure("Droidtop could not save the finished download. Check the destination and start the download again.", failure)
+                    }
+                    numbers.bytes(receivedBytes, receivedBytes, 0)
+                } finally {
+                    runCatching { Files.deleteIfExists(staged) }
+                }
             }
-            return true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: BrowserDownloadDestinationFailure) {
+            throw failure
+        } catch (failure: Exception) {
+            // Closing the pipe on binder death can surface an I/O error before the next offer check.
+            if (!entry.provider.binder.isBinderAlive) throw IOException(BROWSER_DISCONNECTED, failure)
+            throw failure
         } finally {
             active.decrementAndGet()
             runCatching { entry.descriptor.getAndSet(null)?.close() }

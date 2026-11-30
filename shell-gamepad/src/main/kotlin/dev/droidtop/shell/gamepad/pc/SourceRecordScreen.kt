@@ -28,6 +28,7 @@ import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.ChoiceItem
 import dev.droidtop.library.settings.ChoiceOption
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.Notices
 import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.ToggleItem
 import java.text.DateFormat
@@ -75,6 +76,15 @@ object SourceRecordScreen {
             )
         val answer = library.sourceRecord(facet.source.key, facet.externalId)
         val record = answer.record
+        val retry = answer.failure?.takeUnless { answer.unsupported }?.let { failure ->
+            ActionItem(
+                id = "update_record_retry",
+                title = words(R.string.gamepad_try_again),
+                subtitle = failure.takeIf { record != null },
+                // The catalog host rebuilds these groups after the action and fetches the record again.
+                run = {},
+            )
+        }
         val signedOut = library.sourceSignedOut(facet.source.key)
         val needsCheck = library.sourceNeedsCheck(facet.source.key)
         val prefs = context.getSharedPreferences(RECORD_PREFS, Context.MODE_PRIVATE)
@@ -93,17 +103,22 @@ object SourceRecordScreen {
             ),
         )
         if (record == null) {
+            val check = checkRow(facet.source.label).takeIf { needsCheck && !answer.unsupported }
+            val signIn = signInRow(facet.source.label, null, signedOut).takeUnless { needsCheck || answer.unsupported }
             return listOf(
                 versions,
                 CatalogGroup(
                     id = "update_record_missing",
                     title = null,
-                    items = listOf(
+                    items = listOfNotNull(
                         ActionItem(
                             id = "update_record_missing_row",
                             title = if (answer.unsupported) "${facet.source.label} has no update page" else "${facet.source.label} has no page for #${facet.externalId}",
                             subtitle = answer.failure,
                         ),
+                        check?.let { browserCheckItem("update_record_browser_check", it, library, facet.source.key) },
+                        signIn?.let { signInItem("update_record_sign_in", it, library, facet.source.key) },
+                        retry,
                     ),
                 ),
             )
@@ -147,7 +162,8 @@ object SourceRecordScreen {
             CatalogGroup(
                 id = "update_record_downloads",
                 title = RecordTab.DOWNLOADS.label,
-                items = items(head, "head") + listOfNotNull(system) + items(downloads.subList(0, firstHeading), "links"),
+                items = listOfNotNull(retry) + items(head, "head") + listOfNotNull(system) +
+                    items(downloads.subList(0, firstHeading), "links"),
             ),
         ) + sections + listOf(
             CatalogGroup(
@@ -221,18 +237,8 @@ object SourceRecordScreen {
                     },
                 ),
             )
-            RecordAction.SignIn -> AsyncActionItem(
-                id = id,
-                title = row.title,
-                subtitle = row.subtitle,
-                run = { _, _ -> if (library.signInToSource(facet.source.key)) "Signed in. Go back and open this again for the links" else "Not signed in" },
-            )
-            RecordAction.PassCheck -> AsyncActionItem(
-                id = id,
-                title = row.title,
-                subtitle = row.subtitle,
-                run = { _, _ -> if (library.passSourceCheck(facet.source.key)) "Passed. Go back and open this again" else "The check was not passed" },
-            )
+            RecordAction.SignIn -> signInItem(id, row, library, facet.source.key)
+            RecordAction.PassCheck -> browserCheckItem(id, row, library, facet.source.key)
             // A web page is the person's own pick of a row, in a browser; never the update row's A.
             is RecordAction.Open -> ActionItem(
                 id = id,
@@ -249,14 +255,17 @@ object SourceRecordScreen {
                 subtitle = row.subtitle,
                 run = { _, onStatus -> library.openUpdateThread(facet.source.key, record.externalId, record.version, facet.gameName, facet.entry, onStatus) },
             )
-            // A switch is the settings switch; the source's answer is shown when the screen is opened again.
+            // The host refreshes the switch, and the plugin's message explains what the action did.
             is RecordAction.Control -> if (action.control.kind == UpdateSources.Control.Kind.TOGGLE) {
                 ToggleItem(
                     id = id,
                     title = row.title,
                     subtitle = row.subtitle,
                     current = action.control.on,
-                    onToggle = { _, on -> library.runSourceControl(facet.source.key, record.externalId, action.control, on) },
+                    onToggle = { ctx, on ->
+                        val message = library.runSourceControl(facet.source.key, record.externalId, action.control, on)
+                        if (message.isNotBlank()) Notices.flash(message, source = facet.source.label, context = ctx)
+                    },
                 )
             } else {
                 AsyncActionItem(
@@ -268,9 +277,23 @@ object SourceRecordScreen {
                     run = { _, _ -> library.runSourceControl(facet.source.key, record.externalId, action.control, null).ifBlank { "Done" } },
                 )
             }
-            RecordAction.Relink, RecordAction.PickSystem -> null
+            RecordAction.Relink, RecordAction.PickSystem, RecordAction.Retry -> null
             null -> ActionItem(id = id, title = row.title, subtitle = row.subtitle, value = row.value)
         }
+
+    private fun signInItem(id: String, row: RecordRow, library: Library, sourceKey: String) = AsyncActionItem(
+        id = id,
+        title = row.title,
+        subtitle = row.subtitle,
+        run = { _, _ -> if (library.signInToSource(sourceKey)) "Signed in" else "Not signed in" },
+    )
+
+    private fun browserCheckItem(id: String, row: RecordRow, library: Library, sourceKey: String) = AsyncActionItem(
+        id = id,
+        title = row.title,
+        subtitle = row.subtitle,
+        run = { _, _ -> if (library.passSourceCheck(sourceKey)) "Browser check completed" else "The check was not completed" },
+    )
 }
 
 /** What the update screen is for: the game, the source its update comes from and the record, and the version here. */

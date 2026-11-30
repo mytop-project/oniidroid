@@ -183,7 +183,7 @@ object PluginJobsCenter {
     private val finishedSpecs = ConcurrentHashMap<String, NativeSpec>()
     private val nativeJobs = ConcurrentHashMap<String, Job>()
     private val nativeCompletions = ConcurrentHashMap<String, (PluginResult) -> Unit>()
-    private val nativeCancelHooks = ConcurrentHashMap<String, (args: Map<String, String>, checkpoint: String?) -> Unit>()
+    private val nativeCancelHooks = ConcurrentHashMap<String, (jobId: String, args: Map<String, String>, checkpoint: String?) -> Unit>()
     private val nativeReattachKinds = ConcurrentHashMap.newKeySet<String>()
     private val downloadKinds = ConcurrentHashMap.newKeySet<String>()
     private val nativeScope = CoroutineScope(SupervisorJob())
@@ -272,13 +272,27 @@ object PluginJobsCenter {
      */
     internal fun restore(restored: List<Entry>) {
         val now = System.currentTimeMillis()
-        val back = restored.map { if (!it.done && !it.pausable && it.nativeKind !in nativeReattachKinds) stoppedByRestart(it, now) else it }
+        val back = restored.map { entry ->
+            if (entry.done) return@map entry
+            val spec = nativeSpecs[entry.jobId]
+            if (spec?.kind == DownloadJobs.KIND && entry.resumePayload == null && DownloadJobs.hasBrowserBody(spec.args)) {
+                nativeSpecs.remove(entry.jobId, spec)
+                val reason = BrowserBodyOffers.RESTART_REQUIRED
+                return@map stoppedByRestart(entry, now).copy(
+                    hold = null,
+                    statusLine = reason,
+                    result = PluginResult.failure(reason),
+                )
+            }
+            if (!entry.pausable && entry.nativeKind !in nativeReattachKinds) stoppedByRestart(entry, now) else entry
+        }
         state.update { current -> (back.filter { old -> current.none { it.jobId == old.jobId } } + current).distinctBy { it.jobId } }
+        if (back != restored) persist()
         // A job that carries on from what it left on disk (a download's partial file) is not left paused for
         // the person to resume: it runs again from its checkpoint.
         // One the person paused stays paused: only the restart stopped the others (console, 0.2.0-dev.2129: "Get details
         // for PC games" came back Paused after the self-update and waited for Resume).
-        restored.filter { it.nativeKind?.let { k -> k in nativeReattachKinds } == true && it.paused && !it.pausedByPerson && !it.done && nativeSpecs.containsKey(it.jobId) }.forEach { entry ->
+        back.filter { it.nativeKind?.let { k -> k in nativeReattachKinds } == true && it.paused && !it.pausedByPerson && !it.done && nativeSpecs.containsKey(it.jobId) }.forEach { entry ->
             // A download the policy was holding stays held while the policy still says wait.
             val kind = entry.nativeKind
             if (entry.hold != null && kind != null && kind in downloadKinds && admission(kind, nativeSpecs[entry.jobId]?.args.orEmpty()) != null) return@forEach
@@ -492,7 +506,7 @@ object PluginJobsCenter {
      */
     fun registerNative(
         kind: String,
-        onCancel: ((args: Map<String, String>, checkpoint: String?) -> Unit)? = null,
+        onCancel: ((jobId: String, args: Map<String, String>, checkpoint: String?) -> Unit)? = null,
         reattachOnRestart: Boolean = false,
         download: Boolean = false,
         runner: NativeJobRunner,
@@ -707,10 +721,12 @@ object PluginJobsCenter {
 
     private fun finishNative(jobId: String, result: PluginResult) {
         lastHeard.remove(jobId)
-        nativeSpecs[jobId]?.let { finishedSpecs[jobId] = it }
+        val spec = nativeSpecs[jobId]
+        if (spec != null) finishedSpecs[jobId] = spec
+        val retryable = spec?.kind != DownloadJobs.KIND || !DownloadJobs.hasBrowserBody(spec.args)
         update(jobId) {
             it.copy(
-                done = true, result = result, percent = 100, finishedAtMs = System.currentTimeMillis(), retryable = true, wait = null,
+                done = true, result = result, percent = 100, finishedAtMs = System.currentTimeMillis(), retryable = retryable, wait = null,
                 statusLine = if (result.ok) result.values["summary"] ?: "Done" else (result.error ?: "Failed"),
             )
         }
@@ -772,23 +788,33 @@ object PluginJobsCenter {
     suspend fun await(jobId: String): PluginResult? = deferreds[jobId]?.await()
 
     /** Best-effort cancel (docs/SPEC.md 12a: [DroidtopPlugin.cancelJob] itself is best-effort -- a plugin that ignores it keeps running until it finishes on its own). No-op for an unknown or already-finished [jobId]. */
-    fun cancel(jobId: String) {
-        val entry = find(jobId) ?: return
+    fun cancel(jobId: String): Boolean {
+        val entry = find(jobId) ?: return false
+        if (entry.done) return false
         brokeredJobs[jobId]?.cancel()
         runners[jobId]?.cancelJob(entry.pluginId, jobId)
+        val completion = nativeCompletions.remove(jobId)
         nativeJobs.remove(jobId)?.cancel()
-        nativeSpecs.remove(jobId)?.let { spec ->
-            nativeCancelHooks[spec.kind]?.let { hook ->
-                val checkpoint = entry.resumePayload
-                resumeScope.launch { runCatching { hook(spec.args, checkpoint) } }
-            }
-        }
-        nativeCompletions.remove(jobId)
+        val spec = nativeSpecs.remove(jobId)
         if (entry.resumable) {
             state.update { list -> list.filterNot { it.jobId == jobId } }
             resumeSpecs.remove(jobId)
             persist()
         }
+        if (spec != null || completion != null) {
+            resumeScope.launch {
+                // The completion releases the download's in-memory headers. Cancel must use them first.
+                spec?.let { runCatching { nativeCancelHooks[it.kind]?.invoke(jobId, it.args, entry.resumePayload) } }
+                completion?.invoke(PluginResult.failure("Cancelled"))
+            }
+        }
+        return true
+    }
+
+    /** A native job may discover whether its current source can be resumed once it starts. */
+    internal fun setPauseAvailable(jobId: String, pausable: Boolean) {
+        val entry = find(jobId) ?: return
+        if (entry.pausable != pausable) update(jobId) { it.copy(pausable = pausable) }
     }
 
     /** Pauses a declared pausable job and stores its caller-supplied opaque checkpoint. */
@@ -966,16 +992,19 @@ object PluginJobsCenter {
         return true
     }
 
-    /** Takes every finished job off the list (Clear finished), each logged first ([logCleared]). */
-    fun clearFinished() {
-        state.value.filter { it.done }.forEach {
+    /** Clears the finished jobs shown at confirmation. Jobs that finish later stay on the list. */
+    fun clearFinished(jobIds: Set<String>) {
+        val finished = state.value.filter { it.done && it.jobId in jobIds }
+        if (finished.isEmpty()) return
+        val ids = finished.mapTo(mutableSetOf()) { it.jobId }
+        finished.forEach {
             logCleared(it)
             clearedIds += it.jobId
+            finishedSpecs.remove(it.jobId)
+            retryHandlers.remove(it.jobId)
+            insteadHandlers.remove(it.jobId)
         }
-        state.update { list -> list.filterNot { it.done } }
-        finishedSpecs.clear()
-        retryHandlers.clear()
-        insteadHandlers.clear()
+        state.update { list -> list.filterNot { it.done && it.jobId in ids } }
         persist()
     }
 
@@ -1001,7 +1030,10 @@ object PluginJobsCenter {
             return jobId
         }
         val spec = finishedSpecs[jobId] ?: return null
-        val started = startNative(context, spec.kind, entry.title, spec.args, owner = entry.pluginLabel, pausable = entry.pausable) ?: return null
+        if (spec.kind == DownloadJobs.KIND && DownloadJobs.hasBrowserBody(spec.args)) return null
+        val resolvesSource = spec.kind == DownloadJobs.KIND && DownloadJobs.resolvesSource(spec.args)
+        val pausable = entry.pausable || resolvesSource
+        val started = startNative(context, spec.kind, entry.title, spec.args, owner = entry.pluginLabel, pausable = pausable) ?: return null
         successors[jobId] = started
         clear(jobId)
         return started
@@ -1069,6 +1101,9 @@ object PluginJobsCenter {
         fun JSONObject.text(key: String): String? = optString(key).takeIf { it.isNotEmpty() && it != "null" }
         (0 until array.length()).mapNotNull { i -> runCatching { array.getJSONObject(i) }.getOrNull()?.let { o -> runCatching {
             val done = o.optBoolean("done", false)
+            val nativeKind = o.text("native")
+            val args = buildMap { o.optJSONObject("args")?.let { a -> a.keys().forEach { put(it, a.optString(it)) } } }
+            val browserBody = nativeKind == DownloadJobs.KIND && DownloadJobs.hasBrowserBody(args)
             val result = if (!done) null else if (o.optBoolean("ok", true)) {
                 PluginResult.success(o.text("summary")?.let { mapOf("summary" to it) }.orEmpty())
             } else {
@@ -1078,21 +1113,20 @@ object PluginJobsCenter {
                 jobId = o.getString("id"), pluginId = o.getString("plugin"), pluginLabel = o.getString("label"), capability = null,
                 title = o.getString("title"), startedAtMs = o.getLong("started"), percent = o.optInt("percent", -1),
                 statusLine = if (done) o.text("status") ?: "Done" else o.text("hold") ?: "Paused",
-                kind = o.optString("kind", "plugin"), pausable = o.optBoolean("pausable"),
+                kind = o.optString("kind", "plugin"), pausable = !browserBody && o.optBoolean("pausable"),
                 resumable = o.optBoolean("resumable"), resumePayload = o.text("payload"), paused = !done,
-                nativeKind = o.text("native"),
+                nativeKind = nativeKind,
                 hold = if (done) null else o.text("hold"),
                 // An entry saved before this was recorded reads as running when droidtop stopped, as restore treated it.
                 pausedByPerson = !done && o.optBoolean("pausedByPerson", false),
                 done = done, result = result,
                 finishedAtMs = if (done) o.optLong("finished") else null,
-                retryable = done && o.optBoolean("retryable", false),
+                retryable = done && !browserBody && o.optBoolean("retryable", false),
                 report = JobReport.decode(o.text("report")),
                 open = OpenTarget.decode(o.text("open")),
             ).also { entry ->
                 if (!register) return@also
                 val cap = PluginCapability.fromId(o.optString("capability"))
-                val args = buildMap { o.optJSONObject("args")?.let { a -> a.keys().forEach { put(it, a.optString(it)) } } }
                 when {
                     entry.nativeKind != null && done -> finishedSpecs[entry.jobId] = NativeSpec(entry.nativeKind, args)
                     entry.nativeKind != null -> nativeSpecs[entry.jobId] = NativeSpec(entry.nativeKind, args)

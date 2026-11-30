@@ -48,25 +48,39 @@ object UpdateLinks {
         byToken: suspend (link: String, which: String) -> List<AcquireDownloadDescriptor>,
     ): Result<List<AcquireDownloadDescriptor>> {
         val gathered = mutableListOf<AcquireDownloadDescriptor>()
-        for ((index, part) in parts.withIndex()) {
-            val which = "Part ${index + 1} of ${parts.size}"
-            val url = part.url
-            val got = if (url != null) {
-                onStatus("$which: opening the link from ${record.manifest.label}")
-                val refresh = again?.let { ask ->
-                    {
-                        onStatus("$which: that link had expired. Asking ${record.manifest.label} for a current one")
-                        kotlinx.coroutines.runBlocking { ask() }?.let { partAgain(parts, index, it) }
+        var handedOff = false
+        try {
+            for ((index, part) in parts.withIndex()) {
+                val which = "Part ${index + 1} of ${parts.size}"
+                val url = part.url
+                var handoffError: String? = null
+                val got = if (url != null) {
+                    onStatus("$which: opening the link from ${record.manifest.label}")
+                    val refresh = again?.let { ask ->
+                        {
+                            onStatus("$which: that link had expired. Asking ${record.manifest.label} for a current one")
+                            kotlinx.coroutines.runBlocking { ask() }?.let { partAgain(parts, index, it) }
+                        }
                     }
+                    val captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(context, record, url, 1, refresh) {
+                        handoffError = it
+                    }
+                    descriptorsFor(captured)
+                } else {
+                    byToken(part.link.orEmpty(), which)
                 }
-                descriptorsFor(dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(context, record, url, 1, refresh))
-            } else {
-                byToken(part.link.orEmpty(), which)
+                if (got.isEmpty()) {
+                    val reason = handoffError?.let { " $it" }.orEmpty()
+                    return Result.failure(IllegalStateException("$which (${part.label}) was not downloaded, so nothing was added.$reason"))
+                }
+                gathered += got
             }
-            if (got.isEmpty()) return Result.failure(IllegalStateException("$which (${part.label}) was not downloaded, so nothing was added"))
-            gathered += got
+            val result = joined(gathered)
+            handedOff = true
+            return Result.success(result)
+        } finally {
+            if (!handedOff) gathered.forEach { runCatching { it.releaseBrowserResponse() } }
         }
-        return Result.success(joined(gathered))
     }
 
     /**

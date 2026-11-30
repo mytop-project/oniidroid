@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.Build
 import android.util.Log
 import dev.droidtop.shared.sitecheck.SiteCheck
@@ -56,6 +57,7 @@ object WebViewProviders {
         var bodyTransport: BrowserBodyTransport? = null
         @Volatile var bodyRequired = false
         var cleanup: (() -> Unit)? = null
+        var timersScheduled = false
     }
 
     private val pending = ConcurrentHashMap<String, Pending>()
@@ -98,22 +100,23 @@ object WebViewProviders {
         val packageName = record.manifest.app?.packageName ?: return false
         val token = register(record.manifest.id, request, sites, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
+        val app = context.applicationContext
         val surfaceFallback = {
-            if (request.mode == WebSessionRequest.Mode.BROWSE || !openLegacy(context, record, request, sites, onClosed, fallback)) fallback()
+            if (request.mode == WebSessionRequest.Mode.BROWSE || !openLegacy(app, record, request, sites, onClosed, fallback)) fallback()
         }
         if (!BrowserSurfaceActivity.open(context, record, token, request.label, request.mode == WebSessionRequest.Mode.BROWSE, surfaceFallback)) {
             pending.remove(token)
             return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, onClosed, fallback)
         }
         Log.i(TAG, "${request.mode.name.lowercase()} for ${request.label} shown in ${record.manifest.label}")
-        main.postDelayed({
+        schedule(token, TAKE_MS) {
             if (withdrawUntaken(token)) {
                 BrowserSurfaceActivity.completed(token)
                 Log.w(TAG, "${record.manifest.label} did not take the page in ${TAKE_MS / 1000} s; showing it in droidtop's own view")
                 surfaceFallback()
             }
-        }, TAKE_MS)
-        main.postDelayed({ close(token, WebSessionResult(false, null, null)) }, TIMEOUT_MS)
+        }
+        schedule(token, TIMEOUT_MS) { cancel(token) }
         return true
     }
 
@@ -123,22 +126,23 @@ object WebViewProviders {
         val pkg = record.manifest.app?.packageName ?: return false
         val token = register(record.manifest.id, request, sites, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
+        val app = context.applicationContext
         fun start(): Boolean = runCatching {
-            context.startActivity(Intent(ACTION).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_TOKEN, token))
+            app.startActivity(Intent(ACTION).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_TOKEN, token))
         }.isSuccess
         if (request.mode == WebSessionRequest.Mode.OPEN) {
-            BodyDownloadRelay.prepare(context, record, token,
+            BodyDownloadRelay.prepare(app, record, token,
                 ready = { if (isUntaken(token) && !start() && withdrawUntaken(token)) fallback() },
                 unavailable = {
                     if (withdrawUntaken(token)) {
-                        dev.droidtop.library.settings.Notices.flash("Update droidtop Browser to transfer this download", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = context.applicationContext)
+                        dev.droidtop.library.settings.Notices.flash("Droidtop Browser could not prepare the download. Try again or check for a browser update.", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = app)
                         fallback()
                     } else cancel(token)
                 },
             )
         } else if (!start()) { pending.remove(token); return false }
-        main.postDelayed({ if (withdrawUntaken(token)) fallback() }, TAKE_MS)
-        main.postDelayed({ cancel(token) }, TIMEOUT_MS)
+        schedule(token, TAKE_MS) { if (withdrawUntaken(token)) fallback() }
+        schedule(token, TIMEOUT_MS) { cancel(token) }
         return true
     }
 
@@ -206,7 +210,8 @@ object WebViewProviders {
         val finish = when {
             host == null -> false
             // A link onto a file host droidtop serves closes there, before anything was taken (mytop-project/tracker#650).
-            request.mode == WebSessionRequest.Mode.OPEN && NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url) -> {
+            request.mode == WebSessionRequest.Mode.OPEN && request.allowHostHandoff && asked.bodies.isEmpty() &&
+                NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url) -> {
                 asked.handoff = url
                 Log.i(TAG, "$host: handed to droidtop's host resolvers")
                 true
@@ -287,10 +292,11 @@ object WebViewProviders {
         }.distinctBy { it.url }.take(max.coerceIn(0, 256))
     }
 
-    private fun close(token: String, result: WebSessionResult) {
-        val asked = pending[token] ?: return
-        if (!synchronized(asked) { pending.remove(token, asked) }) return
+    private fun close(token: String, result: WebSessionResult): Boolean {
+        val asked = pending[token] ?: return false
+        if (!synchronized(asked) { pending.remove(token, asked) }) return false
         complete(token, asked, result)
+        return true
     }
 
     private fun complete(token: String, asked: Pending, result: WebSessionResult) {
@@ -316,7 +322,8 @@ object WebViewProviders {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.OPEN } ?: return false
         return synchronized(asked) {
             if (pending[token] !== asked || asked.bodies.size >= asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) || asked.bodies.containsKey(providerId)) return false
-            if (asked.bodyTransport?.binder != provider.binder) return false
+            val expected = asked.bodyTransport ?: return false
+            if (expected.binder != provider.binder || expected.runtime != provider.runtime) return false
             val download = BrowserBodyOffers.offer(context, asked.pluginId, token, providerId, provider, metadata) ?: return false
             asked.bodies[providerId] = download
             true
@@ -345,8 +352,24 @@ object WebViewProviders {
         }
     }
 
+    private fun schedule(token: String, delayMs: Long, action: () -> Unit) {
+        val asked = pending[token] ?: return
+        synchronized(asked) {
+            if (pending[token] !== asked) return
+            if (main.postAtTime(Runnable { action() }, asked, SystemClock.uptimeMillis() + delayMs)) {
+                asked.timersScheduled = true
+            }
+        }
+    }
+
     private fun release(asked: Pending) {
-        val cleanup = synchronized(asked) { asked.cleanup.also { asked.cleanup = null } }
+        val cleanup = synchronized(asked) {
+            if (asked.timersScheduled) {
+                main.removeCallbacksAndMessages(asked)
+                asked.timersScheduled = false
+            }
+            asked.cleanup.also { asked.cleanup = null }
+        }
         cleanup?.invoke()
     }
 

@@ -267,6 +267,9 @@ object PluginBundleInstaller {
             },
         )
         writeRecord(pluginsRoot, record)
+        if (existingState == null) {
+            runCatching { PluginStore.restoreRetainedData(pluginsRoot, record) }
+        }
         // Other bytes than the installed ones: any process still running the old code lets go of it (mytop-project/tracker#539).
         // After the switch, so a load in between cannot pick the old version up again.
         if (existingState != null && existingState.archiveDigest != digest) {

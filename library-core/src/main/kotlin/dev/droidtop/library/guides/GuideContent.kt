@@ -54,6 +54,8 @@ class GuidePdf(path: String?) {
     private val renderer = descriptor?.let { runCatching { PdfRenderer(it) }.getOrNull() }
     val pageCount: Int = renderer?.pageCount ?: -1
 
+    fun availablePage(index: Int): Int = index.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+
     @Synchronized
     fun render(index: Int, width: Int): Bitmap? {
         val pdf = renderer ?: return null

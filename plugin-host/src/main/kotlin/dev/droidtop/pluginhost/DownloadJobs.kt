@@ -257,10 +257,11 @@ object DownloadJobs {
         PythonRuntimeManager.registerDownloadPost()
         PluginJobsCenter.registerNative(
             KIND,
-            onCancel = { args, checkpoint ->
+            onCancel = { jobId, args, checkpoint ->
                 // A resolved job's files are named by the download it was handed, kept in its checkpoint.
                 val (download, inner) = ResolvedCheckpoint.decode(checkpoint)
-                cancelDownload(appContext, download ?: args, if (download != null) inner else checkpoint)
+                val resolved = resolvedHere.remove(jobId) ?: download
+                cancelDownload(appContext, resolved ?: args, if (download != null) inner else checkpoint)
             },
             reattachOnRestart = true,
             download = true,
@@ -589,6 +590,42 @@ object DownloadJobs {
         return File(root, "downloads/$name")
     }
 
+    private fun pluginDownloadPrefix(pluginId: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(pluginId.toByteArray(Charsets.UTF_8))
+        return "plugin-" + digest.joinToString("") { "%02x".format(it) } + "-"
+    }
+
+    internal fun pluginDownloadFile(context: Context, pluginId: String, name: String): File =
+        fileFor(context, pluginDownloadPrefix(pluginId) + name)
+
+    /** Staging bytes still owned by the download engine, before they enter the plugin's data quota. */
+    fun pluginDownloadBytes(context: Context, pluginId: String): Long {
+        val prefix = pluginDownloadPrefix(pluginId)
+        val previousPrefix = "plugin-${pluginId.length}-$pluginId-"
+        val directory = fileFor(context, prefix + "staging").toPath().parent
+        return try {
+            java.nio.file.Files.newDirectoryStream(directory) { path ->
+                val name = path.fileName.toString()
+                name.startsWith(prefix) || name.startsWith(previousPrefix)
+            }.use { files ->
+                files.sumOf { path ->
+                    val attrs = try {
+                        java.nio.file.Files.readAttributes(
+                            path, java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS,
+                        )
+                    } catch (_: java.nio.file.NoSuchFileException) {
+                        null
+                    }
+                    if (attrs?.isRegularFile == true) attrs.size() else 0L
+                }
+            }
+        } catch (_: java.nio.file.NoSuchFileException) {
+            0L
+        } catch (e: java.nio.file.DirectoryIteratorException) {
+            throw e.cause ?: e
+        }
+    }
+
     /**
      * Downloads [url] as a job and waits for its post step ([post], a name from [registerPost]) to
      * finish, narrating the job's status through [onStatus]. [extra] reaches the post step unchanged.
@@ -672,9 +709,10 @@ object DownloadJobs {
             stage.fetch = args
             return PluginResult.success()
         }
-        return startAndWatch(context, title, args, onStatus, onPercent) {
-            secretHeaders.remove(name)
-            more.forEach { secretHeaders.remove(it.name) }
+        // Pausing cancels the transfer, which consumes a one-use browser offer.
+        return startAndWatch(context, title, args, onStatus, onPercent, pausable = !hasBrowserBody(args)) {
+            discardUnusedSecrets(name)
+            more.forEach { discardUnusedSecrets(it.name) }
         }
     }
 
@@ -715,12 +753,23 @@ object DownloadJobs {
         args: Map<String, String>,
         onStatus: (String) -> Unit,
         onPercent: (Int) -> Unit,
+        pausable: Boolean = true,
         onEnd: () -> Unit,
     ): PluginResult {
         val finished = CompletableDeferred<PluginResult>()
         val jobId = PluginJobsCenter.startNative(
-            context, KIND, title, args, onComplete = { finished.complete(it); onEnd() }, owner = OWNER,
-        ) ?: return PluginResult.failure("downloads are not available in this build")
+            context, KIND, title, args, owner = OWNER, pausable = pausable,
+            onComplete = { result ->
+                try {
+                    onEnd()
+                } finally {
+                    finished.complete(result)
+                }
+            },
+        ) ?: run {
+            onEnd()
+            return PluginResult.failure("downloads are not available in this build")
+        }
         return coroutineScope {
             val narrator = launch {
                 PluginJobsCenter.entries().collect { list ->
@@ -789,11 +838,18 @@ object DownloadJobs {
         }
     }
 
+    internal fun hasBrowserBody(args: Map<String, String>): Boolean = runCatching {
+        partsOf(args).any { part ->
+            part[ARG_HEADERS]?.let { JSONObject(it).has(BrowserBodyOffers.REQUIRED) } == true
+        }
+    }.getOrDefault(false)
+
     private fun headersOf(context: Context, part: Map<String, String>): Map<String, String> {
         val given = buildMap {
             part[ARG_HEADERS]?.let { raw -> JSONObject(raw).let { o -> o.keys().forEach { put(it, o.getString(it)) } } }
             part[ARG_NAME]?.let { secretHeaders[it] }?.let { putAll(it) }
         }
+        if (BrowserBodyOffers.REQUIRED in given || BrowserBodyOffers.TOKEN in given) return given
         // A file on a download site the person signed in to under Internet sends that site's cookies
         // (docs/SPEC.md 12a "Download sites", mytop-project/tracker#648): read now, from droidtop's vault, so they are never
         // in the job's persisted arguments and a restarted job still has them.
@@ -806,6 +862,8 @@ object DownloadJobs {
 
     /** The resolver a resolved download job names ([runResolved]). */
     private const val ARG_RESOLVE = "resolve"
+
+    internal fun resolvesSource(args: Map<String, String>): Boolean = ARG_RESOLVE in args
 
     private val resolvers = ConcurrentHashMap<String, DownloadResolver>()
 
@@ -848,10 +906,19 @@ object DownloadJobs {
         val download = known ?: run {
             kept?.let { runCatching { cancelDownload(context, it, inner) } }
             val stage = DownloadStage { percent, line -> report(percent, line, null) }
-            val summary = withContext(stage) { resolver.resolve(context, args, stage) }
+            val summary = try {
+                withContext(stage) { resolver.resolve(context, args, stage) }
+            } catch (failure: Throwable) {
+                // The resolver may have supplied a download before failing or being cancelled.
+                stage.fetch?.let { pending -> runCatching { cancelDownload(context, pending, null) } }
+                throw failure
+            }
             stage.fetch ?: return summary
         }
-        jobId?.let { resolvedHere[it] = download }
+        jobId?.let {
+            PluginJobsCenter.setPauseAvailable(it, !hasBrowserBody(download))
+            resolvedHere[it] = download
+        }
         val from = if (known != null) inner else null
         report(-1, "Downloading…", ResolvedCheckpoint.encode(download, from))
         var ended = false
@@ -867,14 +934,19 @@ object DownloadJobs {
         } finally {
             if (ended) {
                 jobId?.let { resolvedHere.remove(it) }
-                partsOf(download).forEach { part -> part[ARG_NAME]?.let { secretHeaders.remove(it) } }
+                partsOf(download).forEach { part -> part[ARG_NAME]?.let(::discardUnusedSecrets) }
             }
         }
+    }
+
+    private fun discardUnusedSecrets(name: String) {
+        secretHeaders.remove(name)?.let(BrowserBodyOffers::discardUnused)
     }
 
     private fun cancelDownload(context: Context, args: Map<String, String>, checkpoint: String?) {
         if (args[ARG_SWARM] != null) {
             args[ARG_NAME]?.let { name ->
+                secretHeaders.remove(name)
                 runCatching {
                     val folder = fileFor(context, name)
                     folder.parentFile?.let { SafeDelete.deleteWithin(it, folder) }
@@ -886,8 +958,10 @@ object DownloadJobs {
             return
         }
         partsOf(args).forEach { part ->
-            part[ARG_NAME]?.let { secretHeaders[it] }?.let(BrowserBodyOffers::revoke)
             part[ARG_NAME]?.let { name ->
+                secretHeaders.remove(name)?.let { headers ->
+                    runCatching { BrowserBodyOffers.revoke(headers) }
+                }
                 runCatching {
                     val file = fileFor(context, name)
                     file.delete()
@@ -1060,17 +1134,24 @@ object DownloadJobs {
         val done = checkpoint?.takeIf { it.startsWith("$FETCHED:") }?.substringAfter(':')?.toIntOrNull() ?: 0
         placedManyBeforeTheProcessEnded(files, parts, postName, done) { LibraryPaths.report(context, PathChange(added = it.map(File::getAbsolutePath))) }?.let { return it }
         val job = JobHandle.current()
+        var before = 0L
         for ((index, part) in parts.withIndex()) {
-            if (index < done && files[index].isFile) continue
+            val file = files[index]
+            if (index < done && file.isFile) {
+                before += withContext(Dispatchers.IO) { file.length() }
+                TransferNumbers(job, before, index + 1, parts.size).bytes(0, -1, 0)
+                continue
+            }
             val url = requireNotNull(part[ARG_URL]) { "the download has no address" }
             val prefix = "File ${index + 1} of ${parts.size}. "
             // The job's bytes are the sum of its files: the whole ones before this one, and this one so far.
-            val before = withContext(Dispatchers.IO) { files.take(index).sumOf { it.length() } }
             val numbers = TransferNumbers(job, before, index, parts.size)
-            transfer(context, part, url, headersOf(context, part), files[index], part[ARG_MAX_BYTES]?.toLongOrNull() ?: 0L, numbers) { percent, line, _ ->
+            transfer(context, part, url, headersOf(context, part), file, part[ARG_MAX_BYTES]?.toLongOrNull() ?: 0L, numbers) { percent, line, _ ->
                 report(if (percent < 0) -1 else (index * 100 + percent) / parts.size, prefix + line, null)
             }
-            verifyDigest(files[index], part)
+            verifyDigest(file, part)
+            before += withContext(Dispatchers.IO) { file.length() }
+            TransferNumbers(job, before, index + 1, parts.size).bytes(0, -1, 0)
             report((index + 1) * 100 / parts.size, "Checking the download…", "$FETCHED:${index + 1}")
         }
         report(100, "Finishing…", null)
@@ -1272,12 +1353,18 @@ object DownloadJobs {
         expectedBytes: Long = 0L,
     ) {
         if (BrowserBodyOffers.REQUIRED in headers || BrowserBodyOffers.TOKEN in headers) {
-            allow?.invoke(url)
-            if (range != null) {
-                BrowserBodyOffers.revoke(headers)
-                error("A browser response cannot be resumed by byte range; start the download again")
+            try {
+                allow?.invoke(url)
+            } catch (failure: Exception) {
+                BrowserBodyOffers.discardUnused(headers)
+                throw failure
             }
-            if (BrowserBodyOffers.transfer(headers, destination, maxBytes, numbers, report)) return
+            if (range != null) {
+                BrowserBodyOffers.discardUnused(headers)
+                error("This browser download cannot resume from a partial file. Open the page and start the download again.")
+            }
+            BrowserBodyOffers.transfer(headers, destination, maxBytes, numbers, report)
+            return
         }
         val engine = engineFor(context, requireNotNull(destination.parentFile) { "the download has no folder" })
         try {
@@ -1528,6 +1615,9 @@ data class AcquireDownloadDescriptor(
     /** The `.torrent` the reply gave as data (`torrent`, base64); [url] is then empty. */
     val torrent: ByteArray? = null,
 ) {
+    /** Releases an unqueued browser response when the enclosing download cannot proceed. */
+    fun releaseBrowserResponse() = BrowserBodyOffers.revoke(headers)
+
     companion object {
         const val AUTH_GITHUB = "github"
 

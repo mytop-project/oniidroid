@@ -59,12 +59,30 @@
     <string name="companion_not_allowed_yet">Not allowed yet</string>
     <string name="pair_computer_pair_a">Pair a %1$s</string>
     <string name="pair_computer_getting_a_code">Getting a code…</string>
-    <string name="pair_computer_keep_this_screen_open_until">Keep this open until the other handheld is paired. Same network</string>
-    <string name="pair_computer_on_the_computer_open_droidtop">In droidtop-agent, choose Pair a handheld and type:</string>
+    <string name="pair_computer_keep_this_screen_open_until">Keep this screen open until pairing finishes. Connect both devices to the same network.</string>
+    <string name="pair_computer_on_the_computer_open_droidtop">On the computer, open Devices in Pythia or Pair a handheld in droidtop-agent, then enter this code.</string>
+    <string name="pair_computer_show_handheld_instructions">On the other Droidtop device, open Settings → Network → Computers and handhelds → Pair a handheld. In “Use a code from the other handheld,” enter the address and code below.</string>
+    <string name="pair_computer_use_handheld_instructions">Open Pair a handheld on the other Droidtop device. Copy its address and six-digit code into the fields below.</string>
+    <string name="pair_computer_reverse_instructions">In Pythia, open Devices and select Show a code for a handheld. In droidtop-agent, open Pair a handheld and select Show a code. Enter the address and code from your computer below.</string>
+    <string name="qr_code_description">QR code</string>
+    <string name="qr_code_unavailable">QR code unavailable</string>
+    <string name="pair_computer_show_qr">Show QR code</string>
+    <string name="pair_computer_hide_qr">Hide QR code</string>
     <string name="pair_computer_get_a_new_code">Get a new code</string>
     <string name="pair_computer_use_a_code_from_the">Use a code from the other %1$s</string>
-    <string name="pair_computer_the_s_address_such_as">%1$s, e.g. 192.168.1.20:47612</string>
+    <string name="pair_computer_address">Address</string>
+    <string name="pair_computer_address_required">Enter the address shown on the other device.</string>
+    <string name="pair_computer_address_example">192.168.1.20:47612</string>
+    <string name="pair_computer_address_unavailable">This handheld has no local pairing address. If the other handheld shows an address and code, enter them below. Otherwise, connect both devices to the same network and reopen this screen.</string>
     <string name="pair_computer_code">Code</string>
+    <string name="pair_computer_code_length">Enter exactly six digits.</string>
+    <string name="pair_computer_connecting">Pairing…</string>
+    <string name="pair_computer_retry">Pairing couldn\'t finish. Check the address and code, then try again.</string>
+    <string name="pair_computer_code_failed">Pairing couldn\'t finish. Get a new code to try again.</string>
+    <string name="pair_computer_visibility_failed">Couldn\'t save what to show from this computer. Try again.</string>
+    <string name="pair_computer_forget_failed">Couldn\'t forget the paired device. Check the list and try again.</string>
+    <string name="pair_computer_forgotten">Forgot %1$s</string>
+    <string name="pair_computer_no_longer_paired">This computer is no longer paired.</string>
     <string name="pair_computer_pair_with_this">Pair with this %1$s</string>
     <string name="pair_computer_paired_with">Paired with %1$s.</string>
     <string name="pair_computer_done">Done</string>
@@ -72,7 +90,7 @@
     <string name="pair_computer_saves_sync_with_it_when">Saves sync when a game starts and ends. Show its games and programs here too?</string>
     <string name="pair_computer_show_its_games_in_my">Show its games in my library</string>
     <string name="pair_computer_show_its_programs_in_apps">Show its programs in Apps</string>
-    <string name="pair_computer_you_can_change_both_later">Change later in Settings > Computers > %1$s.</string>
+    <string name="pair_computer_you_can_change_both_later">Change later in Settings → Network → Computers and handhelds → %1$s.</string>
     <string name="companion_connections_bluetooth_devices">Bluetooth devices</string>
     <string name="desktop_notification_permission_show_the_desktop_s_notification">Show the desktop\'s notification?</string>
     <string name="desktop_notification_permission_allow">Allow</string>
@@ -174,4 +192,8 @@
     <string name="language_title">Language</string>
     <string name="language_subtitle">For droidtop\'s own screens</string>
     <string name="language_follow_android">Follow Android</string>
+    <plurals name="update_check_catalog_failures">
+        <item quantity="one">%d plugin catalog needs attention. See Plugins in Updates.</item>
+        <item quantity="other">%d plugin catalogs need attention. See Plugins in Updates.</item>
+    </plurals>
 </resources>

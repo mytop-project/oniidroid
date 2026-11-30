@@ -40,14 +40,15 @@ class ClearAllAppsActivity : Activity() {
         val app = applicationContext
         AppScopes.io.launch {
             val targets = TaskManager.clearAllTargets(app)
-            runOnUiThread { decide(targets) }
+            val keptMessage = if (targets.isEmpty()) TaskManager.clearAllKeptLine(app) else null
+            runOnUiThread { decide(targets, keptMessage) }
         }
     }
 
-    private fun decide(targets: List<RunningApp>) {
+    private fun decide(targets: List<RunningApp>, keptMessage: String?) {
         if (isFinishing || isDestroyed) return
         when {
-            targets.isEmpty() -> say(getString(R.string.clear_all_nothing))
+            targets.isEmpty() -> say(keptMessage ?: getString(R.string.clear_all_nothing))
             TaskPolicy.needsClearAllConfirm(targets.size) ->
                 AlertDialog.Builder(this, LauncherR.style.DroidtopDialog)
                     .setTitle(resources.getQuantityString(R.plurals.clear_all_confirm_title, targets.size, targets.size))

@@ -45,6 +45,7 @@ import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.UserOriginKeys
 import dev.droidtop.shell.standard.BackButtonMenu
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -189,9 +190,16 @@ object UpdatesPage {
     ).joinToString(" · ")
 
     /** The strip's views: All with every update, then each kind that has any, each titled with its count. Pure. */
-    internal fun viewTitles(counts: Map<Kind, Int>): List<Pair<Kind?, String>> =
+    internal fun viewTitles(counts: Map<Kind, Int>, withStatus: Set<Kind> = emptySet()): List<Pair<Kind?, String>> =
         listOf<Pair<Kind?, String>>(null to "All · ${counts.values.sum()}") +
-            Kind.entries.filter { (counts[it] ?: 0) > 0 }.map { it to "${it.label} · ${counts[it]}" }
+            Kind.entries.mapNotNull { kind ->
+                val count = counts[kind] ?: 0
+                when {
+                    count > 0 -> kind to "${kind.label} · $count"
+                    kind in withStatus -> kind to kind.label
+                    else -> null
+                }
+            }
 
     /**
      * One update. [install] runs it (Update, Retry and Update all) and returns its line; null for a row that opens a page
@@ -228,6 +236,7 @@ object UpdatesPage {
     /** Each slow section's last updates and when they were read. */
     private val kept = ConcurrentHashMap<Section, Pair<Long, List<Update>>>()
     private val reading: MutableSet<Section> = ConcurrentHashMap.newKeySet()
+    private val readFailedAt = ConcurrentHashMap<Section, Long>()
 
     /**
      * Rows whose press is still running, by row id: the one thing a job cannot say, the moments before its job starts
@@ -239,12 +248,13 @@ object UpdatesPage {
     /** Check now's line, drawn in place at the top of the page: its live status while it runs, then what it found (#837). */
     @Volatile private var checkLine: String? = null
     @Volatile private var checkRunning = false
+    @Volatile private var checkFailed = false
     private val scope = dev.droidtop.runtime.util.AppScopes.io
 
     /** Reads [section] in the background unless it is being read or was read within [FRESH_MS] ([force] reads it anyway). */
     private fun refresh(context: Context, section: Section, force: Boolean = false) {
-        val at = kept[section]?.first
-        if (!force && at != null && System.currentTimeMillis() - at < FRESH_MS) return
+        val at = maxOf(kept[section]?.first ?: 0L, readFailedAt[section] ?: 0L)
+        if (!force && at != 0L && System.currentTimeMillis() - at < FRESH_MS) return
         if (!reading.add(section)) return
         val app = context.applicationContext
         scope.launch {
@@ -256,7 +266,9 @@ object UpdatesPage {
                     Section.APPS -> apps(app)
                 }
                 kept[section] = startedAt to found
+                readFailedAt.remove(section)
             } catch (e: Exception) {
+                readFailedAt[section] = System.currentTimeMillis()
                 android.util.Log.w("droidtop.Updates", "reading ${section.name.lowercase()} failed: ${e.message}")
             } finally {
                 reading.remove(section)
@@ -289,10 +301,13 @@ object UpdatesPage {
     private fun collect(context: Context): Pair<List<Update>, List<Section>> {
         val checkedAt = UpdateChecks.lastCheck(context) ?: 0L
         // A section read before the last check ended is read again: the check fetched newer catalogs.
-        Section.entries.forEach { refresh(context, it, force = (kept[it]?.first ?: 0L) < checkedAt) }
+        Section.entries.forEach { section ->
+            val attemptedAt = maxOf(kept[section]?.first ?: 0L, readFailedAt[section] ?: 0L)
+            refresh(context, section, force = attemptedAt < checkedAt)
+        }
         val slow = Section.entries.associateWith { kept[it]?.second }
         val updates = droidtop(context) + plugins(context) + slow[Section.APPS].orEmpty() + games(context)
-        return updates to Section.entries.filter { slow[it] == null }
+        return updates to Section.entries.filter { slow[it] == null && (it !in readFailedAt.keys || it in reading) }
     }
 
     /** Lists the updates and publishes how many there are ([UpdatesWaiting]), for an entry drawn before the page. */
@@ -352,9 +367,17 @@ object UpdatesPage {
         val checkingRows = unread.associate { section ->
             section.kind to ActionItem(id = "updates_checking_${section.name.lowercase()}", title = section.checking, progress = -1f)
         }
+        val failedReads = readFailedAt.keys.filter { it !in reading }
         val heldBack = heldBackRows(context, updates.map { it.id }.toSet())
+        val upToDate = !checkRunning && !checkFailed && checked != null && failure == null && updates.isEmpty() &&
+            unread.isEmpty() && readFailedAt.isEmpty() && heldBack.isEmpty()
         val counts = updates.groupingBy { it.kind }.eachCount()
-        val views = viewTitles(counts).map { (kind, title) ->
+        val withStatus = buildSet {
+            addAll(checkingRows.keys)
+            failedReads.forEach { add(it.kind) }
+            if (heldBack.isNotEmpty()) add(Kind.PLUGINS)
+        }
+        val views = viewTitles(counts, withStatus).map { (kind, title) ->
             val shown = updates.filter { kind == null || it.kind == kind }
             CatalogGroup(
                 id = "updates_view_${kind?.name?.lowercase() ?: "all"}",
@@ -371,7 +394,7 @@ object UpdatesPage {
                             )
                         }
                     }
-                    if (kind == null && updates.isEmpty() && checked != null && failure == null && unread.isEmpty()) {
+                    if (kind == null && upToDate) {
                         add(TextBlockItem(id = "updates_none", text = "Up to date"))
                     }
                     shown.forEach { add(rowOf(it, jobs)) }
@@ -385,6 +408,14 @@ object UpdatesPage {
                         add(droidtopStatusRow(context, failure))
                     }
                     checkingRows.filterKeys { kind == null || it == kind }.values.forEach(::add)
+                    failedReads.filter { kind == null || it.kind == kind }.forEach { section ->
+                        add(ActionItem(
+                            id = "updates_read_failed_${section.name.lowercase()}",
+                            title = "Retry reading app updates",
+                            subtitle = "The last refresh failed",
+                            run = { ctx -> refresh(ctx, section, force = true) },
+                        ))
+                    }
                     if (kind == null) add(settingsRow())
                 },
             )
@@ -409,17 +440,25 @@ object UpdatesPage {
                     checkLine = "Checking"
                     changes.value++
                     scope.launch {
-                        val said = try {
-                            UpdateChecks.checkAll(ctx) { line ->
+                        try {
+                            val said = UpdateChecks.checkAll(ctx) { line ->
                                 checkLine = line
                                 changes.value++
                             }
+                            Section.entries.forEach { refresh(ctx, it, force = true) }
+                            checkFailed = false
+                            checkLine = said.ifBlank { "Checked" }
+                        } catch (cancelled: CancellationException) {
+                            checkLine = null
+                            throw cancelled
+                        } catch (error: Exception) {
+                            android.util.Log.w("droidtop.Updates", "Update check failed", error)
+                            checkFailed = true
+                            checkLine = "Could not check for updates. Try again."
                         } finally {
                             checkRunning = false
+                            changes.value++
                         }
-                        Section.entries.forEach { refresh(ctx, it, force = true) }
-                        checkLine = said.ifBlank { "Checked" }
-                        changes.value++
                     }
                 },
                 PageButton(

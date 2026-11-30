@@ -6,14 +6,14 @@ name: x86_64 guest libraries
 # same way the arm64 base system is a download rather than part of the APK.
 #
 # Moved from GameNative (by way of droidtop's former fork of it) with the
-# Windows runtime (docs/SPEC.md 9). A run on main publishes a prerelease of
+# Windows runtime (docs/SPEC.md 9). A run on unstable, the first channel a change reaches (develop is not built on push), publishes a prerelease of
 # this repository (prerelease so the app's update check, which reads this
 # repository's releases, never mistakes it for a build); the pin in the code
 # moves to a new one after a rig check.
 
 on:
   push:
-    branches: [main]
+    branches: [unstable]
     paths:
       - 'build-scripts/x86_64-guest-libs/**'
       - '.github/workflows/x86_64-guest-libs.yml'

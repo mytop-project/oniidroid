@@ -6,7 +6,14 @@ import android.os.Bundle
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -15,6 +22,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.droidtop.library.diagnostics.CrashRecovery
+import dev.droidtop.library.theme.ThemeSafeMode
+import dev.droidtop.shell.standard.BackButtonMenu
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.LibraryKinds
@@ -73,9 +83,20 @@ class LauncherGamesActivity : AppCompatActivity() {
             finish()
             return
         }
+        if (CrashRecovery.consumeSettingsRoute(this)) {
+            BackButtonMenu.openGlobalSettings(this)
+            finish()
+            return
+        }
         val gamesAsked = intent?.action == ACTION_SHOW_GAMES
-        if (!gamesAsked && (Modes.isEnabled(Mode.GAMING) || Modes.isEnabled(Mode.DESKTOP))) {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val safeMode = ThemeSafeMode.active
+        if (!gamesAsked && (Modes.isEnabled(Mode.GAMING) || (!safeMode && Modes.isEnabled(Mode.DESKTOP)))) {
+            val target = if (safeMode) {
+                BackButtonMenu.appModeIntent(this, Mode.GAMING.id)
+            } else {
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(target)
             finish()
             return
         }
@@ -123,18 +144,25 @@ class LauncherGamesActivity : AppCompatActivity() {
         setContent {
             dev.droidtop.app.ui.DroidtopTheme {
                 val shown by games.collectAsStateWithLifecycle(initialValue = null)
-                LauncherGamesScreen(
-                    games = shown,
-                    onPlay = { GameLaunchActivity.dispatch(this, it) },
-                    onPin = { pin(applicationContext, it) },
-                    library = library,
-                    onOpenDownloads = {
-                        startActivity(
-                            dev.droidtop.library.settings.Place.openIntent(this, dev.droidtop.library.settings.Place.DOWNLOADS),
+                val recoveryActive by ThemeSafeMode.activeFlow.collectAsStateWithLifecycle()
+                Column {
+                    if (recoveryActive) ThemeRecoveryNotice(Modifier.statusBarsPadding())
+                    val gridInsets = if (recoveryActive) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier
+                    Box(Modifier.weight(1f).then(gridInsets)) {
+                        LauncherGamesScreen(
+                            games = shown,
+                            onPlay = { GameLaunchActivity.dispatch(this, it) },
+                            onPin = { pin(applicationContext, it) },
+                            library = library,
+                            onOpenDownloads = {
+                                startActivity(
+                                    dev.droidtop.library.settings.Place.openIntent(this, dev.droidtop.library.settings.Place.DOWNLOADS),
+                                )
+                            },
+                            openPageId = intent?.getStringExtra(EXTRA_PAGE_ID),
                         )
-                    },
-                    openPageId = intent?.getStringExtra(EXTRA_PAGE_ID),
-                )
+                    }
+                }
             }
         }
     }

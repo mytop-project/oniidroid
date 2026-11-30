@@ -5,14 +5,14 @@ name: Steamworks shim
 # Steam game's own steam_api finds in droidtop's Wine prefix (docs/SPEC.md 5b,
 # "Steamworks in the prefix"). The app downloads it the first time a Steam game
 # that uses Steamworks starts (runtime-windows/.../utils/SteamworksShim.kt pins
-# the tag and the SHA-256). A run on main publishes a prerelease of this
+# the tag and the SHA-256). A run on unstable, the first channel a change reaches (develop is not built on push), publishes a prerelease of this
 # repository (prerelease so the app's update check, which reads this
 # repository's releases, never mistakes it for a build); the pin in the code
 # moves to a new one after a rig check.
 
 on:
   push:
-    branches: [main]
+    branches: [unstable]
     paths:
       - 'build-scripts/steamworks-shim/**'
       - '.github/workflows/steamworks-shim.yml'

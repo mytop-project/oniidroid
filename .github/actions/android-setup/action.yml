@@ -354,9 +354,16 @@ runs:
       # libdroiddeckstores.so for both ABIs, DroidDeck's Rust store crate from the vendor/droiddeck submodule, unchanged
       # (docs/SPEC.md 7g, "Store engines from DroidDeck"; mytop-project/tracker#335). The script fetches only the
       # crate's folder of the pinned commit.
-      if: steps.storeengines-cache.outputs.cache-hit != 'true'
       shell: bash
-      run: bash build-scripts/build-store-engines.sh
+      env:
+        STORE_ENGINES_CACHE_HIT: ${{ steps.storeengines-cache.outputs.cache-hit }}
+      run: |
+        if [[ "$STORE_ENGINES_CACHE_HIT" == true &&
+              -s stores/engines/jniLibs/arm64-v8a/libdroiddeckstores.so &&
+              -s stores/engines/jniLibs/x86_64/libdroiddeckstores.so ]]; then
+          exit 0
+        fi
+        bash build-scripts/build-store-engines.sh
 
     - name: Cache the bundled SQLite
       id: sqlite-cache

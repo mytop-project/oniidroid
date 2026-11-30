@@ -9,12 +9,17 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
@@ -22,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +35,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.droidtop.app.ui.DroidtopTheme
@@ -45,14 +64,17 @@ import dev.droidtop.net.peer.Computer
 import dev.droidtop.net.peer.Computers
 import dev.droidtop.net.peer.PairedDevices
 import dev.droidtop.net.peer.DeviceIdentity
+import dev.droidtop.runtime.util.AppScopes
 import dev.droidtop.shell.gamepad.groundBackground
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.HintBinding
 import dev.droidtop.shell.gamepad.input.HintRow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * Pairing a computer (docs/SPEC.md 7o "Computers"): shows a 6-digit code to
@@ -62,7 +84,7 @@ import org.json.JSONObject
  * person types the address and code `droidtop-agent pair` shows there.
  * While this screen is open, and only then, droidtop listens for the computer
  * on the local network; the code works once, and three wrong ones end the
- * attempt. Opened from Settings > Accounts and sources > Computers.
+ * attempt. Opened from Settings > Network > Computers and handhelds.
  *
  * The same screen pairs two handhelds running droidtop ([EXTRA_HANDHELD], mytop-project/tracker#556): one shows its code
  * and its address, the other types both under "Use a code from the other handheld". The agent core runs the same
@@ -70,6 +92,9 @@ import org.json.JSONObject
  */
 class PairComputerActivity : AppCompatActivity() {
     private var multicast: WifiManager.MulticastLock? = null
+    private val cancelPresses = mutableMapOf<Pair<Int, Int>, Long>()
+    private val owner = UUID.randomUUID().toString()
+    @Volatile private var closed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,7 +105,13 @@ class PairComputerActivity : AppCompatActivity() {
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                     Column(Modifier.fillMaxSize().groundBackground()) {
                         Box(Modifier.weight(1f)) {
-                            PairScreen(handheld = intent.getBooleanExtra(EXTRA_HANDHELD, false), onDone = { finish() }, holdMulticast = ::holdMulticast)
+                            PairScreen(
+                                handheld = intent.getBooleanExtra(EXTRA_HANDHELD, false),
+                                owner = owner,
+                                startPairing = ::startPairing,
+                                onDone = { finish() },
+                                holdMulticast = ::holdMulticast,
+                            )
                         }
                         HintRow(bindings = listOf(HintBinding(GamepadAction.A, "Select"), HintBinding(GamepadAction.B, "Back")))
                     }
@@ -102,22 +133,32 @@ class PairComputerActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The pad's cancel button (the face-button swap applied, FaceKeys), Escape or Back.
-        if (event.action == KeyEvent.ACTION_UP && org.pocketworkstation.pckeyboard.FaceKeys.isCancel(event.keyCode)) {
-            finish()
-            return true
+        if (!org.pocketworkstation.pckeyboard.FaceKeys.isCancel(event.keyCode)) return super.dispatchKeyEvent(event)
+        val key = event.deviceId to event.keyCode
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) cancelPresses[key] = event.downTime
+            KeyEvent.ACTION_UP -> if (cancelPresses.remove(key) == event.downTime && !event.isCanceled) finish()
         }
-        return super.dispatchKeyEvent(event)
+        return true
     }
 
     override fun onDestroy() {
         // Ends the listener the moment the screen goes: nothing listens once it is closed.
-        dev.droidtop.runtime.util.AppScopes.io.launch { AgentNative.call("pair_cancel") }
+        closed = true
+        AppScopes.io.launch {
+            synchronized(pairingStartLock) { cancelPairing(owner) }
+        }
         runCatching { multicast?.release() }
         multicast = null
         super.onDestroy()
     }
 
+    private fun startPairing(args: JSONObject): JSONObject? = synchronized(pairingStartLock) {
+        if (closed) null else AgentNative.call("pair_start", args.put("owner", owner))
+    }
+
     companion object {
+        private val pairingStartLock = Any()
         /** The page where droidtop-agent's builds are. */
         const val AGENT_RELEASES = "https://github.com/mytop-project/droidtop-agent/releases/latest"
 
@@ -132,36 +173,50 @@ class PairComputerActivity : AppCompatActivity() {
 private sealed interface PairState {
     data object Starting : PairState
     /** [at] is this device's address and pairing port, which another handheld types: it has no broadcast to find it by. */
-    data class Showing(val code: String, val uri: String, val at: String?) : PairState
+    data class Showing(val code: String, val uri: String?, val at: String?) : PairState
     data class Paired(val computer: Computer) : PairState
     data class Failed(val reason: String) : PairState
 }
 
 @Composable
-private fun PairScreen(handheld: Boolean, onDone: () -> Unit, holdMulticast: () -> Unit) {
+private fun PairScreen(
+    handheld: Boolean,
+    owner: String,
+    startPairing: (JSONObject) -> JSONObject?,
+    onDone: () -> Unit,
+    holdMulticast: () -> Unit,
+) {
     val other = if (handheld) "handheld" else "computer"
     val context = LocalContext.current
     var state by remember { mutableStateOf<PairState>(PairState.Starting) }
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(attempt) {
-        state = PairState.Starting
         holdMulticast()
-        state = withContext(Dispatchers.IO) {
-            if (!AgentNative.available) return@withContext PairState.Failed("This build of droidtop has no computer sync library.")
-            val seed = DeviceIdentity.seed(context) ?: return@withContext PairState.Failed("This device's key could not be made.")
+        val startedState = pairingStep(context) {
+            if (!AgentNative.available) return@pairingStep PairState.Failed("This build of droidtop has no computer sync library.")
+            val seed = DeviceIdentity.seed(context) ?: return@pairingStep PairState.Failed("This device's key could not be made.")
             val lan = HandoffServer.lanAddress()
-            val started = AgentNative.call(
-                "pair_start",
+            val started = startPairing(
                 JSONObject().put("seed", seed).put("name", Computers.deviceName(context)).put("address", lan ?: ""),
-            )
-            AgentNative.failure(started)?.let { return@withContext PairState.Failed(it) }
+            ) ?: return@pairingStep PairState.Failed("Pairing was cancelled.")
+            AgentNative.failure(started)?.let { return@pairingStep PairState.Failed(it) }
+            val code = started.optString("code")
+            if (code.length != 6 || code.any { it !in '0'..'9' }) {
+                cancelPairing(owner)
+                return@pairingStep PairState.Failed(context.getString(R.string.pair_computer_code_failed))
+            }
             val port = started.optInt("port")
-            PairState.Showing(started.optString("code"), started.optString("uri"), lan?.takeIf { port > 0 }?.let { "$it:$port" })
+            PairState.Showing(code, started.optString("uri").takeIf { it.isNotBlank() }, lan?.takeIf { port > 0 }?.let { "$it:$port" })
         }
+        if (state is PairState.Paired) {
+            if (startedState is PairState.Showing) withContext(Dispatchers.IO) { cancelPairing(owner) }
+            return@LaunchedEffect
+        }
+        state = startedState
         if (state !is PairState.Showing) return@LaunchedEffect
-        val waited = withContext(Dispatchers.IO) {
-            val reply = AgentNative.call("pair_wait", JSONObject().put("timeout_ms", WAIT_MS))
-            AgentNative.failure(reply)?.let { return@withContext PairState.Failed(it.replaceFirstChar { c -> c.uppercase() }) }
+        val waited = pairingStep(context) {
+            val reply = AgentNative.call("pair_wait", JSONObject().put("owner", owner).put("timeout_ms", WAIT_MS))
+            AgentNative.failure(reply)?.let { return@pairingStep PairState.Failed(it.replaceFirstChar { c -> c.uppercase() }) }
             PairState.Paired(keep(context, reply))
         }
         // Paired the other way meanwhile: that cancelled this wait, and its failure is not news.
@@ -169,99 +224,206 @@ private fun PairScreen(handheld: Boolean, onDone: () -> Unit, holdMulticast: () 
         state = waited
     }
     val scope = rememberCoroutineScope()
-    var address by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+    val addressFocus = remember { FocusRequester() }
+    var address by rememberSaveable(handheld) { mutableStateOf("") }
+    var showQr by rememberSaveable(handheld) { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
-    var connecting by remember { mutableStateOf<String?>(null) }
+    var connecting by remember { mutableStateOf(false) }
+    var connectionError by remember { mutableStateOf<String?>(null) }
+    val addressRequired = stringResource(R.string.pair_computer_address_required)
+    val codeLength = stringResource(R.string.pair_computer_code_length)
+    val statusAnnouncement = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    fun canSubmit(): Boolean =
+        AgentNative.available && !connecting && address.isNotBlank() && typed.length == 6
+
+    fun submit() {
+        if (!AgentNative.available || connecting || state is PairState.Paired) return
+        if (!canSubmit()) {
+            connectionError = if (address.isBlank()) addressRequired else codeLength
+            if (address.isBlank()) addressFocus.requestFocus()
+            return
+        }
+        val requestedAddress = address.trim()
+        val requestedCode = typed
+        connecting = true
+        connectionError = null
+        focusManager.clearFocus()
+        scope.launch {
+            // The computer paired with, or why not.
+            val (paired, failure) = try {
+                withContext<Pair<Computer?, String?>>(Dispatchers.IO) {
+                    val seed = DeviceIdentity.seed(context) ?: return@withContext null to "This device's key could not be made."
+                    val reply = AgentNative.call(
+                        "pair_connect",
+                        JSONObject().put("seed", seed).put("name", Computers.deviceName(context))
+                            .put("address", requestedAddress).put("code", requestedCode),
+                    )
+                    AgentNative.failure(reply)?.let { return@withContext null to it.replaceFirstChar { c -> c.uppercase() } }
+                    val computer = keep(context, reply)
+                    // This screen's own code is not needed any more.
+                    cancelPairing(owner)
+                    computer to null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null to context.getString(R.string.pair_computer_retry)
+            }
+            connecting = false
+            // The other device may have used our code while this request was in flight.
+            if (state is PairState.Paired) return@launch
+            connectionError = failure
+            if (paired != null) state = PairState.Paired(paired)
+        }
+    }
+    val scroll = rememberScrollState()
+    val paired = state is PairState.Paired
+    LaunchedEffect(paired) {
+        if (paired) scroll.scrollTo(0)
+    }
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.pair_computer_pair_a, other), style = MaterialTheme.typography.headlineSmall)
         when (val s = state) {
-            PairState.Starting -> Text(stringResource(R.string.pair_computer_getting_a_code), style = MaterialTheme.typography.bodyLarge)
-            is PairState.Showing -> Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (handheld) {
-                        Text(
-                            "On the other handheld, open Settings > Computers > Pair a handheld, and under Use a code from the other handheld type this address and code:",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(s.at ?: "This device is on no network", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
-                        Text(s.code.chunked(3).joinToString(" "), fontSize = 56.sp, fontFamily = FontFamily.Monospace)
-                        Text(stringResource(R.string.pair_computer_keep_this_screen_open_until), style = MaterialTheme.typography.bodyMedium)
-                    } else {
-                        Text(stringResource(R.string.pair_computer_on_the_computer_open_droidtop), style = MaterialTheme.typography.bodyLarge)
-                        Text(s.code.chunked(3).joinToString(" "), fontSize = 56.sp, fontFamily = FontFamily.Monospace)
-                        Text("(or at a command line: droidtop-agent pair ${s.code})", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Keep this screen open until the computer says it is paired. Both have to be on the same network. " +
-                                "No droidtop-agent yet? It is at github.com/mytop-project/droidtop-agent.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+            PairState.Starting -> Text(
+                stringResource(R.string.pair_computer_getting_a_code),
+                modifier = statusAnnouncement,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            is PairState.Showing -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wide = maxWidth >= 640.dp
+                val qrSize = minOf(maxWidth, 220.dp)
+                val instructions: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (handheld && s.at == null) {
+                            Text(
+                                stringResource(R.string.pair_computer_address_unavailable),
+                                modifier = statusAnnouncement,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        } else if (handheld) {
+                            Text(
+                                stringResource(R.string.pair_computer_show_handheld_instructions),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(s.at.orEmpty(), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
+                            Text(s.code.chunked(3).joinToString(" "), fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+                            Text(stringResource(R.string.pair_computer_keep_this_screen_open_until), style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text(stringResource(R.string.pair_computer_on_the_computer_open_droidtop), style = MaterialTheme.typography.bodyLarge)
+                            Text(s.code.chunked(3).joinToString(" "), fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+                            Text("(or at a command line: droidtop-agent pair ${s.code})", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Keep this screen open until the computer says it is paired. Both have to be on the same network. " +
+                                    "No droidtop-agent yet? It is at github.com/mytop-project/droidtop-agent.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 }
-                QrCode(content = s.uri, size = 220.dp)
+                if (s.uri == null || (handheld && s.at == null)) {
+                    instructions(Modifier.fillMaxWidth())
+                } else if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        instructions(Modifier.weight(1f))
+                        QrCode(content = s.uri, size = 220.dp)
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        instructions(Modifier.fillMaxWidth())
+                        TextButton(onClick = { showQr = !showQr }) {
+                            Text(stringResource(if (showQr) R.string.pair_computer_hide_qr else R.string.pair_computer_show_qr))
+                        }
+                        if (showQr) QrCode(content = s.uri, size = qrSize)
+                    }
+                }
             }
             is PairState.Paired -> if (s.computer.handheld) PairedHandheld(s.computer, onDone) else PairedChoices(s.computer, onDone)
             is PairState.Failed -> {
-                Text(s.reason, style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.pair_computer_get_a_new_code)) }
+                Text(s.reason, modifier = statusAnnouncement, style = MaterialTheme.typography.bodyLarge)
+                if (AgentNative.available) {
+                    Button(
+                        onClick = {
+                            if (state is PairState.Failed) {
+                                showQr = false
+                                state = PairState.Starting
+                                attempt++
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.pair_computer_get_a_new_code)) }
+                }
             }
         }
         // The other way round, for a computer that cannot reach this device (an emulator, a guest network):
         // `droidtop-agent pair` on the computer shows its address and a code, and this device connects.
-        if (state !is PairState.Paired) {
+        if (!paired && AgentNative.available) {
             Text(stringResource(R.string.pair_computer_use_a_code_from_the, other), style = MaterialTheme.typography.titleMedium)
             Text(
                 if (handheld) {
-                    "Or the other way round: open Pair a handheld on the other handheld, and type the address and code it shows."
+                    stringResource(R.string.pair_computer_use_handheld_instructions)
                 } else {
-                    "If the computer cannot find this device, choose Show a code in droidtop-agent's Pair a handheld on the computer, and type the address and code it shows."
+                    stringResource(R.string.pair_computer_reverse_instructions)
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
             OutlinedTextField(
                 value = address,
-                onValueChange = { address = it.trim() },
-                label = { Text(stringResource(R.string.pair_computer_the_s_address_such_as, other)) },
+                onValueChange = {
+                    address = it
+                    connectionError = null
+                },
+                enabled = !connecting,
+                label = { Text(stringResource(R.string.pair_computer_address)) },
+                placeholder = { Text(stringResource(R.string.pair_computer_address_example)) },
+                isError = connectionError == addressRequired,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(addressFocus),
             )
             OutlinedTextField(
                 value = typed,
-                onValueChange = { typed = it.filter { c -> c.isDigit() }.take(6) },
+                onValueChange = {
+                    typed = it.filter { c -> c in '0'..'9' }
+                    connectionError = null
+                },
+                enabled = !connecting,
                 label = { Text(stringResource(R.string.pair_computer_code)) },
+                isError = typed.length > 6 || connectionError == codeLength,
+                supportingText = {
+                    if (typed.length > 6 && connectionError != codeLength) Text(codeLength)
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            connecting?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (connecting) {
+                Text(stringResource(R.string.pair_computer_connecting), modifier = statusAnnouncement, style = MaterialTheme.typography.bodyMedium)
+            }
+            connectionError?.let {
+                Text(it, modifier = statusAnnouncement, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
             Button(
-                onClick = {
-                    connecting = "Pairing…"
-                    scope.launch {
-                        // The computer paired with, or why not.
-                        val (paired, failure) = withContext<Pair<Computer?, String?>>(Dispatchers.IO) {
-                            val seed = DeviceIdentity.seed(context) ?: return@withContext null to "This device's key could not be made."
-                            val reply = AgentNative.call(
-                                "pair_connect",
-                                JSONObject().put("seed", seed).put("name", Computers.deviceName(context)).put("address", address).put("code", typed),
-                            )
-                            AgentNative.failure(reply)?.let { return@withContext null to it.replaceFirstChar { c -> c.uppercase() } }
-                            val computer = keep(context, reply)
-                            // This screen's own code is not needed any more.
-                            AgentNative.call("pair_cancel")
-                            computer to null
-                        }
-                        connecting = failure
-                        if (paired != null) state = PairState.Paired(paired)
-                    }
-                },
-                enabled = connecting != "Pairing…" && address.isNotBlank() && typed.length == 6,
+                onClick = ::submit,
+                enabled = canSubmit(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.pair_computer_pair_with_this, other)) }
         }
     }
 }
+
+private suspend fun pairingStep(context: Context, work: suspend kotlinx.coroutines.CoroutineScope.() -> PairState): PairState =
+    try {
+        withContext(Dispatchers.IO, work)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        PairState.Failed(context.getString(R.string.pair_computer_code_failed))
+    }
 
 /**
  * Keeps the device a pairing reply names, with the kind it said it is and its certificate's fingerprint. A computer's
@@ -270,31 +432,50 @@ private fun PairScreen(handheld: Boolean, onDone: () -> Unit, holdMulticast: () 
  * may reach every paired device).
  */
 private fun keep(context: Context, reply: JSONObject): Computer {
+    val peer = reply.optString("peer")
+    require(peer.length == 64 && peer.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+        "Pairing did not return a valid device ID."
+    }
     val handheld = reply.optString("kind") == Computers.KIND_HANDHELD
     val computer = Computer(
-        id = reply.optString("peer"),
+        id = peer,
         name = reply.optString("name").ifBlank { if (handheld) "Handheld" else "Computer" },
         addresses = listOfNotNull(reply.optString("address").takeIf { it.isNotBlank() }),
         pairedAtMs = System.currentTimeMillis(),
         kind = if (handheld) Computers.KIND_HANDHELD else Computers.KIND_COMPUTER,
         fingerprint = reply.optString("fingerprint").takeIf { it.isNotBlank() },
     )
-    Computers.put(context, computer)
+    val paired = Computers.put(context, computer)
+    dev.droidtop.app.settings.ComputersCatalog.pairingsChanged()
     val appContext = context.applicationContext
     Thread({ runCatching { PairedDevices.changed(appContext) } }, "devices-changed").start()
-    return computer
+    return paired
 }
 
 /** A handheld paired: nothing to choose (handhelds share no library yet), only what pairing it does. */
 @Composable
 private fun PairedHandheld(device: Computer, onDone: () -> Unit) {
+    val doneFocus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    LaunchedEffect(device.id) {
+        if (inputMode.inputMode == InputMode.Keyboard) doneFocus.requestFocus()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.pair_computer_paired_with, device.name), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.pair_computer_paired_with, device.name),
+            modifier = Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
+            style = MaterialTheme.typography.titleLarge,
+        )
         Text(
             "Plugins that work with your devices, such as Syncthing, can now find it, once you allow them to see your paired devices.",
             style = MaterialTheme.typography.bodyLarge,
         )
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.pair_computer_done)) }
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().focusRequester(doneFocus)) {
+            Text(stringResource(R.string.pair_computer_done))
+        }
     }
 }
 
@@ -306,33 +487,48 @@ private fun PairedHandheld(device: Computer, onDone: () -> Unit) {
  */
 @Composable
 private fun PairedChoices(computer: Computer, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var games by remember { mutableStateOf(false) }
-    var apps by remember { mutableStateOf(false) }
-    fun save() {
-        val (g, a) = games to apps
-        scope.launch {
-            withContext(Dispatchers.IO) { Computers.setShown(context, computer.id, games = g, apps = a) }
-            dev.droidtop.app.settings.ComputersCatalog.refreshLibrary(context)
+    val context = LocalContext.current.applicationContext
+    var games by remember(computer.id) { mutableStateOf(computer.showGames) }
+    var apps by remember(computer.id) { mutableStateOf(computer.showApps) }
+    var saving by remember(computer.id) { mutableStateOf(false) }
+    fun save(showGames: Boolean? = null, showApps: Boolean? = null) {
+        if (saving) return
+        saving = true
+        // A toggle followed by Done still has to be saved.
+        AppScopes.io.launch {
+            val saved = dev.droidtop.app.settings.ComputersCatalog.saveVisibility(context, computer.id, showGames, showApps)
+            withContext(Dispatchers.Main) {
+                saving = false
+                if (saved) {
+                    showGames?.let { games = it }
+                    showApps?.let { apps = it }
+                }
+            }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.pair_computer_paired_with_2, computer.name), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.pair_computer_paired_with_2, computer.name),
+            modifier = Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
+            style = MaterialTheme.typography.titleLarge,
+        )
         Text(stringResource(R.string.pair_computer_saves_sync_with_it_when), style = MaterialTheme.typography.bodyLarge)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(games, enabled = !saving, role = Role.Switch) { save(showGames = it) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(stringResource(R.string.pair_computer_show_its_games_in_my), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(checked = games, onCheckedChange = {
-                games = it
-                save()
-            })
+            Switch(checked = games, enabled = !saving, onCheckedChange = null)
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(apps, enabled = !saving, role = Role.Switch) { save(showApps = it) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(stringResource(R.string.pair_computer_show_its_programs_in_apps), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(checked = apps, onCheckedChange = {
-                apps = it
-                save()
-            })
+            Switch(checked = apps, enabled = !saving, onCheckedChange = null)
         }
         Text(stringResource(R.string.pair_computer_you_can_change_both_later, computer.name), style = MaterialTheme.typography.bodyMedium)
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.pair_computer_done)) }
@@ -340,3 +536,7 @@ private fun PairedChoices(computer: Computer, onDone: () -> Unit) {
 }
 
 private const val WAIT_MS = 10 * 60 * 1000L
+
+private fun cancelPairing(owner: String) {
+    AgentNative.call("pair_cancel", JSONObject().put("owner", owner))
+}

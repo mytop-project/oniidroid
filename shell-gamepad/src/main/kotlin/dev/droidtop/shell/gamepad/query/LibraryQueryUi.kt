@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,9 +45,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.asImageBitmap
@@ -89,6 +92,7 @@ import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.HintBinding
 import dev.droidtop.shell.gamepad.theme.EsDeNavigationSounds
 import dev.droidtop.ui.shared.holdKeyFocus
+import dev.droidtop.shell.gamepad.hosted.typedText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -523,6 +527,7 @@ internal fun LibrarySearchDialog(
     }
     val text = field.text
     val fieldFocus = remember { FocusRequester() }
+    var fieldFocused by remember { mutableStateOf(false) }
     // The panel's own focus, which it takes back whenever the field gives focus up (mytop-project/tracker#747).
     val panelFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -533,6 +538,7 @@ internal fun LibrarySearchDialog(
     // search panel is not drawn under it, because two translucent windows put text on text (mytop-project/tracker#542).
     // What was typed and where the cursor was stay in this composition and are there when the page closes.
     var activeCatalog by remember { mutableStateOf<CatalogScreen?>(null) }
+    var activeCatalogFocusId by remember { mutableStateOf<String?>(null) }
     // A facet's small screen (a source's search options) opens as a popup over the panel, which stays on screen
     // (mytop-project/tracker#939).
     var activePopup by remember { mutableStateOf<CatalogScreen?>(null) }
@@ -555,10 +561,14 @@ internal fun LibrarySearchDialog(
         dev.droidtop.shell.gamepad.requestFocusWhenAttached(fieldFocus, "Search field")
         // Back from a page the soft keyboard stays away: the pad is on a row, not typing.
         if (!firstShow) return@LaunchedEffect
-        firstShow = false
-        if (!typing) return@LaunchedEffect
+        if (!typing) {
+            firstShow = false
+            return@LaunchedEffect
+        }
         // Explicit, not implicit: Compose's own request on focus is not reliable on a first show.
         delay(120)
+        firstShow = false
+        if (!typing) return@LaunchedEffect
         androidKeyboard()
         val imm = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
         android.util.Log.i(
@@ -592,17 +602,19 @@ internal fun LibrarySearchDialog(
     val currentFilter by rememberUpdatedState(sourceFilter)
     // The settings index is built once, off the main thread, the first time the text is long enough to match one
     // (SettingsSearchIndex.search wants two letters); typing afterwards only filters it in memory.
-    val settingsIndex by produceState<List<dev.droidtop.library.settings.SettingsSearchResult>?>(null, settingsRoot, text.length >= 2) {
-        if (settingsRoot != null && text.length >= 2 && value == null) {
-            value = try {
-                withContext(Dispatchers.IO) { dev.droidtop.library.settings.SettingsSearchIndex.build(context, settingsRoot) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("droidtop.search", "settings index failed: ${e.message}")
-                emptyList()
+    val settingsIndex = key(context, settingsRoot) {
+        produceState<List<dev.droidtop.library.settings.SettingsSearchResult>?>(null, text.length >= 2) {
+            if (settingsRoot != null && text.length >= 2 && value == null) {
+                value = try {
+                    withContext(Dispatchers.IO) { dev.droidtop.library.settings.SettingsSearchIndex.build(context, settingsRoot) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("droidtop.search", "settings index failed: ${e.message}")
+                    emptyList()
+                }
             }
-        }
+        }.value
     }
 
     // Typing puts the cursor back in the field.
@@ -804,7 +816,10 @@ internal fun LibrarySearchDialog(
             if (settingsHits.isNotEmpty()) {
                 add(SearchLine.Header("Settings"))
                 settingsHits.forEach { hit ->
-                    add(SearchLine.Entry("setting:${hit.itemId}", hit.itemTitle, subtitle = hit.screenTitle) { activeCatalog = hit.target })
+                    add(SearchLine.Entry("setting:${hit.resultKey}", hit.itemTitle, subtitle = hit.screenTitle) {
+                        activeCatalogFocusId = hit.itemId
+                        activeCatalog = hit.target
+                    })
                 }
             }
             // The live sources, on a press (owner, 2026-11-12, mytop-project/tracker#937): what is above is the library and
@@ -901,7 +916,11 @@ internal fun LibrarySearchDialog(
                         SearchLine.Entry(
                             "failed:${source.id}",
                             "${source.label}: ${status.failure}",
-                            subtitle = if (fix == SourceFix.OPEN_PAGE) "$label. Allow it there, then search again" else "$label. Searches again after",
+                            subtitle = when (fix) {
+                                SourceFix.OPEN_PAGE -> "$label. Allow it there, then search again."
+                                SourceFix.TRY_AGAIN -> label
+                                else -> "$label. Droidtop retries the search when you’re done."
+                            },
                             iconFile = record?.let { PluginStore.iconFile(context, it) },
                             mark = StatusMark.ATTENTION,
                         ) {
@@ -975,7 +994,8 @@ internal fun LibrarySearchDialog(
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         val imeVisible = WindowInsets.isImeVisible
         // A keyboard is up: Android's (an inset), or droidtop's own where it serves this field and the person is typing.
-        val keyboardUp = imeVisible || (typing && focusKey == null && dev.droidtop.shell.gamepad.KeyboardTargets.servesField(view.display?.displayId))
+        val keyboardUp = imeVisible || (typing && focusKey == null &&
+            (firstShow || dev.droidtop.shell.gamepad.KeyboardTargets.servesField(view.display?.displayId)))
         DeclareLayerHints(
             listOf(
                 HintBinding(GamepadAction.A, "Open") { focusKey != null },
@@ -1024,6 +1044,7 @@ internal fun LibrarySearchDialog(
                         } else {
                             if (at < 0) {
                                 keyboard?.hide()
+                                typing = false
                                 moveCue(true, press.repeat)
                                 focusKey = entries.first().key
                             } else {
@@ -1063,6 +1084,16 @@ internal fun LibrarySearchDialog(
                 // Under the handler, so it always hears the pad: Back hiding the on-screen keyboard clears the
                 // field's focus, and with no focus inside the panel D-pad Up and A did nothing while a tap still
                 // worked (console, mytop-project/tracker#747). The rows take no focus (padRow), so the panel holds it.
+                .onPreviewKeyEvent { event ->
+                    if (fieldFocused || focusKey != null || choosing != null) return@onPreviewKeyEvent false
+                    val typed = typedText(event.nativeKeyEvent) ?: return@onPreviewKeyEvent false
+                    val selection = field.selection
+                    val updated = field.text.replaceRange(selection.min, selection.max, typed)
+                    field = TextFieldValue(updated, selection = TextRange(selection.min + typed.length))
+                    typing = true
+                    onTextChange(updated)
+                    true
+                }
                 .holdKeyFocus(panelFocus)
                 .clip(MenuTokens.OverlayShape)
                 .background(MenuTokens.OverlaySurface)
@@ -1097,6 +1128,7 @@ internal fun LibrarySearchDialog(
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                     onSearch = {
                         keyboard?.hide()
+                        typing = false
                         entries.firstOrNull()?.let { focusKey = it.key }
                     },
                 ),
@@ -1125,6 +1157,7 @@ internal fun LibrarySearchDialog(
                         }
                     }
                     .focusRequester(fieldFocus)
+                    .onFocusChanged { fieldFocused = it.isFocused }
                     .clip(dev.droidtop.shell.gamepad.Corners.Crisp)
                     .background(MenuTokens.SurfaceSelected)
                     .padding(12.dp),
@@ -1162,10 +1195,11 @@ internal fun LibrarySearchDialog(
     activeCatalog?.let { screen ->
         val close: () -> Unit = {
             activeCatalog = null
+            activeCatalogFocusId = null
             searchTick += 1
         }
         // The one sheet with the ground painted (CatalogSheet): a bare Dialog let the screen behind show through (rig, 0.2.0-dev.2070).
-        dev.droidtop.shell.gamepad.CatalogSheet(root = screen, onExit = close)
+        dev.droidtop.shell.gamepad.CatalogSheet(root = screen, initialFocusId = activeCatalogFocusId, onExit = close)
     }
 }
 

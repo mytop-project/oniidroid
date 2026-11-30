@@ -117,7 +117,8 @@ internal fun CompanionTasks() {
     fun clearAll(targets: List<RunningApp>) {
         pending = null
         detail = "Closing…"
-        scope.launch { detail = TaskManager.clearAll(context, targets).message }
+        val own = setOfNotNull(view.display?.displayId)
+        scope.launch { detail = TaskManager.clearAll(context, targets, keepDisplays = own).message }
     }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {

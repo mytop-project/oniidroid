@@ -1867,6 +1867,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public boolean addWordToDictionary(String word) {
+        if (!allowsPersonalizedLearning()) return false;
         mUserDictionary.addWord(word, 128);
         // Suggestion strip should be updated after the operation of adding word
         // to the
@@ -3137,7 +3138,7 @@ public class LatinIME extends InputMethodService implements
             mJustAddedAutoSpace = true;
         }
 
-        final boolean showingAddToDictionaryHint = index == 0
+        final boolean showingAddToDictionaryHint = index == 0 && allowsPersonalizedLearning()
                 && mCorrectionMode > 0 && !mSuggest.isValidWord(suggestion)
                 && !mSuggest.isValidWord(suggestion.toString().toLowerCase());
 
@@ -3337,20 +3338,20 @@ public class LatinIME extends InputMethodService implements
         checkAddToDictionary(suggestion, frequencyDelta, true);
     }
 
-    /**
-     * Adds to the UserBigramDictionary and/or AutoDictionary
-     *
-     * @param addToBigramDictionary
-     *            true if it should be added to bigram dictionary if possible
-     */
+    private boolean allowsPersonalizedLearning() {
+        EditorInfo editor = getCurrentInputEditorInfo();
+        return editor != null && !ToolsPrefs.INSTANCE.incognito(this)
+                && !IncognitoRules.sensitiveField(editor.inputType, editor.imeOptions);
+    }
+
+    /** Adds to the auto dictionary or, when requested, the bigram dictionary. */
     private void checkAddToDictionary(CharSequence suggestion,
             int frequencyDelta, boolean addToBigramDictionary) {
         if (suggestion == null || suggestion.length() < 1)
             return;
         // droidtop patch (mytop-project/tracker#340): incognito mode, a password field and an editor that asked for no
         // personalised learning learn nothing.
-        if (!IncognitoRules.learningAllowed(ToolsPrefs.INSTANCE.incognito(this),
-                sKeyboardSettings.editorImeOptions, mPasswordText)) {
+        if (!allowsPersonalizedLearning()) {
             return;
         }
         // Only auto-add to dictionary if auto-correct is ON. Otherwise we'll be

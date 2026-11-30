@@ -42,8 +42,8 @@ import dev.droidtop.shell.gamepad.input.onPad
 @Composable
 fun rememberSystemEmulators(entry: LibraryEntry): SystemEmulators? {
     val context = LocalContext.current
-    var loaded by remember(entry.id) { mutableStateOf<SystemEmulators?>(null) }
-    LaunchedEffect(entry.id) {
+    var loaded by remember(entry.id, entry.systemId) { mutableStateOf<SystemEmulators?>(null) }
+    LaunchedEffect(context, entry.id, entry.systemId) {
         loaded = entry.systemId?.let { loadSystemEmulators(context, it) }
     }
     return loaded

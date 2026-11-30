@@ -25,6 +25,7 @@ import dev.droidtop.library.stores.StoreAutoUpdates
 import dev.droidtop.net.DownloadPolicy
 import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.UserOriginKeys
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -124,7 +125,15 @@ object UpdateChecks {
         val line = AppSelfUpdate.check(app)
         runCatching { dev.droidtop.library.consoles.PlatformDatabases.refresh(app) }
         onStatus("Checking the plugin catalogs...")
-        PluginCatalogSources.all(app).forEach { source -> runCatching { PluginCatalog.refresh(app, source) } }
+        PluginCatalogSources.all(app).forEach { source ->
+            try {
+                PluginCatalog.refresh(app, source)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("droidtop.Updates", "Could not refresh a plugin catalog", error)
+            }
+        }
         runCatching {
             PluginRepoUpdates.runDue(app, metered) { repo, result -> PluginRepoUpdateNotification.show(app, repo, result) }
         }
@@ -134,7 +143,13 @@ object UpdateChecks {
         // Store games: the stores' own sweep, which updates what the person keeps up to date (Download rules).
         StoreAutoUpdates.request(app)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-        line
+        val catalogFailures = PluginCatalog.refreshProblems(app).size
+        if (catalogFailures == 0) line else {
+            val warning = app.resources.getQuantityString(
+                dev.droidtop.app.R.plurals.update_check_catalog_failures, catalogFailures, catalogFailures,
+            )
+            listOf(line, warning).filter { it.isNotBlank() }.joinToString("\n")
+        }
     }
 
     /**

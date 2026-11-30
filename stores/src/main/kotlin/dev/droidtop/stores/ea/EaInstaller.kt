@@ -5,9 +5,15 @@ import android.content.Context
 import com.droiddeck.launcher.stores.ea.EaNative
 import dev.droidtop.library.stores.StoreInstallJob
 import dev.droidtop.library.stores.StoreProgress
+import dev.droidtop.stores.util.StoreDiskSpace
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -17,43 +23,81 @@ import org.json.JSONObject
 
 /** Runs on the store's IO dispatcher. Cancellation asks Rust to stop, then keeps the handle alive until it answers. */
 internal object EaInstaller {
+    private val downloadAddress = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
     fun request(url: String, folder: File): JSONObject = JSONObject()
         .put("url", url).put("gameDir", folder.absolutePath).put("maxWorkers", 8).put("processWorkers", 2).put("caBundle", "")
 
-    suspend fun download(context: Context, row: EaInstall, url: String, progress: StoreProgress): JSONObject {
-        check(EaNative.ready()) { "The EA store engine is not available in this build" }
+    suspend fun download(context: Context, row: EaInstall, url: String, progress: StoreProgress): Long {
         val folder = EaInstalls.ownedFolder(row)
         val done = CountDownLatch(1)
         data class Outcome(val success: Boolean, val cancelled: Boolean, val error: String, val result: String)
         val outcome = AtomicReference<Outcome?>()
         val failure = AtomicReference<String?>()
+        val measuredSize = AtomicLong()
+        val coroutine = currentCoroutineContext()
         val listener = object : EaNative.InstallListener {
-            override fun onStatus(text: String) { progress.report(-1f, text) }
+            override fun onStatus(text: String) { progress.report(-1f, downloadAddress.replace(text, "[download link]")) }
             override fun onCheck(doneBytes: Long, totalBytes: Long, files: Int, filesTotal: Int) {
-                progress.report(-1f, "Checking files ($files/$filesTotal)")
+                val status = if (filesTotal > 0 && files >= 0) {
+                    "Checking files (${files.coerceAtMost(filesTotal)}/$filesTotal)"
+                } else {
+                    "Checking files…"
+                }
+                progress.report(-1f, status)
             }
             override fun onSizes(pendingBytes: Long, totalBytes: Long) {
-                if (pendingBytes > 0 && folder.usableSpace < pendingBytes) failure.set("Not enough free space for ${row.title}")
+                if (totalBytes > 0) measuredSize.set(totalBytes)
+                if (pendingBytes > 0) {
+                    val available = folder.usableSpace
+                    if (available < pendingBytes) {
+                        failure.compareAndSet(null, StoreDiskSpace.installShortfall(pendingBytes, available))
+                    }
+                }
             }
             override fun onProgress(done: Long, total: Long, files: Int, filesTotal: Int) {
-                progress.report(if (total > 0) (done.toDouble() / total).toFloat() else -1f, "Downloading ($files/$filesTotal files)")
+                val fraction = if (total > 0 && done >= 0) (done.coerceAtMost(total).toDouble() / total).toFloat() else -1f
+                val status = if (filesTotal > 0 && files >= 0) {
+                    "Downloading (${files.coerceAtMost(filesTotal)}/$filesTotal files)"
+                } else {
+                    "Downloading…"
+                }
+                progress.report(fraction, status)
             }
             override fun onLog(line: String) = Unit // the engine's signed download URLs never enter the UI log
-            override fun beforeReplace(): Boolean = runCatching {
-                check(failure.get() == null) { failure.get().orEmpty() }
-                EaInstalls.put(context, row.copy(complete = false))
-                File(folder, StoreInstallJob.IN_PROGRESS_MARKER).writeText(row.id)
-                true
-            }.getOrDefault(false)
+            override fun beforeReplace(): Boolean {
+                if (!coroutine.isActive || failure.get() != null) return false
+                return try {
+                    val marker = File(folder, StoreInstallJob.IN_PROGRESS_MARKER).toPath()
+                    try {
+                        Files.write(marker, row.id.toByteArray(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+                    } catch (_: FileAlreadyExistsException) {
+                        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS) || marker.toFile().readText() != row.id) {
+                            failure.compareAndSet(null, "Another operation owns the EA install progress marker.")
+                            return false
+                        }
+                    }
+                    EaInstalls.put(context, row.copy(complete = false))
+                    true
+                } catch (_: Exception) {
+                    failure.compareAndSet(null, "Couldn’t prepare the install folder for ${row.title}. Check that the game folder is writable.")
+                    false
+                }
+            }
             override fun onComplete(success: Boolean, cancelled: Boolean, error: String, result: String) {
-                outcome.set(Outcome(success, cancelled, error, result))
+                outcome.set(Outcome(success, cancelled, downloadAddress.replace(error, "[download link]"), result))
                 done.countDown()
             }
         }
-        val coroutine = currentCoroutineContext()
         coroutine.ensureActive()
         val handle = EaNative.nativeInstall(request(url, folder).toString(), listener)
-        if (handle == 0L) error(outcome.get()?.error?.takeIf { it.isNotBlank() } ?: "The EA install could not start")
+        if (handle == 0L) {
+            coroutine.ensureActive()
+            val earlyResult = outcome.get()
+            failure.get()?.let { error(it) }
+            if (earlyResult?.cancelled == true) throw CancellationException("The EA install stopped")
+            error(earlyResult?.error?.takeIf { it.isNotBlank() } ?: "The EA install could not start")
+        }
         var stopped = false
         var forwarded = false
         try {
@@ -73,6 +117,7 @@ internal object EaInstaller {
         val result = outcome.get() ?: error("The EA install ended without a result")
         if (stopped || result.cancelled) throw CancellationException("The EA install stopped")
         check(result.success) { result.error.ifBlank { "The EA install failed" } }
-        return result.result.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
+        val reportedSize = runCatching { JSONObject(result.result).optLong("totalBytes") }.getOrDefault(0L)
+        return reportedSize.takeIf { it > 0 } ?: measuredSize.get()
     }
 }

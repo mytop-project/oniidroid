@@ -384,11 +384,15 @@ internal fun GamepadShellBody(
     // reason the claim above is: two themed screens cross over during the
     // shell's own crossfade.
     var helpRowSlotReport by remember { mutableStateOf<Pair<String, EsDeHelpRowSlot>?>(null) }
+    // Kiosk/Kid: read once per composition of the shell, and re-read
+    // when the Quick Menu changes it (UiModeRefresh).
+    val uiMode by dev.droidtop.library.settings.UiModeRefresh.mode.collectAsState()
+    LaunchedEffect(Unit) { dev.droidtop.library.settings.UiModeRefresh.load(context) }
     // Derived, not a second piece of state: the stack says WHICH entry is
     // open and the scan says what that entry is. An entry a rescan no
     // longer finds closes its own detail instead of showing a game that
     // is not there any more.
-    val detailEntry = remember(nav.detailId, gameEntries, appEntries, foldedGameEntries) {
+    val detailCandidate = remember(nav.detailId, gameEntries, appEntries, foldedGameEntries) {
         nav.detailId?.let { id ->
             // The folded row first: for a Switch base game it is the row
             // that knows the game's update and DLC; its id is the base
@@ -399,6 +403,13 @@ internal fun GamepadShellBody(
                 ?: appEntries.orEmpty().firstOrNull { it.id == id }
         }
     }
+    val blockedDetail = detailCandidate?.takeIf {
+        uiMode.kidGamesOnly && it.kind != LibraryEntryKind.NATIVE_ANDROID_APP && !it.kidGame
+    }
+    val detailEntry = detailCandidate.takeIf { blockedDetail == null }
+    LaunchedEffect(blockedDetail?.id) {
+        if (blockedDetail != null && nav.detailId == blockedDetail.id) nav.back()
+    }
     val scope = rememberCoroutineScope()
     // What the last launch left to say or fix ([LaunchProblems]).
     val launchProblems = remember { LaunchProblems() }
@@ -407,10 +418,6 @@ internal fun GamepadShellBody(
     // the several seconds a cold emulator start takes, which reads as a
     // hang rather than as work).
     var launching by remember { mutableStateOf<LibraryEntry?>(null) }
-    // Kiosk/Kid: read once per composition of the shell, and re-read
-    // when the Quick Menu changes it (UiModeRefresh).
-    val uiMode by dev.droidtop.library.settings.UiModeRefresh.mode.collectAsState()
-    LaunchedEffect(Unit) { dev.droidtop.library.settings.UiModeRefresh.load(context) }
     // Idle tracking for the screensaver: every key press the shell sees
     // bumps this, and the timer below restarts from it. A launch counts
     // as activity too (the shell is not idle, it is behind a game).
@@ -553,13 +560,16 @@ internal fun GamepadShellBody(
         }
         // The dispatch itself runs after the audio hand-off, so a failure
         // there arrives here rather than through library.launch.
-        dev.droidtop.library.LaunchDisplay.onLaunchFailed = {
+        val report: (Throwable) -> Unit = {
             launching = null
             launchProblems.error = LaunchFailureMessage.userMessage(null, it)
         }
+        dev.droidtop.library.LaunchDisplay.onLaunchFailed = report
         onDispose {
             dev.droidtop.library.LaunchDisplay.chooser = null
-            dev.droidtop.library.LaunchDisplay.onLaunchFailed = null
+            if (dev.droidtop.library.LaunchDisplay.onLaunchFailed === report) {
+                dev.droidtop.library.LaunchDisplay.onLaunchFailed = null
+            }
         }
     }
     // Nothing may play beneath a modal layer (docs/SPEC.md "Launch audio hand-off", tracker#160): while any
@@ -596,6 +606,8 @@ internal fun GamepadShellBody(
             },
         )
     }
+
+    EnginehostChoiceHost(onCancel = { launching = null })
 
     // The Windows system-files offer's pending answer
     // (mytop-project/tracker#140): non-null while the offer is on screen, and
@@ -890,34 +902,38 @@ internal fun GamepadShellBody(
             }
         }
     }
-    overlays.systemSearch?.let { (systemId, systemName) ->
-        // One system's search (docs/SPEC.md 12a, "One search: where it opens"): its games, matched in memory over the
-        // list already loaded, and the sources that serve it.
-        // Missing games too, as the system's list shows them (searchablePool).
-        val systemGames = remember(gameEntries, systemId) { gameEntries.orEmpty().filter { it.systemId == systemId } }
-        dev.droidtop.shell.gamepad.query.LibrarySearchDialog(
-            query = dev.droidtop.shell.gamepad.query.LibraryQuery(),
-            matchCount = 0,
-            totalCount = systemGames.size,
-            onTextChange = {},
-            onDismiss = { overlays.systemSearch = null },
-            systemId = systemId,
-            localKey = systemGames,
-            local = { text ->
-                systemGames.filter { dev.droidtop.shell.gamepad.query.matchesSearchText(it, text) }.take(20).map { game ->
-                    dev.droidtop.library.integrations.LocalSearchRow(
-                        game.id,
-                        dev.droidtop.library.integrations.SearchRowKind.GAME,
-                        dev.droidtop.library.GameNaming.displayName(game.title),
-                        listOf(systemName, if (game.needsInstall()) "Not installed" else "Installed").joinToString(" · "),
-                    ) {
-                        overlays.systemSearch = null
-                        // Its page, with Play or Install, as the global search does (docs/SPEC.md 12a).
-                        nav.openDetail(game.id)
+    androidx.compose.runtime.key(uiMode.kidGamesOnly) {
+        overlays.systemSearch?.let { (systemId, systemName) ->
+            // One system's search (docs/SPEC.md 12a, "One search: where it opens"): its games, matched in memory over the
+            // list already loaded, and the sources that serve it.
+            // Missing games too, as the system's list shows them (searchablePool).
+            val systemGames = remember(gameEntries, systemId, uiMode.kidGamesOnly) {
+                gameEntries.orEmpty().filter { it.systemId == systemId && (!uiMode.kidGamesOnly || it.kidGame) }
+            }
+            dev.droidtop.shell.gamepad.query.LibrarySearchDialog(
+                query = dev.droidtop.shell.gamepad.query.LibraryQuery(),
+                matchCount = 0,
+                totalCount = systemGames.size,
+                onTextChange = {},
+                onDismiss = { overlays.systemSearch = null },
+                systemId = systemId,
+                localKey = systemGames,
+                local = { text ->
+                    systemGames.filter { dev.droidtop.shell.gamepad.query.matchesSearchText(it, text) }.take(20).map { game ->
+                        dev.droidtop.library.integrations.LocalSearchRow(
+                            game.id,
+                            dev.droidtop.library.integrations.SearchRowKind.GAME,
+                            dev.droidtop.library.GameNaming.displayName(game.title),
+                            listOf(systemName, if (game.needsInstall()) "Not installed" else "Installed").joinToString(" · "),
+                        ) {
+                            overlays.systemSearch = null
+                            // Its page, with Play or Install, as the global search does (docs/SPEC.md 12a).
+                            nav.openDetail(game.id)
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
     }
     // A store's cloud-save sync asks here when a game's saves differ (docs/SPEC.md 7g, "Stores").
     SaveConflictHost()
@@ -1020,7 +1036,7 @@ internal fun GamepadShellBody(
     androidx.activity.compose.BackHandler(enabled = detailEntry != null) { nav.back() }
     // Which screen is on top right now. One expression, read by the
     // Crossfade below as its target and by the help-row claim.
-    val currentScreenKey = nav.detailId ?: "section:${section.name}"
+    val currentScreenKey = nav.detailId?.takeIf { blockedDetail == null } ?: "section:${section.name}"
     // A claim counts only while the screen that made it is the screen on
     // top; anything else -- a plain droidtop screen, a screen whose theme
     // declares no <helpsystem>, a stale claim from a screen that has left
@@ -1188,14 +1204,15 @@ internal fun GamepadShellBody(
                         launchProblems.error = null
                     }
                 }, launchProblems.missingCore?.let { problem ->
-                    // The launch watchdog's Get the core, here before anything started: RetroArch's Core
-                    // Downloader, or droidtop placing it once the person confirms on the emulator screen.
-                    LaunchFailureAction("Get the core") {
+                    // Open RetroArch for core setup after a launch stopped before starting.
+                    LaunchFailureAction("Open RetroArch") {
                         launchProblems.missingCore = null
                         launchProblems.error = null
                         scope.launch {
                             when (val outcome = dev.droidtop.library.consoles.RetroArchCores.ensure(context, problem.need, asked = true)) {
-                                dev.droidtop.library.consoles.RetroArchCores.Outcome.Ready -> Unit
+                                dev.droidtop.library.consoles.RetroArchCores.Outcome.Ready -> {
+                                    launchProblems.error = "${problem.need.core} is installed. Start the game again."
+                                }
                                 is dev.droidtop.library.consoles.RetroArchCores.Outcome.Manual -> launchProblems.error = outcome.line
                                 is dev.droidtop.library.consoles.RetroArchCores.Outcome.Failed -> launchProblems.error = outcome.line
                             }
@@ -1215,12 +1232,24 @@ internal fun GamepadShellBody(
         // watchdog"): plain words and the three ways out, never a black screen.
         val watchAlert by dev.droidtop.library.LaunchWatchdog.alert.collectAsState()
         watchAlert?.let { alert ->
+            var applyingFix by remember(alert) { mutableStateOf(false) }
+            fun applyFix(work: suspend () -> Unit) {
+                if (applyingFix) return
+                applyingFix = true
+                scope.launch {
+                    try {
+                        work()
+                    } finally {
+                        applyingFix = false
+                    }
+                }
+            }
             LaunchFailureDialog(
                 message = alert.message,
                 actions = listOf(
                     LaunchFailureAction("Close it") {
-                        scope.launch {
-                            val outcome = dev.droidtop.library.LaunchWatchdog.closeIt(context, alert)
+                        applyFix {
+                            val outcome = dev.droidtop.library.LaunchWatchdog.closeIt(context, alert) ?: return@applyFix
                             if (outcome !is dev.droidtop.runtime.tasks.CloseOutcome.Closed) {
                                 dev.droidtop.library.LaunchWatchdog.dismiss()
                                 launchProblems.error = outcome.text
@@ -1235,15 +1264,16 @@ internal fun GamepadShellBody(
                     // A stuck RetroArch whose core is not confirmed installed: getting the core is the likely fix, so
                     // it comes first.
                     val core = alert.retroArchCore?.let {
-                        LaunchFailureAction("Get the core") {
-                            scope.launch {
+                        LaunchFailureAction("Open RetroArch") {
+                            applyFix {
                                 dev.droidtop.library.LaunchWatchdog.getCore(context, alert)?.let { launchProblems.error = it }
                             }
                         }
                     }
                     listOfNotNull(core) + ways
                 },
-                detail = "What droidtop saw is written to ${alert.logPath}",
+                detail = if (applyingFix) stringResource(R.string.launch_alert_applying_fix)
+                    else "What droidtop saw is written to ${alert.logPath}",
                 onDismiss = dev.droidtop.library.LaunchWatchdog::dismiss,
             )
         }
@@ -1347,9 +1377,14 @@ internal fun GamepadShellBody(
                 ) {
                     when {
                         screensaverOn -> {
-                            Screensaver(foldedGameEntries.orEmpty()) {
-                                screensaverOn = false
-                                lastInputMs.value = android.os.SystemClock.elapsedRealtime()
+                            val screensaverGames = remember(foldedGameEntries, uiMode.kidGamesOnly) {
+                                foldedGameEntries.orEmpty().filter { !uiMode.kidGamesOnly || it.kidGame }
+                            }
+                            androidx.compose.runtime.key(uiMode.kidGamesOnly) {
+                                Screensaver(screensaverGames) {
+                                    screensaverOn = false
+                                    lastInputMs.value = android.os.SystemClock.elapsedRealtime()
+                                }
                             }
                             androidx.activity.compose.BackHandler(enabled = true) { screensaverOn = false }
                         }
@@ -1488,7 +1523,8 @@ internal fun GamepadShellBody(
                             )
                             // Home and PC Games draw the same shelves surface, each with its own state; keyed, so
                             // nothing one remembers inside it leaks into the other.
-                            GamingSection.HOME, GamingSection.PC_GAMES -> androidx.compose.runtime.key(shownSection) { dev.droidtop.shell.gamepad.pc.PcGamesSection(
+                            GamingSection.HOME, GamingSection.PC_GAMES -> androidx.compose.runtime.key(shownSection, uiMode.kidGamesOnly) { dev.droidtop.shell.gamepad.pc.PcGamesSection(
+                                kidGamesOnly = uiMode.kidGamesOnly,
                                 entries = foldedGameEntries.orEmpty().let { all ->
                                     if (uiMode.kidGamesOnly) all.filter { it.kidGame } else all
                                 }.filter { it.onPcGamesTab },

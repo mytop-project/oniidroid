@@ -35,8 +35,24 @@ val CloseOutcome.sessionOver: Boolean
     get() = this is CloseOutcome.Closed || this is CloseOutcome.NotRunning
 
 /** What Clear all did across every app it touched, for the one line a surface shows afterwards. */
-data class ClearAllSummary(val closed: Int, val requested: Int, val failed: Int) {
+data class ClearAllSummary(
+    val closed: Int,
+    val requested: Int,
+    val failed: Int,
+    val keptProtected: Int = 0,
+    val keptOnDisplay: Int = 0,
+) {
     val message: String
+        get() {
+            if (keptProtected == 0 && keptOnDisplay == 0) return outcomeMessage
+            return buildList {
+                if (closed + requested + failed > 0) add(outcomeMessage)
+                if (keptProtected > 0) add("Kept $keptProtected protected ${noun(keptProtected)}")
+                if (keptOnDisplay > 0) add("Kept $keptOnDisplay ${noun(keptOnDisplay)} on this screen")
+            }.joinToString(". ")
+        }
+
+    private val outcomeMessage: String
         get() = when {
             closed + requested + failed == 0 -> "Nothing to close"
             requested == 0 && failed == 0 -> "Closed $closed ${noun(closed)}"

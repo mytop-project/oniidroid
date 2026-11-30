@@ -217,9 +217,28 @@ object PluginJobsScreen {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val kind = shownKind.value
                 val limit = historyLimit.value
-                val counts = JobHistory.counts(context)
-                val total = if (kind == null) counts.values.sum() else counts[kind] ?: 0
-                val rows = JobHistory.page(context, kind, limit)
+                val (total, rows) = try {
+                    val counts = JobHistory.counts(context)
+                    val total = if (kind == null) counts.values.sum() else counts[kind] ?: 0
+                    total to JobHistory.page(context, kind, limit)
+                } catch (error: android.database.sqlite.SQLiteException) {
+                    android.util.Log.w("droidtop.jobs", "Could not read older jobs", error)
+                    return@withContext listOf(
+                        CatalogGroup(
+                            id = "plugin_jobs_history_list",
+                            title = "Older jobs",
+                            items = listOf(
+                                showItem(kind),
+                                ActionItem(
+                                    id = "plugin_jobs_history_retry",
+                                    title = "Retry",
+                                    subtitle = "Could not read older jobs",
+                                    run = { historyChanges.value++ },
+                                ),
+                            ),
+                        ),
+                    )
+                }
                 val nowMs = System.currentTimeMillis()
                 val items = buildList<CatalogItem> {
                     add(showItem(kind))
@@ -247,9 +266,19 @@ object PluginJobsScreen {
                                 title = if (kind == null) "Clear older jobs" else "Clear older ${kind.label.lowercase()}",
                                 confirmTitle = "Clear them?",
                                 run = { ctx, _ ->
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { JobHistory.clear(ctx, kind) }
+                                    val removed = try {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { JobHistory.clear(ctx, kind) }
+                                    } catch (error: android.database.sqlite.SQLiteException) {
+                                        android.util.Log.w("droidtop.jobs", "Could not clear older jobs", error)
+                                        null
+                                    }
                                     historyChanges.value++
-                                    "Cleared"
+                                    when (removed) {
+                                        null -> "Could not clear older jobs. Try again."
+                                        0 -> "No older jobs to clear."
+                                        1 -> "Cleared 1 older job."
+                                        else -> "Cleared $removed older jobs."
+                                    }
                                 },
                             ),
                         )
@@ -333,7 +362,7 @@ object PluginJobsScreen {
                     id = "plugin_jobs_done",
                     title = "Finished (${finished.size})",
                     items = listOf(showItem(kind)) +
-                        (if (finished.isEmpty()) emptyList() else listOf(clearFinishedItem(finished.size))) +
+                        (if (finished.isEmpty()) emptyList() else listOf(clearFinishedItem(finished.mapTo(mutableSetOf()) { it.jobId }))) +
                         finished.map { entry -> jobRow(entry, nowMs) } +
                         olderJobsItem(),
                 )
@@ -343,11 +372,11 @@ object PluginJobsScreen {
 
     private val WAITING = setOf(JobState.HELD, JobState.WAITING_FOR_NETWORK, JobState.WAITING_TO_RETRY)
 
-    private fun clearFinishedItem(count: Int): CatalogItem = ActionItem(
+    private fun clearFinishedItem(jobIds: Set<String>): CatalogItem = ActionItem(
         id = "plugin_jobs_clear_finished",
         title = "Clear finished",
-        confirmTitle = "Clear finished?",
-        run = { PluginJobsCenter.clearFinished() },
+        confirmTitle = if (jobIds.size == 1) "Clear this finished job?" else "Clear these ${jobIds.size} finished jobs?",
+        run = { PluginJobsCenter.clearFinished(jobIds) },
     )
 
     /** The way to the download rules (network, update window, automatic updates), from the place where downloads are seen. */
@@ -445,7 +474,7 @@ object PluginJobsScreen {
         val own = entry.statusLine.takeIf { entry.numbers == null && it.isNotBlank() }
         val first = when {
             entry.hold != null -> entry.hold!!
-            entry.paused -> "Paused"
+            entry.paused -> pausedStatus(entry)
             entry.state == JobState.WAITING_FOR_NETWORK -> "Waiting for the connection"
             entry.state == JobState.WAITING_TO_RETRY -> "Waiting to try again"
             moving && timeLeft != null -> timeLeft
@@ -464,7 +493,8 @@ object PluginJobsScreen {
      */
     fun detailLine(entry: PluginJobsCenter.Entry, nowMs: Long): String? {
         val percent = entry.shownPercent.takeIf { it in 0..100 }?.let { "$it%" }
-        val amount = amountLine(entry.numbers, speedBps = JobPace.speed(entry, nowMs) ?: entry.numbers?.downloadBps)
+        val speed = if (entry.state == JobState.RUNNING) JobPace.speed(entry, nowMs) ?: entry.numbers?.downloadBps else null
+        val amount = amountLine(entry.numbers, speedBps = speed)
         return listOfNotNull(percent, amount).joinToString(", ").ifEmpty { null }
     }
 
@@ -521,13 +551,16 @@ object PluginJobsScreen {
      */
     internal fun standingLine(entry: PluginJobsCenter.Entry): String? = when {
         entry.hold != null -> entry.hold
-        entry.paused -> "Paused"
+        entry.paused -> pausedStatus(entry)
         entry.state == JobState.WAITING_FOR_NETWORK -> "Waiting for the connection"
         entry.state == JobState.WAITING_TO_RETRY -> "Waiting to try again"
         // A job with nothing to count says its own line, as the only sign of what it does.
         compactValue(entry) == null -> entry.statusLine.takeIf { it.isNotBlank() }
         else -> null
     }
+
+    private fun pausedStatus(entry: PluginJobsCenter.Entry): String =
+        if (entry.statusLine == "Plugin is unavailable" || entry.statusLine == "Resume failed") entry.statusLine else "Paused"
 
     /** How many parts [entry] is counted in, for a segmented bar: its things to do when it counts 2 or more, else 0. Pure. */
     fun partsOf(entry: PluginJobsCenter.Entry): Int = entry.numbers?.itemsTotal?.takeIf { it >= 2 } ?: 0
@@ -624,14 +657,21 @@ object PluginJobsScreen {
             return listOf(ActionItem(id = "plugin_job_${jobId}_gone", title = said))
         }
         if (entry.done) return finishedControls(jobId, entry)
+        val unavailable = dev.droidtop.library.stores.StoreInstallJob.installUnavailableReason(entry)
+        val nowMs = System.currentTimeMillis()
+        val progress = progressLine(entry, JobPace.line(entry, nowMs))
+        val extraStatus = entry.statusLine.takeIf { status ->
+            status.isNotBlank() && !progress.equals(status, ignoreCase = true) &&
+                progress.lineSequence().none { it.equals(status, ignoreCase = true) }
+        }
         return buildList {
             add(
                 ActionItem(
                     id = "plugin_job_${jobId}_progress",
                     title = "Progress",
                     // The page is where the person asked: the figures are here, as well as the calm line.
-                    subtitle = listOfNotNull(detailLine(entry, System.currentTimeMillis()), entry.statusLine.takeIf { it.isNotBlank() }).joinToString("\n"),
-                    value = progressLine(entry, JobPace.line(entry, System.currentTimeMillis())),
+                    subtitle = listOfNotNull(detailLine(entry, nowMs), extraStatus).joinToString("\n").ifEmpty { null },
+                    value = progress,
                     progress = entry.fraction,
                     progressLook = lookOf(entry),
                     progressParts = partsOf(entry),
@@ -644,7 +684,10 @@ object PluginJobsScreen {
             // except past the connection: it waits for that like every download, first (docs/SPEC.md 12a). On a metered
             // connection the person allows the connection, never this one download.
             val networkHold = DownloadPolicy.isNetworkHold(entry.hold)
-            if (entry.hold == DownloadPolicy.WAITING_FOR_WIFI) {
+            if (unavailable != null) {
+                add(ActionItem(id = "plugin_job_${jobId}_unavailable", title = "Install unavailable", subtitle = unavailable))
+            }
+            if (unavailable == null && entry.hold == DownloadPolicy.WAITING_FOR_WIFI) {
                 add(
                     NestedScreenItem(
                         id = "plugin_job_${jobId}_metered",
@@ -654,19 +697,30 @@ object PluginJobsScreen {
                     ),
                 )
             }
-            if (entry.hold != null || (entry.pausable && entry.resumable && (entry.paused || entry.resumePayload != null || entry.nativeKind != null))) {
+            if (unavailable == null && (entry.hold != null ||
+                    (entry.pausable && entry.resumable && (entry.paused || entry.resumePayload != null || entry.nativeKind != null)))) {
                 add(
                     ActionItem(
-                        id = "plugin_job_${jobId}_${if (entry.paused) "resume" else "pause"}",
+                        id = "plugin_job_${jobId}_transfer_control",
                         title = if (entry.hold != null) "Download now" else if (entry.paused) "Resume" else "Pause",
                         subtitle = if (networkHold) "Goes first when connected" else null,
-                        run = { if (entry.paused) PluginJobsCenter.resume(jobId) else PluginJobsCenter.pause(jobId) },
+                        run = { ctx ->
+                            val changed = if (entry.paused) PluginJobsCenter.resume(jobId) else PluginJobsCenter.pause(jobId)
+                            if (!changed) {
+                                val message = when {
+                                    entry.hold != null -> "Could not start this download now."
+                                    entry.paused -> "Could not resume this job."
+                                    else -> "Could not pause this job."
+                                }
+                                android.widget.Toast.makeText(ctx, message, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
                     ),
                 )
             }
             // A store download that stopped (a crash left it Paused with an empty bar, mytop-project/tracker#313) can be started
             // over: Resume continues from the files on disk, Start over deletes them first, and asks.
-            if (entry.nativeKind == dev.droidtop.library.stores.StoreInstallJob.KIND && entry.paused) {
+            if (unavailable == null && entry.nativeKind == dev.droidtop.library.stores.StoreInstallJob.KIND && entry.paused) {
                 add(
                     AsyncActionItem(
                         id = "plugin_job_${jobId}_restart",
@@ -691,7 +745,11 @@ object PluginJobsScreen {
                         else -> "Stops at the next game"
                     },
                     confirmTitle = if (dev.droidtop.pluginhost.PluginJobsCenter.isDownloadKind(entry.nativeKind)) "Cancel this download?" else "Cancel this job?",
-                    run = { PluginJobsCenter.cancel(jobId) },
+                    run = { ctx ->
+                        if (!PluginJobsCenter.cancel(jobId)) {
+                            android.widget.Toast.makeText(ctx, "This job has already ended.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
                 ),
             )
         }
@@ -715,12 +773,19 @@ object PluginJobsScreen {
         PluginJobsCenter.instead(jobId)?.let { instead ->
             add(ActionItem(id = "plugin_job_${jobId}_instead", title = instead.title, subtitle = instead.subtitle, run = { ctx -> instead.run(ctx) }))
         }
-        if (entry.retryable) {
+        val unavailable = dev.droidtop.library.stores.StoreInstallJob.installUnavailableReason(entry)
+        if (entry.retryable && unavailable != null) {
+            add(ActionItem(id = "plugin_job_${jobId}_unavailable", title = "Install unavailable", subtitle = unavailable))
+        } else if (entry.retryable) {
             add(
                 ActionItem(
                     id = "plugin_job_${jobId}_retry",
                     title = "Retry",
-                    run = { ctx -> PluginJobsCenter.retry(ctx, jobId) },
+                    run = { ctx ->
+                        if (PluginJobsCenter.retry(ctx, jobId) == null) {
+                            android.widget.Toast.makeText(ctx, "Could not retry this job.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
                 ),
             )
         }

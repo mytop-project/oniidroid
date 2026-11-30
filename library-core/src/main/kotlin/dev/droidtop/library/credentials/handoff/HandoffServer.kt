@@ -71,6 +71,8 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var thread: Thread? = null
 
+    internal val boundSocket: ServerSocket? get() = socket
+
     @Synchronized
     override fun start(): Int {
         socket?.let { return it.localPort }

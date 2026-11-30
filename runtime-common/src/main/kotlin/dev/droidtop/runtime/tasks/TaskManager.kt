@@ -168,9 +168,23 @@ object TaskManager {
         }
 
     /** Closes [targets] (from [clearAllTargets]) one after another, re-reads the list, and says what came of it. */
-    suspend fun clearAll(context: Context, targets: List<RunningApp>): ClearAllSummary =
+    suspend fun clearAll(
+        context: Context,
+        targets: List<RunningApp>,
+        keepDisplays: Set<Int> = emptySet(),
+    ): ClearAllSummary =
         withContext(Dispatchers.IO) {
-            val summary = closer(context).closeAll(targets.map { it.packageName })
+            val onKeptDisplay = if (keepDisplays.isEmpty()) emptySet() else {
+                refreshNow(context).apps.filter { it.displayId in keepDisplays }.map { it.packageName }.toSet()
+            }
+            val protected = protectedNow(context)
+            val packages = targets.map { it.packageName }
+            val unprotected = packages.filterNot { it in protected }
+            val eligible = unprotected.filterNot { it in onKeptDisplay }
+            val summary = closer(context).closeAll(eligible).copy(
+                keptProtected = packages.size - unprotected.size,
+                keptOnDisplay = unprotected.size - eligible.size,
+            )
             refreshNow(context)
             summary
         }

@@ -61,6 +61,7 @@ import dev.droidtop.library.social.SocialContact
 import dev.droidtop.library.social.SocialHub
 import dev.droidtop.library.social.SocialOrder
 import dev.droidtop.library.social.SocialState
+import dev.droidtop.pluginhost.JobState
 import dev.droidtop.pluginhost.PluginJobsCenter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -397,49 +398,74 @@ internal fun PillRow(content: @Composable () -> Unit) {
 internal fun CompanionActivitySection(layout: CompanionHomeLayout) {
     val context = LocalContext.current
     val jobs by PluginJobsCenter.entries().collectAsState()
-    val active = remember(jobs) { jobs.filter { !it.done } }
+    val active = remember(jobs) {
+        jobs.filterNot { it.done }.sortedBy { job ->
+            when (job.state) {
+                JobState.RUNNING -> 0
+                JobState.PAUSED -> 2
+                else -> 1
+            }
+        }
+    }
     // Everything the Updates page lists, not only games: the one count every entry to it reads (mytop-project/tracker#792).
     val updates by dev.droidtop.library.settings.UpdatesWaiting.count.collectAsState()
     LaunchedEffect(Unit) { dev.droidtop.library.settings.UpdatesWaiting.refresh?.invoke(context) }
     if (active.isEmpty() && updates == 0) return
+    val running = active.count { it.state == JobState.RUNNING }
+    val paused = active.count { it.state == JobState.PAUSED }
+    val waiting = active.size - running - paused
     val summary = listOfNotNull(
-        active.size.takeIf { it > 0 }?.let { "$it running" },
+        running.takeIf { it > 0 }?.let { "$it running" },
+        waiting.takeIf { it > 0 }?.let { "$it waiting" },
+        paused.takeIf { it > 0 }?.let { "$it paused" },
         updates.takeIf { it > 0 }?.let { if (it == 1) "1 update" else "$it updates" },
     ).joinToString("  ·  ")
     CompanionHomeSectionFrame(CompanionHomeSection.ACTIVITY, layout, summary = summary) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             active.take(MAX_JOB_ROWS).forEach { job ->
-                // The bar says how far and the line the Downloads place's words ("About 4 min left"); a tap shows the
-                // figures, as focus does on the pad (mytop-project/tracker#643: never a live percent on a touch surface).
-                var figures by remember(job.jobId) { mutableStateOf(false) }
-                Column(modifier = Modifier.fillMaxWidth().clickable { figures = !figures }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(job.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(
-                            PluginJobsScreen.oneLine(job),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                    dev.droidtop.ui.shared.JobProgress(
-                        job.fraction,
-                        PluginJobsScreen.lookOf(job),
-                        companionJobColors(),
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        height = 6.dp,
-                    )
-                    if (figures) {
-                        PluginJobsScreen.detailLine(job, System.currentTimeMillis())?.let {
+                androidx.compose.runtime.key(job.jobId) {
+                    // The bar says how far and the line the Downloads place's words ("About 4 min left"); a tap shows the
+                    // figures, as focus does on the pad (mytop-project/tracker#643: never a live percent on a touch surface).
+                    var figures by remember { mutableStateOf(false) }
+                    Column(modifier = Modifier.fillMaxWidth().clickable { figures = !figures }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(job.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall.tabularFigures(),
+                                PluginJobsScreen.oneLine(job),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
+                        dev.droidtop.ui.shared.JobProgress(
+                            job.fraction,
+                            PluginJobsScreen.lookOf(job),
+                            companionJobColors(),
+                            Modifier.fillMaxWidth().padding(top = 4.dp),
+                            height = 6.dp,
+                        )
+                        if (figures) {
+                            PluginJobsScreen.detailLine(job, System.currentTimeMillis())?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall.tabularFigures(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (active.size > MAX_JOB_ROWS) {
+                PillRow {
+                    CompanionPill("View all downloads") {
+                        context.startActivity(
+                            PlaceLinks.intent(context, dev.droidtop.library.settings.Place.DOWNLOADS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
                     }
                 }
             }
