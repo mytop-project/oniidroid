@@ -93,7 +93,7 @@ jobs:
           id="$RUN_ID_INPUT"
           if [ -z "$id" ]; then
             id="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/android-build.yml/runs?branch=main&status=success&per_page=1" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/android-build.yml/runs?branch=stable&status=success&per_page=1" \
               | python3 -c 'import json, sys; runs = json.load(sys.stdin)["workflow_runs"]; print(runs[0]["id"] if runs else "")')"
           fi
           if [ -z "$id" ]; then

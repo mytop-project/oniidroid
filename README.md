@@ -7,8 +7,8 @@
 
 <p align="center">
   <a href="https://github.com/mytop-project/droidtop/releases"><img alt="Latest build" src="https://img.shields.io/github/v/release/mytop-project/droidtop?include_prereleases&label=build&style=flat-square"></a>
-  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-build.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-build.yml?branch=main&label=android%20build&style=flat-square"></a>
-  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-checks.yml"><img alt="Lint and tests" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-checks.yml?branch=main&label=lint%20%26%20tests&style=flat-square"></a>
+  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-build.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-build.yml?branch=stable&label=android%20build&style=flat-square"></a>
+  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-checks.yml"><img alt="Lint and tests" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-checks.yml?branch=stable&label=lint%20%26%20tests&style=flat-square"></a>
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/github/license/mytop-project/droidtop?style=flat-square"></a>
   <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-d69e2e?style=flat-square">
