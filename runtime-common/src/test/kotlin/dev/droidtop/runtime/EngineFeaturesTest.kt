@@ -2,6 +2,7 @@ package dev.droidtop.runtime
 
 import dev.droidtop.shared.containers.engine.EngineFeature
 import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
 import dev.droidtop.shared.containers.engine.FeatureState
 import dev.droidtop.shared.containers.engine.LinuxKernelFacts
 import org.junit.Assert.assertEquals
@@ -52,14 +53,14 @@ class EngineFeaturesTest {
 
     @Test
     fun `the table knows options with or without their value, and host is what the containers already are`() {
-        assertEquals("--memory", EngineOptions.option("--memory=1g"))
-        assertEquals("-m", EngineOptions.option("-m"))
-        assertNull(EngineOptions.option("--name"))
+        assertEquals("--memory", EngineOptionRules.option("--memory=1g"))
+        assertEquals("-m", EngineOptionRules.option("-m"))
+        assertNull(EngineOptionRules.option("--name"))
         assertTrue(EngineOptions.asIs("--network", "host"))
         assertFalse(EngineOptions.asIs("--network", "none"))
-        assertFalse(EngineOptions.takesValue("--read-only"))
-        assertTrue(EngineOptions.mentioned(listOf("run", "--cpus", "2", "alpine")))
-        assertFalse(EngineOptions.mentioned(listOf("run", "alpine")))
+        assertFalse(EngineOptionRules.takesValue("--read-only"))
+        assertTrue(EngineOptionRules.mentioned(listOf("run", "--cpus", "2", "alpine")))
+        assertFalse(EngineOptionRules.mentioned(listOf("run", "alpine")))
     }
 
     @Test

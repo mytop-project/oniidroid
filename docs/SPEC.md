@@ -3954,6 +3954,8 @@ the `ContainerRuntime` interface that already exists (§3):
   Kernel support snapshots and Linux procfs and cgroup parsing also live in the shared contract.
   Android retains root-helper checks, command trials and the per-boot cache. A probe result alone
   does not grant a workload access or prove the selected backend can enforce a feature.
+  Docker and Podman option syntax and observed kernel prerequisites use the same shared rules.
+  Android still decides which options match its active backend and how to explain a refusal.
   **Restart, Recreate from the image, storage used, Sockets and Mounts
   (built 2026-09-27).** `ContainerRuntime` gained `restart` (stop then
   start; a default every backend shares), `recreateFromImage` (destroy

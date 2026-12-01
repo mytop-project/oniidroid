@@ -1,6 +1,7 @@
 package dev.droidtop.app
 
 import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
 import dev.droidtop.shared.containers.engine.EngineRequest
 import android.content.Context
 import android.os.SystemClock
@@ -15,7 +16,6 @@ import dev.droidtop.runtime.EngineCli
 import dev.droidtop.runtime.EngineFeatureProbe
 import dev.droidtop.runtime.EngineIds
 import dev.droidtop.runtime.EngineInspect
-import dev.droidtop.runtime.EngineOptions
 import dev.droidtop.runtime.OciImageStore
 import java.io.File
 import java.io.FileOutputStream
@@ -58,7 +58,7 @@ internal object ContainerEnterRequests {
         val cwd = runCatching { File(dir, "cwd").readText().trim() }.getOrNull()
         EngineCli.forToken(token)?.let { cli ->
             // The device's kernel features (D10) only when the request needs them: probed once a boot, kept after.
-            val features = if (args.firstOrNull() == "info" || (args.firstOrNull() == "run" && EngineOptions.mentioned(args))) {
+            val features = if (args.firstOrNull() == "info" || (args.firstOrNull() == "run" && EngineOptionRules.mentioned(args))) {
                 EngineFeatureProbe.current(app)
             } else {
                 null

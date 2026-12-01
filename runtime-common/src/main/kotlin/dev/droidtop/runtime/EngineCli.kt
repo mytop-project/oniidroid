@@ -1,6 +1,7 @@
 package dev.droidtop.runtime
 
 import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
 import dev.droidtop.shared.containers.engine.EngineRequest
 import dev.droidtop.shared.containers.engine.ExposedPort
 import dev.droidtop.shared.containers.engine.RestartPolicy
@@ -68,7 +69,7 @@ class EngineCli private constructor(val front: Front) {
 
     /**
      * [args] as a request. [features] is this device's (D10), read only when a `run` names an option from
-     * [EngineOptions] ([EngineOptions.mentioned]), so the sentence for it can say what the device lacks.
+     * [EngineOptions] ([EngineOptionRules.mentioned]), so the sentence for it can say what the device lacks.
      */
     fun parse(args: List<String>, features: EngineFeatures? = null): EngineRequest {
         val sub = args.firstOrNull() ?: return EngineRequest.Answer(usage, 0)
@@ -342,12 +343,12 @@ class EngineCli private constructor(val front: Front) {
                         refused?.let { return it }
                         publish += port!!
                     }
-                    EngineOptions.option(a) != null -> {
+                    EngineOptionRules.option(a) != null -> {
                         // One table for every option that needs a kernel feature (docs/SPEC.md 3, D10).
-                        val option = EngineOptions.option(a)!!
+                        val option = EngineOptionRules.option(a)!!
                         val value = when {
                             a.contains('=') -> a.substringAfter('=')
-                            EngineOptions.takesValue(option) -> args.getOrNull(++i)
+                            EngineOptionRules.takesValue(option) -> args.getOrNull(++i)
                             else -> null
                         }
                         if (!EngineOptions.asIs(option, value)) {

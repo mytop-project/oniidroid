@@ -2,6 +2,8 @@ package dev.droidtop.runtime
 
 import dev.droidtop.shared.containers.engine.EngineFeature
 import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
+import dev.droidtop.shared.containers.engine.EngineOptionRules.ObservedSupport
 import dev.droidtop.shared.containers.engine.FeatureState
 import dev.droidtop.shared.containers.engine.LinuxKernelFacts
 import android.content.Context
@@ -9,47 +11,14 @@ import android.util.Log
 import java.io.File
 
 /**
- * The container options that need a kernel feature, and the one sentence each gets when droidtop cannot give it. One
- * table for every front (`docker` and `podman`, later the API daemons), so no option is refused differently in two
- * places and none is accepted and silently ignored. Pure.
+ * Droidtop's response to options that ask for kernel support. The shared rules classify the probe observations.
  */
 object EngineOptions {
-    /** `run` options that need a feature: the option, with or without its `=value`, to the feature. */
-    val NEEDS: Map<String, EngineFeature> = mapOf(
-        "-m" to EngineFeature.CGROUPS,
-        "--memory" to EngineFeature.CGROUPS,
-        "--memory-swap" to EngineFeature.CGROUPS,
-        "--memory-reservation" to EngineFeature.CGROUPS,
-        "--cpus" to EngineFeature.CGROUPS,
-        "-c" to EngineFeature.CGROUPS,
-        "--cpu-shares" to EngineFeature.CGROUPS,
-        "--cpuset-cpus" to EngineFeature.CGROUPS,
-        "--pids-limit" to EngineFeature.CGROUPS,
-        // -p on another number than the container's: remapping needs a network of the container's own (D13).
-        "-p" to EngineFeature.NETWORK_NAMESPACES,
-        "--publish" to EngineFeature.NETWORK_NAMESPACES,
-        "--network" to EngineFeature.NETWORK_NAMESPACES,
-        "--net" to EngineFeature.NETWORK_NAMESPACES,
-        "--pid" to EngineFeature.PID_NAMESPACES,
-        "-h" to EngineFeature.HOSTNAME_NAMESPACES,
-        "--hostname" to EngineFeature.HOSTNAME_NAMESPACES,
-        "--tmpfs" to EngineFeature.MOUNT_NAMESPACES,
-        "--read-only" to EngineFeature.MOUNT_NAMESPACES,
-    )
-
-    /** Options that take no value. */
-    private val SWITCHES = setOf("--read-only")
-
     /**
      * Values that ask for what droidtop's containers already are: they share the device's network and processes, so
      * `--network host` and `--pid host` are true as given and are taken, not refused.
      */
     private val AS_IS = mapOf("--network" to "host", "--net" to "host", "--pid" to "host")
-
-    /** The table's option for [arg] (`--memory` or `--memory=1g`), or null when it is not one. */
-    fun option(arg: String): String? = NEEDS.keys.firstOrNull { arg == it || arg.startsWith("$it=") }
-
-    fun takesValue(option: String): Boolean = option !in SWITCHES
 
     /** Whether [option] with [value] asks for what the containers already are. */
     fun asIs(option: String, value: String?): Boolean = value != null && AS_IS[option] == value
@@ -59,14 +28,14 @@ object EngineOptions {
      * needs and why this device cannot give it, or, where the feature is here, that droidtop has not built it yet.
      */
     fun refusal(tool: String, option: String, features: EngineFeatures?): String {
-        val feature = NEEDS[option] ?: return "$tool: $option is not built in droidtop yet"
-        val state = features?.state(feature) ?: return "$tool: $option is not built in droidtop yet"
-        return when {
-            !state.kernel -> "$tool: $option needs ${feature.title}, which this device's kernel does not have"
-            state.usable -> "$tool: $option is not built in droidtop yet (this device has ${feature.title})"
-            state.root == null -> "$tool: $option needs ${feature.title}, which droidtop can use here only with root " +
+        val prerequisite = EngineOptionRules.inspect(option, features) ?: return "$tool: $option is not built in droidtop yet"
+        val feature = prerequisite.feature
+        return when (prerequisite.support) {
+            ObservedSupport.MissingInKernel -> "$tool: $option needs ${feature.title}, which this device's kernel does not have"
+            ObservedSupport.ReportedUsable -> "$tool: $option is not built in droidtop yet (this device has ${feature.title})"
+            ObservedSupport.PrivilegedProbeNotRun -> "$tool: $option needs ${feature.title}, which droidtop can use here only with root " +
                 "(Shizuku or Sui started as root)"
-            else -> "$tool: $option needs ${feature.title}, which this device does not let droidtop use"
+            ObservedSupport.NotUsableByProbedIdentities -> "$tool: $option needs ${feature.title}, which this device does not let droidtop use"
         }
     }
 
@@ -87,9 +56,6 @@ object EngineOptions {
         }
         " ${feature.title}: $how$extra"
     }
-
-    /** Whether any of [args] (a `run`'s) needs the feature table read, so a command without one never probes. Pure. */
-    fun mentioned(args: List<String>): Boolean = args.any { option(it) != null }
 }
 
 /**
