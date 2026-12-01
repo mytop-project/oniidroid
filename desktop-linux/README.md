@@ -36,9 +36,16 @@ Wayland session, run `WLR_BACKENDS=wayland mytop-session --native`.
 The preview uses Swaylock's system authentication and needs the
 distribution's Swaylock PAM setup where applicable. The native compositor
 starts it on a private Wayland connection. Leave Swaylock's daemonize
-option off so the compositor can supervise it. The preview
-has no integrated panel or workspace indicator yet. Use the Sway or LXQt session
-for those workflows. Runtime verification remains pending.
+option off so the compositor can supervise it.
+
+Install Waybar to get an **Apps** button, battery status on supported
+devices, and a clock. Packages with tray support also show tray items.
+The compositor starts the bundled native panel on its
+own display and stops it when the session ends. Set `MYTOP_NATIVE_PANEL=0`
+to start without Waybar. The native panel has no window list or workspace
+indicator. Use the keyboard shortcuts above to switch windows and workspaces.
+Tray items use the session D-Bus connection and may come from the parent
+desktop in a nested session. Runtime verification remains pending.
 
 ## Sway and Waybar
 

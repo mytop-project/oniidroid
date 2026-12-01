@@ -12,4 +12,4 @@ install:
 		sed 's|@MYTOP_SESSION_EXEC@|$(BINDIR)/mytop-session|g' "$$session.desktop" > "$(DESTDIR)$(SESSIONDIR)/$$session.desktop"; \
 		chmod 644 "$(DESTDIR)$(SESSIONDIR)/$$session.desktop"; \
 	done
-	install -m 644 sway.conf waybar.json style.css "$(DESTDIR)$(DATADIR)/mytop-session/"
+	install -m 644 sway.conf waybar.json native-waybar.json style.css "$(DESTDIR)$(DATADIR)/mytop-session/"

@@ -1,0 +1,19 @@
+{
+    "layer": "top",
+    "position": "top",
+    "exclusive": true,
+    "modules-left": ["custom/apps"],
+    "modules-right": ["tray", "battery", "clock"],
+    "custom/apps": {
+        "format": "Apps",
+        "tooltip": false,
+        "on-click": "fuzzel"
+    },
+    "battery": {
+        "format": "{capacity}%"
+    },
+    "clock": {
+        "format": "{:%H:%M}",
+        "tooltip-format": "{:%A, %B %d}"
+    }
+}

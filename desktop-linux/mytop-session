@@ -38,8 +38,22 @@ case "${1:-}" in
         export XDG_CURRENT_DESKTOP=Mytop
         export XDG_SESSION_DESKTOP=mytop-native
         export XDG_SESSION_TYPE=wayland
-        run_session mytop-compositor --locker "$(command -v swaylock)" \
+        set -- mytop-compositor --locker "$(command -v swaylock)" \
             --terminal "$(command -v foot)" --launcher "$(command -v fuzzel)"
+        if [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ] && panel=$(command -v waybar); then
+            panel_assets=${MYTOP_SESSION_CONFIG:-@MYTOP_SESSION_DATADIR@}
+            case "$panel_assets" in
+                /*) ;;
+                *) panel_assets=$PWD/$panel_assets ;;
+            esac
+            if [ -r "$panel_assets/native-waybar.json" ] && [ -r "$panel_assets/style.css" ]; then
+                set -- "$@" --panel "$panel" --panel-config "$panel_assets/native-waybar.json" \
+                    --panel-style "$panel_assets/style.css"
+            else
+                printf '%s\n' 'Mytop could not read the native panel configuration. Starting without the panel.' >&2
+            fi
+        fi
+        run_session "$@"
         ;;
     '') ;;
     *)
