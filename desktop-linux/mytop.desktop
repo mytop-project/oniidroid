@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Mytop (Wayland)
+Comment=Native Linux desktop session
+Exec=mytop-session
+TryExec=mytop-session
+Type=Application
+DesktopNames=sway

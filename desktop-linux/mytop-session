@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    printf '%s\n' 'Mytop needs a Linux user login with XDG_RUNTIME_DIR set.' >&2
+    exit 1
+fi
+
+for dependency in sway swaybg swaymsg swaynag waybar fuzzel foot mako swaylock swayidle dbus-update-activation-environment; do
+    if ! command -v "$dependency" >/dev/null 2>&1; then
+        printf 'Mytop needs %s. Install it before starting the session.\n' "$dependency" >&2
+        exit 1
+    fi
+done
+
+MYTOP_SESSION_CONFIG=${MYTOP_SESSION_CONFIG:-@MYTOP_SESSION_DATADIR@}
+for asset in sway.conf waybar.json style.css; do
+    if [ ! -r "$MYTOP_SESSION_CONFIG/$asset" ]; then
+        printf 'Mytop cannot read %s/%s.\n' "$MYTOP_SESSION_CONFIG" "$asset" >&2
+        exit 1
+    fi
+done
+
+export MYTOP_SESSION_CONFIG
+# Portals resolve their compositor backend using the desktop name.
+export XDG_CURRENT_DESKTOP=sway
+export XDG_SESSION_DESKTOP=mytop
+export XDG_SESSION_TYPE=wayland
+
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    exec sway --config "$MYTOP_SESSION_CONFIG/sway.conf"
+fi
+if command -v dbus-run-session >/dev/null 2>&1; then
+    exec dbus-run-session -- sway --config "$MYTOP_SESSION_CONFIG/sway.conf"
+fi
+printf '%s\n' 'Mytop needs a user D-Bus session or dbus-run-session.' >&2
+exit 1

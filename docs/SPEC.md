@@ -114,10 +114,18 @@ folder of separate emulator-style apps:
   screen) — configurable in settings like everything else in §7b.
 
 
-### droidtop as a mobile Linux desktop environment (idea, design only; mytop-project/tracker#345)
+### Mytop as a native Linux desktop environment (mytop-project/tracker#919)
 
-The owner, 2026-10-08: "how hard would it be to port droidtop to mobile linux, as a DE?". Nothing is built or
-scheduled; this records the shape so nothing built now forecloses it.
+The owner, 2026-11-30: "The linux DE will NOT use our Compose UI itself".
+The first session in [desktop-linux](../desktop-linux/README.md) runs a native Wayland
+panel, launcher, terminal and notification daemon over Sway while the Mytop compositor
+is extracted. Its first milestone is a Linux login session for everyday development.
+
+- The compositor and panel are independent Linux processes. Panel space uses layer-shell.
+  The session starts Sway explicitly until the extracted compositor supports the panel
+  and window switching. Android's existing Desktop mode keeps its own UI.
+
+The earlier mobile Linux design notes below describe integration goals for follow-up work.
 
 - **Not the SteamOS model.** A gaming session under gamescope with a separate desktop session to log out to would break
   what Desktop mode is (2a, 2b): one shared desktop with every container's windows side by side, one task manager across
@@ -128,9 +136,10 @@ scheduled; this records the shape so nothing built now forecloses it.
   become ordinary distrobox or podman containers, and `:host-bridge`'s cross-container role becomes a small host service.
 - **The in-container launcher comes first** (2a, mytop-project/tracker#353: the library as desktop entries and
   `droidtop-open`): it is most of the same work done inside today's container, and de-risks the port.
-- **The code split it needs:** a platform-neutral Kotlin core (the library and identity, scraping, stores with
-  JavaSteam, the ES-DE theme renderer, the plugin API's model) and an Android layer and a Linux layer under it, the UI
-  through Compose Multiplatform. Each Android service has a Linux counterpart: intents become desktop entries and D-Bus
+- **The code split it needs:** portable library, identity, scraping, stores, and plugin contracts
+  with host adapters. The native Linux desktop has its own UI, and applications such as Pythia
+  can use shared Compose components within their own windows. Each Android service has a Linux
+  counterpart: intents become desktop entries and D-Bus
   activation, the notification listener the freedesktop notification service, the input method Wayland's text-input and
   input-method protocols, Android displays Wayland outputs, Shizuku polkit. Games run natively there: Wine and Proton
   (FEX on Arm64), native emulators, and Enginehost becomes a launcher for native engine builds.
