@@ -1,5 +1,6 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.ManagedMounts
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -93,6 +94,7 @@ object ContainerLayout {
     const val GUEST_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     const val EXTRA_MOUNTS_DIR = "/run/droidtop-mounts"
+    internal val managedMounts = ManagedMounts(EXTRA_MOUNTS_DIR)
 
     /**
      * droidtop's one shared home folder on the host (docs/SPEC.md 3d "Home and folders"): bound at `/root` in every

@@ -1,6 +1,7 @@
 package dev.droidtop.runtime
 
 import dev.droidtop.shared.containers.engine.EngineRequest
+import dev.droidtop.shared.containers.engine.ManagedMounts
 import dev.droidtop.shared.containers.engine.ExposedPort
 import dev.droidtop.shared.containers.engine.RestartPolicy
 import kotlinx.serialization.json.Json
@@ -240,6 +241,7 @@ object DockerApi {
         name: String?,
         features: EngineFeatures?,
         networks: List<Network> = emptyList(),
+        mounts: ManagedMounts = ContainerLayout.managedMounts,
     ): Pair<EngineRequest.Run?, EngineHttp.Response?> {
         fun refuse(status: Int, message: String) = null to error(status, message)
         fun notYet(what: String) = null to notBuilt(what)
@@ -277,12 +279,12 @@ object DockerApi {
         }
         // Mounts, Docker's newer form of Binds (mytop-project/tracker#715): a bind mount of a folder mapped in Containers,
         // named or given by where it appears in the container, goes through the same rule as Binds and -v
-        // ([EngineCli.volume]); volumes and tmpfs stay not built.
+        // ([ManagedMounts.folderName]); volumes and tmpfs stay not built.
         val mountBinds = (host?.get("Mounts") as? JsonArray).orEmpty().map { el ->
             val m = el as? JsonObject ?: return refuse(400, "a Mounts entry is not an object")
             val type = string(m, "Type") ?: "volume"
             if (type != "bind") return notYet("Mounts of type $type (only a bind mount of a folder you mapped in Containers is taken)")
-            EngineCli.DOCKER.mountSpec(string(m, "Source").orEmpty(), string(m, "Target").orEmpty(), bool(m, "ReadOnly"))
+            mounts.bindSpec(string(m, "Source").orEmpty(), string(m, "Target").orEmpty(), bool(m, "ReadOnly"))
         }
         val limits = mapOf(
             "Memory" to "--memory", "MemorySwap" to "--memory-swap", "MemoryReservation" to "--memory-reservation",
@@ -298,9 +300,9 @@ object DockerApi {
         }
 
         val volumes = (strings(host?.get("Binds")).orEmpty() + mountBinds).map { spec ->
-            EngineCli.DOCKER.volume(spec) ?: return refuse(
+            mounts.folderName(spec) ?: return refuse(
                 400,
-                "Binds and Mounts take a folder you mapped in Containers (it appears at ${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one droidtop can mount",
+                "Binds and Mounts take a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
             )
         }
         val restart = (host?.get("RestartPolicy") as? JsonObject)?.let { policy ->
@@ -729,11 +731,17 @@ object DockerApi {
     data class Summary(val facts: EngineInspect.Facts, val statusText: String)
 
     /** `/containers/json`: running ones, or all with [all]. */
-    fun containers(rows: List<Summary>, all: Boolean, filters: Map<String, List<String>> = emptyMap()): String = JsonArray(
-        rows.filter { (all || it.facts.status == "running" || it.facts.status == "restarting") && matches(it, filters) }.map { summary(it) },
+    fun containers(
+        rows: List<Summary>,
+        all: Boolean,
+        filters: Map<String, List<String>> = emptyMap(),
+        mounts: ManagedMounts = ContainerLayout.managedMounts,
+    ): String = JsonArray(
+        rows.filter { (all || it.facts.status == "running" || it.facts.status == "restarting") && matches(it, filters) }
+            .map { summary(it, mounts) },
     ).toString() + "\n"
 
-    fun summary(row: Summary): JsonObject {
+    fun summary(row: Summary, mounts: ManagedMounts = ContainerLayout.managedMounts): JsonObject {
         val f = row.facts
         return buildJsonObject {
             put("Id", f.id)
@@ -755,7 +763,7 @@ object DockerApi {
                         buildJsonObject {
                             put("Type", "bind")
                             put("Name", folder)
-                            put("Destination", "${ContainerLayout.EXTRA_MOUNTS_DIR}/$folder")
+                            put("Destination", mounts.guestPath(folder))
                             put("RW", true)
                         },
                     )
@@ -765,8 +773,8 @@ object DockerApi {
     }
 
     /** `/containers/{id}/json`: [EngineInspect]'s one object, as the docker front prints it. */
-    fun container(facts: EngineInspect.Facts): String =
-        Json.encodeToString(JsonObject.serializer(), EngineInspect.container(facts, EngineCli.Front.DOCKER)) + "\n"
+    fun container(facts: EngineInspect.Facts, mounts: ManagedMounts = ContainerLayout.managedMounts): String =
+        Json.encodeToString(JsonObject.serializer(), EngineInspect.container(facts, EngineCli.Front.DOCKER, mounts)) + "\n"
 
     /** `/images/json`: the image store's entries. */
     fun images(entries: List<OciImageStore.Entry>): String = JsonArray(

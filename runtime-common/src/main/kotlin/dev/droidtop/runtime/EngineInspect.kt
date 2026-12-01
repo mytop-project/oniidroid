@@ -1,5 +1,6 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.ManagedMounts
 import dev.droidtop.shared.containers.engine.RestartPolicy
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -49,10 +50,10 @@ object EngineInspect {
 
     private val JSON = Json { prettyPrint = true }
 
-    fun format(facts: List<Facts>, front: EngineCli.Front): String =
-        JSON.encodeToString(JsonArray.serializer(), JsonArray(facts.map { container(it, front) })) + "\n"
+    fun format(facts: List<Facts>, front: EngineCli.Front, mounts: ManagedMounts = ContainerLayout.managedMounts): String =
+        JSON.encodeToString(JsonArray.serializer(), JsonArray(facts.map { container(it, front, mounts) })) + "\n"
 
-    fun container(f: Facts, front: EngineCli.Front): JsonObject = buildJsonObject {
+    fun container(f: Facts, front: EngineCli.Front, mounts: ManagedMounts = ContainerLayout.managedMounts): JsonObject = buildJsonObject {
         val program = f.config?.program().orEmpty()
         put("Id", f.id)
         put("Created", time(f.createdMs))
@@ -89,7 +90,7 @@ object EngineInspect {
                     buildJsonObject {
                         put("Type", "bind")
                         put("Name", folder)
-                        put("Destination", "${ContainerLayout.EXTRA_MOUNTS_DIR}/$folder")
+                        put("Destination", mounts.guestPath(folder))
                         put("RW", true)
                     },
                 )

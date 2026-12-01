@@ -314,7 +314,7 @@ class EngineCli private constructor(val front: Front) {
                 }
                 "-v", "--volume" -> {
                     val spec = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} $sub: $a needs a folder\n", 1)
-                    volumes += volume(spec) ?: return volumeRefused(spec, sub)
+                    volumes += ContainerLayout.managedMounts.folderName(spec) ?: return volumeRefused(spec, sub)
                 }
                 "--rm" -> autoRemove = true
                 "-l", "--label" -> {
@@ -373,7 +373,7 @@ class EngineCli private constructor(val front: Front) {
                     }
                     a.startsWith("--volume=") -> {
                         val spec = a.substringAfter('=')
-                        volumes += volume(spec) ?: return volumeRefused(spec, sub)
+                        volumes += ContainerLayout.managedMounts.folderName(spec) ?: return volumeRefused(spec, sub)
                     }
                     a.startsWith("--user=") -> user = userOf(a.substringAfter('=')) ?: return userRefused(a.substringAfter('='), sub)
                     else -> return error(sub, a)
@@ -503,35 +503,6 @@ class EngineCli private constructor(val front: Front) {
         "${front.command} $sub: --restart takes no, on-failure[:N], always or unless-stopped, not $words\n",
         1,
     )
-
-    /** A folder name droidtop mapped (D3), as `ExtraMount.name` takes it. */
-    private val FOLDER_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._ -]{0,63}")
-
-    /**
-     * The folder name a `-v` names: `NAME`, or `NAME:<where droidtop mounts it>` (`ContainerLayout.EXTRA_MOUNTS_DIR`/NAME,
-     * with an optional `:ro` or `:rw`). Null for a host path or another target, which droidtop does not do. Pure.
-     */
-    /**
-     * A bind mount given as Docker's `Mounts` gives it ([source], [target], [readOnly]) as the `-v` spec [volume]
-     * reads (mytop-project/tracker#715). The source is the folder's name or where it appears in the container
-     * (`<EXTRA_MOUNTS_DIR>/<name>`, what a client inside the container sees); anything else is passed on as it came,
-     * so [volume] refuses it with the same words as `-v`. Pure.
-     */
-    internal fun mountSpec(source: String, target: String, readOnly: Boolean): String {
-        val name = source.removePrefix("${ContainerLayout.EXTRA_MOUNTS_DIR}/")
-        return name + ":" + target + if (readOnly) ":ro" else ""
-    }
-
-    internal fun volume(spec: String): String? {
-        val parts = spec.split(':')
-        val name = parts[0]
-        if (!FOLDER_NAME.matches(name) || name.contains("..")) return null
-        return when {
-            parts.size == 1 -> name
-            parts.size in 2..3 && parts[1] == "${ContainerLayout.EXTRA_MOUNTS_DIR}/$name" && (parts.size == 2 || parts[2] in setOf("ro", "rw")) -> name
-            else -> null
-        }
-    }
 
     private fun volumeRefused(spec: String, sub: String) = EngineRequest.Answer(
         "${front.command} $sub: -v takes the name of a folder you mapped in Containers (it appears at " +

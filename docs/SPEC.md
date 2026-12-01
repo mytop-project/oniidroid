@@ -3948,6 +3948,9 @@ the `ContainerRuntime` interface that already exists (§3):
   The typed requests, port values and restart policies come from `mytop-containers:engine-contract`
   (mytop-project/tracker#960). Android still owns the engine service, executes requests, and checks whether
   its selected backend can honor them.
+  The same module translates managed folder names and guest paths for both command fronts and APIs.
+  Android supplies its existing guest mount directory. The backend still resolves each requested
+  name to a folder the user mapped before granting access.
   **Restart, Recreate from the image, storage used, Sockets and Mounts
   (built 2026-09-27).** `ContainerRuntime` gained `restart` (stop then
   start; a default every backend shares), `recreateFromImage` (destroy
