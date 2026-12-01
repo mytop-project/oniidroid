@@ -3,6 +3,7 @@
     "position": "top",
     "exclusive": true,
     "modules-left": ["custom/apps", "ext/workspaces"],
+    "modules-center": ["wlr/taskbar"],
     "modules-right": ["tray", "network", "pulseaudio", "battery", "clock"],
     "custom/apps": {
         "format": "Apps",
@@ -14,6 +15,13 @@
         "on-click": "activate",
         "all-outputs": true,
         "sort-by-id": true
+    },
+    "wlr/taskbar": {
+        "format": "{icon}",
+        "icon-size": 20,
+        "tooltip-format": "{title}",
+        "all-outputs": true,
+        "on-click": "minimize-raise"
     },
     "network": {
         "format-wifi": "Wi-Fi {signalStrength}%",
