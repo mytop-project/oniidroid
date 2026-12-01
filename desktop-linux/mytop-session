@@ -6,6 +6,20 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
     exit 1
 fi
 
+run_session() {
+    # A TTY login can have the standard user bus without an exported address.
+    if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || {
+        [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -O "$XDG_RUNTIME_DIR/bus" ]
+    }; then
+        exec "$@"
+    fi
+    if command -v dbus-run-session >/dev/null 2>&1; then
+        exec dbus-run-session -- "$@"
+    fi
+    printf '%s\n' 'Mytop needs a user D-Bus session or dbus-run-session.' >&2
+    exit 1
+}
+
 case "${1:-}" in
     --lxqt)
         if ! command -v startlxqtwayland >/dev/null 2>&1; then
@@ -14,9 +28,22 @@ case "${1:-}" in
         fi
         exec startlxqtwayland
         ;;
+    --native)
+        for dependency in mytop-compositor swaylock foot fuzzel; do
+            if ! command -v "$dependency" >/dev/null 2>&1; then
+                printf 'The native Mytop session needs %s.\n' "$dependency" >&2
+                exit 1
+            fi
+        done
+        export XDG_CURRENT_DESKTOP=Mytop
+        export XDG_SESSION_DESKTOP=mytop-native
+        export XDG_SESSION_TYPE=wayland
+        run_session mytop-compositor --locker "$(command -v swaylock)" \
+            --terminal "$(command -v foot)" --launcher "$(command -v fuzzel)"
+        ;;
     '') ;;
     *)
-        printf '%s\n' 'Usage: mytop-session [--lxqt]' >&2
+        printf '%s\n' 'Usage: mytop-session [--lxqt | --native]' >&2
         exit 2
         ;;
 esac
@@ -43,14 +70,4 @@ export XDG_CURRENT_DESKTOP=sway
 export XDG_SESSION_DESKTOP=mytop
 export XDG_SESSION_TYPE=wayland
 
-# A TTY login can have the standard user bus without an exported address.
-if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || {
-    [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -O "$XDG_RUNTIME_DIR/bus" ]
-}; then
-    exec sway --config "$MYTOP_SESSION_CONFIG/sway.conf"
-fi
-if command -v dbus-run-session >/dev/null 2>&1; then
-    exec dbus-run-session -- sway --config "$MYTOP_SESSION_CONFIG/sway.conf"
-fi
-printf '%s\n' 'Mytop needs a user D-Bus session or dbus-run-session.' >&2
-exit 1
+run_session sway --config "$MYTOP_SESSION_CONFIG/sway.conf"

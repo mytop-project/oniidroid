@@ -16,6 +16,26 @@ Use LXQt's **Log Out** action to end this session. The upstream labwc and Sway c
 
 For the custom compositor, LXQt lists layer shell and wlr foreign toplevel management as the panel and taskbar baseline. Workspace switching and logout are separate acceptance checks. Keep the LXQt shell path free of any dependency on Compose. [Upstream Wayland session](https://github.com/lxqt/lxqt-wayland-session) · [LXQt compositor support](https://github.com/lxqt/lxqt/wiki/Wayland-Session)
 
+## Mytop compositor preview
+
+With `mytop-compositor`, Swaylock, Foot, and Fuzzel installed, run
+`mytop-session --native` from a Linux TTY. For a nested preview in a
+Wayland session, run `WLR_BACKENDS=wayland mytop-session --native`.
+
+| Action | Control |
+| --- | --- |
+| Open a terminal | **Super+Enter** |
+| Search and launch a desktop application | **Super+D** |
+| Lock, or retry the locker if it has stopped | **Super+Escape** |
+| End the session while unlocked | **Super+Shift+E** |
+
+The preview uses Swaylock's system authentication and needs the
+distribution's Swaylock PAM setup where applicable. The native compositor
+starts it on a private Wayland connection. Leave Swaylock's daemonize
+option off so the compositor can supervise it. The preview
+has no integrated panel or workspaces yet. Use the Sway or LXQt session
+for those workflows. Runtime verification remains pending.
+
 ## Sway and Waybar
 
 1. Install Sway with `swaybg`, `swaymsg`, and `swaynag`, plus Waybar, Fuzzel, Foot, Mako, Swaylock, Swayidle, and D-Bus. Use a distribution package of Sway that exposes the wlr foreign-toplevel protocol for clickable window icons. Install the editor, browser, and file manager you want to launch.
