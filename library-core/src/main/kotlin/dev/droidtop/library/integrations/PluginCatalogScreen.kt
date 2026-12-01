@@ -392,7 +392,7 @@ object PluginCatalogScreen {
     // One catalog's own screen.
     // ------------------------------------------------------------------
 
-    private fun catalogScreen(sourceId: String, name: String): CatalogScreen = CatalogScreen(
+    fun catalogScreen(sourceId: String, name: String): CatalogScreen = CatalogScreen(
         id = "plugins_catalog_screen_${slug(sourceId)}",
         title = name,
         needsNetwork = true,

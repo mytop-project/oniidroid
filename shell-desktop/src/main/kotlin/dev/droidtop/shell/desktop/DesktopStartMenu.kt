@@ -28,7 +28,7 @@ import dev.droidtop.library.settings.SocialBadge
 import dev.droidtop.library.settings.UiModePrefs
 import dev.droidtop.pluginhost.PluginModes
 import dev.droidtop.runtime.ContainerApp
-import dev.droidtop.shell.gamepad.hasGamePage
+import dev.droidtop.library.hasGamePage
 import dev.droidtop.shell.gamepad.hosted.HostedArt
 import dev.droidtop.shell.gamepad.hosted.HostedCursor
 import dev.droidtop.shell.gamepad.hosted.HostedListSheet

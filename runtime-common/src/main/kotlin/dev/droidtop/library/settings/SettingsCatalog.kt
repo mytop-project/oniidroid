@@ -184,6 +184,7 @@ class ChoiceItem(
      * line at it (Text size, mytop-project/tracker#673). Null for every other choice.
      */
     val sampleScale: ((String) -> Float?)? = null,
+    override val searchAliases: List<String> = emptyList(),
 ) : CatalogItem {
     fun currentLabel(): String? = options.firstOrNull { it.value == current }?.label ?: current
 
@@ -357,6 +358,7 @@ class AsyncActionItem(
     val confirmKeep: String? = null,
     val run: suspend (Context, onStatus: (String) -> Unit) -> String,
     override val glyphName: String? = null,
+    override val searchAliases: List<String> = emptyList(),
 ) : CatalogItem
 
 /**

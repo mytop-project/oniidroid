@@ -98,7 +98,7 @@ internal fun SelectableRow(
         leading?.invoke()
         icon?.let { drawable ->
             val bitmap = remember(drawable) {
-                runCatching { dev.droidtop.library.DrawableBitmaps.render(drawable, 96, 96).asImageBitmap() }.getOrNull()
+                runCatching { dev.droidtop.runtime.util.DrawableBitmaps.render(drawable, 96, 96).asImageBitmap() }.getOrNull()
             }
             bitmap?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(Measure.rowIcon)) }
         }

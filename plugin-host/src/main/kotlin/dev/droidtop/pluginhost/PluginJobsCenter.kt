@@ -533,6 +533,7 @@ object PluginJobsCenter {
         onComplete: (PluginResult) -> Unit = {},
         owner: String = NATIVE_OWNER_LABEL,
         pausable: Boolean = true,
+        checkpoint: String? = null,
     ): String? {
         ensureAttached(context)
         if (!nativeRunners.containsKey(kind)) return null
@@ -549,6 +550,7 @@ object PluginJobsCenter {
                 Entry(
                     jobId = jobId, pluginId = NATIVE_OWNER_ID, pluginLabel = owner, capability = null, title = title,
                     startedAtMs = System.currentTimeMillis(), kind = "native", pausable = pausable, resumable = true, nativeKind = kind,
+                    resumePayload = checkpoint,
                 ),
             ) + current
         }
@@ -560,7 +562,7 @@ object PluginJobsCenter {
                 return jobId
             }
         }
-        launchNative(jobId, null)
+        launchNative(jobId, checkpoint)
         return jobId
     }
 
@@ -1033,7 +1035,10 @@ object PluginJobsCenter {
         if (spec.kind == DownloadJobs.KIND && DownloadJobs.hasBrowserBody(spec.args)) return null
         val resolvesSource = spec.kind == DownloadJobs.KIND && DownloadJobs.resolvesSource(spec.args)
         val pausable = entry.pausable || resolvesSource
-        val started = startNative(context, spec.kind, entry.title, spec.args, owner = entry.pluginLabel, pausable = pausable) ?: return null
+        val checkpoint = if (spec.kind == DownloadJobs.KIND && entry.result?.ok == false) {
+            DownloadJobs.retryCheckpoint(spec.args, entry.resumePayload)
+        } else null
+        val started = startNative(context, spec.kind, entry.title, spec.args, owner = entry.pluginLabel, pausable = pausable, checkpoint = checkpoint) ?: return null
         successors[jobId] = started
         clear(jobId)
         return started

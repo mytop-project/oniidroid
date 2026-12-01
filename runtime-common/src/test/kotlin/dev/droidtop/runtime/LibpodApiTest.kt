@@ -1,5 +1,7 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -18,7 +20,7 @@ class LibpodApiTest {
     private val config = ImageRunConfig(env = listOf("PATH=/usr/bin"), entrypoint = listOf("/entry.sh"), cmd = listOf("nginx", "-g", "daemon off;"))
     private val web = EngineInspect.Facts(
         id = "droidtop-sibling-1a2b3c4d", name = "web", image = "nginx", imageDigest = digest, createdMs = 1_700_000_000_000,
-        status = "running", exitCode = null, error = null, config = config, restart = ContainerProgram.RestartPolicy.No,
+        status = "running", exitCode = null, error = null, config = config, restart = RestartPolicy.No,
         folders = listOf("Music"), podId = "c".repeat(64), labels = mapOf("app" to "demo"), startedMs = 1_700_000_100_000,
         podName = "demo",
     )
@@ -193,7 +195,7 @@ class LibpodApiTest {
         assertEquals(listOf("echo", "hi"), run.args)
         assertEquals(listOf("A=B"), run.env)
         assertEquals(mapOf("k" to "v"), run.labels)
-        assertEquals(ContainerProgram.RestartPolicy.OnFailure(3), run.restart)
+        assertEquals(RestartPolicy.OnFailure(3), run.restart)
         assertEquals(listOf("Music"), run.volumes)
         assertEquals(listOf(ExposedPort(8080)), run.publish)
         assertEquals("demo", run.pod)

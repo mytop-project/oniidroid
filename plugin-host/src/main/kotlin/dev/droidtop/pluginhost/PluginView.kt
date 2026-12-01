@@ -434,7 +434,9 @@ object PluginViewCall {
         val title = (reply.title ?: fallbackTitle).cut(PluginViewLimits.length("noticeTitle"))
         // droidtop's words for a shared code, the plugin's only for FAILED and only when plain (mytop-project/tracker#784).
         val sentence = SourceFailures.forCode(reply.code, reply.message)
-        val body = (reply.subtitle ?: sentence?.takeIf { reply.title == null })?.cut(PluginViewLimits.length("noticeSubtitle"))
+        val body = (reply.subtitle ?: sentence?.takeIf {
+            reply.title == null || it == SourceFailures.NEEDS_BROWSER_CHECK
+        })?.cut(PluginViewLimits.length("noticeSubtitle"))
         var opensPermissions = false
         var action: ViewAction? = null
         var opensAccount: PluginWebAccount.Need? = null

@@ -135,7 +135,9 @@ internal object HostWebApis {
                 val request = WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.OPEN, url, domains, inUse(env, record), null, maxDownloads = max)
                 // Out of sight first (mytop-project/tracker#783): a served host or a started download needs no page, and an
                 // expired link is the plugin's to ask its site for again; only a page the person must act on is shown.
-                val hidden = env.hiddenWebSession(request, PluginWebAccount.expiredText(record))
+                // The hidden view finishes on its first capture. Multi-file requests need the
+                // visible view from the start so it can keep collecting on the same page.
+                val hidden = if (max == 1) env.hiddenWebSession(request, PluginWebAccount.expiredText(record)) else null
                 if (hidden?.end == HiddenWebSession.End.EXPIRED) {
                     keepAfterView(env, record, hidden.result.session)
                     return@HostOp JSONObject().put("captured", false).put("expired", true)
@@ -168,9 +170,12 @@ internal object HostWebApis {
                     result.downloads + handedOff
                 }
             }
-            if (downloads.isEmpty()) return@HostOp JSONObject().put("captured", false)
-            val described = downloads.take(max).map { download ->
-                NetScope.hostOf(download.url) ?: invalid("the page started a download that is not an http or https address")
+            val usableDownloads = downloads.asSequence()
+                .filter { NetScope.hostOf(it.url) != null }
+                .take(max)
+                .toList()
+            if (usableDownloads.isEmpty()) return@HostOp JSONObject().put("captured", false)
+            val described = usableDownloads.map { download ->
                 val fileName = WebSessions.safeFileName(WebSessions.fileNameFor(download.url, download.contentDisposition))
                 val headers = buildMap {
                     download.cookie?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }

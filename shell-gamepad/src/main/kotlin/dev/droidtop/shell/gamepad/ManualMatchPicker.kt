@@ -241,7 +241,10 @@ internal sealed interface MatchCandidate {
     /** A metadata plugin's record (docs/SPEC.md 7h, "A source's own match"): picking it links the game to that record. */
     data class Plugin(val pick: PcScraper.PluginPick) : MatchCandidate {
         override val name: String get() = pick.name
-        override val subtitle: String get() = if (pick.current) "Current link, from ${pick.source.label}" else "from ${pick.source.label}"
+        override val subtitle: String get() {
+            val source = if (pick.current) "Current link, from ${pick.source.label}" else "from ${pick.source.label}"
+            return listOfNotNull(pick.candidate.developer, source).joinToString(" · ")
+        }
     }
 
     data class Pc(val match: PcMatch) : MatchCandidate {

@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -139,7 +140,7 @@ fun MenuSectionLabel(text: String, modifier: Modifier = Modifier) {
                 text.labelCase(),
                 color = MenuTokens.SectionLabel,
                 style = TypeRole.sectionLabel.copy(fontSize = 11.sp),
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp).semantics { heading() },
             )
         }
         return
@@ -148,7 +149,7 @@ fun MenuSectionLabel(text: String, modifier: Modifier = Modifier) {
         text.labelCase(),
         color = MenuTokens.SectionLabel,
         style = TypeRole.sectionLabel,
-        modifier = modifier.padding(top = 18.dp, bottom = 6.dp, start = 4.dp),
+        modifier = modifier.semantics { heading() }.padding(top = 18.dp, bottom = 6.dp, start = 4.dp),
     )
 }
 

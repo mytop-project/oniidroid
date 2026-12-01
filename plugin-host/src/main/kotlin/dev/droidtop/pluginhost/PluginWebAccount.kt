@@ -212,7 +212,9 @@ object PluginWebAccount {
             maxDownloads = max.coerceIn(1, 16), signInUrl = signInUrl(record),
             allowHostHandoff = !dev.droidtop.pluginhost.hosts.HostLinks.served(url),
         )
-        val hidden = HiddenWebSession.open(context, request, expiredText(record))
+        // The hidden view stops at its first capture. Keep a multi-file
+        // record request in the visible view so it can collect the rest.
+        val hidden = if (request.maxDownloads == 1) HiddenWebSession.open(context, request, expiredText(record)) else null
         if (hidden?.end == HiddenWebSession.End.EXPIRED) {
             keepAfter(context, record, vault, stored, borrowed, hidden.result)
             val fresh = refresh?.invoke() ?: return emptyList()

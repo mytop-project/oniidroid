@@ -1,5 +1,7 @@
 package dev.droidtop.shell.gamepad.pc
 
+import dev.droidtop.library.FoldedPcLibrary
+import dev.droidtop.library.foldPcLibrary
 import dev.droidtop.library.settings.words
 import dev.droidtop.shell.gamepad.padRow
 import dev.droidtop.shell.gamepad.R

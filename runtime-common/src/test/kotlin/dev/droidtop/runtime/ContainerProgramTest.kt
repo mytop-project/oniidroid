@@ -1,6 +1,6 @@
 package dev.droidtop.runtime
 
-import dev.droidtop.runtime.ContainerProgram.RestartPolicy
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import java.io.File
 import java.io.RandomAccessFile
 import org.junit.Assert.assertEquals

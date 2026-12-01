@@ -1,5 +1,12 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
+import dev.droidtop.shared.containers.engine.EngineRequest
+import dev.droidtop.shared.containers.engine.ManagedMounts
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -182,7 +189,12 @@ object LibpodApi {
      * Podman's client always sends with what droidtop does anyway (its id mappings, umask, stop timeout, ...) are
      * left alone. Pure.
      */
-    fun createRequest(body: String, features: EngineFeatures?, networks: List<Network>): Pair<EngineRequest.Run?, EngineHttp.Response?> {
+    fun createRequest(
+        body: String,
+        features: EngineFeatures?,
+        networks: List<Network>,
+        mounts: ManagedMounts = ContainerLayout.managedMounts,
+    ): Pair<EngineRequest.Run?, EngineHttp.Response?> {
         fun refuse(status: Int, message: String) = null to DockerApi.error(status, message)
         fun notYet(what: String) = null to notBuilt(what)
         fun feature(option: String) = refuse(501, EngineOptions.refusal("podman create", option, features))
@@ -206,7 +218,7 @@ object LibpodApi {
         // entrypoint and work_dir are taken (mytop-project/tracker#715).
         val entrypoint = strings("entrypoint").takeIf { o["entrypoint"] is JsonArray }?.let { list -> if (list == listOf("")) emptyList() else list }
         val workdir = string(o, "work_dir")
-        if (workdir != null && !EngineCli.validWorkdir(workdir)) return refuse(400, "work_dir must be an absolute folder: $workdir")
+        if (workdir != null && !EngineOptionRules.validWorkdir(workdir)) return refuse(400, "work_dir must be an absolute folder: $workdir")
         val user = string(o, "user")?.let { ContainerUser.parse(it)?.toString() ?: return refuse(400, "user takes a user or uid, with a group or gid after a colon: $it") }
         if (bool("terminal") || bool("stdin")) return notYet("a container with a terminal or open input (podman run -t, -i)")
         string(o, "hostname")?.let { return feature("--hostname") }
@@ -233,12 +245,12 @@ object LibpodApi {
             val type = string(m, "type") ?: "bind"
             if (type != "bind") return notYet("mounts of type $type (only a bind mount of a folder you mapped in Containers is taken)")
             val options = (m["options"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
-            EngineCli.PODMAN.mountSpec(string(m, "source").orEmpty(), string(m, "destination").orEmpty(), "ro" in options)
+            mounts.bindSpec(string(m, "source").orEmpty(), string(m, "destination").orEmpty(), "ro" in options)
         }
         val mounted = mountSpecs.map { spec ->
-            EngineCli.PODMAN.volume(spec) ?: return refuse(
+            mounts.folderName(spec) ?: return refuse(
                 400,
-                "-v and mounts take the name of a folder you mapped in Containers (it appears at ${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one droidtop can mount",
+                "-v and mounts take the name of a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
             )
         }
 
@@ -248,10 +260,10 @@ object LibpodApi {
             val options = (volume?.get("Options") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
             val spec = listOfNotNull(string(volume, "Name"), string(volume, "Dest")).joinToString(":") +
                 options.singleOrNull()?.takeIf { it == "ro" || it == "rw" }?.let { ":$it" }.orEmpty()
-            val folder = if (options.size <= 1 && options.all { it == "ro" || it == "rw" }) EngineCli.PODMAN.volume(spec) else null
+            val folder = if (options.size <= 1 && options.all { it == "ro" || it == "rw" }) mounts.folderName(spec) else null
             folder ?: return refuse(
                 400,
-                "-v takes the name of a folder you mapped in Containers (it appears at ${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one droidtop can mount",
+                "-v takes the name of a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
             )
         }
 
@@ -283,16 +295,28 @@ object LibpodApi {
 
         val restart = string(o, "restart_policy")?.let { policy ->
             val tries = string(o, "restart_tries")?.toIntOrNull() ?: 0
-            ContainerProgram.RestartPolicy.parse(if (policy == "on-failure" && tries > 0) "on-failure:$tries" else policy)
+            RestartPolicy.parse(if (policy == "on-failure" && tries > 0) "on-failure:$tries" else policy)
                 ?: return refuse(400, "restart_policy takes no, on-failure, always or unless-stopped, not $policy")
-        } ?: ContainerProgram.RestartPolicy.No
+        } ?: RestartPolicy.No
         val autoRemove = bool("remove")
-        if (autoRemove && restart != ContainerProgram.RestartPolicy.No) return refuse(409, "the --rm option conflicts with --restart")
+        if (autoRemove && restart != RestartPolicy.No) return refuse(409, "the --rm option conflicts with --restart")
+        val rawEnv = o["env"]
+        if (rawEnv != null && rawEnv != kotlinx.serialization.json.JsonNull && rawEnv !is JsonObject) {
+            return refuse(400, "env must be an object of environment variables")
+        }
+        val environment = (rawEnv as? JsonObject).orEmpty().map { (name, entry) ->
+            val value = (entry as? JsonPrimitive)?.content ?: return refuse(400, "env values must be scalar")
+            val assignment = "$name=$value"
+            if (EngineOptionRules.environmentAssignment(assignment)?.first != name) {
+                return refuse(400, "env requires valid variable names and values without NUL bytes")
+            }
+            assignment
+        }
         return EngineRequest.Run(
             image = image,
             name = string(o, "name"),
             args = strings("command").takeIf { o["command"] is JsonArray && it.isNotEmpty() },
-            env = map("env").map { (k, v) -> "$k=$v" },
+            env = environment,
             volumes = volumes,
             restart = restart,
             pod = string(o, "pod"),
@@ -489,12 +513,17 @@ object LibpodApi {
      * `GET /libpod/containers/json`: running ones, or all with [all], as Podman lists them. Podman's `ps` writes STATUS
      * itself from State, StartedAt, ExitedAt and ExitCode; its Status is a health check's, which droidtop has none of.
      */
-    fun containers(rows: List<DockerApi.Summary>, all: Boolean, filters: Map<String, List<String>>): String = JsonArray(
+    fun containers(
+        rows: List<DockerApi.Summary>,
+        all: Boolean,
+        filters: Map<String, List<String>>,
+        mounts: ManagedMounts = ContainerLayout.managedMounts,
+    ): String = JsonArray(
         rows.filter { (all || it.facts.status == "running" || it.facts.status == "restarting") && DockerApi.matches(it, filters) }
-            .map { container(it.facts) },
+            .map { container(it.facts, mounts) },
     ).toString() + "\n"
 
-    private fun container(f: EngineInspect.Facts): JsonObject = buildJsonObject {
+    private fun container(f: EngineInspect.Facts, mounts: ManagedMounts): JsonObject = buildJsonObject {
         put("AutoRemove", false)
         put("Command", strings(f.config?.program()))
         put("Created", EngineInspect.time(f.createdMs))
@@ -507,7 +536,7 @@ object LibpodApi {
         put("ImageID", imageId(f.imageDigest))
         put("IsInfra", false)
         putJsonObject("Labels") { f.labels.forEach { (k, v) -> put(k, v) } }
-        putJsonArray("Mounts") { f.folders.forEach { add(JsonPrimitive("${ContainerLayout.EXTRA_MOUNTS_DIR}/$it")) } }
+        putJsonArray("Mounts") { f.folders.forEach { add(JsonPrimitive(mounts.guestPath(it))) } }
         putJsonArray("Names") { add(JsonPrimitive(f.name)) }
         putJsonObject("Namespaces") { }
         putJsonArray("Networks") { }
@@ -525,8 +554,8 @@ object LibpodApi {
      * `GET /libpod/containers/{id}/json`: [EngineInspect]'s one object as the podman front prints it, with the two
      * things libpod writes otherwise: Image is the image's id, and before Podman 5 Config.Entrypoint is one string.
      */
-    fun inspect(f: EngineInspect.Facts, v: Version): String {
-        val base = EngineInspect.container(f, EngineCli.Front.PODMAN)
+    fun inspect(f: EngineInspect.Facts, v: Version, mounts: ManagedMounts = ContainerLayout.managedMounts): String {
+        val base = EngineInspect.container(f, EngineCli.Front.PODMAN, mounts)
         val config = base["Config"] as JsonObject
         val entrypoint: JsonElement = if (v.major >= 5) config["Entrypoint"] ?: JsonNull else JsonPrimitive(f.config?.entrypoint.orEmpty().joinToString(" "))
         return JsonObject(

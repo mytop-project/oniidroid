@@ -1,5 +1,6 @@
 package dev.droidtop.app
 
+import dev.droidtop.shared.containers.engine.EngineFeatures
 import android.app.ActivityManager
 import android.content.Context
 import android.net.LocalServerSocket
@@ -190,7 +191,7 @@ internal object EngineApiServer {
     }
 
     /** The engine features droidtop recorded, or null when probing them failed (logged once here). */
-    private suspend fun features(app: Context): dev.droidtop.runtime.EngineFeatures? =
+    private suspend fun features(app: Context): EngineFeatures? =
         runCatchingCancellable { EngineFeatureProbe.current(app) }.onFailure { Log.w(TAG, "engine features", it) }.getOrNull()
 
     /** [runtime]'s containers; none with no session, or when listing them failed (logged once here). */
@@ -295,22 +296,27 @@ internal object EngineApiServer {
             }
             is DockerApi.Call.Pull -> pull(app, libpod, call)
             is DockerApi.Call.Logs -> withContainer(libpod, runtime, call.id) { _, info ->
-                val tail = DockerApi.logFrames(EngineActions.logs(app, info, call.tail, call.sinceMs, call.untilMs))
+                val contentType = "application/vnd.docker.multiplexed-stream"
+                // The program log merges both streams at capture time and is exposed as stdout frames.
+                if (!call.stdout) return@withContainer EngineHttp.Response(200, contentType, ByteArray(0))
                 val id = info.container.id
                 // follow (mytop-project/tracker#715): the tail, then what the program writes next, until it ends, as
                 // Docker's follow ends with its container. A program not running has nothing more to follow, and
                 // neither has an until already past.
                 val untilAhead = call.untilMs.let { it == null || it > System.currentTimeMillis() }
-                if (call.follow && untilAhead && ContainerPrograms.isRunning(id)) {
-                    val log = dev.droidtop.runtime.ContainerProgram.hostLogFile(app.filesDir, id)
+                val log = dev.droidtop.runtime.ContainerProgram.hostLogFile(app.filesDir, id)
+                val follow = call.follow && untilAhead && ContainerPrograms.isRunning(id)
+                val endOffset = if (follow) withContext(Dispatchers.IO) { log.length() } else null
+                val tail = DockerApi.logFrames(EngineActions.logs(app, info, call.tail, call.sinceMs, call.untilMs, endOffset))
+                if (endOffset != null) {
                     EngineHttp.Response(
                         status = 200,
-                        contentType = "application/vnd.docker.multiplexed-stream",
+                        contentType = contentType,
                         body = tail,
-                        stream = { out -> followLog(log, id, fromStart = false, live = true, out, endAtMs = call.untilMs) },
+                        stream = { out -> followLog(log, id, fromStart = false, live = true, out, endAtMs = call.untilMs, followFrom = endOffset) },
                     )
                 } else {
-                    EngineHttp.Response(200, "application/vnd.docker.multiplexed-stream", tail)
+                    EngineHttp.Response(200, contentType, tail)
                 }
             }
             is DockerApi.Call.Wait -> withContainer(libpod, runtime, call.id) { _, info ->
@@ -614,7 +620,7 @@ internal object EngineApiServer {
      * sends what is added as stdout frames, from where it ends now (or from the start with [fromStart]). With [live]
      * it goes on until the program has run and ended: attach comes before start, so it waits for the start, giving up
      * after [ATTACH_START_WAIT_MS] if none comes, or until [endAtMs] (logs' until). The log may be trimmed under it,
-     * which starts it from the top.
+     * which starts a live stream from the top. Without [live], send only the log bytes present at attach time.
      */
     private suspend fun followLog(
         log: File,
@@ -623,15 +629,19 @@ internal object EngineApiServer {
         live: Boolean,
         out: java.io.OutputStream,
         endAtMs: Long? = null,
+        followFrom: Long? = null,
     ) {
-        var offset = if (fromStart) 0L else withContext(Dispatchers.IO) { log.length() }
+        val initialSize = withContext(Dispatchers.IO) { log.length() }
+        var offset = followFrom ?: if (fromStart) 0L else initialSize
         val startBy = System.currentTimeMillis() + ATTACH_START_WAIT_MS
         // A program that starts and ends between two looks is seen by its state changing to over since the attach.
         val before = ContainerPrograms.state(containerId)
-        var started = ContainerPrograms.isRunning(containerId)
+        var started = followFrom != null || ContainerPrograms.isRunning(containerId)
         while (true) {
             offset = withContext(Dispatchers.IO) {
-                val size = log.length()
+                val currentSize = log.length()
+                val size = if (live) currentSize else minOf(currentSize, initialSize)
+                if (!live && size <= offset) return@withContext null
                 val from = if (size < offset) 0L else offset
                 if (size > from) {
                     val bytes = java.io.RandomAccessFile(log, "r").use { f ->
@@ -644,8 +654,9 @@ internal object EngineApiServer {
                 } else {
                     from
                 }
-            }
-            if (!live || (endAtMs != null && System.currentTimeMillis() >= endAtMs)) return
+            } ?: return
+            if (!live) continue
+            if (endAtMs != null && System.currentTimeMillis() >= endAtMs) return
             val running = ContainerPrograms.isRunning(containerId)
             if (ContainerPrograms.ranSince(containerId, before)) started = true
             if (started && !running) {

@@ -77,7 +77,7 @@ suspend fun ContainerRuntime.nameOf(container: Container): String =
  * catalog screen), never typed by hand.
  */
 data class ExtraMount(val hostPath: String, val name: String) {
-    val containerPath: String get() = "${ContainerLayout.EXTRA_MOUNTS_DIR}/$name"
+    val containerPath: String get() = ContainerLayout.managedMounts.guestPath(name)
 }
 
 /**

@@ -19,6 +19,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.FormBody
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 import org.json.JSONObject
 import timber.log.Timber
 
@@ -108,9 +110,19 @@ internal class SteamPluginAccount(private val context: Context, private val stor
 
     override fun redeemKey(key: String): SteamAccount.Redeem = blocking {
         val cookies = storeCookies() ?: return@blocking SteamAccount.Redeem("no_session", emptyList())
-        val body = FormBody.Builder().add("product_key", key).add("sessionid", cookies.second).build()
+        val form = FormBody.Builder().add("product_key", key).add("sessionid", cookies.second).build()
+        val body = object : RequestBody() {
+            override fun contentType() = form.contentType()
+            override fun contentLength() = form.contentLength()
+            override fun writeTo(sink: BufferedSink) = form.writeTo(sink)
+            override fun isOneShot() = true
+        }
         val request = Request.Builder().url("$STORE/account/ajaxregisterkey/").header("Cookie", cookies.first).post(body).build()
-        http().newCall(request).execute().use { response ->
+        // Redeeming spends the key. Avoid replaying the request after an ambiguous
+        // connection failure or sending the key and signed-in session to a redirect.
+        val client = http().newBuilder().retryOnConnectionFailure(false).followRedirects(false).build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 401) return@use SteamAccount.Redeem("no_session", emptyList())
             if (response.code == 429) return@use SteamAccount.Redeem("rate_limited", emptyList(), rateLimited = true)
             check(response.isSuccessful) { "Steam did not answer (HTTP ${response.code})" }
             redeemOf(response.body?.string().orEmpty())

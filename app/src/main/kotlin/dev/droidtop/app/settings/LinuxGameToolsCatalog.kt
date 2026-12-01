@@ -18,6 +18,7 @@ import dev.droidtop.shared.containers.ContainerArch
 import dev.droidtop.shared.containers.ContainerPlatform
 import dev.droidtop.shared.containers.Translator
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -34,14 +35,8 @@ import kotlinx.coroutines.withContext
  */
 object LinuxGameToolsCatalog {
 
-    /** The path typed into "Path to a program", until it is run. */
-    @Volatile private var typedPath: String = ""
-
     /** Saving a choice is file work, and the picker's callback is not suspending. */
-    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private val host: ContainerArch =
-        ContainerArch.host(android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()) ?: ContainerArch.ARM64
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     /**
      * The container's architecture and translator rows (docs/SPEC.md 3c): shown only where something is translated,
@@ -49,12 +44,18 @@ object LinuxGameToolsCatalog {
      * offered only where it covers the programs ([LinuxGames.translatorChoices]).
      */
     private fun platformRows(filesDir: File, key: String): List<CatalogItem> {
+        val host = ContainerArch.host(android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
+            ?: return listOf(ActionItem(
+                id = "linux_tools_arch_unsupported",
+                title = "Architecture settings unavailable",
+                subtitle = "This device does not report a supported container architecture.",
+            ))
         val archs = LinuxGames.architectureChoices(host)
         if (archs.isEmpty()) return emptyList()
         val platform = LinuxGames.platform(filesDir, key, host)
         val save = { context: android.content.Context, change: (ContainerPlatform) -> ContainerPlatform ->
             val dir = context.filesDir
-            saveScope.launch { LinuxGames.recordPlatform(dir, key, change(LinuxGames.platform(dir, key, host)), host) }
+            saveScope.launch { LinuxGames.updatePlatform(dir, key, host, change) }
             Unit
         }
         val translators = LinuxGames.translatorChoices(platform.arch, host)
@@ -83,17 +84,22 @@ object LinuxGameToolsCatalog {
         indexGroups = { _ -> emptyList() },
         forDeepLink = { argument ->
             val target = LinuxToolsScreen.parse(argument)
+            val typedPath = AtomicReference("")
             CatalogScreen(
                 id = LinuxToolsScreen.ID,
                 title = "Linux tools",
                 subtitle = target.title,
-                groups = { context -> groups(context, target) },
+                groups = { context -> groups(context, target, typedPath) },
                 indexGroups = { _ -> emptyList() },
             )
         },
     )
 
-    private suspend fun groups(context: android.content.Context, target: LinuxToolsScreen.Target?): List<CatalogGroup> {
+    private suspend fun groups(
+        context: android.content.Context,
+        target: LinuxToolsScreen.Target?,
+        typedPath: AtomicReference<String> = AtomicReference(""),
+    ): List<CatalogGroup> {
         if (target == null) {
             return listOf(
                 CatalogGroup("linux_tools_none", null, listOf(ActionItem(id = "linux_tools_open_from_game", title = "Open this from a game's page"))),
@@ -150,14 +156,15 @@ object LinuxGameToolsCatalog {
                         id = "linux_tools_run_path",
                         title = "Path to a program",
                         subtitle = "Inside the game's folder",
-                        value = typedPath,
-                        onChange = { _, text -> typedPath = text.trim() },
+                        value = typedPath.get(),
+                        onChange = { _, text -> typedPath.set(text.trim()) },
                     ),
                     AsyncActionItem(
                         id = "linux_tools_run_typed",
                         title = "Run the program at that path",
                         run = { ctx, _ ->
-                            if (typedPath.isEmpty()) "Type the path first" else run(ctx, target, gameRoot, File(typedPath)).also { typedPath = "" }
+                            val path = typedPath.getAndSet("")
+                            if (path.isEmpty()) "Type the path first" else run(ctx, target, gameRoot, File(path))
                         },
                     ),
                 ),

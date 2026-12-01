@@ -780,7 +780,7 @@ object PluginJobsScreen {
             add(
                 ActionItem(
                     id = "plugin_job_${jobId}_retry",
-                    title = "Retry",
+                    title = if (entry.state == JobState.FAILED) "Retry" else "Run again",
                     run = { ctx ->
                         if (PluginJobsCenter.retry(ctx, jobId) == null) {
                             dev.droidtop.library.settings.Notices.flash("Could not retry this job.", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = ctx)

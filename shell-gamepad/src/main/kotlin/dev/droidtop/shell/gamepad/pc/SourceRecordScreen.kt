@@ -145,7 +145,9 @@ object SourceRecordScreen {
             null
         }
         // The record page's Downloads rows, less its System row: here the system is the choice above.
-        val downloads = downloadRows(record, picked, dev.droidtop.library.DownloadPick.isSteamCopy(facet.entry)).filterNot { it.action == RecordAction.PickSystem }
+        val downloads = downloadRows(
+            record, picked, dev.droidtop.library.DownloadPick.isSteamCopy(facet.entry), dev.droidtop.library.DownloadPick.systemsFor(facet.entry),
+        ).filterNot { it.action == RecordAction.PickSystem }
         // A heading ("Extras", "Other builds") starts a group of its own, titled by it, rather than being a row
         // (mytop-project/tracker#859).
         val headed = downloads.withIndex().filter { it.value.heading }

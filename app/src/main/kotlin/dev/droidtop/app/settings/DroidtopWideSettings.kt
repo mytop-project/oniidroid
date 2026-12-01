@@ -20,6 +20,7 @@ import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.Mode
 import dev.droidtop.library.settings.Modes
 import dev.droidtop.library.credentials.CredentialStore
+import dev.droidtop.library.scraper.PcScraperSourcePrefs
 import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.library.settings.NestedScreenItem
 import dev.droidtop.library.settings.DeveloperMenu
@@ -794,6 +795,7 @@ object DroidtopWideSettings {
         val credentials = JSONObject()
         for ((key, value) in CatalogPrefs.prefs(context).all) {
             if (key == KEY_BACKUP_CREDENTIALS) continue
+            if (key == PcScraperSourcePrefs.KEY_SOURCE) continue
             if (isCredentialKey(key)) {
                 if (includeCredentials && key in CREDENTIAL_KEYS && key !in CredentialStore.KEYS && value is String) credentials.put(key, value)
                 continue
@@ -804,6 +806,7 @@ object DroidtopWideSettings {
                 else -> {}
             }
         }
+        json.put(PcScraperSourcePrefs.KEY_SOURCE, PcScraperSourcePrefs.key(context))
         if (includeCredentials) {
             // The user's own keys live in the encrypted store, not the preferences file.
             CredentialStore.snapshot(context).forEach { (key, value) -> credentials.put(key, value) }
@@ -921,6 +924,10 @@ object DroidtopWideSettings {
         val editor = CatalogPrefs.prefs(context).edit()
         for (key in json.keys()) {
             if (key == BACKUP_CREDENTIALS_FIELD || key == KEY_BACKUP_CREDENTIALS || isCredentialKey(key)) continue
+            if (key == PcScraperSourcePrefs.KEY_SOURCE) {
+                (json.opt(key) as? String)?.let { PcScraperSourcePrefs.restoreChoice(context, it) }
+                continue
+            }
             when (val value = json.get(key)) {
                 is Boolean -> editor.putBoolean(key, value)
                 is Int -> editor.putInt(key, value)

@@ -1,0 +1,156 @@
+#!/bin/sh
+set -eu
+
+# A display manager may leave per-user tools out of its search path.
+case "${HOME:-}" in
+    /*) export PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}:$HOME/.local/bin" ;;
+esac
+
+error() {
+    kdialog --title 'Mytop Containers' --error "$1"
+    exit 1
+}
+
+command -v kdialog >/dev/null 2>&1 || {
+    message='Install KDialog to open Mytop Containers.'
+    printf '%s\n' "$message" >&2
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send 'Mytop Containers' "$message" || :
+    fi
+    exit 1
+}
+supports_managed_container() {
+    "$1" --help 2>/dev/null | grep -Fq -- 'managed-container'
+}
+
+user_agent=
+case "${HOME:-}" in
+    /*)
+        user_path="$HOME/.local/lib/mytop-container-agent/bin/mytop-container-agent"
+        if [ -f "$user_path" ] && [ -x "$user_path" ]; then
+            user_agent=$user_path
+        fi
+        ;;
+esac
+path_agent=$(command -v mytop-container-agent || :)
+if [ -n "$user_agent" ] && supports_managed_container "$user_agent"; then
+    agent=$user_agent
+elif [ -n "$path_agent" ] && [ "$path_agent" != "$user_agent" ] && supports_managed_container "$path_agent"; then
+    agent=$path_agent
+elif [ -z "$user_agent$path_agent" ]; then
+    error 'Install the Mytop container agent and start its user service.'
+else
+    error 'Could not find a working Mytop container client with managed-container support. Check the agent installation and Java runtime.'
+fi
+command -v jq >/dev/null 2>&1 || error 'Install jq to read container status.'
+
+reply_reason() {
+    printf '%s\n' "$1" | jq -ers '
+        select(length == 1) | .[0] | objects |
+        select(.type == "failed" or .type == "invalid" or .type == "unavailable")
+        | .reason | strings | select(length > 0 and length <= 240 and (test("[[:cntrl:]<>]") | not))
+    ' 2>/dev/null
+}
+
+while :; do
+    configured=$("$agent" managed-container) || {
+        case $? in
+            4) message='The container service did not confirm which container is configured. Try again?' ;;
+            *) message='Could not read the container configuration. Check that mytop-container-agent.service is running. Try again?' ;;
+        esac
+        if reason=$(reply_reason "$configured"); then
+            message=$(printf '%s\n\n%s' "$message" "$reason")
+        fi
+        if kdialog --title 'Mytop Containers' --yesno "$message"; then
+            continue
+        fi
+        break
+    }
+    if ! id=$(printf '%s\n' "$configured" | jq -ers '
+        select(length == 1) | .[0] | select(type == "object" and has("id")) | .id
+        | if . == null then "" else select(type == "string" and test("^[0-9a-f]{64}$")) end
+    ' 2>/dev/null); then
+        if kdialog --title 'Mytop Containers' --yesno 'The container service returned an invalid configuration reply. Check again?'; then
+            continue
+        fi
+        break
+    fi
+    if [ -z "$id" ]; then
+        if kdialog --title 'Mytop Containers' --yesno 'No container is configured. Set MYTOP_PODMAN_CONTAINER_ID in the container agent user service and restart the service. Check again?'; then
+            continue
+        fi
+        break
+    fi
+    short_id=$(printf '%.12s' "$id")
+    state=
+    if reply=$("$agent" inspect "$id"); then
+        state=$(printf '%s\n' "$reply" | jq -ers --arg id "$id" '
+            select(length == 1) | .[0] | objects |
+            select(.type == "completed" and .operation == "inspect" and .containerId == $id)
+            | .state | strings | select(test("^[a-z][a-z-]{0,31}$"))
+        ' 2>/dev/null) || state=
+        status=${state:-The service did not confirm the container state. Select Refresh status to try again}
+    else
+        case $? in
+            1) status='Container service rejected the request or could not be reached' ;;
+            2) status='Local Podman is unavailable' ;;
+            3) status='Podman could not confirm the container state' ;;
+            4) status='Container status is unconfirmed. Select Refresh status to try again' ;;
+            *) status='The container client exited unexpectedly' ;;
+        esac
+        if reason=$(reply_reason "$reply"); then
+            status=$(printf '%s\n\n%s' "$status" "$reason")
+        fi
+    fi
+    set -- inspect 'Refresh status'
+    case "$state" in
+        '') ;;
+        running) set -- "$@" stop 'Stop container' ;;
+        stopped|exited|created|configured|initialized) set -- "$@" start 'Start container' ;;
+        paused) set -- "$@" stop 'Stop container' ;;
+        stopping) status='Stopping. Select Refresh status to check again' ;;
+        removing) status='Being removed. Select Refresh status to check again' ;;
+        *) status="$state. Select Refresh status to check again" ;;
+    esac
+    action=$(kdialog --title 'Mytop Containers' --menu "Container $short_id: $status" "$@") || break
+    case "$action" in
+        inspect) continue ;;
+        start) ;;
+        stop) kdialog --title 'Mytop Containers' --yesno "Stop container $short_id?" || continue ;;
+        *) exit 1 ;;
+    esac
+    if reply=$("$agent" "$action" "$id"); then
+        if ! printf '%s\n' "$reply" | jq -es --arg action "$action" --arg id "$id" '
+            select(length == 1) | .[0] | objects |
+            .type == "completed" and .operation == $action and .containerId == $id
+        ' >/dev/null 2>&1; then
+            kdialog --title 'Mytop Containers' --error 'The service did not confirm the requested operation. Check container status before retrying.' || :
+            continue
+        fi
+        case "$action" in
+            start) message='Container start completed.' ;;
+            stop) message='Container stop completed.' ;;
+        esac
+        kdialog --title 'Mytop Containers' --msgbox "$message" || :
+    else
+        case $? in
+            1)
+                if printf '%s\n' "$reply" | jq -es '
+                    select(length == 1) | .[0] | objects | .type == "invalid"
+                ' >/dev/null 2>&1; then
+                    message='The service rejected this selection. The menu will reload the configured container.'
+                else
+                    message='Could not send this request to the container service. Check that the user service is running.'
+                fi
+                ;;
+            2) message='The configured Podman backend is unavailable. Check that Podman is installed and the user service is configured.' ;;
+            3) message='Podman could not confirm the operation. Refresh container status before retrying. For details, run journalctl --user -u mytop-container-agent.service in a terminal.' ;;
+            4) message='The service did not confirm the operation. Refresh container status before retrying.' ;;
+            *) message='The container client exited unexpectedly. Check that the user service is running.' ;;
+        esac
+        if reason=$(reply_reason "$reply"); then
+            message=$(printf '%s\n\n%s' "$message" "$reason")
+        fi
+        kdialog --title 'Mytop Containers' --error "$message" || :
+    fi
+done

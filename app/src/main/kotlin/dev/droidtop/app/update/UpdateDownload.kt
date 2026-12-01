@@ -62,7 +62,10 @@ internal object UpdateDownload {
         Log.i(UpdateNow.TAG, "asked Android's installer to install $name (build $build)")
         val outcome = ApkInstaller.awaitOutcome(session, OUTCOME_WAIT_MS)
         // On a success this process is replaced as it lands; any other answer keeps the file for the next try.
-        if (outcome != null && outcome.startsWith("Installed")) file.delete()
+        if (outcome != null) {
+            if (!outcome.startsWith("Installed")) error(outcome)
+            file.delete()
+        }
         outcome ?: "Waiting for you to confirm the install in Android's installer"
     }
 

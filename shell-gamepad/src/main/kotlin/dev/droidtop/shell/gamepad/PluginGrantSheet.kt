@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.droidtop.pluginhost.GrantAnswer
 import dev.droidtop.pluginhost.PermissionTier
 import dev.droidtop.pluginhost.PluginGrantPrompts
@@ -46,7 +47,10 @@ fun PluginGrantSheet(pending: PluginGrantPrompts.Pending) {
         val window = LocalShellWindow.current
 
         // A dismissal that is not a choice (the system closing the dialog) is Not now, never Allow.
-        ShellDialog(onDismissRequest = { answer(GrantAnswer.NOT_NOW) }) {
+        ShellDialog(
+            onDismissRequest = { answer(GrantAnswer.NOT_NOW) },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
             GatePadInThisDialog()
             MenuPanel(
                 modifier = Modifier.width(window.panelWidth(460.dp)),
@@ -81,6 +85,11 @@ fun PluginGrantSheet(pending: PluginGrantPrompts.Pending) {
                 choices.forEachIndexed { index, (label, value) ->
                     MenuRow(
                         title = label,
+                        subtitle = when (value) {
+                            GrantAnswer.ALLOW -> "Grant access"
+                            GrantAnswer.NOT_NOW -> "Ask again after restarting Droidtop"
+                            GrantAnswer.NEVER -> "Block until you change it in Permissions"
+                        },
                         selected = index == selected,
                         danger = value == GrantAnswer.NEVER,
                         accent = MenuTokens.Accent.takeIf { value == GrantAnswer.ALLOW },

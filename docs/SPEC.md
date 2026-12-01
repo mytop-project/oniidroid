@@ -114,10 +114,24 @@ folder of separate emulator-style apps:
   screen) — configurable in settings like everything else in §7b.
 
 
-### droidtop as a mobile Linux desktop environment (idea, design only; mytop-project/tracker#345)
+### Mytop as a native Linux desktop environment (mytop-project/tracker#919)
 
-The owner, 2026-10-08: "how hard would it be to port droidtop to mobile linux, as a DE?". Nothing is built or
-scheduled; this records the shape so nothing built now forecloses it.
+The owner, 2026-11-30: "The linux DE will NOT use our Compose UI itself".
+The first session in [desktop-linux](../desktop-linux/README.md) runs a native Wayland
+panel, launcher, terminal and notification daemon over Sway while the Mytop compositor
+is extracted. Its first milestone is a Linux login session for everyday development.
+
+- The compositor and panel are independent Linux processes. Panel space uses layer-shell.
+  The session starts Sway explicitly until the extracted compositor supports the panel
+  and window switching. Android's existing Desktop mode keeps its own UI.
+
+- The native LXQt preview requires the extracted compositor to support launching
+  a desktop session. It checks this before starting. The compositor manages
+  the LXQt panel by default when supported. With MYTOP_NATIVE_PANEL=0, LXQt
+  manages panel startup using its own autostart settings. The LXQt application
+  menu is available without Fuzzel. Installing Fuzzel enables Super+D.
+
+The earlier mobile Linux design notes below describe integration goals for follow-up work.
 
 - **Not the SteamOS model.** A gaming session under gamescope with a separate desktop session to log out to would break
   what Desktop mode is (2a, 2b): one shared desktop with every container's windows side by side, one task manager across
@@ -128,9 +142,10 @@ scheduled; this records the shape so nothing built now forecloses it.
   become ordinary distrobox or podman containers, and `:host-bridge`'s cross-container role becomes a small host service.
 - **The in-container launcher comes first** (2a, mytop-project/tracker#353: the library as desktop entries and
   `droidtop-open`): it is most of the same work done inside today's container, and de-risks the port.
-- **The code split it needs:** a platform-neutral Kotlin core (the library and identity, scraping, stores with
-  JavaSteam, the ES-DE theme renderer, the plugin API's model) and an Android layer and a Linux layer under it, the UI
-  through Compose Multiplatform. Each Android service has a Linux counterpart: intents become desktop entries and D-Bus
+- **The code split it needs:** portable library, identity, scraping, stores, and plugin contracts
+  with host adapters. The native Linux desktop has its own UI, and applications such as Pythia
+  can use shared Compose components within their own windows. Each Android service has a Linux
+  counterpart: intents become desktop entries and D-Bus
   activation, the notification listener the freedesktop notification service, the input method Wayland's text-input and
   input-method protocols, Android displays Wayland outputs, Shizuku polkit. Games run natively there: Wine and Proton
   (FEX on Arm64), native emulators, and Enginehost becomes a launcher for native engine builds.
@@ -720,7 +735,8 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   surface: the library's entries (the scan the Start menu observes, collected only while the search is open)
   and the container's desktop entries (`ContainerApplications`, already read for the menu) as the apps,
   matched by `StartMenuSections.appMatches` on the name or generic name. A Linux app starts in the session, a
-  game takes the one launch rule (a store game that is not installed offers the install), a download source's
+  game with a detail page opens it so the runner menu is reachable (mytop-project/tracker#965), and
+  other game entries use the normal launch rule. A download source's
   result opens its detail. Nothing in it loads the launcher's model. The owner's issue for the Start menu
   (mytop-project/tracker#348) asked for a field that filters every section in place; a second filter beside the
   one search would be a second mechanism for one job, so the menu's search is the one search, which already
@@ -1217,6 +1233,10 @@ package from the drawer. It now works like this:
   `NativeAppProvider`'s `queryIntentActivities` came back empty on real devices (an empty Apps section
   whatever was installed). droidtop ships a Home app (the Launcher3 fork), the class of app Android grants
   it to; Daijisho declares the same permission for the same need.
+- **Launcher dependency boundary (tracker #980).** The Android app supplies
+  labels, themed icons, and hidden-app state through `LauncherAppAccess`.
+  Launcher3 and Murine stay in the Android adapter. The library owns the scan
+  and entries and does not depend on Standard or IconLoader.
 - A pinned game's shortcut names `LauncherGamesActivity`, the package's one
   launcher activity, as its activity.
 
@@ -3941,6 +3961,17 @@ the `ContainerRuntime` interface that already exists (§3):
   answer "not built in droidtop yet"; pods came with D12 (above). Their own defaults and output (Docker's daemon-style
   defaults and field names, Podman's rootless defaults and output) are D12. Neither name can be exported by a
   container.
+  The typed requests, port values and restart policies come from `mytop-containers:engine-contract`
+  (mytop-project/tracker#960). Android still owns the engine service, executes requests, and checks whether
+  its selected backend can honor them.
+  The same module translates managed folder names and guest paths for both command fronts and APIs.
+  Android supplies its existing guest mount directory. The backend still resolves each requested
+  name to a folder the user mapped before granting access.
+  Kernel support snapshots and Linux procfs and cgroup parsing also live in the shared contract.
+  Android retains root-helper checks, command trials and the per-boot cache. A probe result alone
+  does not grant a workload access or prove the selected backend can enforce a feature.
+  Docker and Podman option syntax and observed kernel prerequisites use the same shared rules.
+  Android still decides which options match its active backend and how to explain a refusal.
   **Restart, Recreate from the image, storage used, Sockets and Mounts
   (built 2026-09-27).** `ContainerRuntime` gained `restart` (stop then
   start; a default every backend shares), `recreateFromImage` (destroy
@@ -9189,7 +9220,7 @@ compositor only ever sees one logical pointer and keyboard.
 
 ## 6a. Keyboard ownership (directed 2026-09-01)
 
-**Setup entry surface (2026-11-27 static usability review, owner: "go through all the user-facing surfaces to see if they're usable", including Hacker Keyboard Reborn).** The shared `Main` setup screen scrolls vertically and places actions in one column so small widths and large text do not push actions outside the screen. Its test field starts empty with a hint. Dictionaries opens `LatinIMESettings`' existing dictionary manager and import/result handling, replacing the old publisher market search. These changes live in `input-keyboard`; the standalone app consumes them by its documented mirror sync after they land, never by editing its `keyboard/` copy.
+**Setup entry surface (2026-11-27 static usability review, owner: "go through all the user-facing surfaces to see if they're usable", including Hacker Keyboard Reborn).** The shared `Main` setup screen scrolls vertically and places actions in one column so small widths and large text do not push actions outside the screen. Its test field starts empty beneath a persistent label. The setup activity requests a resized viewport when the keyboard opens so the controls remain scrollable. Dictionaries opens `LatinIMESettings`' existing dictionary manager and import/result handling, replacing the old publisher market search. These changes live in `input-keyboard`; the standalone app consumes them by its documented mirror sync after they land, never by editing its `keyboard/` copy.
 
 **Pad ownership while a tool panel is open (2026-11-27 static typing review, owner: "go through all the user-facing surfaces to see if they're usable", including Hacker Keyboard Reborn).** Tool panels replace the key grid and make that grid invisible. The pad continues to belong to the keyboard while the panel's ToolsDeck is shown, rather than testing the invisible grid alone. Once the whole IME/deck is hidden, pad input belongs to the app again. This is shared `input-keyboard` behavior; the standalone mirror consumes it after the shared fix lands.
 
@@ -16525,7 +16556,17 @@ each choice is made:
 
 - **A PC or engine game** states its resolved runner and why it won on its
   own detail ("Runs with", 7i). The engines database's `strategies` list
-  ranks only runners that are available; the per-game override is
+  ranks only runners that are available. Wine availability checks nested Windows
+  executables with the same bounded search as its launcher. If several programs
+  qualify, the game can still offer Wine and let the user choose the executable.
+  Native Linux detection and executable selection use the same ELF filename
+  extensions, including .aarch64 and .arm64 (mytop-project/tracker#962).
+  The runner checks container registration separately from x86 translation.
+  Setup for a native build provisions its container without installing FEX
+  or downloading the x86 system files. If the launch backend no longer lists
+  the registered container, the runner clears that registration so setup can
+  be offered again.
+  The per-game override is
   `LaunchStrategyOverridePrefs`, set and cleared from that row's picker.
 - **A console game's emulator is decided in four levels, one function.**
   `EmulatorResolution` answers, most specific first: the game's own choice,
@@ -19513,8 +19554,8 @@ version rollback (#231).
 **How it runs, beside Play (2026-11-27, mytop-project/tracker#965).** The owner: "Right now, in droidtop, the user has no
 way to select how to run a game", "It should be under a dropdown arrow next to the "run button"", "We keep hiding
 important stuff in menus now", and "look at how steam handles games with in-home streaming options". A game page's
-Play button has a dropdown arrow right beside it (`PageButton.RUN_WITH`, drawn only when there is more than one way to
-run) that opens, at the button, every way the game can run (`HowItRuns`): the runners on this device (Enginehost, Wine,
+Play button has a dropdown arrow right beside it (`PageButton.RUN_WITH`) whenever there is runner information or a launch
+alternative to show, including a single local runner. It opens at the button and lists the runners on this device (Enginehost, Wine,
 a Linux container, an emulator...; the current one marked, each with its state), the store's other ways to play
 (Steam's "Stream with Steam Link"), and "Stream from <computer>" for each paired computer that has it, as Steam's Play
 button offers "Stream from <PC>" beside Install. A store Install or Update and a computer game's primary Stream
@@ -19522,8 +19563,8 @@ count as ways alongside a separate store or paired-computer action, even when th
 Pressing a runner makes it the game's runner, which Play then uses and
 which stays until changed (Steam remembers a launch choice too); the others start at once. The game menu's How it runs
 keeps its rows, and reads the same computers (`HowItRuns.streamSources`).
-On the Android app game page, Play opens the local app and the dropdown lists paired computers
-with a matching library entry (mytop-project/tracker#965).
+On the Android app game page, Play opens the local app. The dropdown identifies the Android runner,
+shows why local launch is unavailable when applicable, and lists paired computers with a matching library entry.
 The Games grid in Mobile and Desktop opens the same picker through the shared Game page option
 (`LauncherGamesScreen` → `GamePageStandalone`).
 When choosing an Enginehost runtime with a gamepad, initial focus goes to the first option that does not require
@@ -29909,6 +29950,24 @@ composition so neither API needs to know about the other:
 7. **Enginehost** embeds the same AAR for its core and catalog downloads.
 
 **Verified and not.** Verified by unit tests on the JVM: the transfer loop against a scripted engine (progress lines, pause removing the download and keeping the file, retry and its limit, restart, the size cap, refusals), the option building and error classification, and the redirect walk. Not verified until a rig run: the engine process starting under droidtop's own packaging (the engine's own CI covered API 28, 30 and 34 with its own test app), a real download through it from a source on the console, pause and resume of one, and the connection dropping. Those steps are in the commit message under "Needs a rig check".
+
+### Shared provider boundaries (tracker #972)
+
+| Responsibility | Current entry point | Shared-library direction |
+| --- | --- | --- |
+| Offer lookup | No IsThereAnyDeal provider in the current tree | Put the offer model and service client in the shared stores library when the first integration lands. |
+| Purchase records | `stores` contains `humble/HumbleApi.kt` and `itch/ItchApiClient.kt` | Reuse the retailer clients. Extract shared acquisition types when a second caller needs them. |
+| Product-key redemption | `plugin-host` exposes `HostSteamApis.kt` with `steam.redeem_key`. `stores` implements it in `steam/SteamPluginAccount.kt` using the signed-in Steam Store web session. | Reuse the existing operation and result mapping for the first platform adapter. Keep permission prompts and audit handling in the host adapter. |
+| Library and installation | `library-core` defines `stores/StoreLibrary.kt` for library sync and install operations. | Extend the existing provider as engine integrations land. Put the portable contract in shared stores and keep Android UI and installation adapters in Droidtop. |
+| Media playback and offline media | `plugin-host` owns `PluginJobsCenter.kt`, `DownloadJobs.kt`, and `DownloadGate.kt`. The jobs cover transfers and policy. | Keep playback provider design under #969. Route offline media through the existing queue and network policy. |
+| Browser sessions | `plugin-host` owns `WebViewProviders.kt` and `BrowserSurfaceActivity.kt`. The browser returns scoped session results and hands off downloads. | Extend `web.view` for media and checkout only after both flows define the events and data they need. Keep the Android surface and Binder transport in the Android adapter. |
+| Runtime selection | `library-core` uses `PcRunnerOptions.kt` and `GameLaunchStrategyResolver` in `GameEngineDetector.kt`. | Share runner selection rules above platform execution. Reuse the existing per-engine adapters. |
+
+Portable provider contracts take plain data and leave Android `Context`,
+Keystore, Activities, and platform notifications behind adapters. The current
+credential entry point is `library-core`'s `credentials/CredentialStore.kt`.
+Keep its Android vault implementation behind a credential interface when a
+second platform consumes the same provider.
 
 ## 13. UI v2 — end-user redesign direction (dtv2ui audit, 2026-09-28)
 

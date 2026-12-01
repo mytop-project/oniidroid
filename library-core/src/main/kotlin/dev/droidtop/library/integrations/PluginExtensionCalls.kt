@@ -320,7 +320,7 @@ object PluginMetadataSources {
                         asked >= MAX_NAMED -> candidate.copy(title = null)
                         else -> {
                             asked++
-                            candidate.copy(title = nameOf(source, candidate.ids))
+                            nameCandidate(source, candidate)
                         }
                     }
                     source to named
@@ -332,14 +332,20 @@ object PluginMetadataSources {
             }
         }
 
-        /** The name [source]'s record [ids] goes by, from its `fetch` (A3's `title`), or null when it gives none. */
-        private suspend fun nameOf(source: Source, ids: JSONObject): String? = try {
-            val fetch = paced(source, newCall(POINT, "fetch", "pick", JSONObject().put("ids", ids), 15_000L))
-            if (fetch != null && fetch.ok) PluginMetadataProtocol.title(fetch.data)?.takeUnless { PluginMetadataProtocol.isIdOnly(it, ids) } else null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            null
+        /** Fill picker labels from the fetch already used to resolve an unnamed candidate. */
+        private suspend fun nameCandidate(source: Source, candidate: PluginMetadataProtocol.Candidate): PluginMetadataProtocol.Candidate {
+            val data = try {
+                paced(source, newCall(POINT, "fetch", "pick", JSONObject().put("ids", candidate.ids), 15_000L))
+                    ?.takeIf { it.ok }?.data
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            }
+            return candidate.copy(
+                title = data?.let(PluginMetadataProtocol::title)?.takeUnless { PluginMetadataProtocol.isIdOnly(it, candidate.ids) },
+                developer = candidate.developer ?: data?.let(PluginMetadataProtocol::developer),
+            )
         }
 
         /** The fields and links [source] has for one candidate's [ids]. */
@@ -511,20 +517,25 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         val reply = call(source, "check", args, CHECK_BUDGET_MS, userInitiated = false)
             ?: throw java.io.IOException("The source $source is not installed or not running")
         if (!reply.ok) throw java.io.IOException(reply.message ?: "The source did not answer")
-        val answers = reply.data.optJSONArray("answers") ?: return emptyMap()
+        val answers = reply.data.optJSONArray("answers")
+            ?: throw java.io.IOException("The source did not return an update results list")
         val asked = externalIds.toSet()
+        val conflicts = mutableSetOf<String>()
         return buildMap {
             for (i in 0 until answers.length()) {
                 val row = answers.optJSONObject(i) ?: continue
                 val id = row.optString("id").takeIf { it in asked } ?: continue
-                put(
-                    id,
-                    if (row.optBoolean("gone", false)) {
-                        dev.droidtop.library.UpdateSources.Answer.Gone
-                    } else {
-                        dev.droidtop.library.UpdateSources.Answer.Version(row.optStringOrNull("version"), row.optStringOrNull("url"))
-                    },
-                )
+                if (id in conflicts) continue
+                val answer = if (row.optBoolean("gone", false)) {
+                    dev.droidtop.library.UpdateSources.Answer.Gone
+                } else {
+                    dev.droidtop.library.UpdateSources.Answer.Version(row.optStringOrNull("version"), row.optStringOrNull("url"))
+                }
+                val previous = put(id, answer)
+                if (previous != null && previous != answer) {
+                    remove(id)
+                    conflicts.add(id)
+                }
             }
         }
     }

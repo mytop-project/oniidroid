@@ -15,6 +15,7 @@ import dev.droidtop.library.format.ValueFormat
 import dev.droidtop.library.integrations.AppCatalogs
 import dev.droidtop.library.integrations.GetGamesEntry
 import dev.droidtop.library.integrations.PluginCatalog
+import dev.droidtop.library.integrations.PluginCatalogScreen
 import dev.droidtop.library.integrations.PluginJobsScreen
 import dev.droidtop.library.integrations.PluginRepoUpdates
 import dev.droidtop.library.settings.ActionItem
@@ -599,11 +600,13 @@ object UpdatesPage {
     private fun heldBackRows(context: Context, shown: Set<String>): List<CatalogItem> {
         val installed = PluginStore.installed(context)
         val held = PluginRepoUpdates.heldUpdates(context, installed).filter { "updates_plugin_${it.installed.manifest.id}" !in shown }.map { held ->
-            ActionItem(
+            NestedScreenItem(
                 id = "updates_plugin_held_${held.installed.manifest.id}",
                 title = held.installed.manifest.label,
-                subtitle = "${held.version} held back: ${held.reason}. Check its key in Keys you trust",
+                subtitle = "${held.installed.manifest.version} → ${held.version} · Held back: ${held.reason}",
                 iconFile = PluginStore.iconFile(context, held.installed),
+                registryId = AppSettingsCatalogs.SCREEN_PLUGIN_KEYS,
+                valueLabel = { "Review keys" },
             )
         }
         val listings = PluginCatalog.listings(context)
@@ -611,19 +614,22 @@ object UpdatesPage {
         val newKey = installed.mapNotNull { record ->
             if ("updates_plugin_${record.manifest.id}" in shown) return@mapNotNull null
             val held = PluginCatalog.heldOfferFor(listings, record, userKeys) ?: return@mapNotNull null
-            ActionItem(
+            NestedScreenItem(
                 id = "updates_plugin_newkey_${record.manifest.id}",
                 title = record.manifest.label,
-                subtitle = "${held.release.version} is out in ${held.source.name}, signed with a new key for \"${held.origin}\" " +
-                    "(${held.namedFingerprint}; you trust ${held.trustedFingerprint}). Review the key on that catalog's page",
+                subtitle = "${record.manifest.version} → ${held.release.version} · ${held.source.name} uses a new key for \"${held.origin}\" " +
+                    "(${held.namedFingerprint}; you trust ${held.trustedFingerprint})",
                 iconFile = PluginStore.iconFile(context, record),
+                inline = PluginCatalogScreen.catalogScreen(held.source.id, held.source.name),
+                valueLabel = { "Review catalog" },
             )
         }
         val catalogs = PluginCatalog.refreshProblems(context).map { (source, problem) ->
-            ActionItem(
+            NestedScreenItem(
                 id = "updates_catalog_refused_${source.id.hashCode().toUInt()}",
                 title = "Couldn't check ${source.name}",
                 subtitle = "$problem. Its plugins' newest versions may be missing here until it can be read again",
+                inline = PluginCatalogScreen.catalogScreen(source.id, source.name),
             )
         }
         return held + newKey + catalogs

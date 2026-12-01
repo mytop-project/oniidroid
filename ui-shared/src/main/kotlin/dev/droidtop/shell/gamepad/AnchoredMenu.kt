@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -120,8 +121,8 @@ fun AnchoredMenu(
                 .fillMaxSize()
                 .onGloballyPositioned { origin = screenBounds(it, view).let { b -> IntOffset(b.left, b.top) } },
         ) {
-            // Everything outside the panel: a tap there closes the menu.
-            Box(Modifier.fillMaxSize().padRow(silent = true) { onDismiss() })
+            // Keep the outside-tap target out of screen-reader navigation.
+            Box(Modifier.fillMaxSize().clearAndSetSemantics {}.padRow(silent = true) { onDismiss() })
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {

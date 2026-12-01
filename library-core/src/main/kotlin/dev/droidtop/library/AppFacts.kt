@@ -55,10 +55,10 @@ class AppCategoryRules(
         if (facts == null) return null
         if (packageName in markedGames) return AppCategory.GAMES
         if (packageName in emulatorPackages) return AppCategory.EMULATORS
-        // A game store or launcher is a game place even when it came with the device (Play Games is preinstalled).
-        if (facts.system && packageName !in GAME_STORE_PACKAGES) return AppCategory.SYSTEM
-        val seeded = facts.flaggedGame || packageName in GAME_STORE_PACKAGES
-        return if (seeded && packageName !in markedNotGames) AppCategory.GAMES else AppCategory.OTHER
+        val gameStore = packageName in GAME_STORE_PACKAGES
+        // Android's game declaration and known game stores also apply to preinstalled apps.
+        if ((facts.flaggedGame || gameStore) && packageName !in markedNotGames) return AppCategory.GAMES
+        return if (facts.system && !gameStore) AppCategory.SYSTEM else AppCategory.OTHER
     }
 
     fun isGame(packageName: String, facts: InstalledAppFacts?): Boolean =

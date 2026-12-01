@@ -35,6 +35,7 @@ android {
             // A container's architecture and translator (mytop-project/mytop-containers :arch), and running x86 programs and
             // Ren'Py's Linux launcher through it (mytop-project/mytop-runners :launch): docs/SPEC.md 3c, mytop-project/tracker#962.
             kotlin.srcDir("../vendor/mytop-containers/arch/src/main/kotlin")
+            kotlin.srcDir("../vendor/mytop-containers/engine-contract/src/main/kotlin")
             kotlin.srcDir("../vendor/mytop-runners/launch/src/main/kotlin")
         }
         getByName("test") {

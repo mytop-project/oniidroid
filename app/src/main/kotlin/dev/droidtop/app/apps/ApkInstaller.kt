@@ -51,12 +51,18 @@ object ApkInstaller {
     internal fun reportOutcome(sessionId: Int, message: String) {
         Log.i(TAG, "installer: $message")
         pendingNames.remove(sessionId)
-        outcomes.remove(sessionId)?.complete(message)
+        outcomes[sessionId]?.complete(message)
     }
 
     /** Waits up to [timeoutMs] for the installer's answer on [sessionId]; null when none came. */
-    fun awaitOutcome(sessionId: Int, timeoutMs: Long): String? =
-        runCatching { outcomes[sessionId]?.get(timeoutMs, TimeUnit.MILLISECONDS) }.getOrNull()
+    fun awaitOutcome(sessionId: Int, timeoutMs: Long): String? {
+        val outcome = outcomes[sessionId] ?: return null
+        return try {
+            runCatching { outcome.get(timeoutMs, TimeUnit.MILLISECONDS) }.getOrNull()
+        } finally {
+            outcomes.remove(sessionId, outcome)
+        }
+    }
 
     /**
      * The APK's own baseline profile as a dex metadata file (`base.dm`: a zip whose `primary.prof` and `primary.profm`
@@ -165,7 +171,8 @@ object ApkInstaller {
                     requestOwnership = installed == null,
                 )
                 val outcome = awaitOutcome(session, OUTCOME_WAIT_MS)
-                if (outcome == null || outcome.startsWith("Installed")) file.delete()
+                if (outcome != null && !outcome.startsWith("Installed")) error(outcome)
+                file.delete()
                 outcome ?: "Android is asking you to confirm installing $label"
             }
         }
@@ -186,11 +193,16 @@ class ApkInstallStatusReceiver : BroadcastReceiver() {
         val name = ApkInstaller.pendingNames[sessionId] ?: "the app"
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val failure = "Android's installer could not show its confirmation. $name was not installed."
                 @Suppress("DEPRECATION")
-                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm == null) {
+                    ApkInstaller.reportOutcome(sessionId, failure)
+                    return
+                }
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(confirm) }.onFailure {
-                    ApkInstaller.reportOutcome(sessionId, "Android's installer could not show its confirmation; $name was not installed.")
+                    ApkInstaller.reportOutcome(sessionId, failure)
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> ApkInstaller.reportOutcome(sessionId, "Installed $name.")

@@ -6,6 +6,7 @@ plugins {
     // scan cache) -- was already declared in the version catalog but
     // unused until now.
     alias(libs.plugins.google.ksp) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
     // droidtop's own baseline profile (:baselineprofile records it, :app carries it; docs/SPEC.md 10b).
     alias(libs.plugins.android.test) apply false

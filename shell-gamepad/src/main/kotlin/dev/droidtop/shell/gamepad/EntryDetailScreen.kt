@@ -358,60 +358,83 @@ internal fun EntryDetailScreen(
     }
 
     // What runs it, beside Play (docs/SPEC.md "How it runs, beside Play", mytop-project/tracker#965), as on a PC game's page:
-    // Follow the system, then each installed emulator, the one Play uses marked. Shown only when there is a choice.
-    val emulatorChoices = emulators?.takeIf { isRomEntry && GameEmulatorChoice.offered(it) }
+    // Show the local runner first, followed by any available streaming alternatives.
+    val emulatorChoices = emulators?.takeIf { isRomEntry }
         ?.let { GameEmulatorChoice.options(it, entry.altEmulator) }
-        ?.takeIf { it.size > 1 }
     val peerRevision by dev.droidtop.library.computers.ComputerLibrary.changes.collectAsState()
-    val appStreams by key(entry.id, peerRevision) {
+    val entryStreams by key(entry.id, peerRevision) {
         produceState(emptyList<Pair<dev.droidtop.net.peer.Computer, String>>(), entry) {
-            if (isApp) value = withContext(Dispatchers.IO) {
+            if (isApp || isRomEntry) value = withContext(Dispatchers.IO) {
                 dev.droidtop.shell.gamepad.pc.HowItRuns.streamSources(context, entry)
             }
         }
     }
-    var streamingApp by remember(entry.id) { mutableStateOf(false) }
+    var streamingEntry by remember(entry.id) { mutableStateOf(false) }
 
     GamePageFrame(
         entry = shown,
         play = if (savingEmulator) play.copy(detail = "Saving emulator choice…", pressable = false) else play,
-        runWithRows = emulatorChoices?.let { options ->
+        runWithRows = if (isApp || emulatorChoices != null || entryStreams.isNotEmpty()) {
             { close ->
-                if (savingEmulator) listOf(ActionRow("Saving emulator choice…", onSelect = null))
-                else options.map { option ->
-                    ActionRow(option.label + if (option.current) " (current)" else "", option.detail) {
-                        if (savingEmulator) return@ActionRow
-                        close()
-                        if (!option.current) {
-                            savingEmulator = true
-                            scope.launch {
-                                try {
-                                    if (GameEmulatorChoice.save(library, entry, option.id)) {
-                                        onEntryChanged(entry.copy(altEmulator = option.id))
-                                    } else {
-                                        Notices.flash("Couldn’t save the emulator choice. Try again.", tone = NoticeTone.Caution, context = context)
+                val localRows = when {
+                    savingEmulator -> listOf(ActionRow("Saving emulator choice…", onSelect = null))
+                    emulatorChoices != null -> emulatorChoices.map { option ->
+                        val canClearSavedChoice = option.id == null && entry.altEmulator != null
+                        val currentChoice = option.current && !canClearSavedChoice
+                        val savedChoiceUnavailable = canClearSavedChoice && option.current
+                        val label = when {
+                            savedChoiceUnavailable -> "${option.label} (fallback)"
+                            currentChoice -> "${option.label} (current)"
+                            else -> option.label
+                        }
+                        val detail = if (savedChoiceUnavailable) {
+                            "The saved emulator is unavailable. ${option.detail}"
+                        } else option.detail
+                        ActionRow(label, detail) {
+                            if (savingEmulator) return@ActionRow
+                            close()
+                            if (!currentChoice) {
+                                savingEmulator = true
+                                scope.launch {
+                                    try {
+                                        if (GameEmulatorChoice.save(library, entry, option.id)) {
+                                            onEntryChanged(entry.copy(altEmulator = option.id))
+                                        } else {
+                                            Notices.flash("Couldn’t save the emulator choice. Try again.", tone = NoticeTone.Caution, context = context)
+                                        }
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        Notices.flash(
+                                            "Couldn’t save the emulator choice. ${userFacingErrorMessage(failure)}",
+                                            tone = NoticeTone.Caution,
+                                            context = context,
+                                        )
+                                    } finally {
+                                        savingEmulator = false
                                     }
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    Notices.flash(
-                                        "Couldn’t save the emulator choice. ${userFacingErrorMessage(failure)}",
-                                        tone = NoticeTone.Caution,
-                                        context = context,
-                                    )
-                                } finally {
-                                    savingEmulator = false
                                 }
                             }
                         }
                     }
+                    else -> listOf(ActionRow(
+                        when {
+                            isApp && play.ready -> "${NativeAppLaunch.RUNNER} (current)"
+                            isApp -> NativeAppLaunch.RUNNER
+                            else -> "On this device"
+                        },
+                        play.detail.takeUnless { isApp && play.ready },
+                        onSelect = if (play.pressable) {
+                            {
+                                close()
+                                onLaunch()
+                            }
+                        } else null,
+                    ))
                 }
-            }
-        } ?: if (appStreams.isNotEmpty()) {
-            { close ->
-                dev.droidtop.shell.gamepad.pc.streamLaunchRows(context, entry, appStreams, launch = { run ->
-                    if (!streamingApp) {
-                        streamingApp = true
+                localRows + dev.droidtop.shell.gamepad.pc.streamLaunchRows(context, entry, entryStreams, launch = { run ->
+                    if (!streamingEntry) {
+                        streamingEntry = true
                         scope.launch {
                             try {
                                 val result = withContext(Dispatchers.IO) { run() }
@@ -421,7 +444,7 @@ internal fun EntryDetailScreen(
                             } catch (failure: Exception) {
                                 Notices.flash(userFacingErrorMessage(failure), tone = NoticeTone.Caution, context = context)
                             } finally {
-                                streamingApp = false
+                                streamingEntry = false
                             }
                         }
                     }

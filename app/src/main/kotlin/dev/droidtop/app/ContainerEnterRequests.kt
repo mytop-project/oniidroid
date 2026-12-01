@@ -1,5 +1,8 @@
 package dev.droidtop.app
 
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
+import dev.droidtop.shared.containers.engine.EngineRequest
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -10,12 +13,9 @@ import dev.droidtop.runtime.ContainerPods
 import dev.droidtop.runtime.ContainerProgram
 import dev.droidtop.runtime.ContainerUser
 import dev.droidtop.runtime.EngineCli
-import dev.droidtop.runtime.EngineRequest
 import dev.droidtop.runtime.EngineFeatureProbe
-import dev.droidtop.runtime.EngineFeatures
 import dev.droidtop.runtime.EngineIds
 import dev.droidtop.runtime.EngineInspect
-import dev.droidtop.runtime.EngineOptions
 import dev.droidtop.runtime.OciImageStore
 import java.io.File
 import java.io.FileOutputStream
@@ -58,7 +58,7 @@ internal object ContainerEnterRequests {
         val cwd = runCatching { File(dir, "cwd").readText().trim() }.getOrNull()
         EngineCli.forToken(token)?.let { cli ->
             // The device's kernel features (D10) only when the request needs them: probed once a boot, kept after.
-            val features = if (args.firstOrNull() == "info" || (args.firstOrNull() == "run" && EngineOptions.mentioned(args))) {
+            val features = if (args.firstOrNull() == "info" || (args.firstOrNull() == "run" && EngineOptionRules.mentioned(args))) {
                 EngineFeatureProbe.current(app)
             } else {
                 null
@@ -200,17 +200,20 @@ internal object ContainerEnterRequests {
             }
             is EngineRequest.Logs -> {
                 val info = find(command.container) ?: return refuse(dir, "Error: No such container: ${command.container}", 1)
-                val lines = EngineActions.logs(app, info, command.tail, command.sinceMs, command.untilMs)
                 // With --until, the lines stop there, and so does a follow (Docker's -f ends at --until too).
                 val follows = command.follow && command.untilMs.let { it == null || it > System.currentTimeMillis() }
-                if (follows) {
-                    followLogs(app, dir, info.container.id, lines, command.untilMs)
+                val endOffset = if (follows) withContext(Dispatchers.IO) {
+                    ContainerProgram.hostLogFile(app.filesDir, info.container.id).length()
+                } else null
+                val lines = EngineActions.logs(app, info, command.tail, command.sinceMs, command.untilMs, endOffset)
+                if (endOffset != null) {
+                    followLogs(app, dir, info.container.id, lines, endOffset, command.untilMs)
                 } else {
                     answer(dir, lines.joinToString("") { it + "\n" }, "", 0)
                 }
             }
             is EngineRequest.Start, is EngineRequest.Stop -> {
-                val names = if (command is EngineRequest.Start) command.containers else (command as EngineRequest.Stop).containers
+                val names = (command as EngineRequest.Lifecycle).containers
                 val out = StringBuilder()
                 val err = StringBuilder()
                 for (name in names) {
@@ -410,7 +413,7 @@ internal object ContainerEnterRequests {
      * run reads it, until the program is no longer running, as Docker's and Podman's follow end with their container.
      * The helper's own end (Ctrl+C) closes the FIFO, and the next write ends this. With [untilMs] it ends then too.
      */
-    private suspend fun followLogs(app: Context, dir: File, id: String, tail: List<String>, untilMs: Long? = null) = withContext(Dispatchers.IO) {
+    private suspend fun followLogs(app: Context, dir: File, id: String, tail: List<String>, endOffset: Long, untilMs: Long?) = withContext(Dispatchers.IO) {
         val log = ContainerProgram.hostLogFile(app.filesDir, id)
         runCatching { FileOutputStream(File(dir, "err")).use { } }
         runCatching {
@@ -418,7 +421,7 @@ internal object ContainerEnterRequests {
                 out.write(tail.joinToString("") { it + "\n" }.toByteArray(Charsets.UTF_8))
                 out.flush()
                 // From where the tail ended: what is written from now on.
-                val follow = LogFollower(log, startAt = log.length())
+                val follow = LogFollower(log, startAt = endOffset)
                 while (ContainerPrograms.isRunning(id) && (untilMs == null || System.currentTimeMillis() < untilMs)) {
                     follow.copyTo(out)
                     kotlinx.coroutines.delay(FOLLOW_MS)

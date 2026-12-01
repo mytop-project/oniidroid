@@ -292,30 +292,44 @@ class SourceUpdateCheck(
         val present = sources.sources().map { it.key }.toSet()
         if (only != null && only.source !in present) return Outcome(0, emptySet(), "The source for this link is not installed or not running")
         val at = now()
-        val due = store.linkedSources().filter { (key, last) ->
+        val linked = store.linkedSources()
+        if (only != null && only !in linked) {
+            return Outcome(0, emptySet(), "This source link was removed.")
+        }
+        val due = linked.filter { (key, last) ->
             key.source in present && when {
                 only != null -> key == only && (last == null || at - last.checkedAtEpochMs >= RECHECK_MIN_MS)
                 else -> last == null || at - last.checkedAtEpochMs >= CHECK_INTERVAL_MS
             }
         }
-        if (due.isEmpty()) return Outcome(0, emptySet())
+        if (due.isEmpty()) {
+            val reason = if (only != null) "This link was checked recently. Wait a minute between checks." else null
+            return Outcome(0, emptySet(), reason)
+        }
 
         val changed = mutableSetOf<String>()
         val errors = mutableListOf<String>()
+        var asked = 0
         for ((source, keys) in due.keys.groupBy { it.source }) {
             try {
                 for (batch in keys.chunked(MAX_IDS_PER_CHECK)) {
+                    asked += batch.size
                     val answers = sources.check(source, batch.map { it.externalId })
                     for (key in batch) {
                         val last = due[key]
-                        val next = when (val answer = answers[key.externalId]) {
+                        val answer = answers[key.externalId]
+                        if (answer == null && only != null) {
+                            errors += "The source did not return an update result for this game."
+                        }
+                        val next = when (answer) {
                             UpdateSources.Answer.Gone -> SourceAnswer(null, now(), gone = true, url = last?.url)
                             is UpdateSources.Answer.Version -> SourceAnswer(answer.version?.trim()?.takeIf { it.isNotEmpty() }, now(), url = answer.url ?: last?.url)
                             // Not answered this time: what it last said stands, and it is not asked again before it is due.
                             null -> (last ?: SourceAnswer(null, 0L)).copy(checkedAtEpochMs = now())
                         }
                         store.saveAnswer(key, next)
-                        if (last == null || last.version != next.version || last.gone != next.gone) {
+                        if (answer != null && (last == null || last.version != next.version ||
+                                last.gone != next.gone || last.url != next.url)) {
                             changed += store.idsLinkedTo(key)
                         }
                     }
@@ -325,8 +339,8 @@ class SourceUpdateCheck(
                 ScanLog.write("updates: source $source stopped: ${e.message}")
             }
         }
-        ScanLog.write("updates: asked ${due.size} linked record(s); ${changed.size} entries changed")
-        return Outcome(due.size, changed, errors.firstOrNull())
+        ScanLog.write("updates: asked $asked linked record(s); ${changed.size} entries changed")
+        return Outcome(asked, changed, errors.firstOrNull())
     }
 
     companion object {

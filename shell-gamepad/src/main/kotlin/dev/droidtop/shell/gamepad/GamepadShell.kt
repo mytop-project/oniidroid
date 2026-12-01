@@ -843,10 +843,11 @@ internal fun GamepadShellBody(
         dev.droidtop.shell.gamepad.query.LauncherSearchScreen(
             initialText = "",
             games = gameEntries,
+            appResultsKey = appEntries,
             // The apps are the shell's own list, matched in memory by the same text rule every list uses.
             findApps = { text ->
                 appEntries.orEmpty().filter { !it.missing && dev.droidtop.shell.gamepad.query.matchesSearchText(it, text) }.take(20).map { app ->
-                    dev.droidtop.shell.gamepad.query.LauncherSearchApp(
+                    dev.droidtop.ui.shared.LauncherSearchApp(
                         key = app.id,
                         title = dev.droidtop.library.GameNaming.displayName(app.title),
                         icon = null,

@@ -89,7 +89,7 @@ object ComputerLaunch {
             "agent_too_old" -> Outcome(false, "droidtop-agent on $computer is too old to start games. Update it on the computer.")
             "cannot_stream" -> Outcome(
                 false,
-                "$computer can't stream games yet: droidtop-agent streams from Windows only, and an older one not at all. Update it on the computer.",
+                "$computer can't start and stream games to this handheld. If it's running Windows, update Droidtop Agent there.",
             )
             "not_allowed" -> Outcome(
                 false,
@@ -139,7 +139,13 @@ object ComputerLaunch {
         .also { args -> viewer?.let { args.put("stream", JSONObject().put("via", STREAM_WINDOWCAST).put("viewer", it)) } }
 
     /** The row's title for streaming from [computer]. */
-    fun streamTitle(computer: Computer): String = "Stream from ${computer.name}"
+    fun streamTitle(computer: Computer, sources: List<Pair<Computer, String>>): String {
+        val sameName = sources.any { (other, _) ->
+            other.id != computer.id && other.nameForComparison == computer.nameForComparison
+        }
+        val identity = if (sameName) " · ${computer.shortIdentity}" else ""
+        return "Stream from ${computer.name}$identity"
+    }
 
     /** The library key of a game entry: a computer's entry (`computer:<id>:<key>`) carries the key after its computer. */
     fun keyOf(entryId: String, storeId: String?): String =

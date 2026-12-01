@@ -31,6 +31,7 @@ internal object BrowserBodyOffers {
     const val REQUIRED = "X-Droidtop-Browser-Body-Required"
     const val RESTART_REQUIRED = "This browser download cannot resume after a restart; open the page and start it again"
     private const val OFFER_LIFETIME_MS = 60_000L
+    private const val CANCEL_LEASE_TIMEOUT_MS = 5_000L
     private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
@@ -90,7 +91,23 @@ internal object BrowserBodyOffers {
         runCatching { entry.descriptor.getAndSet(null)?.close() }
         runCatching { entry.provider.binder.unlinkToDeath(entry.death, 0) }
         if (entry.provider.binder.isBinderAlive) {
-            runCatching { cancelRpc.execute { runCatching { entry.provider.cancel(entry.token, entry.providerId) } } }
+            // Keep the owning browser bound while cancellation is queued, with a
+            // deadline so an unresponsive provider cannot keep the lease alive.
+            val release = Runnable { entry.lease.close() }
+            main.postDelayed(release, CANCEL_LEASE_TIMEOUT_MS)
+            try {
+                cancelRpc.execute {
+                    try {
+                        runCatching { entry.provider.cancel(entry.token, entry.providerId) }
+                    } finally {
+                        main.removeCallbacks(release)
+                        release.run()
+                    }
+                }
+                return
+            } catch (_: RejectedExecutionException) {
+                main.removeCallbacks(release)
+            }
         }
         entry.lease.close()
     }
@@ -131,6 +148,7 @@ internal object BrowserBodyOffers {
     }
 
     suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit) {
+        val permissionChanged = "Droidtop no longer has permission to receive this download. Check the browser permissions, then reopen the page and start it again."
         val id = headers[TOKEN] ?: error(RESTART_REQUIRED)
         val entry = offers[id] ?: error(OFFER_EXPIRED)
         check(entry.claimed.compareAndSet(false, true)) { "This browser download was already used. Open the page and start it again." }
@@ -145,15 +163,20 @@ internal object BrowserBodyOffers {
             error("Four browser downloads are already transferring. After one finishes, open the page and start this download again.")
         }
         try {
-            check(permitted(entry.context, entry.record)) { "The browser permission changed; start the download again after allowing it" }
+            check(permitted(entry.context, entry.record)) { permissionChanged }
             withContext(Dispatchers.IO) {
                 val cap = minOf(BrowserBodyMetadata.MAX_BYTES, maxBytes.takeIf { it > 0 } ?: BrowserBodyMetadata.MAX_BYTES)
                 check(entry.metadata.size <= cap) { "The browser download exceeds this job's size limit" }
                 val directory = requireNotNull(destination.absoluteFile.parentFile)
-                check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
-                    "The download folder is unavailable. Check the folder and start the download again."
+                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                    throw BrowserDownloadDestinationFailure("The download folder is unavailable. Check the folder and start the download again.")
                 }
-                check(entry.metadata.size < 0 || entry.metadata.size <= directory.usableSpace) { "There is not enough space for this download" }
+                fun requireSpace(bytes: Long) {
+                    if (bytes > directory.usableSpace) {
+                        throw BrowserDownloadDestinationFailure("There is not enough space for this download. Free up space and start it again.")
+                    }
+                }
+                requireSpace(entry.metadata.size)
                 val staged = try {
                     Files.createTempFile(directory.toPath(), ".browser-download-", ".part")
                 } catch (failure: IOException) {
@@ -192,19 +215,23 @@ internal object BrowserBodyOffers {
                                             "The browser download reached its one-hour time limit. Reopen the page and start the download again."
                                         }
                                         if (now - lastPolicy >= 1_000) {
-                                            check(permitted(entry.context, entry.record)) { "The browser permission changed during this download" }
+                                            check(permitted(entry.context, entry.record)) { permissionChanged }
                                             lastPolicy = now
                                         }
                                     } while (Os.poll(arrayOf(poll), 250) == 0)
                                 },
-                                beforeWrite = { count -> check(directory.usableSpace >= count) { "There is not enough space for this download" } },
+                                beforeWrite = { count -> requireSpace(count.toLong()) },
                                 progress = { done ->
                                     lastRead = SystemClock.elapsedRealtime()
                                     numbers.bytes(done, entry.metadata.size, if (lastRead > started) done * 1000 / (lastRead - started) else 0)
                                     report(if (entry.metadata.size > 0) (done * 100 / entry.metadata.size).toInt().coerceAtMost(99) else -1, "Receiving from the browser…", null)
                                 },
                             )
-                            fd.checkError()
+                            try {
+                                fd.checkError()
+                            } catch (failure: IOException) {
+                                throw IOException("The browser could not finish sending this download. Open the page and start it again.", failure)
+                            }
                             try {
                                 output.fd.sync()
                             } catch (failure: IOException) {
@@ -217,7 +244,7 @@ internal object BrowserBodyOffers {
                     }
                     coroutine.ensureActive()
                     check(offers[id] === entry) { BROWSER_DISCONNECTED }
-                    check(permitted(entry.context, entry.record)) { "The browser permission changed during this download" }
+                    check(permitted(entry.context, entry.record)) { permissionChanged }
                     try {
                         Files.move(staged, destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                     } catch (failure: IOException) {

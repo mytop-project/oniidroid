@@ -103,15 +103,20 @@ class PluginDataStore(val root: File, val limitBytes: Long = LIMIT_BYTES) {
     fun read(name: String, offset: Long, length: Int): Pair<ByteArray, Long> {
         val file = resolve(name)
         if (!file.isFile) throw BrokerException(PluginErrorCode.NOT_FOUND, "no data named $name")
-        val size = file.length()
-        val start = offset.coerceIn(0L, size)
-        val count = minOf(length.toLong(), size - start).toInt().coerceAtLeast(0)
-        val bytes = ByteArray(count)
-        java.io.RandomAccessFile(file, "r").use { raf ->
+        return java.io.RandomAccessFile(file, "r").use { raf ->
+            val size = raf.length()
+            val start = offset.coerceIn(0L, size)
+            val count = minOf(length.toLong(), size - start).toInt().coerceAtLeast(0)
+            val bytes = ByteArray(count)
             raf.seek(start)
-            raf.readFully(bytes)
+            var filled = 0
+            while (filled < count) {
+                val read = raf.read(bytes, filled, count - filled)
+                if (read < 0) return@use bytes.copyOf(filled) to raf.length()
+                filled += read
+            }
+            bytes to size
         }
-        return bytes to size
     }
 
     fun list(prefix: String): JSONArray {
@@ -124,19 +129,19 @@ class PluginDataStore(val root: File, val limitBytes: Long = LIMIT_BYTES) {
         return out
     }
 
-    fun delete(name: String): Boolean {
+    fun delete(name: String): Boolean = synchronized(writeLock) {
         val file = resolve(name)
-        return file.isFile && file.delete()
+        file.isFile && file.delete()
     }
 
     /** Renames [from] to [to] inside the folder, replacing [to]: how a finished download or extraction takes its final name. */
-    fun move(from: String, to: String): Boolean {
+    fun move(from: String, to: String): Boolean = synchronized(writeLock) {
         val source = resolve(from)
         val target = resolve(to)
         if (!source.isFile) throw BrokerException(PluginErrorCode.NOT_FOUND, "no data named $from")
         if (target.isDirectory) throw BrokerException(PluginErrorCode.INVALID_ARGS, "$to is a folder")
         target.parentFile?.mkdirs()
-        return source.renameTo(target)
+        source.renameTo(target)
     }
 
     companion object {
@@ -189,7 +194,7 @@ internal object HostDataApis {
             val length = args.optInt("length", MAX_READ).coerceIn(0, MAX_READ)
             val offset = args.optLong("offset", 0L)
             val (bytes, size) = storeOf(env, record).read(args.optString("name"), offset, length)
-            val out = JSONObject().put("size", size).put("eof", offset + bytes.size >= size)
+            val out = JSONObject().put("size", size).put("eof", offset.coerceIn(0L, size) >= size - bytes.size)
             if (args.optString("as") == "base64") out.put("base64", Base64.getEncoder().encodeToString(bytes)) else out.put("text", bytes.toString(Charsets.UTF_8))
         },
         HostOp("data", "list") { env, record, args ->

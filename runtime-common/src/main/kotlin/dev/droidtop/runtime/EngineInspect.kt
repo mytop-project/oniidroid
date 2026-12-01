@@ -1,5 +1,7 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.ManagedMounts
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -34,7 +36,7 @@ object EngineInspect {
         val error: String?,
         /** The image's run config with `run`'s command and environment applied; null when unreadable. */
         val config: ImageRunConfig?,
-        val restart: ContainerProgram.RestartPolicy,
+        val restart: RestartPolicy,
         /** The folders the person mapped into it, by name. */
         val folders: List<String>,
         val podId: String?,
@@ -48,10 +50,10 @@ object EngineInspect {
 
     private val JSON = Json { prettyPrint = true }
 
-    fun format(facts: List<Facts>, front: EngineCli.Front): String =
-        JSON.encodeToString(JsonArray.serializer(), JsonArray(facts.map { container(it, front) })) + "\n"
+    fun format(facts: List<Facts>, front: EngineCli.Front, mounts: ManagedMounts = ContainerLayout.managedMounts): String =
+        JSON.encodeToString(JsonArray.serializer(), JsonArray(facts.map { container(it, front, mounts) })) + "\n"
 
-    fun container(f: Facts, front: EngineCli.Front): JsonObject = buildJsonObject {
+    fun container(f: Facts, front: EngineCli.Front, mounts: ManagedMounts = ContainerLayout.managedMounts): JsonObject = buildJsonObject {
         val program = f.config?.program().orEmpty()
         put("Id", f.id)
         put("Created", time(f.createdMs))
@@ -76,7 +78,7 @@ object EngineInspect {
             putJsonObject("RestartPolicy") {
                 val words = f.restart.words()
                 put("Name", words.substringBefore(':'))
-                put("MaximumRetryCount", (f.restart as? ContainerProgram.RestartPolicy.OnFailure)?.maxRetries ?: 0)
+                put("MaximumRetryCount", (f.restart as? RestartPolicy.OnFailure)?.maxRetries ?: 0)
             }
             // Every container shares the device's network and processes (docs/SPEC.md 3, "Ports").
             put("NetworkMode", "host")
@@ -88,7 +90,7 @@ object EngineInspect {
                     buildJsonObject {
                         put("Type", "bind")
                         put("Name", folder)
-                        put("Destination", "${ContainerLayout.EXTRA_MOUNTS_DIR}/$folder")
+                        put("Destination", mounts.guestPath(folder))
                         put("RW", true)
                     },
                 )

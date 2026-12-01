@@ -5,10 +5,15 @@ import android.content.SharedPreferences
 import dev.droidtop.library.settings.LAUNCHER_PREFS_FILE_NAME
 import dev.droidtop.net.KeystoreSecretCipher
 
-private class PrefsStringStore(private val prefs: SharedPreferences) : StringStore {
+private class PrefsStringStore(private val prefs: SharedPreferences, private val durableWrites: Boolean = false) : StringStore {
     override fun get(key: String): String? = prefs.getString(key, null)
-    override fun put(key: String, value: String) { prefs.edit().putString(key, value).apply() }
-    override fun remove(key: String) { prefs.edit().remove(key).apply() }
+    override fun put(key: String, value: String) = write(prefs.edit().putString(key, value))
+    override fun remove(key: String) = write(prefs.edit().remove(key))
+
+    private fun write(editor: SharedPreferences.Editor) {
+        if (durableWrites) check(editor.commit()) { "Could not save the credential vault." }
+        else editor.apply()
+    }
 }
 
 /**
@@ -73,6 +78,6 @@ object CredentialStore {
      * this one, never part of [KEYS], so no settings backup carries it. For a store that must keep a password
      * (Legacy Games, mytop-project/tracker#913).
      */
-    fun vaultFor(context: Context, file: String, alias: String): CredentialVault =
-        CredentialVault(PrefsStringStore(context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE)), KeystoreSecretCipher(alias))
+    fun vaultFor(context: Context, file: String, alias: String, durableWrites: Boolean = false): CredentialVault =
+        CredentialVault(PrefsStringStore(context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE), durableWrites), KeystoreSecretCipher(alias))
 }

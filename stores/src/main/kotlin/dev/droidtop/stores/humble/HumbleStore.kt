@@ -3,6 +3,7 @@ package dev.droidtop.stores.humble
 import android.content.Context
 import android.net.Uri
 import dev.droidtop.library.StoreUpdate
+import dev.droidtop.library.credentials.CredentialStore
 import dev.droidtop.library.stores.StoreGame
 import dev.droidtop.library.stores.StoreLibrary
 import dev.droidtop.library.stores.StoreProgress
@@ -49,25 +50,45 @@ class HumbleStore : StoreLibrary {
     private fun dir(context: Context) = File(context.filesDir, "humble")
     private fun authFile(context: Context) = File(dir(context), "session.json")
     private fun libraryFile(context: Context) = File(dir(context), "library.json")
+    private val sessionLock = Any()
+    private fun vault(context: Context) = CredentialStore.vaultFor(
+        context, "droidtop_humble", "droidtop_humble_v1", durableWrites = true,
+    )
 
-    private fun session(context: Context): String? =
-        authFile(context).takeIf { it.isFile }?.let { runCatching { JSONObject(it.readText()).optString("session", "") }.getOrNull() }?.takeIf { it.isNotBlank() }
+    private fun session(context: Context): String? = synchronized(sessionLock) {
+        val vault = vault(context)
+        val legacy = authFile(context)
+        val saved = vault.get(SESSION)
+        if (saved.isNotBlank()) {
+            legacy.delete()
+            return@synchronized saved
+        }
+        if (!legacy.isFile) return@synchronized null
+        val old = runCatching { JSONObject(legacy.readText()).optString(SESSION) }.getOrNull()?.takeIf(String::isNotBlank)
+            ?: return@synchronized null
+        if (runCatching { vault.put(SESSION, old) }.isSuccess) legacy.delete()
+        old
+    }
 
-    override fun signedIn(context: Context): Boolean = authFile(context).isFile
+    override fun signedIn(context: Context): Boolean = authFile(context).isFile || vault(context).has(SESSION)
 
     /** Humble's sign-in page, returning to the library; the session cookie it leaves is the sign-in. */
     override fun signIn(context: Context): StoreSignIn = StoreSignIn.WebPage(
         url = "${HumbleApi.SITE}/login?goto=%2Fhome%2Flibrary",
         isReturnPage = { address -> isReturnPage(address) },
         codeInUrl = { null },
-        codeInCookie = HumbleApi.SESSION_COOKIE,
+        codeInCookie = StoreSignIn.WebPage.ALL_COOKIES,
     )
 
     override suspend fun completeSignIn(context: Context, secret: String): Result<String?> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            // The session is checked before it is kept: a cookie that does not read the orders is no sign-in.
-            HumbleApi.orderKeys(secret)
-            AtomicWrite.text(authFile(context), JSONObject().put("session", secret).toString())
+            // Check the signed-in library before keeping the session.
+            val session = HumbleApi.selectSession(secret) ?: error("Humble did not return a signed-in session.")
+            HumbleApi.validateSession(session)
+            synchronized(sessionLock) {
+                vault(context).put(SESSION, session)
+                authFile(context).delete()
+            }
         }.getOrElse { return@withContext Result.failure(it) }
         StoreSyncs.run(context, this@HumbleStore).onFailure { Timber.tag(TAG).w(it, "First Humble library read failed") }
         Result.success(null)
@@ -75,27 +96,42 @@ class HumbleStore : StoreLibrary {
 
     override suspend fun signOut(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            authFile(context).delete()
-            // Installed games stay listed: their folders are the person's.
-            write(context, read(context).filter { it.installPath.isNotBlank() })
+            synchronized(sessionLock) {
+                clearSession(context)
+                // Installed games stay listed: their folders are the person's.
+                write(context, read(context).filter { it.installPath.isNotBlank() })
+            }
         }
+    }
+
+    private fun clearSession(context: Context) = synchronized(sessionLock) {
+        val legacy = authFile(context)
+        check(!legacy.exists() || legacy.delete()) { "Could not remove the old Humble session." }
+        vault(context).remove(SESSION)
     }
 
     /** One row of the kept library: the product, and where and from which file it is installed. */
     internal data class Row(val product: HumbleApi.Product, val installPath: String = "", val installedMd5: String = "", val installed: Boolean = false)
 
     override suspend fun sync(context: Context): Result<Int> = withContext(Dispatchers.IO) {
+        val activeSession = runCatchingCancellable { session(context) ?: error("Not signed in to Humble") }
+            .getOrElse { return@withContext Result.failure(it) }
         runCatchingCancellable {
-            val session = session(context) ?: error("Not signed in to Humble")
-            val answers = HumbleApi.orders(session, HumbleApi.orderKeys(session))
-            val products = answers.flatMap(HumbleApi::parseProducts).distinctBy { it.id }
-            val known = read(context).associateBy { it.product.id }
-            val rows = products.map { product -> known[product.id]?.copy(product = product) ?: Row(product) }
-            // A game installed here that the account no longer lists stays, as with every store.
-            val kept = known.values.filter { it.installed && products.none { p -> p.id == it.product.id } }
-            write(context, rows + kept)
-            rows.size
-        }.also { result -> result.exceptionOrNull()?.let { if (it is HumbleApi.SignedOut) authFile(context).delete() } }
+            val products = HumbleApi.products(activeSession).distinctBy { it.id }
+            synchronized(sessionLock) {
+                check(session(context) == activeSession) { "The Humble sign-in changed during sync. Sync again for the current account." }
+                val known = read(context).associateBy { it.product.id }
+                val rows = products.map { product -> known[product.id]?.copy(product = product) ?: Row(product) }
+                // A game installed here that the account no longer lists stays, as with every store.
+                val kept = known.values.filter { it.installed && products.none { p -> p.id == it.product.id } }
+                write(context, rows + kept)
+                rows.size
+            }
+        }.also { result ->
+            if (result.exceptionOrNull() is HumbleApi.SignedOut) runCatching {
+                synchronized(sessionLock) { if (session(context) == activeSession) clearSession(context) }
+            }
+        }
     }
 
     override suspend fun games(context: Context): List<StoreGame> = withContext(Dispatchers.IO) {
@@ -117,9 +153,10 @@ class HumbleStore : StoreLibrary {
         val row = withContext(Dispatchers.IO) { read(context).firstOrNull { it.product.id == gameId } } ?: error("Humble no longer lists this game")
         progress.report(-1f, "Asking Humble for the files")
         // A download link is signed and short-lived: the order is read again for a fresh one.
-        val fresh = withContext(Dispatchers.IO) { HumbleApi.parseProducts(HumbleApi.order(session, row.product.gameKey)) }
-            .firstOrNull { it.id == gameId } ?: row.product
+        val fresh = withContext(Dispatchers.IO) { HumbleApi.productForInstall(session, row.product.gameKey, gameId) }
+            ?: error("Humble no longer lists this download.")
         val download = HumbleApi.choose(fresh.downloads) ?: error("Humble has no Windows or Linux build of ${row.product.title}")
+        check(download.url.startsWith("https://")) { "Humble did not provide a signed download link. Open the game in your Humble library to download it." }
         val installDir = File(row.installPath.ifBlank { StoreFiles.freshFolder(root, row.product.title, "humble-$gameId").absolutePath })
         // Recorded before the download, so a Cancel knows which folder is the unfinished one.
         update(context, gameId) { it.copy(product = fresh, installPath = installDir.absolutePath) }
@@ -160,10 +197,11 @@ class HumbleStore : StoreLibrary {
         updateState(row.installedMd5, HumbleApi.choose(row.product.downloads)?.md5)?.let { StoreUpdateCheck(it) }
     }
 
-    override fun changeStamp(context: Context): Long = StoreFiles.stamp(listOf(authFile(context), libraryFile(context)))
+    override fun changeStamp(context: Context): Long =
+        31 * StoreFiles.stamp(listOf(libraryFile(context))) + if (signedIn(context)) 1 else 0
 
     @Synchronized
-    private fun update(context: Context, gameId: String, change: (Row) -> Row) {
+    private fun update(context: Context, gameId: String, change: (Row) -> Row) = synchronized(sessionLock) {
         write(context, read(context).map { if (it.product.id == gameId) change(it) else it })
     }
 
@@ -176,11 +214,15 @@ class HumbleStore : StoreLibrary {
 
     internal companion object {
         private const val TAG = "HumbleStore"
+        private const val SESSION = "session"
 
         /** Whether [address] is Humble's library page, where its sign-in returns. */
         fun isReturnPage(address: String): Boolean = runCatching {
             val parsed = Uri.parse(address)
-            parsed.host.equals("www.humblebundle.com", ignoreCase = true) && parsed.path.orEmpty().startsWith("/home/library")
+            val path = parsed.path.orEmpty()
+            parsed.scheme.equals("https", ignoreCase = true) &&
+                parsed.host.equals("www.humblebundle.com", ignoreCase = true) &&
+                (path == "/home/library" || path.startsWith("/home/library/"))
         }.getOrDefault(false)
 
         /** A different MD5 from the one installed is a newer file; unknown when either is missing. Pure. */

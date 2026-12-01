@@ -1,5 +1,6 @@
 package dev.droidtop.shell.gamepad
 
+import dev.droidtop.library.hasGamePage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -20,10 +21,6 @@ import dev.droidtop.library.scraper.isPcOrEngineGame
 import dev.droidtop.shell.gamepad.input.GatePadInThisDialog
 import dev.droidtop.shell.gamepad.input.HideSystemBarsInThisDialog
 import dev.droidtop.shell.gamepad.pc.PcGameStandalone
-
-/** Every kind with a shared game page can open it from Mobile and Desktop too (docs/SPEC.md 7j). */
-fun hasGamePage(entry: LibraryEntry): Boolean = entry.isPcOrEngineGame ||
-    entry.kind == LibraryEntryKind.CONSOLE_ROM || entry.kind == LibraryEntryKind.NATIVE_ANDROID_APP
 
 /**
  * A game's page outside the Gaming shell, the one Gaming opens (docs/SPEC.md 7j "Places in every mode",

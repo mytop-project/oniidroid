@@ -211,14 +211,21 @@ object PluginViews {
                 val replaced = result.values["view"]?.let { text -> runCatching { PluginView.parse(JSONObject(text), messages) }.getOrNull() }
                 // A download's own outcome ("Added <file>") says more than the plugin's message from before it ran (#558).
                 val said = result.values["summary"] ?: result.values["message"]
-                val message = if (result.ok) said ?: "Done" else "${record.manifest.label}: ${SourceFailures.plain(result.error)}"
+                val failure = if (result.ok) null else SourceFailures.plain(result.error)
+                val message = if (failure == null) said ?: "Done" else "${record.manifest.label}: $failure"
                 val notice = if (result.ok) {
                     // The plugin's own notice when it sent one; otherwise droidtop's (#521 item 9), so a finished job always
                     // says so on the page that started it, with the plugin's sentence when it gave one.
                     result.values["notice"]?.let { text -> runCatching { PluginViewCall.replyNotice(JSONObject().put("notice", JSONObject(text)), messages) }.getOrNull() }
                         ?: finishedNotice(said)
                 } else {
-                    PluginViewCall.errorNotice(PluginReply.error(PluginErrorCode.FAILED, result.error ?: "failed"), emptySet(), failedTitle(record, PluginErrorCode.FAILED), messages)
+                    val code = when (failure) {
+                        SourceFailures.SIGN_IN, SourceFailures.NEEDS_SIGN_IN -> PluginErrorCode.SIGN_IN_REQUIRED
+                        SourceFailures.NEEDS_BROWSER_CHECK -> PluginErrorCode.BROWSER_CHECK_REQUIRED
+                        SourceFailures.SLOW_DOWN -> PluginErrorCode.RATE_LIMITED
+                        else -> PluginErrorCode.FAILED
+                    }
+                    PluginViewCall.errorNotice(PluginReply.error(code, result.error ?: "failed"), emptySet(), failedTitle(record, code), messages)
                 }
                 ActionOutcome(message, replaced, refetch = replaced == null, notice = notice, failed = !result.ok)
             }
@@ -468,7 +475,7 @@ private class PluginPage(
         val keep = keepChosen
         keepChosen = false
         // Asked again each time it is drawn, like a denied page: the person may allow it on the Permissions page and come back.
-        refusedOne = refused != null
+        refusedOne = !reply.ok && reply.code == PluginErrorCode.PERMISSION_DENIED && reply.permission != null
         // An error naming a permission the plugin declared is about that grant, not the whole point.
         denied = !reply.ok && reply.code == PluginErrorCode.PERMISSION_DENIED && reply.permission == null
         errorReply = if (reply.ok) null else reply

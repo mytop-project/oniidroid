@@ -45,15 +45,19 @@
  *   line warns the person.
  */
 #include <jni.h>
+#include <android/log.h>
 #include <errno.h>
+#include <inttypes.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
 #include "sbx.h"
+#include "sbx_contract.h"
 
 static int installed = 0;
 static char report[240];
@@ -91,13 +95,27 @@ Java_dev_droidtop_pluginhost_PluginSyscallFilter_nativeInstall(JNIEnv *env, jcla
         snprintf(report, sizeof(report), "error: droidtop did not hand over its file broker");
         return (*env)->NewStringUTF(env, report);
     }
+    int contained = claims != NULL;
+    if (contained && file_limit > 0) {
+        // A descriptor write bypasses the broker. Enforce the per-file limit before plugin code can run.
+        rlim_t capped = (rlim_t) file_limit;
+        if (capped == RLIM_INFINITY || (uint64_t) capped != (uint64_t) file_limit) {
+            close(broker_fd);
+            return (*env)->NewStringUTF(env, "error: file-size limit is out of range");
+        }
+        struct rlimit limit = {capped, capped};
+        if (setrlimit(RLIMIT_FSIZE, &limit) != 0 || signal(SIGXFSZ, SIG_IGN) == SIG_ERR) {
+            snprintf(report, sizeof(report), "error: file-size limit could not be applied (%s)", strerror(errno));
+            close(broker_fd);
+            return (*env)->NewStringUTF(env, report);
+        }
+    }
     const char *opens[SBX_OWN_OPENS_MAX];
     jstring open_refs[SBX_OWN_OPENS_MAX];
     const char *claimed[SBX_CLAIMS_MAX];
     jstring claim_refs[SBX_CLAIMS_MAX];
     unsigned open_count = take_strings(env, own_opens, opens, open_refs, SBX_OWN_OPENS_MAX);
     unsigned claim_count = take_strings(env, claims, claimed, claim_refs, SBX_CLAIMS_MAX);
-    int contained = claims != NULL;
     /*
      * The network hole: an open process makes its own internet sockets; an isolated one may create none, so the broker
      * makes, connects and accepts them under droidtop's identity (docs/plugin-api.md 5.6, the sandbox's
@@ -115,22 +133,25 @@ Java_dev_droidtop_pluginhost_PluginSyscallFilter_nativeInstall(JNIEnv *env, jcla
         .claim_count = claim_count,
     };
     if (!contained) prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
-    if (contained && file_limit > 0) {
-        /*
-         * A contained plugin's writes on a file it holds never reach the broker, so no one file may pass its whole
-         * quota (docs/plugin-api.md 5.3): such a write gets EFBIG, with SIGXFSZ ignored rather than killing the process.
-         * An open process keeps no limit: it may write shared storage it was granted (a sync engine's large files).
-         */
-        signal(SIGXFSZ, SIG_IGN);
-        struct rlimit limit = {(rlim_t) file_limit, (rlim_t) file_limit};
-        setrlimit(RLIMIT_FSIZE, &limit);
-    }
-    int result = sbx_lockdown(broker_fd, &options);
+    struct sbx_requirements requirements = {
+        .size = sizeof(requirements),
+        .required = SBX_G_EXEC_NONE | SBX_G_SIGNALS_SELF | SBX_G_NOT_LEARNING,
+        .forbidden = SBX_R_UID_SOCKETS | (inet ? 0 : SBX_R_NETWORK_ANY),
+    };
+    if (!contained) requirements.required |= SBX_G_FS_MEDIATED;
+    if (brokered_net) requirements.required |= SBX_G_NET_FILTERED;
+    struct sbx_report confinement = {.size = sizeof(confinement)};
+    int result = sbx_lockdown_checked(broker_fd, &options, &requirements, &confinement);
     release_strings(env, opens, open_refs, open_count);
     release_strings(env, claimed, claim_refs, claim_count);
     if (result != 0) {
         close(broker_fd);
+        __android_log_print(ANDROID_LOG_WARN, "DroidtopFibrewall",
+                            "Plugin lockdown refused: result=%d stage=%" PRIu32
+                            " unavailable=0x%" PRIx64 " blocked=0x%" PRIx64,
+                            result, confinement.stage, confinement.unavailable, confinement.blocking);
         if (result == -EBUSY) snprintf(report, sizeof(report), "error: a thread could not take the filter");
+        else if (confinement.reason[0]) snprintf(report, sizeof(report), "error: %s", confinement.reason);
         else snprintf(report, sizeof(report), "error: the sandbox lockdown was refused (%s)", strerror(-result));
         return (*env)->NewStringUTF(env, report);
     }

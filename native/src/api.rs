@@ -383,6 +383,8 @@ fn located(mut v: Value, s: &Session) -> Value {
     v["computer"] = json!(s.name);
     v["endpoints"] = json!(s.endpoints);
     v["path"] = json!(s.path.name());
+    v["supports_remote_play"] = json!(s.features.iter().any(|f| f == "launch")
+        && s.features.iter().any(|f| f == "stream"));
     if let Some(disco) = &s.disco {
         v["disco"] = json!(disco);
     }

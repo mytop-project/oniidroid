@@ -193,6 +193,9 @@ interface GameLinksDao {
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun putSourceLink(row: SourceLinkEntity)
 
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun putSourceLinkIfAbsent(row: SourceLinkEntity): Long
+
     @Query("DELETE FROM source_links WHERE id = :id AND source = :source")
     suspend fun deleteSourceLink(id: String, source: String)
 
@@ -202,13 +205,13 @@ interface GameLinksDao {
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun putAnswer(row: SourceAnswerEntity)
 
-    @Query("SELECT DISTINCT source, external_id FROM source_links")
+    @Query("SELECT DISTINCT source, external_id FROM source_links WHERE external_id != ''")
     suspend fun linkedKeys(): List<LinkedKey>
 
     @Query("SELECT * FROM source_answers")
     suspend fun allAnswers(): List<SourceAnswerEntity>
 
-    @Query("SELECT id FROM source_links WHERE source = :source AND external_id = :externalId")
+    @Query("SELECT id FROM source_links WHERE source = :source AND external_id = :externalId AND external_id != ''")
     suspend fun idsLinkedTo(source: String, externalId: String): List<String>
 
     /** A record nothing links any more is not worth an answer kept. */
@@ -238,6 +241,13 @@ interface GameLinksDao {
     @Transaction
     suspend fun setSourceLink(ids: Collection<String>, source: String, externalId: String?) {
         for (id in ids) if (externalId == null) deleteSourceLink(id, source) else putSourceLink(SourceLinkEntity(id, source, externalId))
+        pruneAnswers()
+    }
+
+    @Transaction
+    suspend fun unlinkSource(ids: Collection<String>, source: String) {
+        // A blank external ID reserves this source for the person's next manual choice.
+        for (id in ids) putSourceLink(SourceLinkEntity(id, source, ""))
         pruneAnswers()
     }
 
@@ -390,7 +400,7 @@ class RoomGameLinksStore(context: Context) : GameLinksStore {
     override suspend fun getAll(ids: Collection<String>): Map<String, GameLinks> {
         if (ids.isEmpty()) return emptyMap()
         val rows = ids.chunked(MAX_IDS_PER_QUERY).flatMap { dao.getLinks(it) }.associateBy { it.id }
-        val links = ids.chunked(MAX_IDS_PER_QUERY).flatMap { dao.getSourceLinks(it) }
+        val links = ids.chunked(MAX_IDS_PER_QUERY).flatMap { dao.getSourceLinks(it) }.filter { it.externalId.isNotEmpty() }
         val storeIds = ids.chunked(MAX_IDS_PER_QUERY).flatMap { dao.getStoreIds(it) }
             .groupBy({ it.gameId }, { "${it.kind}:${it.value}" })
         if (rows.isEmpty() && links.isEmpty() && storeIds.isEmpty()) return emptyMap()
@@ -414,6 +424,11 @@ class RoomGameLinksStore(context: Context) : GameLinksStore {
 
     override suspend fun setSourceLink(ids: Collection<String>, source: String, externalId: String?) =
         dao.setSourceLink(ids, source, externalId)
+
+    override suspend fun unlinkSource(ids: Collection<String>, source: String) = dao.unlinkSource(ids, source)
+
+    suspend fun linkSourceIfAbsent(id: String, source: String, externalId: String): Boolean =
+        externalId.isNotBlank() && dao.putSourceLinkIfAbsent(SourceLinkEntity(id, source, externalId)) != -1L
 
     override suspend fun setSameAs(ids: Collection<String>, storeKey: String?) = dao.setSameAs(ids, storeKey)
 

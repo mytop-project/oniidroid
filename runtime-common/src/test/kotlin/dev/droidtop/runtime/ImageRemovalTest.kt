@@ -1,5 +1,6 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineRequest
 import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

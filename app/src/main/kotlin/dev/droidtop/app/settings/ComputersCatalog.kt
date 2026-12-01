@@ -116,7 +116,11 @@ object ComputersCatalog {
                 ),
             )
             if (computers.isNotEmpty()) {
-                add(CatalogGroup(id = "computers_paired", title = "Computers", items = computers.map { computerRow(it) }))
+                val nameCounts = computers.groupingBy { it.nameForComparison }.eachCount()
+                val rows = computers.map { computer ->
+                    computerRow(computer, nameCounts.getValue(computer.nameForComparison) > 1)
+                }
+                add(CatalogGroup(id = "computers_paired", title = "Computers", items = rows))
             }
             // Handhelds paired with this one (mytop-project/tracker#556): nothing syncs with them by itself, plugins do.
             if (handhelds.isNotEmpty()) {
@@ -256,10 +260,14 @@ object ComputersCatalog {
         return went + away + (computer.endpoints.takeIf { it.isNotEmpty() && computer.disco != null && Computers.rendezvousOn(context) }?.let { e -> "; it is also tried at ${e.joinToString(", ") { it.removePrefix("wg:") }}" } ?: "")
     }
 
-    private fun computerRow(computer: Computer) = NestedScreenItem(
+    private fun computerRow(computer: Computer, sharedName: Boolean) = NestedScreenItem(
         id = "computer_${computer.id.take(16)}",
         title = computer.name,
-        subtitle = computer.lastLine ?: "Not synced yet",
+        subtitle = if (sharedName) {
+            listOfNotNull("Device ${computer.shortIdentity}", computer.addresses.firstOrNull()).joinToString(" · ")
+        } else {
+            computer.lastLine ?: "Not synced yet"
+        },
         inline = computerScreen(computer.id),
         icon = CatalogIcon.DESKTOP,
     )

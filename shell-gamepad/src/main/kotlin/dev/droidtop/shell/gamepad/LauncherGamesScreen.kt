@@ -1,5 +1,6 @@
 package dev.droidtop.shell.gamepad
 
+import dev.droidtop.library.hasGamePage
 import dev.droidtop.library.settings.words
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.shell.gamepad.input.GatePadInThisDialog

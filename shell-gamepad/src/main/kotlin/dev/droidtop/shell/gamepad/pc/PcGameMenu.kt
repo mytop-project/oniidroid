@@ -702,7 +702,7 @@ private fun PcGameMenuSheet(
     }
     val streamRows = streamFrom.map { (pc, streamKey) ->
         ActionRow(
-            dev.droidtop.library.computers.ComputerLaunch.streamTitle(pc),
+            dev.droidtop.library.computers.ComputerLaunch.streamTitle(pc, streamFrom),
             "Starts it on ${pc.name} and shows it here, with its sound and your controls",
             onSelect = {
                 scope.launch {
@@ -875,7 +875,7 @@ private fun PcGameMenuSheet(
                         ActionRow(
                             if (updateSources.size > 1) "Check ${source.label} now" else "Check for an update now",
                             it.answer?.takeIf { a -> a.checkedAtEpochMs > 0 }
-                                ?.let { a -> "Last checked " + dev.droidtop.library.format.ValueFormat.ago(System.currentTimeMillis(), a.checkedAtEpochMs).replaceFirstChar { c -> c.lowercase() } }
+                                ?.let { a -> "Last check attempt " + dev.droidtop.library.format.ValueFormat.ago(System.currentTimeMillis(), a.checkedAtEpochMs).replaceFirstChar { c -> c.lowercase() } }
                                 ?: "Not checked yet",
                             onSelect = {
                                 scope.launch {

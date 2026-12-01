@@ -41,8 +41,12 @@ data class Computer(
     val kind: String = Computers.KIND_COMPUTER,
     /** Its certificate's fingerprint as pinned at pairing (droidtop-agent docs/DESIGN.md section 3), null for a pairing from before. */
     val fingerprint: String? = null,
+    /** Latest authenticated hello, or null until a session reports its capabilities. */
+    val supportsRemotePlay: Boolean? = null,
 ) {
     val handheld: Boolean get() = kind == Computers.KIND_HANDHELD
+    val nameForComparison: String get() = name.trim().lowercase()
+    val shortIdentity: String get() = id.take(12).chunked(4).joinToString(" ")
 }
 
 /**
@@ -109,11 +113,15 @@ object Computers {
      */
     fun anyKnown(): Boolean = cache?.any { !it.handheld } == true
 
+    /** The last known capability, from memory only for a game page. */
+    fun supportsRemotePlay(id: String): Boolean? = cache?.firstOrNull { it.id == id }?.supportsRemotePlay
+
     @Synchronized
     fun put(context: Context, computer: Computer): Computer {
         val current = devices(context)
         val previous = current.firstOrNull { it.id == computer.id && it.kind == computer.kind }
         val paired = if (previous == null) computer else computer.copy(
+            addresses = (computer.addresses + previous.addresses).distinct().take(MAX_ADDRESSES),
             showGames = previous.showGames,
             showApps = previous.showApps,
         )
@@ -239,6 +247,7 @@ object Computers {
                 disco = disco ?: c.disco,
                 lastPath = path ?: c.lastPath,
                 lastPathMs = if (path != null) System.currentTimeMillis() else c.lastPathMs,
+                supportsRemotePlay = reply.opt("supports_remote_play") as? Boolean ?: c.supportsRemotePlay,
             )
         }
         movedTo?.let { moved(context, computer.id, it) }
@@ -271,6 +280,7 @@ object Computers {
         .put("showApps", c.showApps)
         .put("kind", c.kind)
         .put("fingerprint", c.fingerprint ?: JSONObject.NULL)
+        .put("supportsRemotePlay", c.supportsRemotePlay ?: JSONObject.NULL)
 
     private fun fromJson(o: JSONObject): Computer? {
         val id = o.optString("id").takeIf { ID.matches(it) } ?: return null
@@ -291,6 +301,7 @@ object Computers {
             showApps = o.optBoolean("showApps"),
             kind = if (o.optString("kind") == KIND_HANDHELD) KIND_HANDHELD else KIND_COMPUTER,
             fingerprint = text("fingerprint"),
+            supportsRemotePlay = o.opt("supportsRemotePlay") as? Boolean,
         )
     }
 

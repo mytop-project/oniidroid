@@ -4,6 +4,7 @@ import android.content.Context
 import dev.droidtop.pluginhost.DownloadResolver
 import dev.droidtop.pluginhost.PluginRecord
 import dev.droidtop.pluginhost.PluginStore
+import dev.droidtop.pluginhost.SourceFailures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -47,7 +48,13 @@ object AcquireQueue {
             callArgs = JSONObject(args[ARG_CALL] ?: "{}"),
             onStatus = {},
         )
-        if (!result.ok) throw IllegalStateException(result.error ?: "${record.manifest.label} could not get it")
+        if (!result.ok) {
+            val message = when (val reason = SourceFailures.plain(result.error)) {
+                SourceFailures.SIGN_IN, SourceFailures.NEEDS_BROWSER_CHECK, SourceFailures.SLOW_DOWN -> reason
+                else -> result.error ?: "${record.manifest.label} could not get it"
+            }
+            throw IllegalStateException(message)
+        }
         return result.values["message"] ?: result.values["summary"] ?: "Added from ${record.manifest.label}"
     }
 }

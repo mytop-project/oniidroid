@@ -1,0 +1,282 @@
+package dev.droidtop.shell.gamepad.hosted
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.droidtop.shell.gamepad.currentShellWindow
+import dev.droidtop.shell.gamepad.input.GamepadAction
+import dev.droidtop.shell.gamepad.input.GatePadInThisDialog
+import dev.droidtop.shell.gamepad.input.HideSystemBarsInThisDialog
+import dev.droidtop.shell.gamepad.input.HintBinding
+import dev.droidtop.shell.gamepad.input.HintRow
+import dev.droidtop.shell.gamepad.input.PadPress
+import dev.droidtop.shell.gamepad.keepInView
+import dev.droidtop.shell.gamepad.LocalShellWindow
+import dev.droidtop.shell.gamepad.menuMove
+import dev.droidtop.shell.gamepad.MenuPanel
+import dev.droidtop.shell.gamepad.MenuRow
+import dev.droidtop.shell.gamepad.MenuSectionLabel
+import dev.droidtop.shell.gamepad.MenuTokens
+import dev.droidtop.shell.gamepad.ShellDialog
+
+private val HOSTED_SHEET_WIDTH = 520.dp
+
+/**
+ * One row of a [HostedListSheet]. [section] is the heading it sits under: a row whose section differs
+ * from the one before it starts a new group. [onToggle] is X on the pad (a pin), [onDetail] is Y on the
+ * pad; a long press on a finger takes [onDetail], else [onToggle].
+ */
+class HostedRow(
+    val key: String,
+    val title: String,
+    val onSelect: () -> Unit,
+    val subtitle: String? = null,
+    val value: String? = null,
+    val section: String? = null,
+    val leading: (@Composable () -> Unit)? = null,
+    val onToggle: (() -> Unit)? = null,
+    val onDetail: (() -> Unit)? = null,
+)
+
+/**
+ * Where a [HostedListSheet]'s cursor stands, for a caller that takes the sheet away and brings it back (a
+ * menu opened from a row is the only window shown, and closing it returns to the same row, mytop-project/tracker#371).
+ */
+class HostedCursor {
+    var index: Int = 0
+    internal var rowKey: String? = null
+}
+
+/**
+ * Text from a hardware keyboard press without Ctrl, Alt, or Meta. Hosted lists accept letters and digits.
+ * Search can also accept punctuation and symbols. Space remains reserved for the pad mapping.
+ */
+@JvmOverloads
+fun typedText(event: android.view.KeyEvent, allowPunctuation: Boolean = false): String? {
+    if (event.action != android.view.KeyEvent.ACTION_DOWN) return null
+    if (!event.isFromSource(android.view.InputDevice.SOURCE_KEYBOARD) || event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD)) return null
+    if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return null
+    val ch = event.unicodeChar
+    if (ch <= 0 || (ch and android.view.KeyCharacterMap.COMBINING_ACCENT) != 0) return null
+    val printable = Character.isLetterOrDigit(ch) ||
+        (allowPunctuation && event.isPrintingKey && !Character.isSpaceChar(ch) && !Character.isISOControl(ch))
+    return if (printable && Character.isValidCodePoint(ch)) String(Character.toChars(ch)) else null
+}
+
+private sealed interface HostedItem {
+    data class Header(val text: String, val firstRowKey: String) : HostedItem
+    data class Entry(val index: Int, val row: HostedRow) : HostedItem
+}
+
+/** The rows with a heading before each new section, and the position of every row in that flat list. Pure. */
+private fun flatten(rows: List<HostedRow>): Pair<List<HostedItem>, IntArray> {
+    val items = ArrayList<HostedItem>(rows.size + 8)
+    val at = IntArray(rows.size)
+    var last: String? = null
+    rows.forEachIndexed { i, row ->
+        val section = row.section
+        if (section != null && section != last) items.add(HostedItem.Header(section, row.key))
+        last = section
+        at[i] = items.size
+        items.add(HostedItem.Entry(i, row))
+    }
+    return items to at
+}
+
+/**
+ * Where Left or Right takes the cursor at [from] in a list whose rows are in [sections] (each row's section, in
+ * order): the first row of the previous or next section ([forward]); at the first or last section it stays. Left
+ * inside a section first goes to that section's own first row, as a shelf's Left does. Pure.
+ */
+internal fun sectionJump(sections: List<String?>, from: Int, forward: Boolean): Int {
+    if (sections.isEmpty()) return 0
+    val at = from.coerceIn(0, sections.size - 1)
+    val starts = sections.indices.filter { it == 0 || sections[it] != sections[it - 1] }
+    val own = starts.last { it <= at }
+    return if (forward) {
+        starts.firstOrNull { it > at } ?: at
+    } else if (at > own) {
+        own
+    } else {
+        starts.lastOrNull { it < own } ?: at
+    }
+}
+
+/**
+ * A list sheet the pad drives the way it drives every Gaming menu (docs/SPEC.md 6e): Up and Down step the
+ * cursor and stop at the ends, Left and Right jump between sections when the list has them ([sectionJump]; the
+ * Start menu's Pinned, Recent and All, gap review 2026-10-17), A takes [HostedRow.onSelect], X [HostedRow.onToggle], Y [HostedRow.onDetail],
+ * B closes, Start closes too (the button that opened it). It is a window of its own (a Dialog), so the
+ * one input pipeline runs inside it; the rows are [MenuRow]s under the window's sliding focus ring; the
+ * list is lazy and keeps the cursor on screen, so a library of hundreds costs what is on show.
+ * Every row is also a tap target, and the hint row at the foot is the touch route to the same presses.
+ *
+ * The sheet does not close itself when a row is taken: the caller's [HostedRow.onSelect] decides (a
+ * Start-menu launch closes it, a toggle leaves it open). [onExtraPad] sees the presses the sheet does not
+ * use, for a caller's extra button; name it in [extraBindings] so the hint row promises it.
+ */
+@Composable
+fun HostedListSheet(
+    title: String,
+    rows: List<HostedRow>,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    emptyText: String = "Nothing here yet.",
+    selectLabel: String = "Open",
+    toggleLabel: String = "Pin",
+    detailLabel: String = "Options",
+    onExtraPad: (PadPress) -> Boolean = { false },
+    extraBindings: List<HintBinding> = emptyList(),
+    cursor: HostedCursor = remember { HostedCursor() },
+    onTyped: ((String) -> Unit)? = null,
+    // A shorter row than Gaming's [MenuTokens.RowMinHeight] for a dense list (Desktop's Start menu); null keeps it.
+    rowMinHeight: androidx.compose.ui.unit.Dp? = null,
+) {
+    val window = currentShellWindow()
+    val currentRows by rememberUpdatedState(rows)
+    var lastIndex by remember(cursor) { mutableIntStateOf(cursor.index) }
+    var rowKey by remember(cursor) { mutableStateOf(cursor.rowKey ?: rows.getOrNull(cursor.index)?.key) }
+    val selected = rows.indexOfFirst { it.key == rowKey }.takeIf { it >= 0 }
+        ?: lastIndex.coerceIn(0, maxOf(0, rows.lastIndex))
+    val selectedKey = rows.getOrNull(selected)?.key
+    val currentSelected by rememberUpdatedState(selected)
+    fun select(index: Int) {
+        val key = currentRows.getOrNull(index)?.key ?: return
+        lastIndex = index
+        rowKey = key
+        cursor.index = index
+        cursor.rowKey = key
+    }
+    LaunchedEffect(cursor, selected, selectedKey) {
+        if (selectedKey != null) {
+            cursor.index = selected
+            cursor.rowKey = selectedKey
+            lastIndex = selected
+            rowKey = selectedKey
+        }
+    }
+    var repeating by remember { mutableStateOf(false) }
+    val flat = remember(rows) { flatten(rows) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(selected, flat) {
+        if (rows.isEmpty()) return@LaunchedEffect
+        val target = if (selected == 0) 0 else flat.second[selected.coerceIn(0, rows.size - 1)]
+        listState.keepInView(target, animate = !repeating)
+    }
+    val hints = remember(selectLabel, toggleLabel, detailLabel, extraBindings) {
+        listOf(
+            HintBinding(GamepadAction.A, selectLabel) { currentRows.isNotEmpty() },
+            HintBinding(GamepadAction.X, toggleLabel) { currentRows.getOrNull(currentSelected)?.onToggle != null },
+            HintBinding(GamepadAction.Y, detailLabel) { currentRows.getOrNull(currentSelected)?.onDetail != null },
+        ) + extraBindings + HintBinding(GamepadAction.B, "Close")
+    }
+    CompositionLocalProvider(LocalShellWindow provides window) {
+        // The platform's default dialog width (440dp on the emulator rig) would cap the sheet below its own width.
+        ShellDialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            GatePadInThisDialog()
+            // Desktop is immersive (mytop-project/tracker#555 D4): a sheet that let its own window show the bars made the
+            // desktop under it resize as it opened and closed, unlike the Quick Menu's frame, which already hid them.
+            HideSystemBarsInThisDialog()
+            MenuPanel(
+                // Wide enough for A, X, Y and B on one line (rig emulator-5560, 2026-10-09: at 440dp "B Close"
+                // ran off the edge); a narrower window wraps them (TouchHintBar).
+                modifier = modifier.width(window.panelWidth(HOSTED_SHEET_WIDTH)).onPreviewKeyEvent { event ->
+                    val typed = onTyped
+                    val text = if (typed == null) null else typedText(event.nativeKeyEvent)
+                    if (typed != null && text != null) {
+                        typed(text)
+                        true
+                    } else {
+                        false
+                    }
+                },
+                focusLabel = title,
+                title = title,
+                // The sheet draws the hint row itself, inside the panel.
+                hints = emptyList(),
+                onPad = { press ->
+                    repeating = press.repeat
+                    when (press.action) {
+                        GamepadAction.UP, GamepadAction.DOWN -> select(menuMove(selected, rows.size, press))
+                        // Section jumps only where there are sections; otherwise the caller may use Left and Right.
+                        GamepadAction.LEFT, GamepadAction.RIGHT ->
+                            if (currentRows.mapTo(HashSet()) { it.section }.size > 1) {
+                                select(sectionJump(currentRows.map { it.section }, selected, forward = press.action == GamepadAction.RIGHT))
+                            } else {
+                                onExtraPad(press)
+                            }
+                        GamepadAction.A -> currentRows.getOrNull(selected)?.onSelect?.invoke()
+                        GamepadAction.X -> currentRows.getOrNull(selected)?.onToggle?.invoke()
+                        GamepadAction.Y -> currentRows.getOrNull(selected)?.onDetail?.invoke()
+                        GamepadAction.B, GamepadAction.START -> onClose()
+                        else -> onExtraPad(press)
+                    }
+                    true
+                },
+            ) {
+                if (rows.isEmpty()) {
+                    Text(emptyText, color = MenuTokens.OnSurfaceMuted, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = (window.heightDp * 0.6f).dp),
+                        verticalArrangement = Arrangement.spacedBy(MenuTokens.RowSpacing),
+                    ) {
+                        items(
+                            flat.first,
+                            key = { item ->
+                                when (item) {
+                                    is HostedItem.Header -> "h:" + item.firstRowKey
+                                    is HostedItem.Entry -> "r:" + item.row.key
+                                }
+                            },
+                        ) { item ->
+                            when (item) {
+                                is HostedItem.Header -> MenuSectionLabel(item.text)
+                                is HostedItem.Entry -> MenuRow(
+                                    title = item.row.title,
+                                    subtitle = item.row.subtitle,
+                                    value = item.row.value,
+                                    selected = item.index == selected,
+                                    onClick = {
+                                        select(item.index)
+                                        item.row.onSelect()
+                                    },
+                                    onLongClick = item.row.onDetail ?: item.row.onToggle,
+                                    ownScrollKeeping = true,
+                                    leading = item.row.leading,
+                                    minHeight = rowMinHeight,
+                                )
+                            }
+                        }
+                    }
+                }
+                HintRow(
+                    bindings = hints,
+                    background = Color.Transparent,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}

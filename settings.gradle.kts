@@ -119,6 +119,7 @@ include(":input-mapping")
 // apps, Wine profiles, and Linux containers are equally first-class entries — this is the
 // layer a future launcher shell (:shell-gamepad) will read from.
 include(":library-core")
+include(":game-runner-model")
 
 // The PC stores droidtop runs itself (docs/SPEC.md 7g, "Stores"): Epic, GOG,
 // Amazon Games and itch.io, lifted out of GameNative behind

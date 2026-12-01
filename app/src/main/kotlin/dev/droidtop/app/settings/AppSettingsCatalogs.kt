@@ -1230,6 +1230,7 @@ object AppSettingsCatalogs {
             id = "accounts_droidtop_browser",
             title = dev.droidtop.library.integrations.BrowserInstall.LABEL,
             subtitle = "Shows sites' sign-in and check pages on a current browser engine",
+            searchAliases = listOf("Browser check", "Cloudflare", "GeckoView"),
             value = when {
                 installed == null -> "Install"
                 inUse -> installed

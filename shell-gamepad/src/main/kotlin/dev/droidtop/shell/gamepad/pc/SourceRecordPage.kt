@@ -72,6 +72,8 @@ import dev.droidtop.shell.gamepad.theme.UiSound
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import dev.droidtop.shell.gamepad.ShellDialog
 
@@ -97,13 +99,12 @@ internal suspend fun getDownload(
     gameName: String,
     newest: LibraryEntry,
     say: (String) -> Unit,
-    // False while droidtop tries mirrors in turn (getBest): a link that starts nothing goes to the next mirror, not to
-    // the source's own page.
+    // False in a ranked mirror sequence, which already prepared the providers and owns the page fallback.
     pageFallback: Boolean = true,
 ): String {
     val externalId = record.externalId
     // TorBox's hosts known before any page opens, so a mirror it serves goes to it (mytop-project/tracker#638).
-    primeDebrid()
+    if (pageFallback) primeDebrid()
     // The game's own page on the source's site, opened in droidtop's web view when droidtop's own requests are turned
     // away: the web view passes the site's browser check itself (it is the browser), and the person picks the mirror
     // there, as on the site; droidtop takes the download the page starts (mytop-project/tracker#600, #599). Cloudflare
@@ -184,15 +185,18 @@ internal suspend fun getBest(
     hostOrder: List<String>,
     say: (String) -> Unit,
 ): String {
+    val systems = DownloadPick.systemsFor(newest)
+    if (!DownloadPick.offers(record.downloads, systems)) {
+        return "${source.label} lists no compatible build for automatic download. Choose a mirror below."
+    }
     primeDebrid()
     val candidates = DownloadPick.candidates(
         record.downloads,
-        systems = DownloadPick.systemsFor(newest),
+        systems = systems,
         steamCopy = DownloadPick.isSteamCopy(newest),
         order = hostOrder,
         served = ::servedHere,
     )
-    if (candidates.isEmpty()) return "${source.label} lists no build for this system, so pick a link below"
     return tryInTurn(library, source, record, candidates, gameName, newest, say)
 }
 
@@ -240,11 +244,13 @@ private suspend fun tryInTurn(
     say: (String) -> Unit,
 ): String {
     for ((index, candidate) in candidates.withIndex()) {
+        currentCoroutineContext().ensureActive()
         say(if (index == 0) "Trying ${candidate.host}" else "${candidates[index - 1].host} started nothing. Trying ${candidate.host}")
         val outcome = getDownload(library, source, record, candidate, gameName, newest, say, pageFallback = false)
         // A mirror the source could not get (its job failed: "no PIXELDRAIN link now") gives way too (mytop-project/tracker#862).
         if (!DownloadPick.startedNothing(outcome)) return outcome
     }
+    currentCoroutineContext().ensureActive()
     val page = record.url?.takeIf { it.startsWith("https://") } ?: return "No mirror started a download (${candidates.size} tried)"
     say("No mirror started a download (${candidates.size} tried). Pick one on ${source.label}'s page")
     return library.openUpdateLink(source.key, record.externalId, page, null, record.version, gameName, newest) { status -> say(status) }
@@ -266,6 +272,7 @@ internal fun recordRows(
     tab: RecordTab,
     picked: String? = null,
     steamCopy: Boolean? = null,
+    updateSystems: List<String> = emptyList(),
     formatDate: (Long) -> String,
 ): List<RecordRow> = when (tab) {
     RecordTab.OVERVIEW -> listOfNotNull(
@@ -273,7 +280,7 @@ internal fun recordRows(
         record.status?.let { RecordRow("Status", it) },
     ) + controlRows(record) + RecordRow("About", subtitle = record.overview ?: "The source gives no description")
     RecordTab.CHANGELOG -> listOf(RecordRow("Changelog", subtitle = record.changelog ?: "The source gives no changelog"))
-    RecordTab.DOWNLOADS -> downloadRows(record, picked, steamCopy)
+    RecordTab.DOWNLOADS -> downloadRows(record, picked, steamCopy, updateSystems)
     RecordTab.INFO -> listOfNotNull(
         record.version?.let { RecordRow("Version", it) },
         record.developer?.let { RecordRow("Developer", it) },
@@ -371,7 +378,8 @@ internal fun SourceRecordPage(
         record?.let { r ->
             val signIn = signInRow(source.label, r, signedOut)
                 .takeIf { tab == RecordTab.DOWNLOADS && !needsCheck }?.let(::accountProgress)
-            check + retry + listOfNotNull(signIn) + recordRows(r, tab, picked, DownloadPick.isSteamCopy(newest)) { ms -> dateFormat.format(Date(ms)) }
+            check + retry + listOfNotNull(signIn) +
+                recordRows(r, tab, picked, DownloadPick.isSteamCopy(newest), DownloadPick.systemsFor(newest)) { ms -> dateFormat.format(Date(ms)) }
         }
             ?: if (answer != null) {
                 val signIn = signInRow(source.label, null, signedOut)

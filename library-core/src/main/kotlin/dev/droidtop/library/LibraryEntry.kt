@@ -1599,7 +1599,7 @@ class Library(
      * why the ask failed, or null.
      */
     suspend fun linkSource(ids: Collection<String>, source: String, externalId: String?): String? = withContext(Dispatchers.IO) {
-        links.setSourceLink(ids, source, externalId)
+        if (externalId == null) links.unlinkSource(ids, source) else links.setSourceLink(ids, source, externalId)
         changedFactIds += ids
         val outcome = externalId?.let { updates.round(only = SourceKey(source, it)) }
         changedFactIds += outcome?.changedIds.orEmpty()

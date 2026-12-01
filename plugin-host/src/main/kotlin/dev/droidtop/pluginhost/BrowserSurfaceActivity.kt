@@ -49,6 +49,7 @@ class BrowserSurfaceActivity : Activity() {
     private lateinit var surfaceView: SurfaceView
     private lateinit var location: TextView
     private lateinit var downloadStatus: TextView
+    private lateinit var pageError: TextView
     private var pageGeneration = 0L
     private var downloadOfferSequence = 0L
     private lateinit var loading: ProgressBar
@@ -91,7 +92,7 @@ class BrowserSurfaceActivity : Activity() {
             visibility = View.GONE
         }
         surfaceView = SurfaceView(this).apply { setZOrderOnTop(true) }
-        val pageError = TextView(this).apply {
+        pageError = TextView(this).apply {
             maxLines = 4
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -158,12 +159,12 @@ class BrowserSurfaceActivity : Activity() {
                         refreshLoadingIndicator()
                         refreshBackButton()
                         val reason = event.message?.takeIf { it.isNotBlank() }
-                        pageError.visibility = View.VISIBLE
                         pageError.text = if (reason == null) {
                             getString(R.string.browser_page_load_failed)
                         } else {
                             getString(R.string.browser_surface_error_recovery, reason)
                         }
+                        pageError.visibility = View.VISIBLE
                     }
                 }
             }
@@ -292,14 +293,15 @@ class BrowserSurfaceActivity : Activity() {
             scope.launch {
                 val p = provider ?: return@launch
                 val runtime = binding?.runtime?.asBinder()
+                val showDownloadStatus = session?.browse == false
                 val offerPage = pageGeneration
                 val offerSequence = ++downloadOfferSequence
-                if (!isFinishing && !isDestroyed && bodyCapable && metadata != null && runtime != null) {
+                if (showDownloadStatus && !isFinishing && !isDestroyed && bodyCapable && metadata != null && runtime != null) {
                     downloadStatus.setText(R.string.browser_download_offer_pending)
                     downloadStatus.visibility = View.VISIBLE
                 }
                 val accepted = try {
-                    !isFinishing && !isDestroyed && bodyCapable && metadata != null && runtime != null &&
+                    showDownloadStatus && !isFinishing && !isDestroyed && bodyCapable && metadata != null && runtime != null &&
                         withContext(Dispatchers.IO) {
                             WebViewProviders.bodyOffer(this@BrowserSurfaceActivity, token!!, offerId, SurfaceBodyTransport(p, runtime), metadata)
                         }
@@ -311,13 +313,13 @@ class BrowserSurfaceActivity : Activity() {
                 }
                 try {
                     remote { p.offerResult(token, offerId, accepted) }
-                    if (offerPage == pageGeneration && offerSequence == downloadOfferSequence &&
+                    if (showDownloadStatus && offerPage == pageGeneration && offerSequence == downloadOfferSequence &&
                         !isFinishing && !isDestroyed
                     ) {
-                        downloadStatus.visibility = View.VISIBLE
                         downloadStatus.setText(
                             if (accepted) R.string.browser_download_offer_accepted else R.string.browser_download_offer_rejected,
                         )
+                        downloadStatus.visibility = View.VISIBLE
                     }
                 }
                 catch (_: TimeoutCancellationException) { failed() }
@@ -399,6 +401,7 @@ class BrowserSurfaceActivity : Activity() {
         val navigation = CompletableDeferred<Unit>()
         backNavigation = navigation
         backInFlight = true
+        pageError.visibility = View.GONE
         refreshBackButton()
         refreshLoadingIndicator()
         scope.launch {
@@ -407,7 +410,8 @@ class BrowserSurfaceActivity : Activity() {
                 // The Binder reply can arrive before Gecko commits the history change.
                 val navigated = withTimeoutOrNull(BACK_NAVIGATION_WAIT_MS) { navigation.await() }
                 if (navigated == null && !isFinishing && !isDestroyed) {
-                    dev.droidtop.library.settings.Notices.flash(getString(R.string.browser_surface_back_pending), context = applicationContext)
+                    pageError.setText(R.string.browser_surface_back_pending)
+                    pageError.visibility = View.VISIBLE
                 }
             }
             catch (_: TimeoutCancellationException) { failed() }
@@ -427,19 +431,18 @@ class BrowserSurfaceActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::surfaceView.isInitialized) {
-            queueResize(surfaceView.width, surfaceView.height, newConfig.densityDpi)
-        }
+        if (isFinishing || isDestroyed || !::surfaceView.isInitialized) return
+        queueResize(surfaceView.width, surfaceView.height, newConfig.densityDpi)
         if (Build.VERSION.SDK_INT >= 33) embeddedSurface?.let { surface ->
             val config = Configuration(newConfig)
             scope.launch {
+                if (isFinishing || isDestroyed || embeddedSurface !== surface) return@launch
                 try { remote { surface.notifyConfigurationChanged(config) } }
                 catch (_: TimeoutCancellationException) { failed() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { failed() }
             }
         }
-        if (::surfaceView.isInitialized) queueResize(surfaceView.width, surfaceView.height, newConfig.densityDpi)
     }
 
     private fun end() {
@@ -466,6 +469,8 @@ class BrowserSurfaceActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // Retire callback work before unbinding or closing its channels.
+        scope.cancel()
         session?.let { asked ->
             if (asked.activity === this) {
                 asked.activity = null
@@ -483,7 +488,6 @@ class BrowserSurfaceActivity : Activity() {
         embeddedSurface = null
         events.close()
         sizes.close()
-        scope.cancel()
         super.onDestroy()
     }
 
@@ -497,9 +501,10 @@ class BrowserSurfaceActivity : Activity() {
         }
         private val sessions = ConcurrentHashMap<String, Session>()
         private val executor = ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64), { task -> Thread(task, "browser-surface").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
-        // Closing a session must not wait behind its own stalled requests.
+        // Keep cleanup separate from ordinary requests and let another
+        // session close even if one provider stops responding to close.
         private val closeExecutor = ThreadPoolExecutor(
-            1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(64),
+            2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(64),
             { task -> Thread(task, "browser-surface-close").apply { isDaemon = true } },
             ThreadPoolExecutor.AbortPolicy(),
         ).apply { allowCoreThreadTimeOut(true) }

@@ -860,6 +860,13 @@ object DownloadJobs {
     /** The checkpoint once every byte is in the file: a restart then goes on to the post step and never downloads again. */
     private const val FETCHED = "fetched"
 
+    /** Retained single-file downloads can reuse a complete file when it will be checked against its SHA-256. */
+    internal fun retryCheckpoint(args: Map<String, String>, checkpoint: String?): String? =
+        checkpoint?.takeIf {
+            it == FETCHED && args[ARG_POST]?.let { post -> post in keptPosts } == true && args[ARG_SHA256] != null &&
+                args[ARG_RESOLVE] == null && args[ARG_SWARM] == null && args[ARG_MORE] == null
+        }
+
     /** The resolver a resolved download job names ([runResolved]). */
     private const val ARG_RESOLVE = "resolve"
 
@@ -905,6 +912,7 @@ object DownloadJobs {
         val known = jobId?.let { resolvedHere[it] } ?: kept?.takeIf { inner == FETCHED }
         val download = known ?: run {
             kept?.let { runCatching { cancelDownload(context, it, inner) } }
+            if (kept != null && hasBrowserBody(kept)) error(BrowserBodyOffers.RESTART_REQUIRED)
             val stage = DownloadStage { percent, line -> report(percent, line, null) }
             val summary = try {
                 withContext(stage) { resolver.resolve(context, args, stage) }

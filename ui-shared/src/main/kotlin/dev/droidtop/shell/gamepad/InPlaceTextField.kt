@@ -22,6 +22,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -76,7 +79,14 @@ fun InPlaceTextField(
     }
     BackHandler { finish() }
     Column(modifier.fillMaxWidth()) {
-        title?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MenuTokens.OnSurfaceMuted) }
+        title?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelLarge,
+                color = MenuTokens.OnSurfaceMuted,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        }
         Box(
             modifier = Modifier
                 .padding(top = if (title != null) 4.dp else 0.dp)
@@ -87,7 +97,13 @@ fun InPlaceTextField(
                 .padding(12.dp),
         ) {
             if (text.text.isEmpty()) {
-                Text(hint, color = MenuTokens.Placeholder, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                Text(
+                    hint,
+                    color = MenuTokens.Placeholder,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
             BasicTextField(
                 value = text,
@@ -107,6 +123,7 @@ fun InPlaceTextField(
                 cursorBrush = SolidColor(MenuTokens.Accent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics { contentDescription = title ?: hint }
                     .focusRequester(focus)
                     .onFocusChanged { state ->
                         if (state.isFocused) hadFocus = true else if (hadFocus) finish()

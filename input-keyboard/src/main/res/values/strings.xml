@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!--
 /*
 **
@@ -680,26 +680,29 @@
     <string name="english_ime_debug_settings" translatable="false">Debug settings</string>
     <string name="prefs_debug_mode" translatable="false">Debug Mode</string>
     <string name="main_setup_configure_imes">Enable keyboard</string>
+    <string name="main_setup_heading">Keyboard setup</string>
+    <string name="main_version_label">Version %1$s</string>
     <string name="main_setup_status_disabled">Enable this keyboard in Android settings to get started.</string>
-    <string name="main_setup_status_enabled">This keyboard is enabled. Select it as your input method to try it.</string>
-    <string name="main_setup_status_ready">This keyboard is selected. Type in the test field to try it.</string>
+    <string name="main_setup_status_enabled">The keyboard is enabled. Tap Set input method and select Hacker Keyboard.</string>
+    <string name="main_setup_status_ready">The keyboard is ready. Try typing below.</string>
     <string name="main_setup_set_ime">Set input method</string>
     <string name="main_setup_get_dicts">More</string>
     <string name="main_setup_input_lang">Input languages</string>
     <string name="main_setup_settings">Settings</string>
     <string name="main_setup_test">Test</string>
+    <string name="main_setup_settings_unavailable">Android couldn’t open the keyboard settings. Open Settings and search for keyboard to enable it.</string>
+    <string name="main_setup_picker_unavailable">Android couldn’t open the keyboard picker. Use Android’s keyboard switcher while typing in another app, then return here to try it.</string>
     <string name="main_setup_practice_label">Practice typing</string>
+    <string name="main_setup_clear_practice">Clear sample text</string>
     <string name="main_setup_practice_hint">Type a sample here</string>
     <string name="main_body"><Data>
       <![CDATA["
-        <h2>Enabling Hacker's Keyboard</h2>
-        
-        <p><i>Hacker's Keyboard</i> provides a new Android input method. It is <b>disabled by default</b>, and for security reasons Android doesn't allow programs to change input method settings. Please follow the following steps to activate it.<p>
+        <p>Android asks you to enable and select the keyboard before it can be used.</p>
         
         <h3>Add the keyboard to the system's input method list:</h3>
         <blockquote>
           <p>&#8226; Open the system input settings configuration by pressing the <b>Enable Keyboard</b> button above.</p>
-          <p>&#8226; Find <i>Hacker's Keyboard</i> in the input method list, tap the checkmark to switch it on.</p>
+          <p>&#8226; Find <i>Hacker's Keyboard</i> in the input method list and turn it on.</p>
           <p>&#8226; Acknowledge the warning shown by the system. The system always shows this message when enabling a third-party input method.</p>
           <p>&#8226; Press the <i>Back</i> button to return to this page.</p>
         </blockquote>
@@ -707,7 +710,7 @@
         <h3>Choose the currently active input method:</h3>
         <blockquote>
           <p>&#8226; Press the <b>Set input method</b> button above.</p>
-          <p>&#8226; Select <i>Hacker's Keyboard</i> from the list.</p>
+          <p>&#8226; Select <i>Hacker's Keyboard</i> from the list, then try the typing field above.</p>
         </blockquote>
 
         <h3>Optional: Select input languages:</h3>

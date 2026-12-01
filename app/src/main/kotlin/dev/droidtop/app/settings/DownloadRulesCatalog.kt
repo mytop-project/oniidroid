@@ -49,6 +49,7 @@ object DownloadRulesCatalog {
                         id = "download_rules_network_rule",
                         title = "Download over",
                         subtitle = "Which networks downloads may use",
+                        searchAliases = listOf("Wi-Fi only", "WiFi only", "Cellular downloads", "Metered downloads", "Mobile data"),
                         options = NetworkRule.values().map { ChoiceOption(it.key, it.label) },
                         current = s.network.key,
                         onSelect = { ctx, value ->

@@ -1,0 +1,271 @@
+#!/bin/sh
+set -eu
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    printf '%s\n' 'Mytop needs a Linux user login with XDG_RUNTIME_DIR set.' >&2
+    exit 1
+fi
+
+run_session() {
+    if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        exec "$@"
+    fi
+    # Give all desktop clients the same bus, even on a TTY without an
+    # inherited address. Only use a socket owned by the logged-in user.
+    if [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -O "$XDG_RUNTIME_DIR/bus" ]; then
+        bus_address=$(printf '%s' "$XDG_RUNTIME_DIR/bus" | LC_ALL=C sed \
+            -e 's/%/%25/g' -e 's/,/%2C/g' -e 's/;/%3B/g' -e 's/=/%3D/g' -e 's/ /%20/g')
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=$bus_address"
+        exec "$@"
+    fi
+    if command -v dbus-run-session >/dev/null 2>&1; then
+        exec dbus-run-session -- "$@"
+    fi
+    printf '%s\n' 'Mytop needs a user D-Bus session or dbus-run-session.' >&2
+    exit 1
+}
+
+supports_windowcast() {
+    "$1" --help 2>/dev/null | grep -Fq -- 'droidtop-agent share-granted-window --listen'
+}
+
+case "${1:-}" in
+    --lxqt)
+        if ! command -v startlxqtwayland >/dev/null 2>&1; then
+            printf '%s\n' 'Install the LXQt Wayland session to use this desktop.' >&2
+            exit 1
+        fi
+        run_session startlxqtwayland
+        ;;
+    --native|--native-lxqt)
+        desktop_mode=$1
+        direct_backend=false
+        case "${WLR_BACKENDS:-}" in
+            ''|drm|libinput,drm|drm,libinput) direct_backend=true ;;
+        esac
+        if [ "$desktop_mode" = --native-lxqt ]; then
+            if ! "$direct_backend"; then
+                printf '%s\n' 'Start the native LXQt preview with a direct Linux display backend.' >&2
+                exit 1
+            fi
+            if [ -n "${WAYLAND_DISPLAY:-}${WAYLAND_SOCKET:-}${DISPLAY:-}" ]; then
+                printf '%s\n' 'Start the native LXQt preview from the display manager or a Linux TTY.' >&2
+                exit 1
+            fi
+        fi
+        for dependency in mytop-compositor swaylock; do
+            if ! command -v "$dependency" >/dev/null 2>&1; then
+                printf 'The native Mytop session needs %s.\n' "$dependency" >&2
+                exit 1
+            fi
+        done
+        compositor_help=$(mytop-compositor --help 2>&1 || :)
+        if [ "$desktop_mode" = --native-lxqt ] &&
+            ! printf '%s\n' "$compositor_help" | grep -Fq -- '[--desktop-session PATH]'; then
+            printf '%s\n' 'Update mytop-compositor to use the native LXQt session.' >&2
+            exit 1
+        fi
+        if [ "$desktop_mode" = --native-lxqt ] && terminal=$(command -v qterminal); then
+            :
+        elif ! terminal=$(command -v foot); then
+            printf '%s\n' 'Install Foot or, for the LXQt preview, QTerminal.' >&2
+            exit 1
+        fi
+        export XDG_CURRENT_DESKTOP=Mytop
+        export XDG_SESSION_DESKTOP=mytop-native
+        export XDG_SESSION_TYPE=wayland
+        set -- mytop-compositor --locker "$(command -v swaylock)" --terminal "$terminal"
+        idle_lock=${MYTOP_NATIVE_IDLE_LOCK_SECONDS:-0}
+        if [ "$idle_lock" != 0 ]; then
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--idle-lock SECONDS]'; then
+                set -- "$@" --idle-lock "$idle_lock"
+            else
+                printf '%s\n' 'Update mytop-compositor to use the configured automatic lock timeout.' >&2
+                exit 1
+            fi
+        fi
+        if [ "$desktop_mode" = --native-lxqt ] && launcher=$(command -v lxqt-runner); then
+            set -- "$@" --launcher "$launcher"
+        elif launcher=$(command -v fuzzel); then
+            set -- "$@" --launcher "$launcher"
+        elif [ "$desktop_mode" = --native ]; then
+            printf '%s\n' 'The native Mytop session needs fuzzel.' >&2
+            exit 1
+        else
+            printf '%s\n' 'Install LXQt Runner or Fuzzel to use Super+D. Applications can still open from the LXQt panel.' >&2
+        fi
+        if [ -n "${MYTOP_NATIVE_OUTPUT_SCALE:-}" ]; then
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--output-scale FACTOR]'; then
+                set -- "$@" --output-scale "$MYTOP_NATIVE_OUTPUT_SCALE"
+            else
+                printf '%s\n' 'Update mytop-compositor to use MYTOP_NATIVE_OUTPUT_SCALE.' >&2
+            fi
+        fi
+        if [ -n "${MYTOP_NATIVE_TOUCH_OUTPUT:-}" ]; then
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--touch-output NAME]'; then
+                set -- "$@" --touch-output "$MYTOP_NATIVE_TOUCH_OUTPUT"
+            else
+                printf '%s\n' 'Update mytop-compositor to use MYTOP_NATIVE_TOUCH_OUTPUT.' >&2
+            fi
+        fi
+        if [ -n "${MYTOP_NATIVE_CAPTURE_CLIENT:-}${MYTOP_WINDOWCAST_LISTEN:-}${MYTOP_WINDOWCAST_STATE:-}" ]; then
+            capture_client="@MYTOP_SESSION_DATADIR@/mytop-windowcast"
+            if ! printf '%s\n' "$compositor_help" | grep -Fq -- '[--capture-client PATH]'; then
+                printf '%s\n' 'This Mytop compositor does not support window sharing. Starting the desktop without it.' >&2
+            elif [ -n "${MYTOP_NATIVE_CAPTURE_CLIENT:-}" ]; then
+                if [ "${MYTOP_NATIVE_CAPTURE_CLIENT#/}" != "$MYTOP_NATIVE_CAPTURE_CLIENT" ] &&
+                    [ -f "$MYTOP_NATIVE_CAPTURE_CLIENT" ] && [ -x "$MYTOP_NATIVE_CAPTURE_CLIENT" ]; then
+                    set -- "$@" --capture-client "$MYTOP_NATIVE_CAPTURE_CLIENT"
+                else
+                    printf '%s\n' 'Set MYTOP_NATIVE_CAPTURE_CLIENT to an absolute executable path. Starting without window sharing.' >&2
+                fi
+            elif [ -z "${MYTOP_WINDOWCAST_LISTEN:-}" ] || [ -z "${MYTOP_WINDOWCAST_STATE:-}" ]; then
+                printf '%s\n' 'Set both MYTOP_WINDOWCAST_LISTEN and MYTOP_WINDOWCAST_STATE to enable window sharing.' >&2
+            elif [ ! -f "$capture_client" ] || [ ! -x "$capture_client" ]; then
+                printf 'The Windowcast launcher is missing or unusable at %s. Starting without window sharing.\n' "$capture_client" >&2
+            else
+                agent=$(command -v droidtop-agent || :)
+                user_agent=
+                case "${HOME:-}" in
+                    /*)
+                        if [ -f "$HOME/.local/bin/droidtop-agent" ] &&
+                            [ -x "$HOME/.local/bin/droidtop-agent" ]; then
+                            user_agent=$HOME/.local/bin/droidtop-agent
+                        fi
+                        ;;
+                esac
+                if [ "${MYTOP_WINDOWCAST_STATE#/}" = "$MYTOP_WINDOWCAST_STATE" ] ||
+                    [ ! -d "$MYTOP_WINDOWCAST_STATE" ] || [ ! -x "$MYTOP_WINDOWCAST_STATE" ]; then
+                    printf '%s\n' 'Set MYTOP_WINDOWCAST_STATE to an absolute directory the desktop user can access. Starting without window sharing.' >&2
+                elif [ -z "$agent$user_agent" ]; then
+                    printf '%s\n' 'Install Droidtop Agent to enable window sharing.' >&2
+                elif [ -n "$agent" ] && supports_windowcast "$agent"; then
+                    export MYTOP_WINDOWCAST_AGENT="$agent"
+                    set -- "$@" --capture-client "$capture_client"
+                elif [ -n "$user_agent" ] && [ "$user_agent" != "$agent" ] && supports_windowcast "$user_agent"; then
+                    export MYTOP_WINDOWCAST_AGENT="$user_agent"
+                    set -- "$@" --capture-client "$capture_client"
+                else
+                    printf '%s\n' 'This Droidtop Agent does not support compositor-granted window sharing. Starting without window sharing.' >&2
+                fi
+            fi
+        fi
+        case "${HOME:-}" in
+            /*)
+                if [ -d "$HOME" ] &&
+                    printf '%s\n' "$compositor_help" | grep -Fq -- '[--open-home PATH]' &&
+                    { opener=$(command -v xdg-open) ||
+                        { [ "$desktop_mode" = --native-lxqt ] && opener=$(command -v pcmanfm-qt); }; }; then
+                    set -- "$@" --open-home "$opener"
+                fi
+                ;;
+        esac
+        if [ "$desktop_mode" = --native-lxqt ]; then
+            if ! desktop_session=$(command -v lxqt-session); then
+                printf '%s\n' 'Install LXQt to use this desktop.' >&2
+                exit 1
+            fi
+            export XDG_CURRENT_DESKTOP=Mytop-LXQt:Mytop:LXQt:wlroots
+            export XDG_SESSION_DESKTOP=mytop-native-lxqt
+            export QT_QPA_PLATFORM=wayland
+            export QT_QPA_PLATFORMTHEME=lxqt
+            export QT_ACCESSIBILITY=1
+            export XDG_MENU_PREFIX=lxqt-
+            set -- "$@" --desktop-session "$desktop_session"
+            if ! printf '%s\n' "$compositor_help" | grep -Fq -- '[--session-menu PATH]'; then
+                printf '%s\n' 'This Mytop compositor may end the session immediately on Super+Shift+E. Use LXQt Log Out or update the compositor.' >&2
+            elif session_menu=$(command -v lxqt-leave); then
+                set -- "$@" --session-menu "$session_menu"
+            else
+                printf '%s\n' 'Install lxqt-leave to open the LXQt session menu with Super+Shift+E.' >&2
+            fi
+            panel_mask="@MYTOP_SESSION_DATADIR@/lxqt-managed-panel"
+            user_autostart=
+            case "${XDG_CONFIG_HOME:-}" in
+                /*) user_autostart=$XDG_CONFIG_HOME/autostart ;;
+                *)
+                    case "${HOME:-}" in
+                        /*) user_autostart=$HOME/.config/autostart ;;
+                    esac
+                    ;;
+            esac
+            if [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ] && ! panel=$(command -v lxqt-panel); then
+                printf '%s\n' 'Install lxqt-panel for the application menu, taskbar, and workspace controls. Starting LXQt without the panel.' >&2
+            elif [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ] &&
+                printf '%s\n' "$compositor_help" | grep -Fq -- '--shell-panel PATH' &&
+                [ -f "$panel_mask/autostart/lxqt-panel_wayland.desktop" ] && [ -r "$panel_mask/autostart/lxqt-panel_wayland.desktop" ] &&
+                [ -f "$panel_mask/autostart/lxqt-panel.desktop" ] && [ -r "$panel_mask/autostart/lxqt-panel.desktop" ]; then
+                if [ -n "$user_autostart" ] && {
+                    [ -e "$user_autostart/lxqt-panel_wayland.desktop" ] ||
+                    [ -L "$user_autostart/lxqt-panel_wayland.desktop" ] ||
+                    [ -e "$user_autostart/lxqt-panel.desktop" ] ||
+                    [ -L "$user_autostart/lxqt-panel.desktop" ];
+                }; then
+                    printf '%s\n' 'Leaving LXQt panel startup to your existing autostart preferences.' >&2
+                else
+                    export XDG_CONFIG_DIRS="$panel_mask:${XDG_CONFIG_DIRS:-/etc/xdg}"
+                    set -- "$@" --shell-panel "$panel"
+                fi
+            elif [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ]; then
+                printf '%s\n' 'Managed panel startup is unavailable. LXQt will use its normal autostart settings.' >&2
+            fi
+        elif [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ] && panel=$(command -v waybar); then
+            panel_assets=${MYTOP_SESSION_CONFIG:-@MYTOP_SESSION_DATADIR@}
+            case "$panel_assets" in
+                /*) ;;
+                *) panel_assets=$PWD/$panel_assets ;;
+            esac
+            if [ -f "$panel_assets/native-waybar.json" ] && [ -r "$panel_assets/native-waybar.json" ] &&
+                [ -f "$panel_assets/style.css" ] && [ -r "$panel_assets/style.css" ]; then
+                set -- "$@" --panel "$panel" --panel-config "$panel_assets/native-waybar.json" \
+                    --panel-style "$panel_assets/style.css"
+            else
+                printf '%s\n' 'Mytop could not read the native panel configuration. Starting without the panel.' >&2
+            fi
+        fi
+        # Only a direct login can publish this compositor to desktop services.
+        if "$direct_backend" &&
+            [ -z "${WAYLAND_DISPLAY:-}${WAYLAND_SOCKET:-}${DISPLAY:-}" ]; then
+            if activation_environment=$(command -v dbus-update-activation-environment) &&
+                printf '%s\n' "$compositor_help" | grep -Fq -- '[--activation-environment PATH]'; then
+                set -- "$@" --activation-environment "$activation_environment"
+            elif [ "$desktop_mode" = --native-lxqt ]; then
+                printf '%s\n' 'Install dbus-update-activation-environment and a current mytop-compositor to publish the display for desktop services.' >&2
+            fi
+            if [ "$desktop_mode" = --native ] && notifications=$(command -v mako) &&
+                printf '%s\n' "$compositor_help" | grep -Fq -- '[--notifications PATH]'; then
+                set -- "$@" --notifications "$notifications"
+            fi
+        fi
+        run_session "$@"
+        ;;
+    '') ;;
+    *)
+        printf '%s\n' 'Usage: mytop-session [--lxqt | --native | --native-lxqt]' >&2
+        exit 2
+        ;;
+esac
+
+for dependency in sway swaybg swaymsg swaynag waybar fuzzel foot mako swaylock swayidle dbus-update-activation-environment; do
+    if ! command -v "$dependency" >/dev/null 2>&1; then
+        printf 'Mytop needs %s. Install it before starting the session.\n' "$dependency" >&2
+        exit 1
+    fi
+done
+
+MYTOP_SESSION_CONFIG=${MYTOP_SESSION_CONFIG:-@MYTOP_SESSION_DATADIR@}
+for asset in sway.conf waybar.json style.css; do
+    if [ ! -r "$MYTOP_SESSION_CONFIG/$asset" ]; then
+        printf 'Mytop cannot read %s/%s.\n' "$MYTOP_SESSION_CONFIG" "$asset" >&2
+        exit 1
+    fi
+done
+
+export MYTOP_SESSION_CONFIG
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+# Portals resolve their compositor backend using the desktop name.
+export XDG_CURRENT_DESKTOP=sway
+export XDG_SESSION_DESKTOP=mytop
+export XDG_SESSION_TYPE=wayland
+
+run_session sway --config "$MYTOP_SESSION_CONFIG/sway.conf"

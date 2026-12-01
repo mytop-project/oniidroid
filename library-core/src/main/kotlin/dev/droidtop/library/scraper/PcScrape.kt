@@ -62,9 +62,23 @@ enum class PcScraperSource(val key: String, val label: String) {
 }
 
 object PcScraperSourcePrefs {
-    private const val KEY_SOURCE = "droidtop_pc_scraper_source"
+    const val KEY_SOURCE = "droidtop_pc_scraper_source"
 
-    private fun prefs(context: Context) = PrefsFile(context, "com.android.launcher3.prefs")
+    private fun prefs(context: Context) = PrefsFile(context, "droidtop_pc_scraper")
+
+    /** Copy an existing host's choice before any library screens or jobs use it. */
+    fun migrateChoice(context: Context, previous: PrefsFile) {
+        val current = prefs(context)
+        if (current.getString(KEY_SOURCE) == null) {
+            previous.getString(KEY_SOURCE)?.let { current.putString(KEY_SOURCE, it) }
+        }
+    }
+
+    fun restoreChoice(context: Context, key: String) {
+        if (PcScraperSource.entries.any { it.key == key } || pluginOf(key) != null) {
+            prefs(context).putString(KEY_SOURCE, key)
+        }
+    }
 
     fun get(context: Context): PcScraperSource = builtin(prefs(context).getString(KEY_SOURCE, null))
 
@@ -857,10 +871,12 @@ object PcScraper {
     private suspend fun linkFromPlugin(context: Context, entry: LibraryEntry, links: Map<String, String>, replace: Boolean = false) {
         if (links.isEmpty()) return
         val store = dev.droidtop.library.RoomGameLinksStore(context)
-        val have = store.getAll(listOf(entry.id))[entry.id]?.sources.orEmpty().associate { it.source to it.externalId }
         for ((key, id) in links) {
-            if (!replace && have[key] != null) continue
-            store.setSourceLink(listOf(entry.id), key, id)
+            if (replace) {
+                store.setSourceLink(listOf(entry.id), key, id)
+            } else if (!store.linkSourceIfAbsent(entry.id, key, id)) {
+                continue
+            }
             dev.droidtop.library.ScanLog.write("scrape: ${entry.title} [pc] linked to $key $id")
         }
     }

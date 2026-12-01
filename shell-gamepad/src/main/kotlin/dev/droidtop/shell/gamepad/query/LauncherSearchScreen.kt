@@ -1,6 +1,7 @@
 package dev.droidtop.shell.gamepad.query
 
-import android.graphics.Bitmap
+import dev.droidtop.ui.shared.LauncherSearchApp
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -24,18 +25,7 @@ import dev.droidtop.shell.gamepad.pc.kindBadgeOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * One installed app in the launcher's search results. The launcher owns the
- * app list (its model, its icons, its private space rules), so it hands
- * this screen only what a row needs: a name, the icon it already holds, and
- * what opening it does.
- */
-class LauncherSearchApp(
-    val key: String,
-    val title: String,
-    val icon: Bitmap?,
-    val open: () -> Unit,
-    /** The row's second line; null reads "App". An app shortcut names its app ("Shortcut · Maps"). */
+/** The row's second line; null reads "App". An app shortcut names its app ("Shortcut · Maps"). */
     val detail: String? = null,
 )
 
@@ -75,6 +65,7 @@ fun LauncherSearchScreen(
     // The providers the person left on (Settings > Search bar, mytop-project/tracker#704).
     calculator: Boolean = true,
     androidPages: Boolean = true,
+    appResultsKey: Any? = null,
 ) {
     CompositionLocalProvider(LocalShellWindow provides currentShellWindow()) {
         val context = LocalContext.current
@@ -112,7 +103,7 @@ fun LauncherSearchScreen(
             onDismiss = onDismiss,
             suggestions = suggestions,
             settingsRoot = settingsRoot,
-            localKey = playable to systemNames,
+            localKey = listOf(playable, systemNames, appResultsKey, calculator, androidPageLinks),
             switches = listOf(
                 SearchSwitch("Include hidden games", includeHidden) { includeHidden = !includeHidden },
                 SearchSwitch("Include free-to-play games not in your library", includeFree) { includeFree = !includeFree },

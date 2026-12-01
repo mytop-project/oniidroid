@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -477,6 +479,7 @@ fun CatalogNavigator(
     // B: a pushed screen pops; the pane's first level hands the pad back
     // to the column; the column (or a navigator without one) leaves.
     fun back() {
+        pendingFocusId = null
         EsDeNavigationSounds.play(UiSound.BACK)
         when {
             stack.size > 1 -> pop()
@@ -707,7 +710,7 @@ fun CatalogNavigator(
                 linked
             } else {
                 categories.indexOfFirst { cat ->
-                    rootGroups.orEmpty().any { group -> group.id in cat.groupIds && group.items.any { it.id == firstRow } }
+                    rootGroups.orEmpty().any { group -> group.id in cat.groupIds && group.allItems.any { it.id == firstRow } }
                 }
             }
             if (index >= 0) {
@@ -732,7 +735,7 @@ fun CatalogNavigator(
                 linked
             } else if (result.target.id == root.id) {
                 categories.indexOfFirst { cat ->
-                    rootGroups.orEmpty().any { group -> group.id in cat.groupIds && group.items.any { it.id == result.itemId } }
+                    rootGroups.orEmpty().any { group -> group.id in cat.groupIds && group.allItems.any { it.id == result.itemId } }
                 }
             } else {
                 -1
@@ -742,7 +745,19 @@ fun CatalogNavigator(
                 return
             }
         }
-        if (result.target != screen) {
+        if (!categoryMode && result.target.id != screen.id) {
+            if (stack.size == 1) scrollByDepth[0] = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            leavePushedScreens()
+            scrollByDepth.keys.removeAll { it > 0 }
+            val pages = result.trail.map { it.second }.ifEmpty {
+                listOf(result.target).filter { it.id != root.id }
+            }
+            pages.forEach { page ->
+                stack.add(page)
+                selectionByDepth[stack.lastIndex] = 0
+            }
+            refresh()
+        } else if (categoryMode && result.target.id != screen.id) {
             scrollByDepth[stack.lastIndex] = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
             stack.add(result.target)
             selectionByDepth[stack.lastIndex] = 0
@@ -860,15 +875,23 @@ fun CatalogNavigator(
     // search was opened FROM, that is immediately (rows already reflect
     // it); for a screen search just pushed, only once its own groups()
     // finish loading replace the placeholder empty list.
-    LaunchedEffect(rows, pendingFocusId) {
+    LaunchedEffect(rows, pendingFocusId, loadingPending, stripViews, stripIndex) {
         val id = pendingFocusId ?: return@LaunchedEffect
+        if (loadingPending) return@LaunchedEffect
         val index = rows.indexOfFirst { it.item.id == id }
         if (index >= 0) {
             setSelected(index)
             pendingFocusId = null
         } else {
+            val view = stripViews.indexOfFirst { group -> group.allItems.any { it.id == id } }
+            if (view >= 0 && view != stripIndex) {
+                stripIndex = view
+                return@LaunchedEffect
+            }
             // A search hit behind a group's Advanced row: open it, and the rows built next hold the hit.
-            groups.firstOrNull { group -> group.advanced.any { it.id == id } }?.let { openAdvanced = openAdvanced + it.id }
+            val advanced = groups.firstOrNull { group -> group.id !in openAdvanced && group.advanced.any { it.id == id } }
+            if (advanced != null) openAdvanced = openAdvanced + advanced.id
+            else pendingFocusId = null
         }
     }
 
@@ -2136,6 +2159,7 @@ private fun SettingsSearchOverlay(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(fieldFocus)
+                    .semantics { contentDescription = "Search settings" }
                     // B, or a keyboard's Escape, closes search from the
                     // field itself: BackHandler alone does not see key
                     // events a focused text field consumed, and the field
@@ -2162,14 +2186,18 @@ private fun SettingsSearchOverlay(
                     },
             )
             if (query.isNotEmpty()) {
-                Text(
-                    "Clear",
-                    color = MenuTokens.Accent,
-                    style = MaterialTheme.typography.labelLarge,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .padding(start = 12.dp)
-                        .padRow { onQueryChange("") },
-                )
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .padRow {
+                            onQueryChange("")
+                            fieldFocus.requestFocus()
+                        },
+                ) {
+                    Text("Clear", color = MenuTokens.Accent, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
         when {
@@ -2205,6 +2233,7 @@ private fun SettingsSearchOverlay(
                                 GamepadAction.UP, GamepadAction.DOWN ->
                                     selected = menuStep(selected, results.size, if (press.action == GamepadAction.UP) -1 else 1)
                                 GamepadAction.A -> results.getOrNull(selected)?.let(onPick)
+                                GamepadAction.B -> onClose()
                                 else -> return@onPad false
                             }
                             true

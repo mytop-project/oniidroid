@@ -581,6 +581,8 @@ internal fun LibrarySearchDialog(
     val coroutineScope = rememberCoroutineScope()
     var state by remember { mutableStateOf(UnifiedState.empty()) }
     var statusLine by remember { mutableStateOf<String?>(null) }
+    var approvedSourceLabel by remember(text) { mutableStateOf<String?>(null) }
+    var sourceApprovalInFlight by remember { mutableStateOf<String?>(null) }
     // Bumped to search again after the person fixed something (installed a runtime, approved a plugin).
     var searchTick by remember { mutableIntStateOf(0) }
     // The live sources are asked only on a press (owner, 2026-11-12, mytop-project/tracker#937); typing new text goes back
@@ -824,12 +826,15 @@ internal fun LibrarySearchDialog(
             }
             // The live sources, on a press (owner, 2026-11-12, mytop-project/tracker#937): what is above is the library and
             // each source's own index; this asks the sources that are on, over the network, and adds what they answer.
+            val onlineAction = if (text.isBlank()) words(R.string.gamepad_sources_featured_now)
+                else words(R.string.gamepad_search_the_sources_for, text.trim())
             if (!live) {
                 add(
                     SearchLine.Entry(
                         "search_sources",
-                        if (text.isBlank()) words(R.string.gamepad_sources_featured_now) else words(R.string.gamepad_search_the_sources_for, text.trim()),
+                        onlineAction,
                     ) {
+                        approvedSourceLabel = null
                         live = true
                         searchTick++
                     },
@@ -841,6 +846,24 @@ internal fun LibrarySearchDialog(
                     add(SearchLine.Note(if (text.isBlank()) "Nothing featured right now" else "No match"))
             }
             if (state.settled) {
+                fun allowSource(source: UnavailableSource) {
+                    if (sourceApprovalInFlight != null) return
+                    sourceApprovalInFlight = source.label
+                    coroutineScope.launch {
+                        try {
+                            if (AcquireContentSources.askSource(context, source)) {
+                                statusLine = null
+                                approvedSourceLabel = source.label.takeUnless { live }
+                                searchTick++
+                            } else {
+                                approvedSourceLabel = null
+                                statusLine = "${source.label} is still not allowed to get games"
+                            }
+                        } finally {
+                            sourceApprovalInFlight = null
+                        }
+                    }
+                }
                 // Sources that wait for the person: one row that opens the approval, not a line per plugin.
                 val waiting = state.unavailable.filter { it.waitingForApproval }
                 if (waiting.isNotEmpty()) {
@@ -855,10 +878,7 @@ internal fun LibrarySearchDialog(
                             if (ask == null) {
                                 openPlugin(waiting.singleOrNull()?.pluginId)
                             } else {
-                                coroutineScope.launch {
-                                    if (AcquireContentSources.askSource(context, ask)) searchTick++
-                                    else statusLine = "${ask.label} is still not allowed to get games"
-                                }
+                                allowSource(ask)
                             }
                         },
                     )
@@ -869,10 +889,7 @@ internal fun LibrarySearchDialog(
                     if (off.askable) {
                         add(
                             SearchLine.Entry("off:${off.pluginId}", words(R.string.gamepad_source_cant_get_games_yet, off.label), subtitle = words(R.string.gamepad_source_allow)) {
-                                coroutineScope.launch {
-                                    if (AcquireContentSources.askSource(context, off)) searchTick++
-                                    else statusLine = "${off.label} is still not allowed to get games"
-                                }
+                                allowSource(off)
                             },
                         )
                     } else {
@@ -978,10 +995,14 @@ internal fun LibrarySearchDialog(
                     add(SearchLine.Entry("no_source", line, subtitle = words(R.string.gamepad_open_plugins)) { openPlugin(null) })
                 }
             }
+            if (!live) approvedSourceLabel?.let { add(SearchLine.Note("$it is allowed. Select \"$onlineAction\" to look online.")) }
+            sourceApprovalInFlight?.let { add(SearchLine.Note("Waiting for approval for $it", busy = true)) }
             statusLine?.let { add(SearchLine.Note(it)) }
         }
     }
     val entries = lines.filterIsInstance<SearchLine.Stop>()
+    val firstResult = entries.firstOrNull { it.key.startsWith("row:") || it.key.startsWith("setting:") }
+        ?: entries.firstOrNull()
 
     if (activeCatalog == null) ShellDialog(
         // Back from the places of one game returns to the results, as B does.
@@ -1022,7 +1043,7 @@ internal fun LibrarySearchDialog(
                                 keyboardUp -> {
                                     keyboard?.hide()
                                     typing = false
-                                    entries.firstOrNull()?.let { focusKey = it.key }
+                                    focusKey = firstResult?.key
                                 }
                                 else -> onDismiss()
                             }
@@ -1086,7 +1107,7 @@ internal fun LibrarySearchDialog(
                 // worked (console, mytop-project/tracker#747). The rows take no focus (padRow), so the panel holds it.
                 .onPreviewKeyEvent { event ->
                     if (fieldFocused || focusKey != null || choosing != null) return@onPreviewKeyEvent false
-                    val typed = typedText(event.nativeKeyEvent) ?: return@onPreviewKeyEvent false
+                    val typed = typedText(event.nativeKeyEvent, allowPunctuation = true) ?: return@onPreviewKeyEvent false
                     val selection = field.selection
                     val updated = field.text.replaceRange(selection.min, selection.max, typed)
                     field = TextFieldValue(updated, selection = TextRange(selection.min + typed.length))
@@ -1129,7 +1150,7 @@ internal fun LibrarySearchDialog(
                     onSearch = {
                         keyboard?.hide()
                         typing = false
-                        entries.firstOrNull()?.let { focusKey = it.key }
+                        focusKey = firstResult?.key
                     },
                 ),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MenuTokens.OnSurface),

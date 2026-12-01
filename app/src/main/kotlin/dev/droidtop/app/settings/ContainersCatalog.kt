@@ -1,5 +1,7 @@
 package dev.droidtop.app.settings
 
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import dev.droidtop.runtime.FailureText
 import dev.droidtop.runtime.PlainFailure
 import dev.droidtop.runtime.systemstatus.SettingsLaunch
@@ -61,7 +63,6 @@ import dev.droidtop.runtime.ContainerProgram
 import dev.droidtop.runtime.EnvironmentMounts
 import dev.droidtop.runtime.ExportedApp
 import dev.droidtop.runtime.ExportedCommand
-import dev.droidtop.runtime.ExposedPort
 import dev.droidtop.runtime.ExtraMount
 import dev.droidtop.runtime.HomeChoice
 import dev.droidtop.runtime.ImageRunConfig
@@ -981,10 +982,10 @@ object ContainersCatalog {
                 id = "container_program_restart",
                 title = "Restart when it fails",
                 subtitle = "Waits longer after each failure",
-                current = withContext(Dispatchers.IO) { ContainerPrograms.restartPolicy(app, container.id) != ContainerProgram.RestartPolicy.No },
+                current = withContext(Dispatchers.IO) { ContainerPrograms.restartPolicy(app, container.id) != RestartPolicy.No },
                 onToggle = { _, on ->
                     withContext(Dispatchers.IO) {
-                        ContainerPrograms.setRestartPolicy(app, container.id, if (on) ContainerProgram.RestartPolicy.OnFailure() else ContainerProgram.RestartPolicy.No)
+                        ContainerPrograms.setRestartPolicy(app, container.id, if (on) RestartPolicy.OnFailure() else RestartPolicy.No)
                     }
                 },
             ),

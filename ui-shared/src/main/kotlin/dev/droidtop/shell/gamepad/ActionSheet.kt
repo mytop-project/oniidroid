@@ -3,6 +3,7 @@ package dev.droidtop.shell.gamepad
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -114,20 +115,37 @@ internal fun ActionSheetBody(
 ) {
     var focusIndex by focus
     val choices = rows.filter { it is ActionRow || it is ActionTextRow }
-    // The text row being typed in: while it is, the pad belongs to its field.
-    var typing by remember(rows) { mutableStateOf<ActionTextRow?>(null) }
+    val lastChoice = choices.lastIndex.coerceAtLeast(0)
+    val selectedIndex = focusIndex.coerceIn(0, lastChoice)
+    LaunchedEffect(focus, lastChoice) {
+        focusIndex = focusIndex.coerceIn(0, lastChoice)
+    }
+    // Rows may be rebuilt while the user is typing. Keep editing the same slot
+    // and field, but stop if that slot is replaced by a different choice.
+    var typing by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    val editingIndex = typing?.let { (index, title) ->
+        index.takeIf { (choices.getOrNull(it) as? ActionTextRow)?.title == title }
+    }
+    LaunchedEffect(typing, editingIndex) {
+        if (editingIndex == null) typing = null
+    }
+    val canChoose = when (val selected = choices.getOrNull(selectedIndex)) {
+        is ActionRow -> selected.onSelect != null
+        is ActionTextRow -> true
+        else -> false
+    }
     MenuPanel(
         modifier = modifier,
         focusLabel = focusLabel,
         title = title,
-        hints = ACTION_SHEET_HINTS,
+        hints = if (canChoose && editingIndex == null) ACTION_SHEET_HINTS else ACTION_SHEET_CLOSE_HINT,
         onPad = { press ->
-            if (typing != null) return@MenuPanel false
+            if (editingIndex != null) return@MenuPanel false
             when (press.action) {
-                GamepadAction.UP, GamepadAction.DOWN -> focusIndex = menuMove(focusIndex, choices.size, press)
-                GamepadAction.A -> when (val chosen = choices.getOrNull(focusIndex)) {
+                GamepadAction.UP, GamepadAction.DOWN -> focusIndex = menuMove(focusIndex.coerceIn(0, lastChoice), choices.size, press)
+                GamepadAction.A -> when (val chosen = choices.getOrNull(focusIndex.coerceIn(0, lastChoice))) {
                     is ActionRow -> chosen.onSelect?.invoke()
-                    is ActionTextRow -> typing = chosen
+                    is ActionTextRow -> typing = focusIndex.coerceIn(0, lastChoice) to chosen.title
                     else -> Unit
                 }
                 // The release of the same press cannot step out a second time; it belongs to this press (SPEC 6e).
@@ -146,7 +164,7 @@ internal fun ActionSheetBody(
                 is ActionNote -> Text(item.text, color = MenuTokens.Value, style = MaterialTheme.typography.bodySmall)
                 is ActionTextRow -> {
                     val index = rowIndex++
-                    if (typing === item) {
+                    if (editingIndex == index) {
                         InPlaceTextField(
                             initial = item.value,
                             hint = item.hint,
@@ -164,10 +182,10 @@ internal fun ActionSheetBody(
                             subtitle = item.detail?.ifBlank { null },
                             value = if (item.secret && item.value.isNotEmpty()) "••••" else item.value.ifBlank { item.hint },
                             placeholder = item.value.isBlank(),
-                            selected = index == focusIndex,
+                            selected = index == selectedIndex,
                             onClick = {
                                 focusIndex = index
-                                typing = item
+                                typing = index to item.title
                             },
                         )
                     }
@@ -178,13 +196,15 @@ internal fun ActionSheetBody(
                         title = item.title,
                         subtitle = item.detail?.ifBlank { null },
                         danger = item.danger,
-                        selected = index == focusIndex,
+                        selected = index == selectedIndex,
                         progress = item.progress,
                         progressLook = item.look,
                         switchOn = item.switchOn,
-                        onClick = {
-                            focusIndex = index
-                            item.onSelect?.invoke()
+                        onClick = item.onSelect?.let { select ->
+                            {
+                                focusIndex = index
+                                select()
+                            }
                         },
                     )
                 }
@@ -193,4 +213,5 @@ internal fun ActionSheetBody(
     }
 }
 
-private val ACTION_SHEET_HINTS = listOf(HintBinding(GamepadAction.A, "Choose"), HintBinding(GamepadAction.B, "Close"))
+private val ACTION_SHEET_CLOSE_HINT = listOf(HintBinding(GamepadAction.B, "Close"))
+private val ACTION_SHEET_HINTS = listOf(HintBinding(GamepadAction.A, "Choose")) + ACTION_SHEET_CLOSE_HINT

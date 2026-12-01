@@ -17,6 +17,7 @@
 package org.pocketworkstation.pckeyboard;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -25,8 +26,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.Html;
 import android.text.Spanned;
+import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
@@ -36,6 +39,10 @@ import android.widget.TextView;
 import android.widget.TextView.BufferType;
 
 public class Main extends Activity {
+    private static final String STATE_SETTINGS_UNAVAILABLE = "inputSettingsUnavailable";
+    private static final String STATE_PICKER_UNAVAILABLE = "inputPickerUnavailable";
+    private boolean inputSettingsUnavailable;
+    private boolean inputPickerUnavailable;
     private final ContentObserver keyboardSettings = new ContentObserver(new Handler(Looper.getMainLooper())) {
         @Override
         public void onChange(boolean selfChange) {
@@ -46,9 +53,14 @@ public class Main extends Activity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            inputSettingsUnavailable = savedInstanceState.getBoolean(STATE_SETTINGS_UNAVAILABLE);
+            inputPickerUnavailable = savedInstanceState.getBoolean(STATE_PICKER_UNAVAILABLE);
+        }
         setContentView(R.layout.main);
         String html = getString(R.string.main_body);
-        html += "<p><i>Version: " + getString(R.string.auto_version) + "</i></p>";
+        TextView version = findViewById(R.id.main_version);
+        version.setText(getString(R.string.main_version_label, getString(R.string.auto_version)));
         Spanned content = Html.fromHtml(html);
         TextView description = (TextView) findViewById(R.id.main_description);
         description.setMovementMethod(LinkMovementMethod.getInstance());
@@ -58,7 +70,18 @@ public class Main extends Activity {
         final Button setup1 = (Button) findViewById(R.id.main_setup_btn_configure_imes);
         setup1.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                startActivityForResult(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
+                try {
+                    startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+                    inputSettingsUnavailable = false;
+                } catch (ActivityNotFoundException | SecurityException error) {
+                    inputSettingsUnavailable = true;
+                    updateSetupStatus();
+                    try {
+                        startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    } catch (ActivityNotFoundException | SecurityException ignored) {
+                        // The setup status still tells the user what to open.
+                    }
+                }
             }
         });
 
@@ -66,10 +89,44 @@ public class Main extends Activity {
         setup2.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 InputMethodManager mgr = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                mgr.showInputMethodPicker();
+                try {
+                    if (mgr != null) {
+                        mgr.showInputMethodPicker();
+                        inputPickerUnavailable = false;
+                    } else {
+                        inputPickerUnavailable = true;
+                    }
+                } catch (SecurityException ignored) {
+                    inputPickerUnavailable = true;
+                }
+                updateSetupStatus();
             }
         });
         
+        TextView practice = findViewById(R.id.main_setup_edit_test);
+        View clearPractice = findViewById(R.id.main_setup_clear_practice);
+        clearPractice.setOnClickListener(view -> practice.setText(""));
+        practice.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {
+                if (text.length() == 0 && clearPractice.hasFocus() && !clearPractice.isInTouchMode()) {
+                    if (practice.isEnabled()) {
+                        practice.requestFocus();
+                    } else {
+                        (setup2.isEnabled() ? setup2 : setup1).requestFocus();
+                    }
+                }
+                clearPractice.setEnabled(text.length() > 0);
+                updateSetupFocusOrder();
+            }
+
+            @Override
+            public void afterTextChanged(Editable text) {}
+        });
+
         final Activity that = this;
 
         final Button setup4 = (Button) findViewById(R.id.main_setup_btn_input_lang);
@@ -121,21 +178,67 @@ public class Main extends Activity {
         TextView status = findViewById(R.id.main_setup_status);
         if (status == null) return;
         InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (manager == null) return;
         ComponentName keyboard = new ComponentName(this, LatinIME.class);
         boolean enabled = false;
-        for (InputMethodInfo method : manager.getEnabledInputMethodList()) {
-            if (keyboard.equals(ComponentName.unflattenFromString(method.getId()))) {
-                enabled = true;
-                break;
+        if (manager != null) {
+            for (InputMethodInfo method : manager.getEnabledInputMethodList()) {
+                if (keyboard.equals(ComponentName.unflattenFromString(method.getId()))) {
+                    enabled = true;
+                    break;
+                }
             }
         }
         String selectedId = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
         boolean selected = selectedId != null && keyboard.equals(ComponentName.unflattenFromString(selectedId));
-        CharSequence message = getText(!enabled ? R.string.main_setup_status_disabled :
-                selected ? R.string.main_setup_status_ready : R.string.main_setup_status_enabled);
+        if (enabled) inputSettingsUnavailable = false;
+        if (selected || !enabled) inputPickerUnavailable = false;
+        CharSequence message = getText(!enabled
+                ? (inputSettingsUnavailable ? R.string.main_setup_settings_unavailable : R.string.main_setup_status_disabled)
+                : selected ? R.string.main_setup_status_ready
+                : inputPickerUnavailable ? R.string.main_setup_picker_unavailable : R.string.main_setup_status_enabled);
         if (!android.text.TextUtils.equals(status.getText(), message)) status.setText(message);
-        findViewById(R.id.main_setup_btn_set_ime).setEnabled(enabled);
+        View picker = findViewById(R.id.main_setup_btn_set_ime);
+        View configure = findViewById(R.id.main_setup_btn_configure_imes);
+        TextView practice = findViewById(R.id.main_setup_edit_test);
+        boolean ready = enabled && selected;
+        boolean pickerJustEnabled = enabled && !picker.isEnabled();
+        boolean practiceJustEnabled = ready && !practice.isEnabled();
+        if (!enabled && !picker.isInTouchMode() && picker.hasFocus()) configure.requestFocus();
+        picker.setEnabled(enabled);
+        if (pickerJustEnabled && !ready && !configure.isInTouchMode() && configure.hasFocus()) picker.requestFocus();
+        if (!ready && practice.hasFocus() && !practice.isInTouchMode()) {
+            (enabled ? picker : configure).requestFocus();
+        }
+        practice.setEnabled(ready);
+        if (practiceJustEnabled && !picker.isInTouchMode() && picker.hasFocus()) practice.requestFocus();
+        if (!ready && practice.length() > 0) practice.setText("");
+        updateSetupFocusOrder();
+    }
+
+    private void updateSetupFocusOrder() {
+        View previous = findViewById(R.id.main_setup_btn_configure_imes);
+        int[] nextIds = { R.id.main_setup_btn_set_ime, R.id.main_setup_edit_test,
+                R.id.main_setup_clear_practice, R.id.main_setup_btn_input_lang };
+        for (int id : nextIds) {
+            View next = findViewById(id);
+            if (!next.isEnabled()) continue;
+            previous.setNextFocusDownId(id);
+            next.setNextFocusUpId(previous.getId());
+            previous = next;
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) updateSetupStatus();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_SETTINGS_UNAVAILABLE, inputSettingsUnavailable);
+        outState.putBoolean(STATE_PICKER_UNAVAILABLE, inputPickerUnavailable);
     }
 }
 

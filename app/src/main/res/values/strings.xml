@@ -1,4 +1,6 @@
 <resources>
+    <string name="launcher_search_shortcut_unavailable">This shortcut is no longer available.</string>
+    <string name="launcher_search_app_unavailable">This app could not be opened. Check that it is still available in its Android profile.</string>
     <!-- Not named app_name: shell-default (forked-in Murine Launcher) also
          defines a string literally named app_name, used broadly throughout
          its own UI text, not just its manifest label. Since it has

@@ -235,10 +235,15 @@ internal fun playStateOf(
     }
 }
 
-/** A computer's game: "Stream", starting it on that computer and showing it here. Pure. */
+/** A computer's game: "Stream" when the computer can start it and show it here. */
 internal fun computerPlayState(entry: LibraryEntry): PcPlayState {
     val computerId = entry.id.removePrefix("computer:").substringBefore(':')
     val name = dev.droidtop.library.PcSource.computerNames[computerId] ?: "your computer"
+    if (dev.droidtop.net.peer.Computers.supportsRemotePlay(computerId) == false &&
+        !dev.droidtop.library.OwnGameScreens.isRunning(entry.id)
+    ) {
+        return PcPlayState("Stream", "$name does not offer remote play", pressable = false, ready = false)
+    }
     return PcPlayState("Stream", "Starts it on $name and shows it here", pressable = true, ready = true)
 }
 
@@ -312,7 +317,12 @@ internal object PcPlayRefresh {
     fun bump() = changes.update { it + 1 }
 }
 
-internal data class PcRunnerRevision(val setupRunning: Boolean, val returns: Int, val menuChanges: Int)
+internal data class PcRunnerRevision(
+    val setupRunning: Boolean,
+    val returns: Int,
+    val menuChanges: Int,
+    val linuxRecords: Int,
+)
 
 /**
  * The focused game's resolved runner and the [PcPlayState] it gives,
@@ -343,7 +353,8 @@ internal fun rememberPcPlayState(entry: LibraryEntry, reload: Int = 0): Triple<P
             returns++
         }
     }
-    val revision = PcRunnerRevision(setupRunning, returns, menuChanges)
+    val linuxRecords by dev.droidtop.runtime.LinuxGames.recordsRevision.collectAsState()
+    val revision = PcRunnerRevision(setupRunning, returns, menuChanges, linuxRecords)
     val resolved by produceState<Triple<Boolean, ResolvedRunner?, String?>>(Triple(false, null, null), entry.id, reload, revision) {
         // Keep the last answer on screen while it is re-asked after a setup, so the button does not flash.
         if (!value.first) value = Triple(false, null, null)

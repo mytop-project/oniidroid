@@ -16,7 +16,9 @@
 
 package org.pocketworkstation.pckeyboard;
 
+import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
@@ -29,6 +31,7 @@ import android.util.Log;
  * input language that the user has selected.
  */
 public class LanguageSwitcher {
+    private static final Pattern LANGUAGE_CODE = Pattern.compile("[a-zA-Z]{2}(_[a-zA-Z]{2})?");
 
     private static final String TAG = "HK/LanguageSwitcher";
     private Locale[] mLocales;
@@ -61,18 +64,27 @@ public class LanguageSwitcher {
     public boolean loadLocales(SharedPreferences sp) {
         String selectedLanguages = sp.getString(LatinIME.PREF_SELECTED_LANGUAGES, null);
         String currentLanguage   = sp.getString(LatinIME.PREF_INPUT_LANGUAGE, null);
-        if (selectedLanguages == null || selectedLanguages.length() < 1) {
+        if (selectedLanguages != null && selectedLanguages.equals(mSelectedLanguages)) {
+            return false;
+        }
+        ArrayList<String> languages = new ArrayList<>();
+        if (selectedLanguages != null) {
+            for (String saved : selectedLanguages.split(",")) {
+                String code = saved.trim();
+                if (LANGUAGE_CODE.matcher(code).matches()) languages.add(code);
+            }
+        }
+        if (languages.isEmpty()) {
             loadDefaults();
+            mSelectedLanguages = null;
+            mSelectedLanguageArray = null;
             if (mLocales.length == 0) {
                 return false;
             }
             mLocales = new Locale[0];
             return true;
         }
-        if (selectedLanguages.equals(mSelectedLanguages)) {
-            return false;
-        }
-        mSelectedLanguageArray = selectedLanguages.split(",");
+        mSelectedLanguageArray = languages.toArray(new String[0]);
         mSelectedLanguages = selectedLanguages; // Cache it for comparison later
         constructLocales();
         mCurrentIndex = 0;
@@ -212,6 +224,8 @@ public class LanguageSwitcher {
     }
 
     public void persist() {
+        // The device language is a fallback, not a selection from the enabled list.
+        if (getLocaleCount() == 0) return;
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(mIme);
         Editor editor = sp.edit();
         editor.putString(LatinIME.PREF_INPUT_LANGUAGE, getInputLanguage());
