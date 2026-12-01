@@ -1,5 +1,6 @@
 package dev.droidtop.app
 
+import dev.droidtop.shared.containers.engine.EngineFeatures
 import android.app.ActivityManager
 import android.content.Context
 import android.net.LocalServerSocket
@@ -190,7 +191,7 @@ internal object EngineApiServer {
     }
 
     /** The engine features droidtop recorded, or null when probing them failed (logged once here). */
-    private suspend fun features(app: Context): dev.droidtop.runtime.EngineFeatures? =
+    private suspend fun features(app: Context): EngineFeatures? =
         runCatchingCancellable { EngineFeatureProbe.current(app) }.onFailure { Log.w(TAG, "engine features", it) }.getOrNull()
 
     /** [runtime]'s containers; none with no session, or when listing them failed (logged once here). */

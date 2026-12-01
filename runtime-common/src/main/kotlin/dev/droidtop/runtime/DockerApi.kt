@@ -1,5 +1,7 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
 import dev.droidtop.shared.containers.engine.EngineRequest
 import dev.droidtop.shared.containers.engine.ManagedMounts
 import dev.droidtop.shared.containers.engine.ExposedPort

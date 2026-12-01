@@ -1,5 +1,9 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.FeatureState
+import dev.droidtop.shared.containers.engine.LinuxKernelFacts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,16 +20,16 @@ class EngineFeaturesTest {
     @Test
     fun `what the kernel has is read from the namespace entries and the filesystems list`() {
         val ns = setOf("mnt", "pid", "uts", "ipc", "net", "cgroup")
-        assertTrue(EngineFeatureProbe.kernelHas(EngineFeature.MOUNT_NAMESPACES, ns, filesystems))
-        assertTrue(EngineFeatureProbe.kernelHas(EngineFeature.NETWORK_NAMESPACES, ns, filesystems))
+        assertTrue(LinuxKernelFacts.supports(EngineFeature.MOUNT_NAMESPACES, ns, filesystems))
+        assertTrue(LinuxKernelFacts.supports(EngineFeature.NETWORK_NAMESPACES, ns, filesystems))
         // No "user" entry: a kernel without user namespaces.
-        assertFalse(EngineFeatureProbe.kernelHas(EngineFeature.USER_NAMESPACES, ns, filesystems))
-        assertTrue(EngineFeatureProbe.kernelHas(EngineFeature.OVERLAYFS, ns, filesystems))
-        assertTrue(EngineFeatureProbe.kernelHas(EngineFeature.CGROUPS, ns, filesystems))
-        assertFalse(EngineFeatureProbe.kernelHas(EngineFeature.CGROUPS, ns, "nodev\tcgroup\n"))
-        assertEquals(setOf("sysfs", "tmpfs", "ext4", "overlay", "cgroup2"), EngineFeatureProbe.filesystemNames(filesystems))
-        assertEquals(listOf("cpuset", "cpu", "io", "memory", "pids"), EngineFeatureProbe.parseControllers("cpuset cpu io memory pids\n"))
-        assertEquals(emptyList<String>(), EngineFeatureProbe.parseControllers(""))
+        assertFalse(LinuxKernelFacts.supports(EngineFeature.USER_NAMESPACES, ns, filesystems))
+        assertTrue(LinuxKernelFacts.supports(EngineFeature.OVERLAYFS, ns, filesystems))
+        assertTrue(LinuxKernelFacts.supports(EngineFeature.CGROUPS, ns, filesystems))
+        assertFalse(LinuxKernelFacts.supports(EngineFeature.CGROUPS, ns, "nodev\tcgroup\n"))
+        assertEquals(setOf("sysfs", "tmpfs", "ext4", "overlay", "cgroup2"), LinuxKernelFacts.filesystemNames(filesystems))
+        assertEquals(listOf("cpuset", "cpu", "io", "memory", "pids"), LinuxKernelFacts.parseControllers("cpuset cpu io memory pids\n"))
+        assertEquals(emptyList<String>(), LinuxKernelFacts.parseControllers(""))
     }
 
     @Test

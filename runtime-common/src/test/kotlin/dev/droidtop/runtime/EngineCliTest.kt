@@ -1,5 +1,8 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.FeatureState
 import dev.droidtop.shared.containers.engine.EngineRequest
 import dev.droidtop.shared.containers.engine.ExposedPort
 import dev.droidtop.shared.containers.engine.RestartPolicy

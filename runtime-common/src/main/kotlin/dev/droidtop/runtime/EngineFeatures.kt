@@ -1,56 +1,12 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.FeatureState
+import dev.droidtop.shared.containers.engine.LinuxKernelFacts
 import android.content.Context
 import android.util.Log
 import java.io.File
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-
-/**
- * The kernel features droidtop's container engine uses when a device has them (docs/SPEC.md 3, "Kernel features,
- * detected at runtime"; mytop-project/tracker#555 D10). Detected on each device, never assumed at build time: the RP5 has
- * none of them, a rooted phone may have all.
- */
-@Serializable
-enum class EngineFeature(val title: String, internal val nsEntry: String?, internal val unshareFlags: List<String>) {
-    USER_NAMESPACES("user namespaces", "user", listOf("-U")),
-    MOUNT_NAMESPACES("mount namespaces", "mnt", listOf("-m")),
-    PID_NAMESPACES("PID namespaces", "pid", listOf("-p", "-f")),
-    NETWORK_NAMESPACES("network namespaces", "net", listOf("-n")),
-    HOSTNAME_NAMESPACES("hostname namespaces", "uts", listOf("-u")),
-    CGROUPS("cgroups", null, emptyList()),
-    OVERLAYFS("overlayfs", null, emptyList()),
-}
-
-/**
- * One feature on this device: whether the kernel has it, and whether droidtop could use it as itself ([app], through
- * unprivileged user namespaces) and through the root helper ([root]). Null is not tried: no root helper at the time.
- */
-@Serializable
-data class FeatureState(val kernel: Boolean, val app: Boolean? = null, val root: Boolean? = null) {
-    val usable: Boolean get() = kernel && (app == true || root == true)
-}
-
-/** What [EngineFeatureProbe] found, for one boot of the device ([bootId]). */
-@Serializable
-data class EngineFeatures(
-    val bootId: String,
-    val states: Map<EngineFeature, FeatureState>,
-    /** The cgroup v2 controllers the root of the hierarchy offers, when it could be read. */
-    val cgroupControllers: List<String> = emptyList(),
-) {
-    fun state(feature: EngineFeature): FeatureState = states[feature] ?: FeatureState(kernel = false)
-
-    fun usable(feature: EngineFeature): Boolean = state(feature).usable
-
-    fun encode(): String = JSON.encodeToString(EngineFeatures.serializer(), this)
-
-    companion object {
-        private val JSON = Json { ignoreUnknownKeys = true }
-
-        fun decode(text: String): EngineFeatures? = runCatching { JSON.decodeFromString(EngineFeatures.serializer(), text) }.getOrNull()
-    }
-}
 
 /**
  * The container options that need a kernel feature, and the one sentence each gets when droidtop cannot give it. One
@@ -148,6 +104,14 @@ object EngineFeatureProbe {
     private const val PREFS = "engine_features"
     private const val KEY = "features"
 
+    private val namespaceProbeFlags = mapOf(
+        EngineFeature.USER_NAMESPACES to listOf("-U"),
+        EngineFeature.MOUNT_NAMESPACES to listOf("-m"),
+        EngineFeature.PID_NAMESPACES to listOf("-p", "-f"),
+        EngineFeature.NETWORK_NAMESPACES to listOf("-n"),
+        EngineFeature.HOSTNAME_NAMESPACES to listOf("-u"),
+    )
+
     @Volatile
     private var memo: EngineFeatures? = null
 
@@ -175,7 +139,7 @@ object EngineFeatureProbe {
         val rootHelper = RootProcess.access().available
         val scratch = File(context.cacheDir, "engine-probe")
         val states = EngineFeature.entries.associateWith { feature ->
-            val kernel = kernelHas(feature, namespaces, filesystems)
+            val kernel = LinuxKernelFacts.supports(feature, namespaces, filesystems)
             if (!kernel) return@associateWith FeatureState(kernel = false)
             when (feature) {
                 EngineFeature.CGROUPS -> FeatureState(kernel = true, app = false, root = if (rootHelper) true else null)
@@ -184,11 +148,14 @@ object EngineFeatureProbe {
                     app = overlayTrial(scratch, asRoot = false),
                     root = if (rootHelper) overlayTrial(scratch, asRoot = true) else null,
                 )
-                else -> FeatureState(
-                    kernel = true,
-                    app = succeeds(appUnshare(feature.unshareFlags) + "true", asRoot = false),
-                    root = if (rootHelper) succeeds(listOf("unshare") + feature.unshareFlags + "true", asRoot = true) else null,
-                )
+                else -> {
+                    val flags = namespaceProbeFlags.getValue(feature)
+                    FeatureState(
+                        kernel = true,
+                        app = succeeds(appUnshare(flags) + "true", asRoot = false),
+                        root = if (rootHelper) succeeds(listOf("unshare") + flags + "true", asRoot = true) else null,
+                    )
+                }
             }
         }
         val controllers = if (states.getValue(EngineFeature.CGROUPS).kernel) cgroupControllers(rootHelper) else emptyList()
@@ -221,22 +188,8 @@ object EngineFeatureProbe {
         val path = "/sys/fs/cgroup/cgroup.controllers"
         val text = runCatching { File(path).readText() }.getOrNull()
             ?: if (rootHelper) RootProcess.run("cat", path).takeIf { it.succeeded }?.stdout else null
-        return parseControllers(text.orEmpty())
+        return LinuxKernelFacts.parseControllers(text.orEmpty())
     }
-
-    /** Whether the kernel has [feature], from the namespace entries a process has and `/proc/filesystems`. Pure. */
-    fun kernelHas(feature: EngineFeature, namespaces: Set<String>, filesystems: String): Boolean = when (feature) {
-        EngineFeature.CGROUPS -> "cgroup2" in filesystemNames(filesystems)
-        EngineFeature.OVERLAYFS -> "overlay" in filesystemNames(filesystems)
-        else -> feature.nsEntry in namespaces
-    }
-
-    /** The filesystem names in `/proc/filesystems` (`nodev\toverlay`, `\text4`). Pure. */
-    fun filesystemNames(text: String): Set<String> =
-        text.lineSequence().mapNotNull { line -> line.trim().split(Regex("\\s+")).lastOrNull()?.takeIf { it.isNotEmpty() } }.toSet()
-
-    /** The controllers in a `cgroup.controllers` file: one line, separated by spaces. Pure. */
-    fun parseControllers(text: String): List<String> = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     /**
      * The four folders a trial overlay mount needs, in droidtop's cache. They are removed one by one, each empty, with
