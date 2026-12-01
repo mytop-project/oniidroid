@@ -30,6 +30,7 @@ window#waybar {
 }
 
 #workspaces button.focused,
+#workspaces button.active,
 #taskbar button.active {
     background: #294766;
     color: #ffffff;

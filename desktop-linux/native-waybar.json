@@ -2,12 +2,18 @@
     "layer": "top",
     "position": "top",
     "exclusive": true,
-    "modules-left": ["custom/apps"],
+    "modules-left": ["custom/apps", "ext/workspaces"],
     "modules-right": ["tray", "battery", "clock"],
     "custom/apps": {
         "format": "Apps",
         "tooltip": false,
         "on-click": "fuzzel"
+    },
+    "ext/workspaces": {
+        "format": "{name}",
+        "on-click": "activate",
+        "all-outputs": true,
+        "sort-by-id": true
     },
     "battery": {
         "format": "{capacity}%"
