@@ -1,1 +1,3 @@
-Visible Wayland apps can postpone automatic locking, for example while playing a video.
+### Changed
+
+- Visible Wayland apps can postpone automatic locking, for example while playing a video.

@@ -1,1 +1,3 @@
-The Linux runner checks the game launcher itself before asking for x86 translation on ARM64.
+### Changed
+
+- The Linux runner checks the game launcher itself before asking for x86 translation on ARM64.

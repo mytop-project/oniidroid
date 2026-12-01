@@ -1,1 +1,3 @@
-The controller cursor stays on an existing row when a menu removes choices.
+### Changed
+
+- The controller cursor stays on an existing row when a menu removes choices.

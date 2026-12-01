@@ -1,1 +1,3 @@
-Cancelling Linux game setup no longer reports a setup failure.
+### Changed
+
+- Cancelling Linux game setup no longer reports a setup failure.
