@@ -1,24 +1,32 @@
 # Mytop Linux development session
 
-This Wayland session runs directly on Linux with Sway, Waybar, Fuzzel, Foot, Mako, and Sway's lock and idle tools. It gives the compositor and panel work in tracker #919 a native session to develop against while `mytop-compositor` is extracted. Sway is the current backend because the panel requires layer-shell and workspace support.
+These Wayland sessions give the compositor and panel work in tracker #919 a native Linux desktop to develop against while `mytop-compositor` gains the protocols the panels need.
+
+## Install the session entries
+
+From this directory, use `make install` with permission to write the target paths. It defaults to `/usr` and supports `DESTDIR` for distro packaging.
+
+With a custom prefix such as `/opt/mytop`, set `SESSIONDIR` to a directory your display manager searches. For example, run `make install PREFIX=/opt/mytop SESSIONDIR=/usr/share/wayland-sessions`. Use an absolute `BINDIR` without whitespace for display managers such as SDDM. The session entries use the installed launcher path and omit the staging root. [SDDM Wayland settings](https://github.com/sddm/sddm/blob/develop/data/man/sddm.conf.rst.in)
 
 ## LXQt foundation
 
-Install the distribution's LXQt and LXQt Wayland session packages. Select **Mytop (LXQt Wayland)** in the display manager or run `mytop-session --lxqt` from a Linux TTY. Configure labwc for stacking or Sway for tiling in LXQt Session Settings. This entry delegates compositor selection, session startup, and desktop components to upstream LXQt. Use LXQt's panel, runner, notifications and PCManFM-Qt together while evaluating the native shell.
+Install the distribution's LXQt and LXQt Wayland session packages with a supported compositor such as labwc or Sway. Select **Mytop (LXQt Wayland)** in the display manager or run `mytop-session --lxqt` from a Linux TTY. Configure labwc for stacking or Sway for tiling in LXQt Session Settings. This entry delegates compositor selection, session startup, and desktop components to upstream LXQt. Use LXQt's panel, runner, notifications and PCManFM-Qt together while evaluating the native shell.
+
+Use LXQt's **Log Out** action to end this session. The upstream labwc and Sway configurations connect the compositor's exit to the LXQt session. [LXQt Wayland session configuration](https://github.com/lxqt/lxqt/wiki/ConfigWaylandSettings)
 
 For the custom compositor, LXQt lists layer shell and wlr foreign toplevel management as the panel and taskbar baseline. Workspace switching and logout are separate acceptance checks. Keep the LXQt shell path free of any dependency on Compose. [Upstream Wayland session](https://github.com/lxqt/lxqt-wayland-session) · [LXQt compositor support](https://github.com/lxqt/lxqt/wiki/Wayland-Session)
 
-## Install and start
+## Sway and Waybar
 
 1. Install Sway with `swaybg`, `swaymsg`, and `swaynag`, plus Waybar, Fuzzel, Foot, Mako, Swaylock, Swayidle, and D-Bus. Use a distribution package of Sway that exposes the wlr foreign-toplevel protocol for clickable window icons. Install the editor, browser, and file manager you want to launch.
-2. From this directory, use `make install` with permission to write the target paths. It defaults to `/usr` and supports `DESTDIR` for distro packaging. For screen sharing or file selection through portals, install the distribution's wlroots and GTK XDG desktop portal backends.
-3. Select **Mytop (Wayland)** in the display manager. To start it from a Linux TTY instead, sign in as your regular user and run `mytop-session`. Your existing desktop stays available in the display manager.
+2. For screen sharing or file selection through portals, install the distribution's wlroots and GTK XDG desktop portal backends.
+3. Select **Mytop (Wayland)** in the display manager. To start it from a Linux TTY instead, sign in as your regular user and run `mytop-session`.
 
 To start directly from this checkout on a Linux TTY, use `MYTOP_SESSION_CONFIG="$PWD" sh ./mytop-session` from this directory. Launch from a regular login with a runtime directory and seat access.
 
 The Sway session reuses the login's D-Bus session, including the standard user bus socket when the shell has no bus address in its environment. If there is no user bus, Mytop starts one for the lifetime of the session.
 
-## Work in the session
+### Sway session shortcuts
 
 | Action | Control |
 | --- | --- |
