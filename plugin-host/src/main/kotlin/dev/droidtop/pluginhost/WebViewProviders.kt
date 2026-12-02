@@ -49,8 +49,11 @@ object WebViewProviders {
         val request: WebSessionRequest,
         /** droidtop's own signed-in download sites put into the page, by domain (docs/SPEC.md 12a "Download sites"). */
         val sites: Map<String, String>,
+        val deadline: Long,
         val onClosed: (WebSessionResult) -> Unit,
     ) {
+        val expired: Boolean get() = deadline != 0L && SystemClock.elapsedRealtime() >= deadline
+
         @Volatile var taken = false
         @Volatile var handoff: String? = null
         val bodies = ConcurrentHashMap<String, WebSessionDownload>()
@@ -99,7 +102,7 @@ object WebViewProviders {
         val record = runCatching { provider(context) }.onFailure { Log.w(TAG, "web.view provider could not be read", it) }.getOrNull() ?: return false
         if (Build.VERSION.SDK_INT < 30) return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, deadline, onClosed, fallback)
         if (record.manifest.app?.packageName == null) return false
-        val token = register(record.manifest.id, request, sites, onClosed)
+        val token = register(record.manifest.id, request, sites, deadline, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         val surfaceFallback = {
@@ -127,7 +130,7 @@ object WebViewProviders {
     private fun openLegacy(context: Context, record: PluginRecord, request: WebSessionRequest, sites: Map<String, String>, deadline: Long, onClosed: (WebSessionResult) -> Unit, fallback: () -> Unit): Boolean {
         if (request.mode == WebSessionRequest.Mode.BROWSE) return false
         val pkg = record.manifest.app?.packageName ?: return false
-        val token = register(record.manifest.id, request, sites, onClosed)
+        val token = register(record.manifest.id, request, sites, deadline, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         fun start(): Boolean = runCatching {
@@ -167,13 +170,19 @@ object WebViewProviders {
 
     private fun isUntaken(token: String): Boolean {
         val asked = pending[token] ?: return false
-        return synchronized(asked) { pending[token] === asked && !asked.taken }
+        return synchronized(asked) { pending[token] === asked && !asked.taken && !asked.expired }
     }
 
     /** A page given to [pluginId]'s app, by its new one-use token. */
-    internal fun register(pluginId: String, request: WebSessionRequest, sites: Map<String, String>, onClosed: (WebSessionResult) -> Unit): String {
+    internal fun register(
+        pluginId: String,
+        request: WebSessionRequest,
+        sites: Map<String, String>,
+        deadline: Long = 0,
+        onClosed: (WebSessionResult) -> Unit,
+    ): String {
         val token = UUID.randomUUID().toString()
-        pending[token] = Pending(pluginId, request, sites, onClosed)
+        pending[token] = Pending(pluginId, request, sites, deadline, onClosed)
         return token
     }
 
@@ -182,6 +191,7 @@ object WebViewProviders {
         val asked = pending[token]?.takeIf { it.pluginId == pluginId } ?: refuse("no such web view")
         synchronized(asked) {
             if (pending[token] !== asked || asked.taken) refuse("this web view was already taken or withdrawn")
+            if (asked.expired) refuse("this web view request has expired")
             if (asked.bodyRequired && asked.bodyTransport == null) refuse("the browser response capability is not ready")
             asked.taken = true
         }
