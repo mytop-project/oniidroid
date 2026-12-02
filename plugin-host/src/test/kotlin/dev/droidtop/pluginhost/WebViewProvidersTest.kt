@@ -143,6 +143,34 @@ class WebViewProvidersTest {
     }
 
     @Test
+    fun `a browser resolver handoff must be current and cannot replace a download`() {
+        val link = "https://pixeldrain.com/u/example"
+        val plugin = app()
+        val request = request(WebSessionRequest.Mode.OPEN).copy(allowHostHandoff = true)
+        fun finish(extra: JSONObject, navigateAway: Boolean = false): WebSessionResult {
+            val token = WebViewProviders.register(plugin.manifest.id, request, emptyMap()) { results += it }
+            WebViewProviders.take(plugin.manifest.id, token)
+            assertTrue(WebViewProviders.page(plugin.manifest.id, token, link, null, null, null).getBoolean("finish"))
+            if (navigateAway) {
+                assertFalse(WebViewProviders.page(plugin.manifest.id, token, request.url, null, null, null).getBoolean("finish"))
+            }
+            assertTrue(call(plugin, "finish", extra.put("token", token).put("completed", true)).ok)
+            return results.last()
+        }
+
+        assertEquals(link, finish(JSONObject().put("handoffUrl", link)).handoff)
+        assertEquals(link, finish(JSONObject()).handoff)
+        assertNull(finish(JSONObject().put("handoffUrl", JSONObject.NULL)).handoff)
+        assertNull(finish(JSONObject().put("handoffUrl", "$link-other")).handoff)
+        assertNull(finish(JSONObject().put("handoffUrl", link), navigateAway = true).handoff)
+        val downloadUrl = "https://files.example/example.zip"
+        val result = finish(JSONObject().put("handoffUrl", link)
+            .put("downloads", JSONArray().put(JSONObject().put("url", downloadUrl))))
+        assertEquals(downloadUrl, result.download?.url)
+        assertNull(result.handoff)
+    }
+
+    @Test
     fun `the app's answer keeps only the request's sites and the downloads it started`() {
         val token = WebViewProviders.register("dev.droidtop.browser", request(WebSessionRequest.Mode.OPEN, max = 2), emptyMap()) { results += it }
         call(app(), "take_request", JSONObject().put("token", token))

@@ -83,6 +83,7 @@ class WebViewProvidersContractTest {
 
         val args = JSONObject().put("token", token).put("completed", true).put("userAgent", "UA")
             .put("cookies", JSONObject().put("site.example", "a=1")).put("downloads", JSONArray().put(download))
+            .put("handoffUrl", JSONObject.NULL)
         assertEquals(op("finish").getJSONArray("args").strings(), args.keys().asSequence().toSet())
         assertTrue(WebViewProviders.finish(null, app.manifest.id, token, args))
     }

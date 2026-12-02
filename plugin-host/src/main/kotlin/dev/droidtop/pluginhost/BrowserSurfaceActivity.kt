@@ -275,11 +275,13 @@ class BrowserSurfaceActivity : Activity() {
                     val p = provider ?: error("The browser disconnected")
                     val surface = remote { p.surface(token) } ?: error("The browser returned no view")
                     // setChildSurfacePackage takes ownership (Android SurfaceView API contract).
-                    if (isFinishing || isDestroyed) surface.release() else {
+                    if (isFinishing || isDestroyed) {
+                        runCatching { surface.release() }
+                    } else {
                         try {
                             surfaceView.setChildSurfacePackage(surface)
                         } catch (failure: Exception) {
-                            surface.release()
+                            runCatching { surface.release() }
                             throw failure
                         }
                         embeddedSurface = surface
@@ -533,7 +535,7 @@ class BrowserSurfaceActivity : Activity() {
                 try {
                     val value = block()
                     if (value is android.view.SurfaceControlViewHost.SurfacePackage) unclaimed.set(value)
-                    if (!result.complete(value)) unclaimed.getAndSet(null)?.release()
+                    if (!result.complete(value)) runCatching { unclaimed.getAndSet(null)?.release() }
                 } catch (error: Exception) { result.completeExceptionally(error) }
             }
             executor.execute(request)
@@ -542,7 +544,7 @@ class BrowserSurfaceActivity : Activity() {
             } finally {
                 result.cancel()
                 executor.remove(request)
-                unclaimed.getAndSet(null)?.release()
+                runCatching { unclaimed.getAndSet(null)?.release() }
             }
         }
         fun open(context: Context, record: PluginRecord, token: String, label: String, browse: Boolean, fallback: () -> Unit): Boolean {
