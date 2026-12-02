@@ -81,8 +81,9 @@ private class OverlayWindow {
 
     fun show(app: Context, displayId: Int, text: String, corner: OverlayCorner, size: OverlaySize) {
         val existing = view
-        // A new corner or size is a new window.
-        if (existing != null && shownOn == displayId && shownAt == (corner to size)) {
+        // A new corner or size is a new window. Android can also detach
+        // the old window when a game display or overlay service disappears.
+        if (existing != null && existing.isAttachedToWindow && shownOn == displayId && shownAt == (corner to size)) {
             if (existing.text.toString() != text) existing.text = text
             return
         }
