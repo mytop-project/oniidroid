@@ -9,6 +9,7 @@ import android.util.Log
 import dev.droidtop.runtime.AudioHandOff
 import dev.droidtop.runtime.tasks.LaunchLedger
 import dev.droidtop.runtime.tasks.sessionOver
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -292,6 +293,7 @@ object LaunchDisplay {
      * already stopped treating as parked.
      */
     fun clearRunning(stopWatching: Boolean = true) {
+        launchSequence.incrementAndGet()
         // Who ended the session, for a return to the game that found none (mytop-project/tracker#86).
         runningFlow.value?.let { Log.i("droidtop.ReturnToGame", "session for ${it.context.gameId} cleared", Throwable("cleared here")) }
         if (stopWatching) LaunchWatchdog.cancel()
@@ -305,6 +307,7 @@ object LaunchDisplay {
     var onLaunchFailed: ((Throwable) -> Unit)? = null
 
     // Lazy: the JVM unit tests touch this object without a main looper.
+    private val launchSequence = AtomicLong()
     private val dispatchScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
     /**
@@ -317,13 +320,16 @@ object LaunchDisplay {
      * over.
      */
     private fun startOn(context: Context, intent: Intent, displayId: Int?, replacing: LaunchReplace.Running? = null) {
+        val generation = launchSequence.incrementAndGet()
         dispatchScope.launch {
+            if (generation != launchSequence.get()) return@launch
             AudioHandOff.mark("launch dispatch: display ${displayId ?: "default"}")
             AudioHandOff.traceLaunch(context)
             AudioHandOff.release("launch")
             try {
-                dispatch(context, intent, displayId, replacing)
+                dispatch(context, intent, displayId, replacing, generation)
             } catch (e: Exception) {
+                if (generation != launchSequence.get()) return@launch
                 Log.e("droidtop.LaunchDisplay", "Launch failed", e)
                 AudioHandOff.reopen("launch failed")
                 // A launch that never started is not a running game: without this the left menu offered Resume for it
@@ -339,7 +345,9 @@ object LaunchDisplay {
     private fun displayConnected(context: Context, displayId: Int?): Boolean =
         displayId == null || context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid == true
 
-    private suspend fun dispatch(context: Context, intent: Intent, displayId: Int?, replacing: LaunchReplace.Running?) {
+    private suspend fun dispatch(
+        context: Context, intent: Intent, displayId: Int?, replacing: LaunchReplace.Running?, generation: Long,
+    ) {
         val packageName = withContext(Dispatchers.IO) {
             intent.component?.packageName
                 ?: intent.`package`
@@ -347,6 +355,7 @@ object LaunchDisplay {
                     context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
                 }.getOrNull()
         }
+        if (generation != launchSequence.get()) return
         check(displayConnected(context, displayId)) { DISPLAY_DISCONNECTED }
         // One launch replaces the running game in the same emulator (docs/SPEC.md "One launch replaces the running
         // game"): the old one is ended by the task manager's one close path first, so the emulator starts clean. When
@@ -373,6 +382,7 @@ object LaunchDisplay {
             AudioHandOff.mark("replacing ${replacing?.gameId} in $packageName: ${if (ended) "ended" else "not ended"}")
             redeliver = LaunchReplace.redeliver(packageName, ended)
         }
+        if (generation != launchSequence.get()) return
         check(displayConnected(context, displayId)) { DISPLAY_DISCONNECTED }
         coverVacatedDisplays?.invoke(displayId)
         // Always pin an explicit display. Leaving ActivityOptions off lets Android resolve the launch against
@@ -405,7 +415,7 @@ object LaunchDisplay {
         if (redeliver) {
             dispatchScope.launch {
                 kotlinx.coroutines.delay(LaunchReplace.REDELIVER_MS)
-                if (!displayConnected(context, resolvedDisplayId)) return@launch
+                if (generation != launchSequence.get() || !displayConnected(context, resolvedDisplayId)) return@launch
                 runCatching { context.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId).toBundle()) }
                     .onFailure { Log.w("droidtop.LaunchDisplay", "Second delivery of the replacing launch failed", it) }
             }
