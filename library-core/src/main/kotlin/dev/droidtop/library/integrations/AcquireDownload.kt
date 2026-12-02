@@ -53,10 +53,16 @@ internal object AcquireDownload {
         val captured = descriptors.map { descriptor ->
             descriptor.session?.let { WebSessions.take(record.manifest.id, it, descriptor.url, now) }
         }
+        fun releaseUnqueuedResponses() {
+            descriptors.forEach { runCatching { it.releaseBrowserResponse() } }
+            captured.forEach { download -> runCatching { download?.releaseBrowserResponse() } }
+        }
         if (descriptors.indices.any { descriptors[it].session != null && captured[it] == null }) {
+            releaseUnqueuedResponses()
             return PluginResult.failure("the download from ${record.manifest.label}'s web page is no longer waiting; open it again")
         }
         if (destination == null) {
+            releaseUnqueuedResponses()
             return PluginResult.failure(
                 if (systemHint != null) "droidtop doesn't know the system $systemHint, so it has no folder for it; add one under Settings > Game folders" else "the game folder is not available",
             )
@@ -75,6 +81,7 @@ internal object AcquireDownload {
         if (descriptors.size > 1 && descriptors.any { it.unpack } &&
             (!descriptors.all { it.unpack } || SplitArchives.detect(descriptors.map { it.fileName }) == null)
         ) {
+            releaseUnqueuedResponses()
             return PluginResult.failure("${record.manifest.label} asked to unpack files that are not the parts of one split archive")
         }
         descriptors.singleOrNull()?.takeIf { it.swarm != null }?.let { swarm ->
