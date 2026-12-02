@@ -286,7 +286,9 @@ object WebViewProviders {
             }
             if (renewed.isNotEmpty() && context != null) DownloadSites.renewLater(context.applicationContext, renewed)
             reported = true
-            val resolverHandoff = asked.handoff.takeIf { downloads.isEmpty() }
+            val resolverHandoff = asked.handoff?.takeIf { url ->
+                downloads.isEmpty() && (!args.has("handoffUrl") || args.opt("handoffUrl") == url)
+            }
             complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, resolverHandoff))
             return true
         } catch (error: Exception) {

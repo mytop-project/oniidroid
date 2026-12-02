@@ -17,8 +17,9 @@
       "reply": ["finish"]
     },
     "finish": {
-      "args": ["token", "completed", "userAgent", "cookies", "downloads"],
-      "reply": ["accepted"]
+      "args": ["token", "completed", "userAgent", "cookies", "downloads", "handoffUrl"],
+      "reply": ["accepted"],
+      "handoffUrl": "Optional for older providers. A URL confirms the exact resolver handoff offered by report_page. Null explicitly declines any handoff."
     }
   },
   "modes": ["sign_in", "check", "open", "browse"],
