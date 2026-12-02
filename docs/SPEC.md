@@ -15844,7 +15844,7 @@ it over the screen it is on and never navigates away to reach it:
   moves wait on it, Nyaa, LewdCorner, Repacks and BIOS). A source result's detail (`library.sources` `detail`) whose
   reply is the item's facets is drawn the way the update screen draws a record, not as a plugin view
   (`SourceItemPage`): the reply goes through the item page's guards (`ItemPageFacets.admitted`), then Overview (the
-  `metadata` facts and the `description`), Downloads (the record page's own rows, `downloadRows`, now in
+  `metadata` facts, the overview text, and named description sections), Downloads (the record page's own rows, `downloadRows`, now in
   `library-core`'s `RecordRows`, with the System choice when the links differ by system), Changelog when the source
   gives one, and Links (the `links` bundle and every `link`). A release in `parts` is one row ("2 parts, 5 MB") and is
   fetched as one set through the same code the update screen uses (`UpdateLinks.gatherParts`). A link or a download

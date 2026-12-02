@@ -14,6 +14,7 @@ import dev.droidtop.library.downloadSystems
 import dev.droidtop.library.factRows
 import dev.droidtop.library.hostChoices
 import dev.droidtop.library.ratingLine
+import dev.droidtop.library.sectionRows
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -105,7 +106,10 @@ object SourceItemPage {
             record.tags.takeIf { it.isNotEmpty() }?.let { RecordRow("Tags", subtitle = it.joinToString(", ")) },
         )
         return facts.mapIndexed { index, row -> ActionItem(id = "item_fact_$index", title = row.title, subtitle = row.subtitle, value = row.value) } +
-            TextBlockItem(id = "item_about", text = record.overview ?: "The source gives no description")
+            TextBlockItem(id = "item_about", text = record.overview ?: "The source gives no description") +
+            sectionRows(record).mapIndexed { index, row ->
+                TextBlockItem(id = "item_section_$index", title = row.title, text = row.subtitle.orEmpty())
+            }
     }
 
     /** The Downloads: the record page's rows, the system its choice above them, each link asked once more and then got. */
