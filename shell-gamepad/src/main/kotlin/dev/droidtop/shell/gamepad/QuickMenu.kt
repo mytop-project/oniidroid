@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -402,8 +403,23 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
     val resumes = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val lastGame by dev.droidtop.runtime.tasks.LaunchLedger.lastChanges.collectAsState()
     val displayId = lastGame?.displayId ?: android.view.Display.DEFAULT_DISPLAY
-    val displayAvailable = context.getSystemService(android.hardware.display.DisplayManager::class.java)
-        ?.getDisplay(displayId)?.isValid == true
+    val displays = remember(context) { context.getSystemService(android.hardware.display.DisplayManager::class.java) }
+    var displayAvailable by remember(displays, displayId) {
+        mutableStateOf(displays?.getDisplay(displayId)?.isValid == true)
+    }
+    DisposableEffect(displays, displayId) {
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            private fun update(changedId: Int) {
+                if (changedId == displayId) displayAvailable = displays?.getDisplay(displayId)?.isValid == true
+            }
+            override fun onDisplayAdded(displayId: Int) = update(displayId)
+            override fun onDisplayChanged(displayId: Int) = update(displayId)
+            override fun onDisplayRemoved(displayId: Int) = update(displayId)
+        }
+        displays?.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        displayAvailable = displays?.getDisplay(displayId)?.isValid == true
+        onDispose { displays?.unregisterDisplayListener(listener) }
+    }
     val canDraw = remember(resumes.value, displayAvailable, displayId) { PerformanceOverlay.canDraw(context) }
     val hasShell = remember { PerformanceOverlay.hasShell() }
     // Performance mode is the one catalog item the companion's System > Power card and Game tab draw too
