@@ -267,21 +267,13 @@ object ThemeAssets {
      * "DEcaffe" in prose, two notations for one thing in one flow.
      */
     fun displayName(context: Context, theme: ThemeDescriptor): String =
-        capabilitiesOf(context, theme)?.themeName?.takeIf { it.isNotBlank() }
-            ?: humanisedThemeId(theme.name)
+        gamingThemeDisplayName(theme.name, capabilitiesOf(context, theme)?.themeName)
 
     /** [displayName] for a theme known only by its directory id. */
     fun displayName(context: Context, themeId: String): String =
         discoverThemes(context).firstOrNull { it.name == themeId }
             ?.let { displayName(context, it) }
-            ?: humanisedThemeId(themeId)
-
-    private fun humanisedThemeId(id: String): String =
-        id.removeSuffix("-es-de")
-            .split('-', '_')
-            .filter { it.isNotBlank() }
-            .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
-            .ifBlank { id }
+            ?: gamingThemeDisplayName(themeId)
 
     // Concurrent maps, not plain ones: the shell parses themes on
     // background threads (every carousel system's at once) while
