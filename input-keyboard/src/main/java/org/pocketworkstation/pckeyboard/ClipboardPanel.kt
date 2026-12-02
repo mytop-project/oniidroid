@@ -59,7 +59,7 @@ internal class ClipboardPanel(
     private var sheetClip: String? = null
     private val sheetTools = ArrayList<View>()
 
-    private val listener: () -> Unit = { post { refresh() } }
+    private val listener: () -> Unit = { post { if (isAttachedToWindow) refresh() } }
 
     init {
         orientation = VERTICAL
@@ -113,6 +113,11 @@ internal class ClipboardPanel(
 
     override fun onDetachedFromWindow() {
         ClipboardHistoryStore.removeListener(listener)
+        // Discard any confirmation or clip action from the previous keyboard window.
+        focusBeforeSheet = null
+        closeSheet(immediate = true)
+        scroll.animate().cancel()
+        scroll.alpha = 1f
         super.onDetachedFromWindow()
     }
 
