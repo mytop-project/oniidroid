@@ -220,6 +220,7 @@ object WebViewProviders {
      */
     internal fun page(pluginId: String, token: String, url: String, title: String?, hostCookies: String?, signedIn: Boolean?): JSONObject {
         val asked = pending[token]?.takeIf { it.pluginId == pluginId && it.taken } ?: refuse("no such web view")
+        if (asked.expired) refuse("this web view request has expired")
         val request = asked.request
         if (request.mode == WebSessionRequest.Mode.BROWSE) {
             if (WebSurfaceEvents.safeUrl(url)) deliver { request.onPage?.invoke(url) }
@@ -256,7 +257,7 @@ object WebViewProviders {
         try {
             val request = asked.request
             // Closing the page cancels any resolver handoff or response offers still held by this request.
-            if (request.mode == WebSessionRequest.Mode.BROWSE || !args.optBoolean("completed", false)) {
+            if (asked.expired || request.mode == WebSessionRequest.Mode.BROWSE || !args.optBoolean("completed", false)) {
                 reported = true
                 complete(token, asked, WebSessionResult(false, null, null))
                 return true
@@ -350,7 +351,10 @@ object WebViewProviders {
     internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.OPEN } ?: return false
         return synchronized(asked) {
-            if (pending[token] !== asked || asked.bodies.size >= asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) || asked.bodies.containsKey(providerId)) return false
+            if (pending[token] !== asked || asked.expired ||
+                asked.bodies.size >= asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) ||
+                asked.bodies.containsKey(providerId)
+            ) return false
             val expected = asked.bodyTransport ?: return false
             if (expected.binder != provider.binder || expected.runtime != provider.runtime) return false
             val download = BrowserBodyOffers.offer(context, asked.pluginId, token, providerId, provider, metadata) ?: return false
