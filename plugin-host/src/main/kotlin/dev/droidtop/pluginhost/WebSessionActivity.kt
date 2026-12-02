@@ -25,10 +25,10 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * droidtop's own web view, the one every signed-in web page droidtop shows goes through: a plugin's session
@@ -417,9 +417,26 @@ class WebSessionActivity : Activity() {
 
         /** Shows the web view for [request] and blocks the calling (binder) thread until it closes or ten minutes pass. */
         fun show(context: Context, request: WebSessionRequest): WebSessionResult {
-            val answer = CompletableDeferred<WebSessionResult>()
-            if (!open(context, request) { answer.complete(it) }) return WebSessionResult(false, null, null)
-            return runBlocking { withTimeoutOrNull(TIMEOUT_MS) { answer.await() } } ?: WebSessionResult(false, null, null)
+            val answer = CompletableFuture<WebSessionResult>()
+            val empty = WebSessionResult(false, null, null)
+            fun releaseUnused(result: WebSessionResult) {
+                result.downloads.forEach { BrowserBodyOffers.discardUnused(it.headers) }
+            }
+            if (!open(context, request) { result ->
+                    if (!answer.complete(result)) releaseUnused(result)
+                }
+            ) return empty
+            return try {
+                answer.get(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                // Whichever completes the future owns the outcome. A browser
+                // result that won the race is still returned to the caller.
+                answer.complete(empty)
+                answer.join()
+            } catch (interrupted: InterruptedException) {
+                if (!answer.complete(empty)) releaseUnused(answer.join())
+                throw interrupted
+            }
         }
 
         /**
