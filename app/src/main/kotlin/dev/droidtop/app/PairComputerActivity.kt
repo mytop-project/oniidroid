@@ -309,8 +309,14 @@ private fun PairScreen(
                                 stringResource(R.string.pair_computer_show_handheld_instructions),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
-                            Text(s.at.orEmpty(), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
-                            Text(s.code.chunked(3).joinToString(" "), fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+                            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                                Text(stringResource(R.string.pair_computer_address), style = MaterialTheme.typography.labelMedium)
+                                Text(s.at.orEmpty(), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
+                            }
+                            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                                Text(stringResource(R.string.pair_computer_code), style = MaterialTheme.typography.labelMedium)
+                                Text(s.code.chunked(3).joinToString(" "), fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+                            }
                             Text(stringResource(R.string.pair_computer_keep_this_screen_open_until), style = MaterialTheme.typography.bodyMedium)
                         } else {
                             Text(stringResource(R.string.pair_computer_on_the_computer_open_droidtop), style = MaterialTheme.typography.bodyLarge)
