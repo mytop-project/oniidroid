@@ -1,5 +1,8 @@
 package org.pocketworkstation.pckeyboard
 
+import android.preference.CheckBoxPreference
+import android.preference.EditTextPreference
+import android.preference.PreferenceManager
 import android.view.View
 import android.widget.EditText
 import android.widget.ScrollView
@@ -14,6 +17,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class KeyboardSetupTest {
+    @Test fun filteringLanguagesKeepsHiddenSelections() {
+        Robolectric.buildActivity(InputLanguageSelection::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val screen = activity.preferenceScreen
+            val language = (0 until screen.preferenceCount)
+                .map(screen::getPreference)
+                .filterIsInstance<CheckBoxPreference>()
+                .first()
+            language.isChecked = true
+            val search = activity.findPreference("input_language_search") as EditTextPreference
+            assertTrue(search.onPreferenceChangeListener.onPreferenceChange(search, "no_such_keyboard_locale"))
+            assertNull(screen.findPreference(language.key))
+
+            controller.pause()
+            val saved = PreferenceManager.getDefaultSharedPreferences(activity)
+                .getString(LatinIME.PREF_SELECTED_LANGUAGES, "").orEmpty()
+            assertTrue(language.key in saved.split(','))
+        }
+    }
+
     @Test fun setupFitsANarrowViewportAndScrollsToItsInstructions() {
         Robolectric.buildActivity(Main::class.java).setup().use { controller ->
             val activity = controller.get()
