@@ -5999,7 +5999,7 @@ intent filters and user-facing strings all survive.
 
 ### The companion's tabs (decided 2026-10-02, mytop-project/tracker#247, #273)
 
-An external Android settings row opened from the live second-display Presentation starts its destination in a task. If Android refuses the launch, the row reports the failure in place.
+An external Android settings row opened from the live second-display Presentation requests its destination in a new task on the companion display. If Android refuses the launch, the row reports the failure in place.
 
 See 4d, "The companion": its tabs, Home, Device's pages (Network among them), droidtop's pages, Game, Performance,
 Input, the screen's dim and wake, Kid, Kiosk and Guest, and the copy rule.
