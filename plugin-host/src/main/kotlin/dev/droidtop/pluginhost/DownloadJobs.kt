@@ -168,12 +168,13 @@ object DownloadJobs {
      * is there is touched.
      */
     const val ARG_VERSION_FOLDER = "versionFolder"
-    private val PART_KEYS = listOf(ARG_URL, ARG_NAME, ARG_TARGET, ARG_SHA256, ARG_SHA1, ARG_MD5, ARG_MAX_BYTES, ARG_HEADERS)
+    private val PART_KEYS = listOf(ARG_URL, ARG_NAME, ARG_TARGET, ARG_SHA256, ARG_SHA1, ARG_MD5, ARG_MAX_BYTES, ARG_HEADERS, ARG_SECRET_REF)
 
     /** The job argument value that unpacks the downloaded archive into a folder instead of placing the file. */
     const val UNPACK_ARCHIVE = "archive"
     private const val ARG_MAX_BYTES = "maxBytes"
     private const val ARG_HEADERS = "headers"
+    private const val ARG_SECRET_REF = "secretRef"
 
     private val posts = ConcurrentHashMap<String, DownloadPost>().apply { put(POST_KEEP, DownloadPost { _, _, _ -> "Downloaded" }) }
 
@@ -182,7 +183,7 @@ object DownloadJobs {
 
     /**
      * Credential headers are never written to the persisted job arguments (they would sit in
-     * plain text in the jobs store); they live here for the process, keyed by the file name. After a
+     * plain text in the jobs store); they live here for the process, keyed by an opaque per-part reference. After a
      * restart a download Android no longer has is queued again without them and fails clearly.
      */
     private val secretHeaders = ConcurrentHashMap<String, Map<String, String>>()
@@ -682,8 +683,8 @@ object DownloadJobs {
             ) { "that is not a torrent or Metalink file" }
             withContext(Dispatchers.IO) { swarmFileFor(fileFor(context, name), swarm!!).let { it.parentFile?.mkdirs(); it.writeBytes(bytes) } }
         }
-        val plain = holdSecrets(name, headers)
-        val morePlain = more.map { holdSecrets(it.name, it.headers) }
+        val (plain, secretRef) = holdSecrets(headers)
+        val morePlain = more.map { holdSecrets(it.headers) }
         val args = buildMap {
             putAll(extra)
             put(ARG_URL, url)
@@ -695,6 +696,8 @@ object DownloadJobs {
             md5?.let { put(ARG_MD5, it) }
             unpack?.let { put(ARG_UNPACK, it) }
             if (maxBytes > 0) put(ARG_MAX_BYTES, maxBytes.toString())
+            remove(ARG_SECRET_REF)
+            secretRef?.let { put(ARG_SECRET_REF, it) }
             if (plain.isNotEmpty()) put(ARG_HEADERS, JSONObject(plain).toString())
             if (more.isNotEmpty()) {
                 put(ARG_MORE, JSONArray(more.mapIndexed { index, part ->
@@ -703,7 +706,9 @@ object DownloadJobs {
                         part.sha1?.let { o.put(ARG_SHA1, it) }
                         part.md5?.let { o.put(ARG_MD5, it) }
                         if (part.maxBytes > 0) o.put(ARG_MAX_BYTES, part.maxBytes.toString())
-                        if (morePlain[index].isNotEmpty()) o.put(ARG_HEADERS, JSONObject(morePlain[index]).toString())
+                        val (partHeaders, partSecretRef) = morePlain[index]
+                        if (partHeaders.isNotEmpty()) o.put(ARG_HEADERS, JSONObject(partHeaders).toString())
+                        partSecretRef?.let { o.put(ARG_SECRET_REF, it) }
                     }
                 }).toString())
             }
@@ -721,8 +726,7 @@ object DownloadJobs {
         }
         // Pausing cancels the transfer, which consumes a one-use browser offer.
         return startAndWatch(context, title, args, onStatus, onPercent, pausable = !hasBrowserBody(args)) {
-            discardUnusedSecrets(name)
-            more.forEach { discardUnusedSecrets(it.name) }
+            partsOf(args).forEach { part -> part[ARG_SECRET_REF]?.let(::discardUnusedSecrets) }
         }
     }
 
@@ -807,17 +811,19 @@ object DownloadJobs {
         else -> DownloadCategory.SYSTEM
     }
 
-    /** Splits [headers] of the download file [name]: the credential ones stay in memory, the rest are returned to be persisted. */
-    private fun holdSecrets(name: String, headers: Map<String, String>): Map<String, String> {
+    /** Keeps credential headers in memory and returns the persistable headers and their lookup reference. */
+    private fun holdSecrets(headers: Map<String, String>): Pair<Map<String, String>, String?> {
         val (secret, plain) = headers.entries.partition { entry ->
             listOf("authorization", "proxy-authorization", "cookie", "credential", "token", "api-key", "secret")
                 .any { marker -> entry.key.contains(marker, ignoreCase = true) }
         }
-        if (secret.isNotEmpty()) secretHeaders[name] = secret.associate { it.key to it.value }
+        val ref = if (secret.isEmpty()) null else java.util.UUID.randomUUID().toString().also {
+            secretHeaders[it] = secret.associate { entry -> entry.key to entry.value }
+        }
         // The key to decrypt with stays in memory; what is persisted says there was one, so a restart fails instead of placing the encrypted file.
         val marker = (if (HostDecryption.SECRET in headers) mapOf(HostDecryption.PENDING to "1") else emptyMap()) +
             (if (BrowserBodyOffers.TOKEN in headers) mapOf(BrowserBodyOffers.REQUIRED to "1") else emptyMap())
-        return plain.associate { it.key to it.value } + marker
+        return (plain.associate { it.key to it.value } + marker) to ref
     }
 
     /**
@@ -857,7 +863,7 @@ object DownloadJobs {
     private fun headersOf(context: Context, part: Map<String, String>): Map<String, String> {
         val given = buildMap {
             part[ARG_HEADERS]?.let { raw -> JSONObject(raw).let { o -> o.keys().forEach { put(it, o.getString(it)) } } }
-            part[ARG_NAME]?.let { secretHeaders[it] }?.let { putAll(it) }
+            part[ARG_SECRET_REF]?.let { secretHeaders[it] }?.let { putAll(it) }
         }
         if (BrowserBodyOffers.REQUIRED in given || BrowserBodyOffers.TOKEN in given) return given
         // A file on a download site the person signed in to under Internet sends that site's cookies
@@ -952,19 +958,19 @@ object DownloadJobs {
         } finally {
             if (ended) {
                 jobId?.let { resolvedHere.remove(it) }
-                partsOf(download).forEach { part -> part[ARG_NAME]?.let(::discardUnusedSecrets) }
+                partsOf(download).forEach { part -> part[ARG_SECRET_REF]?.let(::discardUnusedSecrets) }
             }
         }
     }
 
-    private fun discardUnusedSecrets(name: String) {
-        secretHeaders.remove(name)?.let(BrowserBodyOffers::discardUnused)
+    private fun discardUnusedSecrets(ref: String) {
+        secretHeaders.remove(ref)?.let(BrowserBodyOffers::discardUnused)
     }
 
     private fun cancelDownload(context: Context, args: Map<String, String>, checkpoint: String?) {
         if (args[ARG_SWARM] != null) {
+            args[ARG_SECRET_REF]?.let(::discardUnusedSecrets)
             args[ARG_NAME]?.let { name ->
-                secretHeaders.remove(name)
                 runCatching {
                     val folder = fileFor(context, name)
                     folder.parentFile?.let { SafeDelete.deleteWithin(it, folder) }
@@ -976,10 +982,12 @@ object DownloadJobs {
             return
         }
         partsOf(args).forEach { part ->
-            part[ARG_NAME]?.let { name ->
-                secretHeaders.remove(name)?.let { headers ->
+            part[ARG_SECRET_REF]?.let { ref ->
+                secretHeaders.remove(ref)?.let { headers ->
                     runCatching { BrowserBodyOffers.revoke(headers) }
                 }
+            }
+            part[ARG_NAME]?.let { name ->
                 runCatching {
                     val file = fileFor(context, name)
                     file.delete()
