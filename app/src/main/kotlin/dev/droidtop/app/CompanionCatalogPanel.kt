@@ -1,5 +1,7 @@
 package dev.droidtop.app
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -272,8 +274,20 @@ internal fun CompanionCatalogItems(
                 is DocumentPickItem -> CatalogRow(item.title, item.subtitle, statusById[item.id]) {
                     if (item.confirmTitle != null) askingPick = item else pickHere(item.id) { pickers?.pickDocument(item) }
                 }
-                // A screen of Android's or another app's: it opens there, as from Gaming's Settings.
-                is SubScreenItem -> CatalogRow(item.title, item.subtitle, null) { context.startActivity(item.launchIntent(context)) }
+                // A Presentation has no Activity task. Open external settings in their own task from that host.
+                is SubScreenItem -> {
+                    val failure = statusById[item.id]
+                    CatalogRow(item.title, item.subtitle, failure, announceValue = failure != null) {
+                        statusById.remove(item.id)
+                        runCatching {
+                            val intent = item.launchIntent(context)
+                            if (pickers == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        }.onFailure { error ->
+                            statusById[item.id] = FailureText.of("Settings", error)
+                        }
+                    }
+                }
                 is TextBlockItem -> Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     if (item.title.isNotBlank()) Text(item.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(item.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
