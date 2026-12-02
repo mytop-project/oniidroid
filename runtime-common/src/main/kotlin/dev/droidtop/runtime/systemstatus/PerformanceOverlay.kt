@@ -3,11 +3,13 @@ package dev.droidtop.runtime.systemstatus
 import android.content.Context
 import android.provider.Settings
 import dev.droidtop.runtime.tasks.TaskManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -105,7 +107,14 @@ object PerformanceOverlay {
                                 packageName,
                             )
                         }
-                        val out = runCatching { shell.exec(PerformanceOverlayModel.probeArgv(layer, level)) }.getOrNull()
+                        ensureActive()
+                        val out = try {
+                            shell.exec(PerformanceOverlayModel.probeArgv(layer, level))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
                         probe = PerformanceOverlayModel.parseProbe(out?.takeIf { it.exit == 0 }?.stdout, System.nanoTime())
                         // A layer that answered with no frames is a stale name (the game restarted): look again.
                         if (probe?.frameRate == null) layer = null
