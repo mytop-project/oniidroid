@@ -402,9 +402,11 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
     val resumes = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val lastGame by dev.droidtop.runtime.tasks.LaunchLedger.lastChanges.collectAsState()
     val displayId = lastGame?.displayId ?: android.view.Display.DEFAULT_DISPLAY
-    val displayAvailable by remember(context, displayId) {
-        dev.droidtop.runtime.displayAvailability(context, displayId)
-    }.collectAsState(initial = true)
+    val displayAvailable by key(context, displayId) {
+        val initiallyAvailable = remember { dev.droidtop.runtime.isDisplayAvailable(context, displayId) }
+        remember { dev.droidtop.runtime.displayAvailability(context, displayId) }
+            .collectAsState(initial = initiallyAvailable)
+    }
     val canDraw = remember(resumes.value, displayAvailable, displayId) { PerformanceOverlay.canDraw(context) }
     val hasShell = remember { PerformanceOverlay.hasShell() }
     // Performance mode is the one catalog item the companion's System > Power card and Game tab draw too

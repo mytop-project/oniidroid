@@ -5,6 +5,7 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
+import dev.droidtop.runtime.isDisplayAvailable
 
 /**
  * The one way droidtop draws over a game it launched (docs/SPEC.md "Performance overlay", "The launch watchdog"): droidtop's
@@ -18,10 +19,8 @@ internal object GameOverlay {
      * (installed in [PerformanceOverlayHost.install]), so the row never offers an overlay droidtop cannot draw, and
      * offers the grant when it cannot (mytop-project/tracker#83, rig 2783).
      */
-    fun canDraw(app: Context, displayId: Int): Boolean {
-        val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)
-        return display?.isValid == true && hasOverlayAccess(app, displayId)
-    }
+    fun canDraw(app: Context, displayId: Int): Boolean =
+        isDisplayAvailable(app, displayId) && hasOverlayAccess(app, displayId)
 
     fun hasOverlayAccess(app: Context, displayId: Int): Boolean =
         AccessibilityTyping.canDrawOverlay(displayId) || Settings.canDrawOverlays(app)

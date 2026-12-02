@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+fun isDisplayAvailable(context: Context, displayId: Int): Boolean =
+    context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid == true
+
 /** Observe only the selected Android display, with a listener scoped to the collector. */
 fun displayAvailability(context: Context, displayId: Int): Flow<Boolean> = callbackFlow {
     val displays = context.getSystemService(DisplayManager::class.java)
