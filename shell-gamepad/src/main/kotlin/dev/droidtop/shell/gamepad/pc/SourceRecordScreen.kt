@@ -124,6 +124,12 @@ object SourceRecordScreen {
                 ),
             )
         }
+        val saved = answer.savedAtMs?.let {
+            ActionItem(
+                id = "update_record_saved",
+                title = words(R.string.gamepad_saved_x, dateFormat.format(Date(it))),
+            )
+        }
         fun items(rows: List<RecordRow>, part: String): List<CatalogItem> = rows.mapIndexedNotNull { index, row ->
             itemOf(row, "update_record_${part}_$index", library, facet, record)
         }
@@ -165,7 +171,7 @@ object SourceRecordScreen {
             CatalogGroup(
                 id = "update_record_downloads",
                 title = RecordTab.DOWNLOADS.label,
-                items = listOfNotNull(retry) + items(head, "head") + listOfNotNull(system) +
+                items = listOfNotNull(saved, retry) + items(head, "head") + listOfNotNull(system) +
                     items(downloads.subList(0, firstHeading), "links"),
             ),
         ) + sections + listOf(
