@@ -4,6 +4,7 @@ import dev.droidtop.library.LibraryRescanJob
 import dev.droidtop.library.scraper.LibraryScrapeJob
 import dev.droidtop.library.settings.HeldJobProgress
 import dev.droidtop.library.settings.JobLook
+import dev.droidtop.library.settings.selectActivityJob
 import dev.droidtop.library.stores.StoreSaves
 import dev.droidtop.pluginhost.PluginJobsCenter
 
@@ -49,9 +50,8 @@ object HappeningNow {
      */
     fun of(jobs: List<PluginJobsCenter.Entry>, keep: String? = null): Now? {
         val running = jobs.filter { !it.done && !it.paused }
-        val best = running.minOfOrNull { kindOf(it).ordinal } ?: return null
-        val leaders = running.filter { kindOf(it).ordinal == best }
-        val lead = leaders.firstOrNull { it.jobId == keep } ?: leaders.first()
+        val lead = selectActivityJob(running, keep, priority = { kindOf(it).ordinal }, id = { it.jobId })
+            ?: return null
         return Now(
             kind = kindOf(lead),
             fraction = lead.fraction,
