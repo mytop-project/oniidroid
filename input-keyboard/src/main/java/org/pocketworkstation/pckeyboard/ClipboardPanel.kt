@@ -132,7 +132,8 @@ internal class ClipboardPanel(
     }
 
     private fun refresh() {
-        val focusedClip = if (sheet == null) clipViews.entries.firstOrNull { it.value.hasFocus() }?.key else null
+        val focusedView = if (sheet == null) findFocus() else focusBeforeSheet
+        val focusedClip = clipViews.entries.firstOrNull { it.value === focusedView }?.key
         rows.removeAllViews()
         clipViews.clear()
         val incognito = ToolsPrefs.incognito(context)
@@ -156,7 +157,7 @@ internal class ClipboardPanel(
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 },
             )
-            if (focusedClip != null) headerTools.firstOrNull { it.isShown }?.requestFocus()
+            restoreRefreshedClipFocus(focusedClip)
             return
         }
         ClipGroups.of(entries, now).forEach { (group, clips) ->
@@ -167,9 +168,13 @@ internal class ClipboardPanel(
                 rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
             }
         }
-        if (focusedClip != null) {
-            (clipViews[focusedClip] ?: headerTools.firstOrNull { it.isShown })?.requestFocus()
-        }
+        restoreRefreshedClipFocus(focusedClip)
+    }
+
+    private fun restoreRefreshedClipFocus(text: String?) {
+        if (text == null) return
+        val target = clipViews[text] ?: headerTools.firstOrNull { it.isShown }
+        if (sheet == null) target?.requestFocus() else focusBeforeSheet = target
     }
 
     private fun sectionTitle(group: ClipGroups.Group): View = TextView(context).apply {
