@@ -250,10 +250,8 @@ object LaunchDisplay {
                 ask!!(options, ctx != null) pick@{ chosen, remember ->
                     AudioHandOff.mark("screen question answered")
                     val displayId = chosen.displayId
-                    if (displayId != null &&
-                        context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid != true
-                    ) {
-                        onLaunchFailed?.invoke(IllegalStateException("That display disconnected. Choose a connected display and try again."))
+                    if (!displayConnected(context, displayId)) {
+                        onLaunchFailed?.invoke(IllegalStateException(DISPLAY_DISCONNECTED))
                         return@pick false
                     }
                     if (remember && ctx != null) {
@@ -336,6 +334,11 @@ object LaunchDisplay {
         }
     }
 
+    private const val DISPLAY_DISCONNECTED = "That display disconnected. Choose a connected display and try again."
+
+    private fun displayConnected(context: Context, displayId: Int?): Boolean =
+        displayId == null || context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid == true
+
     private suspend fun dispatch(context: Context, intent: Intent, displayId: Int?, replacing: LaunchReplace.Running?) {
         val packageName = withContext(Dispatchers.IO) {
             intent.component?.packageName
@@ -344,6 +347,7 @@ object LaunchDisplay {
                     context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
                 }.getOrNull()
         }
+        check(displayConnected(context, displayId)) { DISPLAY_DISCONNECTED }
         // One launch replaces the running game in the same emulator (docs/SPEC.md "One launch replaces the running
         // game"): the old one is ended by the task manager's one close path first, so the emulator starts clean. When
         // nothing can end it, a RetroArch launch is delivered a second time below.
@@ -369,6 +373,7 @@ object LaunchDisplay {
             AudioHandOff.mark("replacing ${replacing?.gameId} in $packageName: ${if (ended) "ended" else "not ended"}")
             redeliver = LaunchReplace.redeliver(packageName, ended)
         }
+        check(displayConnected(context, displayId)) { DISPLAY_DISCONNECTED }
         coverVacatedDisplays?.invoke(displayId)
         // Always pin an explicit display. Leaving ActivityOptions off lets Android resolve the launch against
         // whatever display is ambiently current (console, 2026-09-25: the game landed on the add-on behind the
@@ -400,6 +405,7 @@ object LaunchDisplay {
         if (redeliver) {
             dispatchScope.launch {
                 kotlinx.coroutines.delay(LaunchReplace.REDELIVER_MS)
+                if (!displayConnected(context, resolvedDisplayId)) return@launch
                 runCatching { context.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(resolvedDisplayId).toBundle()) }
                     .onFailure { Log.w("droidtop.LaunchDisplay", "Second delivery of the replacing launch failed", it) }
             }
