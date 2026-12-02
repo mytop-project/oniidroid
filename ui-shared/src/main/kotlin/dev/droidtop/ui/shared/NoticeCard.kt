@@ -60,8 +60,8 @@ import dev.droidtop.library.settings.NoticeTone
  * in through [modifier].
  *
  * A screen reader hears it as one node, tone first ([Notice.spoken]), polite
- * for a group notice or a banner, with the custom actions Info and the
- * action's label. Fades in over [FADE_MS] with a [RISE] rise, scaled by the
+ * for a group notice or a banner, with a labeled primary action and
+ * custom actions for any secondary controls. Fades in over [FADE_MS] with a [RISE] rise, scaled by the
  * system animator scale (none at 0); nothing pulses or blinks.
  */
 @Composable
@@ -88,6 +88,11 @@ fun NoticeCard(
         NoticePress.INFO -> onInfo
         NoticePress.NONE -> null
     }
+    val pressLabel = when (press) {
+        NoticePress.ACTION -> notice.action?.label
+        NoticePress.INFO -> Notice.INFO_ACTION
+        NoticePress.NONE -> null
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -105,14 +110,16 @@ fun NoticeCard(
                 contentDescription = notice.spoken()
                 if (placement != NoticePlacement.Row) liveRegion = LiveRegionMode.Polite
                 val actions = buildList {
-                    if (onInfo != null && !notice.details.isNullOrBlank()) {
+                    if (press != NoticePress.INFO && onInfo != null && !notice.details.isNullOrBlank()) {
                         add(CustomAccessibilityAction(Notice.INFO_ACTION) { onInfo(); true })
                     }
                     val action = notice.action
-                    if (action != null && onAction != null) add(CustomAccessibilityAction(action.label) { onAction(); true })
+                    if (press != NoticePress.ACTION && action != null && onAction != null) {
+                        add(CustomAccessibilityAction(action.label) { onAction(); true })
+                    }
                 }
                 if (actions.isNotEmpty()) customActions = actions
-                if (onPress != null) onClick { onPress(); true }
+                if (onPress != null) onClick(label = pressLabel) { onPress(); true }
             }
             .padding(start = EDGE + 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
     ) {
@@ -138,7 +145,11 @@ fun NoticeCard(
                         .heightIn(min = CHIP_HEIGHT)
                         .clip(RoundedCornerShape(CHIP_HEIGHT / 2))
                         .border(1.dp, ink, RoundedCornerShape(CHIP_HEIGHT / 2))
-                        .then(if (onAction != null) Modifier.clickable(onClick = onAction) else Modifier)
+                        .then(
+                            if (press != NoticePress.ACTION && onAction != null) {
+                                Modifier.clickable(onClick = onAction)
+                            } else Modifier,
+                        )
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(action.label, color = ink, style = CHIP, maxLines = 1)
