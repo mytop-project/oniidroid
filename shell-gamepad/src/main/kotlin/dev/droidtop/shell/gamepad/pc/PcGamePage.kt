@@ -146,6 +146,10 @@ internal fun PcGamePage(
             }
         }
     }
+    val retryRunnerChoices = words(R.string.gamepad_retry_runner_choices)
+    val runnerChoicesFailed = words(R.string.gamepad_runner_choices_read_failed)
+    val checkingRunnerChoices = words(R.string.gamepad_checking_runner_choices)
+    val noRunnerChoices = words(R.string.gamepad_no_runner_choices)
     var scrapeStatus by remember(entry.id) { mutableStateOf<String?>(null) }
     // What the action band's Edit metadata and Options open over the page.
     var pickingMatch by remember(entry.id) { mutableStateOf(false) }
@@ -721,12 +725,12 @@ internal fun PcGamePage(
                         val how = howItRuns?.getOrNull()
                         if (howItRuns?.isFailure == true) {
                             listOf(ActionRow(
-                                words(R.string.gamepad_retry_runner_choices),
-                                words(R.string.gamepad_runner_choices_read_failed),
+                                retryRunnerChoices,
+                                runnerChoicesFailed,
                             ) { runnerChoicesRetry++ })
                         } else if (how == null || !how.hasRows()) {
-                            val label = if (how == null) words(R.string.gamepad_checking_runner_choices)
-                                else words(R.string.gamepad_no_runner_choices)
+                            val label = if (how == null) checkingRunnerChoices
+                                else noRunnerChoices
                             listOf(ActionNote(label))
                         } else howItRunsRows(
                             context,
