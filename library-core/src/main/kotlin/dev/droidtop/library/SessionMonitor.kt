@@ -94,6 +94,7 @@ object SessionMonitor {
 
     private suspend fun watch(app: Context, session: LaunchDisplay.RunningSession) {
         var misses = 0
+        var observedPackage: String? = null
         while (true) {
             val packageName = LaunchDisplay.runningPackageName
             val launchedAt = packageName?.let { pkg -> LaunchLedger.entries().firstOrNull { it.packageName == pkg }?.atMs } ?: session.sinceEpochMs
@@ -102,12 +103,19 @@ object SessionMonitor {
             // Null until the launch is dispatched (the screen question may still be open).
             if (LaunchDisplay.running.value !== session) return
             val pkg = LaunchDisplay.runningPackageName ?: continue
+            if (pkg != packageName) continue
+            if (pkg != observedPackage) {
+                observedPackage = pkg
+                misses = 0
+            }
             val observation = SessionObservation(
                 ageMs = System.currentTimeMillis() - launchedAt,
-                packageGone = LaunchDisplay.isRunningPackageForceStopped(app),
+                packageGone = LaunchDisplay.isPackageForceStopped(app, pkg),
                 taskListed = taskListed(app, pkg),
                 ownPackage = pkg == app.packageName,
             )
+            if (LaunchDisplay.running.value !== session) return
+            if (LaunchDisplay.runningPackageName != pkg) continue
             misses = SessionLiveness.misses(observation, misses)
             if (SessionLiveness.ended(misses)) {
                 Log.i(TAG, "$pkg is gone (stopped=${observation.packageGone}, task list misses=$misses): the session ends")
