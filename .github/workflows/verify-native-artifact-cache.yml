@@ -1,0 +1,97 @@
+name: Verify native artifact cache
+
+# A push trigger lets this branch-only workflow run without adding it to the default branch.
+on:
+  push:
+    branches: [verify/mech-native-artifacts-c469d67]
+
+permissions:
+  contents: read
+
+env:
+  CACHE_KEY: native-artifact-verification-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+  ARTIFACT_PATHS: |
+    input-japanese/mozc
+    input-chinese/rime
+    runtime-windows/lsfg
+    net-core/aria2-engine
+    app/windowcast-lib
+
+jobs:
+  cold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.fingerprint.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch and verify pinned artifacts
+        shell: bash
+        run: |
+          for path in $ARTIFACT_PATHS; do
+            test ! -e "$path"
+          done
+          command -v zstd
+          for artifact in mozc-engine rime-engine lsfg-layer aria2-engine windowcast-lib; do
+            bash "build-scripts/fetch-$artifact.sh"
+          done
+          for path in $ARTIFACT_PATHS; do
+            test -s "$path/.pin"
+          done
+
+      - name: Fingerprint staged files
+        id: fingerprint
+        shell: bash
+        env:
+          DIGEST: ${{ hashFiles('input-japanese/mozc/**', 'input-chinese/rime/**', 'runtime-windows/lsfg/**', 'net-core/aria2-engine/**', 'app/windowcast-lib/**') }}
+        run: |
+          test -n "$DIGEST"
+          printf 'digest=%s\n' "$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Save verification cache
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          key: ${{ env.CACHE_KEY }}
+          path: ${{ env.ARTIFACT_PATHS }}
+
+  warm:
+    needs: cold
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Confirm a clean checkout
+        shell: bash
+        run: |
+          for path in $ARTIFACT_PATHS; do
+            test ! -e "$path"
+          done
+
+      - name: Restore verification cache
+        id: restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          key: ${{ env.CACHE_KEY }}
+          path: ${{ env.ARTIFACT_PATHS }}
+          fail-on-cache-miss: true
+
+      - name: Verify the exact hit and restored files
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+          EXPECTED: ${{ needs.cold.outputs.digest }}
+          ACTUAL: ${{ hashFiles('input-japanese/mozc/**', 'input-chinese/rime/**', 'runtime-windows/lsfg/**', 'net-core/aria2-engine/**', 'app/windowcast-lib/**') }}
+        run: |
+          test "$CACHE_HIT" = true
+          test -n "$EXPECTED"
+          test "$ACTUAL" = "$EXPECTED"
+          for path in $ARTIFACT_PATHS; do
+            test -s "$path/.pin"
+          done
+          printf 'Exact cache hit for %s with staged file digest %s\n' "$GITHUB_SHA" "$ACTUAL"
