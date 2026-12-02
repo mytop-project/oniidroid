@@ -44,7 +44,9 @@ internal object BodyDownloadRelay {
                         error("The browser disconnected while preparing the download")
                     }
                     check(allowed(app, record))
-                    WebViewProviders.bodyReady(token, transport)
+                    WebViewProviders.bodyReady(token, transport).also { accepted ->
+                        if (!accepted) release()
+                    }
                 }
             } catch (error: Exception) {
                 release()
