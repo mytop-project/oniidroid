@@ -63,7 +63,13 @@ internal object InGameOverlays {
 
     private var shown: Shown? = null
 
-    private class Shown(val kind: OverlayRequest.Kind, val view: ComposeView, val windowManager: WindowManager, val lifecycle: LifecycleRegistry)
+    private class Shown(
+        val kind: OverlayRequest.Kind,
+        val displayId: Int,
+        val view: ComposeView,
+        val windowManager: WindowManager,
+        val lifecycle: LifecycleRegistry,
+    )
 
     fun install(application: Application) {
         val main = Build.VERSION.SDK_INT < 28 || Application.getProcessName() == application.packageName
@@ -78,8 +84,8 @@ internal object InGameOverlays {
                     close()
                 }
                 val open = shown
-                // The same chord again closes it; another chord replaces it.
-                if (open != null && open.kind == request.kind) {
+                // A repeated chord closes only the menu on the requested display.
+                if (open != null && open.kind == request.kind && open.displayId == request.displayId) {
                     close()
                 } else {
                     close()
@@ -190,7 +196,7 @@ internal object InGameOverlays {
         )
         runCatching { wm.addView(view, params) }
             .onSuccess {
-                shown = Shown(request.kind, view, wm, lifecycle)
+                shown = Shown(request.kind, request.displayId, view, wm, lifecycle)
                 OverlayRequests.open = true
                 view.requestFocus()
                 Log.i(TAG, "${request.kind} over ${request.frontPackage ?: "the screen"} on display ${request.displayId}")
@@ -248,8 +254,10 @@ internal object InGameOverlays {
 
     /** One overlay for another on the same display (R2 in the left menu, Start in the Quick Menu). */
     private fun swap(next: OverlayRequest) {
+        val previous = shown ?: return
         // Posted: the press that asks for it is still being handled by the window being removed.
         scope.launch(Dispatchers.Main) {
+            if (shown !== previous || !previous.view.isAttachedToWindow) return@launch
             close()
             show(next)
         }
