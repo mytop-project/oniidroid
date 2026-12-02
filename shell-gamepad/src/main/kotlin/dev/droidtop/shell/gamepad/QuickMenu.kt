@@ -400,7 +400,11 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
     // Asked again each time the screen comes back, so a grant given in Android's settings shows at once
     // (mytop-project/tracker#83: read once, the row stayed "Needs display over apps", or offered an overlay it could not draw).
     val resumes = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val canDraw = remember(resumes.value) { PerformanceOverlay.canDraw(context) }
+    val lastGame by dev.droidtop.runtime.tasks.LaunchLedger.lastChanges.collectAsState()
+    val displayId = lastGame?.displayId ?: android.view.Display.DEFAULT_DISPLAY
+    val displayAvailable = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+        ?.getDisplay(displayId)?.isValid == true
+    val canDraw = remember(resumes.value, displayAvailable, displayId) { PerformanceOverlay.canDraw(context) }
     val hasShell = remember { PerformanceOverlay.hasShell() }
     // Performance mode is the one catalog item the companion's System > Power card and Game tab draw too
     // (GamingSettingsCatalog.performanceModeItem): built off the main thread, rebuilt after each press.
@@ -426,7 +430,7 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
     LaunchedEffect(rowCount) { if (focusIndex >= rowCount) focusIndex = rowCount - 1 }
 
     val cycleOverlay = {
-        if (!canDraw) {
+        if (displayAvailable && !canDraw) {
             SettingsLaunch.start(
                 context,
                 android.content.Intent(
@@ -435,7 +439,7 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             onDismiss()
-        } else {
+        } else if (canDraw) {
             PerformanceOverlay.setLevel(context, overlayLevel.next())
         }
     }
@@ -498,8 +502,9 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
                 title = words(R.string.gamepad_overlay),
                 // The row is the action and the value says what A does: a missing grant reads "Allow", with what it needs
                 // on the line under it, not a status that looks like a label (mytop-project/tracker#943).
-                value = if (canDraw) overlayLevel.label else "Allow",
+                value = if (canDraw) overlayLevel.label else if (displayAvailable) "Allow" else null,
                 subtitle = when {
+                    !displayAvailable -> words(R.string.gamepad_overlay_display_unavailable)
                     !canDraw -> "Needs display over apps"
                     overlayLevel != OverlayLevel.OFF && !hasShell -> "FPS, CPU and GPU need More controls"
                     else -> null

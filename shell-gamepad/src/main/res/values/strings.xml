@@ -149,6 +149,7 @@
     <string name="gamepad_runs_with">Runs with</string>
     <string name="gamepad_what_s_new">What\'s new</string>
     <string name="gamepad_password_for_x">Password for %1$s</string>
+    <string name="gamepad_overlay_display_unavailable">Reconnect the game display</string>
     <string name="gamepad_overlay">Overlay</string>
     <string name="gamepad_overlay_corner">Overlay corner</string>
     <string name="gamepad_overlay_size">Overlay size</string>
