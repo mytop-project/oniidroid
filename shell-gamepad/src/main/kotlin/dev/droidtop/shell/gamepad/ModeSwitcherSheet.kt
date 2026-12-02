@@ -15,6 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -97,8 +100,14 @@ fun ModeSwitcherSheet(
                             "Also here".labelCase(),
                             color = MenuTokens.OnSurfaceMuted,
                             style = TypeRole.eyebrow,
-                            modifier = Modifier.padding(start = Space.Lg, top = Space.Md, bottom = Space.Xs),
+                            modifier = Modifier
+                                .padding(start = Space.Lg, top = Space.Md, bottom = Space.Xs)
+                                .semantics { heading() },
                         )
+                    }
+                    val activate = {
+                        focus = index
+                        choose(index)
                     }
                     MenuRow(
                         title = choice.label,
@@ -107,17 +116,16 @@ fun ModeSwitcherSheet(
                         selected = index == focus,
                         // To a screen reader each row is a button, and the mode in use says so as its state
                         // (docs/SPEC.md "Accessibility of the custom dialogs", mytop-project/tracker#91).
-                        modifier = Modifier.semantics {
+                        modifier = Modifier.clearAndSetSemantics {
+                            contentDescription = choice.label
                             role = Role.Button
                             if (choice.current) {
                                 selected = true
                                 stateDescription = "Current mode"
                             }
+                            onClick { activate(); true }
                         },
-                        onClick = {
-                            focus = index
-                            choose(index)
-                        },
+                        onClick = activate,
                     )
                 }
                 // The pad's legend and its touch route; a screen reader has the rows and its own back, so it skips it,
