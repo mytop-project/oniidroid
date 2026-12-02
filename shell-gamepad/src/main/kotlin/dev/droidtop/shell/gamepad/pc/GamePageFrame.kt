@@ -202,8 +202,9 @@ internal fun GamePageFrame(
     val listState = rememberLazyListState()
     val tabState = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    val pageCanTakeFocus = typingRow == null && !runWithOpen && !editOpen && !optionsOpen
-    LaunchedEffect(pageCanTakeFocus) {
+    val pageCanTakeFocus = typingRow == null && !optionsOpen &&
+        !(runWithOpen && hasRunWith) && !(editOpen && hasEditMetadata)
+    LaunchedEffect(entry.id, pageCanTakeFocus) {
         if (pageCanTakeFocus) requestFocusWhenAttached(focus, focusLabel)
     }
     LaunchedEffect(tab) { tabState.keepInView(tab) }
@@ -236,8 +237,8 @@ internal fun GamePageFrame(
     fun pressButton(which: PageButton) {
         when (which) {
             PageButton.PRIMARY -> onPrimary()
-            PageButton.RUN_WITH -> runWithOpen = true
-            PageButton.EDIT_METADATA -> editOpen = true
+            PageButton.RUN_WITH -> if (hasRunWith) runWithOpen = true
+            PageButton.EDIT_METADATA -> if (hasEditMetadata) editOpen = true
             PageButton.OPTIONS -> optionsOpen = true
             PageButton.FAVOURITE -> onToggleFavorite()
         }
