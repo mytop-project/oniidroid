@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Mytop Env (Preview)
-Comment=Launch Plasma Shell on the Mytop Wayland compositor
+Name=Lavender (Preview)
+Comment=Preview the Lavender desktop based on KDE Plasma
 Exec="@MYTOP_SESSION_EXEC@" --native-plasma
 TryExec=plasmashell
 Icon=mytop-preview

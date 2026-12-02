@@ -166,7 +166,7 @@ case "${1:-}" in
             1)
                 if [ "$desktop_mode" != --native-plasma ] || ! "$direct_backend" ||
                     [ -n "${WAYLAND_DISPLAY+x}${WAYLAND_SOCKET+x}${DISPLAY+x}" ]; then
-                    printf '%s\n' 'Lock before sleep requires a direct Mytop Env (Preview) login from the display manager or a Linux TTY.' >&2
+                    printf '%s\n' 'Lock before sleep requires a direct Lavender (Preview) login from the display manager or a Linux TTY.' >&2
                     exit 1
                 fi
                 if ! printf '%s\n' "$compositor_help" | grep -Fq -- '--direct-logind on'; then

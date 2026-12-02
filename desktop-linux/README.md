@@ -34,7 +34,7 @@ Use the matching patched Mobile RPMs for the mobile shell. See the
 [Fedora 45 Plasma preview packaging](https://github.com/mytop-project/plasma-workspace/tree/develop/packaging/fedora45)
 for the pinned source overlays and repository setup.
 
-Select **Mytop Env (Preview)** in the display manager or run
+Select **Lavender (Preview)** in the display manager or run
 `mytop-session --native-plasma` from a Linux TTY with Plasma Workspace,
 Qt Wayland and the native compositor dependencies installed. The Mytop compositor starts
 `plasmashell` on its own Wayland display. For a nested preview, use
@@ -266,7 +266,7 @@ distribution's Swaylock PAM setup where applicable. The native compositor
 starts it on a private Wayland connection. Leave Swaylock's daemonize
 option off so the compositor can supervise it.
 
-In **Mytop Env (Preview)**, the Plasma application menu's **Lock** action
+In **Lavender (Preview)**, the Plasma application menu's **Lock** action
 uses the compositor's locker when the patched Workspace RPM and the
 matching compositor are installed and the private shell adapters are
 enabled. **Super+L** works with a compositor that supports the Plasma
@@ -275,7 +275,7 @@ packages. Lock and wait for the lock screen before suspending or closing
 the lid. This is the default in the Fedora preview.
 
 On a supported compositor, `MYTOP_NATIVE_LOCK_BEFORE_SLEEP=1` requests
-experimental lock-before-sleep in a direct **Mytop Env (Preview)** login.
+experimental lock-before-sleep in a direct **Lavender (Preview)** login.
 It requires an active local logind session and the DRM backend. Logind
 can proceed when its delay expires, even if Mytop has not confirmed
 a locked frame. Check the session log for degraded operation and keep
