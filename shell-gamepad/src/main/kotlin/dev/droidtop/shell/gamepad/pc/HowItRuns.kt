@@ -85,6 +85,7 @@ internal fun howItRunsRows(
     entry: LibraryEntry,
     how: HowItRuns,
     launch: (suspend () -> String) -> Unit,
+    canChangeRunner: () -> Boolean,
     onChanged: () -> Unit,
     close: () -> Unit,
 ): List<ActionRow> = buildList {
@@ -98,6 +99,7 @@ internal fun howItRunsRows(
             } ?: "$savedRunner is unavailable. Clear the saved choice"
         }
         add(ActionRow("Use automatic runner", detail) {
+            if (!canChangeRunner()) return@ActionRow
             LaunchStrategyOverridePrefs.set(context, entry.id, null)
             onChanged()
             close()
@@ -117,7 +119,8 @@ internal fun howItRunsRows(
                     RunnerState.READY -> option.caveat ?: "Ready"
                     else -> option.reason ?: "Needs setup"
                 },
-                onSelect = {
+                onSelect = select@{
+                    if (!canChangeRunner()) return@select
                     close()
                     if (option.strategy != how.savedOverride) {
                         LaunchStrategyOverridePrefs.set(context, entry.id, option.strategy)
