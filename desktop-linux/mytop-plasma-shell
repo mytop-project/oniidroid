@@ -5,10 +5,10 @@ set -eu
 if [ "${MYTOP_PLASMA_PRIVATE_BUS:-}" = 1 ] &&
     command -v dbus-update-activation-environment >/dev/null 2>&1; then
     set -- WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
-        XDG_SESSION_DESKTOP QT_QPA_PLATFORM XDG_MENU_PREFIX
+        XDG_SESSION_DESKTOP XDG_MENU_PREFIX
     # The private bus starts before Mytop strips the outer display from its children.
     # Publish an empty value too when this session has no XWayland display.
-    set -- "$@" "DISPLAY=${DISPLAY:-}"
+    set -- "$@" "DISPLAY=${DISPLAY:-}" "XAUTHORITY="
     if [ "${MYTOP_PLASMA_SHELL_PLUGIN:-}" = org.kde.plasma.mobileshell ]; then
         set -- "$@" PLASMA_PLATFORM QT_QUICK_CONTROLS_MOBILE
     fi
@@ -21,8 +21,31 @@ if [ "${MYTOP_PLASMA_PRIVATE_BUS:-}" = 1 ] &&
         printf '%s\n' 'Could not update the Plasma preview activation environment.' >&2
 fi
 
+# Separate nested trials from the direct login's layout. Stock Workspace
+# also needs its own directory because it uses the stock Plasma filename.
+plasma_exec=${MYTOP_PLASMA_EXEC:?Start Plasma through mytop-session}
+if [ "${MYTOP_PLASMA_PRIVATE_BUS:-}" = 1 ] ||
+    ! grep -Fxq 'mytop-plasma-adapters-v1' "$plasma_exec.mytop-adapters-v1" 2>/dev/null; then
+    config_root=${XDG_CONFIG_HOME:-}
+    case "$config_root" in
+        /*) ;;
+        *) config_root=${HOME:?Lavender needs a user home}/.config ;;
+    esac
+    case "${MYTOP_PLASMA_PRIVATE_BUS:-}:${MYTOP_PLASMA_SHELL_PLUGIN:-}" in
+        1:org.kde.plasma.mobileshell) profile=nested-mobile-preview ;;
+        1:*) profile=nested-plasma-preview ;;
+        *:org.kde.plasma.mobileshell) profile=stock-mobile-preview ;;
+        *) profile=stock-plasma-preview ;;
+    esac
+    XDG_CONFIG_HOME=$config_root/mytop/$profile
+    (umask 077; mkdir -p -- "$XDG_CONFIG_HOME")
+    export XDG_CONFIG_HOME
+fi
+
 # Mytop supervises this process and ends the session when the shell exits.
-set -- "${MYTOP_PLASMA_EXEC:?Start Plasma through mytop-session}" --no-respawn
+# Wayland is required for the shell's private connection. Pass it as a
+# shell argument so apps it launches can still choose their own Qt backend.
+set -- "$plasma_exec" -platform wayland --no-respawn
 if [ -n "${MYTOP_PLASMA_SHELL_PLUGIN:-}" ]; then
     set -- "$@" --shell-plugin "$MYTOP_PLASMA_SHELL_PLUGIN"
 fi
