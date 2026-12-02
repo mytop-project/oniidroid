@@ -581,7 +581,10 @@ EOF
             if activation_environment=$(command -v dbus-update-activation-environment) &&
                 printf '%s\n' "$compositor_help" | grep -Fq -- '[--activation-environment PATH]'; then
                 set -- "$@" --activation-environment "$activation_environment"
-            elif [ "$desktop_mode" = --native-plasma ] || [ "$desktop_mode" = --native-lxqt ]; then
+            elif [ "$desktop_mode" = --native-plasma ]; then
+                printf '%s needs dbus-update-activation-environment and a current mytop-compositor. Select another session at the login screen.\n' "$preview_name" >&2
+                exit 1
+            elif [ "$desktop_mode" = --native-lxqt ]; then
                 printf '%s\n' 'Install dbus-update-activation-environment and a current mytop-compositor to publish the display for desktop services.' >&2
             fi
             if [ "$desktop_mode" = --native ] && notifications=$(command -v mako) &&
