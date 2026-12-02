@@ -754,6 +754,7 @@ internal fun PcGamePage(
                                     }
                                 }
                             },
+                            canChangeRunner = { !setupRunning && !alternateLaunchRunning },
                             onChanged = { reloadToken++ },
                             close = close,
                         )
