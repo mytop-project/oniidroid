@@ -15852,7 +15852,7 @@ it over the screen it is on and never navigates away to reach it:
   person starts there is placed; a download with only a token goes to the source's `acquire` with that token
   (docs/plugin-api.md, `detail`). Everything lands in the page's destination, as the source's own Download does. The
   rest of the reply's facets (a switch, a button, a notice) are drawn under them by the one renderer. A reply
-  containing a standalone `link` still opens the item page. A reply without item bundles or links is read as any view.
+  containing a standalone `link` still opens the item page. The item page shows Overview and Downloads when their content is available. A reply without item bundles or links is read as any view.
 - **A job row** for a game opens the game's page over the jobs list, inside Gaming (`GameSurfaces.showPage`,
   `GameInPlace`, `JobOpener`).
 - **A Get new games result** opens the one search on its title in place, as it already did.

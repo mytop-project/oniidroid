@@ -71,8 +71,10 @@ object SourceItemPage {
         }
         val get = Getter(record, ref, hostContext, found, again)
         val groups = listOfNotNull(
-            CatalogGroup(id = "item_overview", title = "Overview", items = overview(found)),
-            CatalogGroup(id = "item_downloads", title = "Downloads", items = downloads(record, found, picked, get)),
+            overview(found).takeIf { it.isNotEmpty() }?.let { CatalogGroup(id = "item_overview", title = "Overview", items = it) },
+            found.downloads.takeIf { it.isNotEmpty() }?.let {
+                CatalogGroup(id = "item_downloads", title = "Downloads", items = downloads(record, found, picked, get))
+            },
             found.changelog?.let { CatalogGroup(id = "item_changelog", title = "Changelog", items = listOf(TextBlockItem(id = "item_changelog_text", text = it))) },
             links.takeIf { it.isNotEmpty() }?.let { list ->
                 CatalogGroup(id = "item_links", title = "Links", items = list.mapIndexed { index, link -> linkItem("item_link_$index", link, get) })
@@ -106,7 +108,7 @@ object SourceItemPage {
             record.tags.takeIf { it.isNotEmpty() }?.let { RecordRow("Tags", subtitle = it.joinToString(", ")) },
         )
         return facts.mapIndexed { index, row -> ActionItem(id = "item_fact_$index", title = row.title, subtitle = row.subtitle, value = row.value) } +
-            TextBlockItem(id = "item_about", text = record.overview ?: "The source gives no description") +
+            listOfNotNull(record.overview?.takeIf { it.isNotBlank() }?.let { TextBlockItem(id = "item_about", text = it) }) +
             sectionRows(record).mapIndexed { index, row ->
                 TextBlockItem(id = "item_section_$index", title = row.title, text = row.subtitle.orEmpty())
             }
