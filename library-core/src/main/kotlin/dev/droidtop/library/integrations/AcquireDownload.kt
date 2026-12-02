@@ -91,7 +91,7 @@ internal object AcquireDownload {
                 title = title,
                 post = DownloadJobs.POST_PLACE_IN_FOLDER,
                 url = swarm.url,
-                name = AcquireFileName.areaName(now, ""),
+                name = AcquireFileName.areaName(""),
                 maxBytes = swarm.size ?: 0L,
                 headers = swarm.headers,
                 extra = buildMap {
@@ -119,7 +119,7 @@ internal object AcquireDownload {
         val parts = routed.map { it.descriptor }.mapIndexed { index, descriptor ->
             DownloadPart(
                 url = descriptor.url,
-                name = AcquireFileName.areaName(now + index, descriptor.fileName),
+                name = AcquireFileName.areaName(descriptor.fileName),
                 targetName = descriptor.fileName,
                 sha256 = descriptor.sha256,
                 sha1 = descriptor.sha1,

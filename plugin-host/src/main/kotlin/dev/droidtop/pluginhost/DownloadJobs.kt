@@ -1606,9 +1606,9 @@ object AcquireFileName {
     }
 
     /** A bare, safe name for the file in droidtop's downloads area: the extension of [display], nothing else of it. */
-    fun areaName(stamp: Long, display: String): String {
+    fun areaName(display: String): String {
         val extension = display.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
-        return "acquire_$stamp" + (extension?.let { ".$it" } ?: "")
+        return "acquire_${java.util.UUID.randomUUID()}" + (extension?.let { ".$it" } ?: "")
     }
 }
 

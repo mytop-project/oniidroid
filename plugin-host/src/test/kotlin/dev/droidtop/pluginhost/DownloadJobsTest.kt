@@ -105,9 +105,14 @@ class DownloadJobsTest {
 
     @Test
     fun theFileInDroidtopsDownloadsAreaIsNamedSafelyWhateverTheDisplayName() {
-        assertEquals("acquire_5.zip", AcquireFileName.areaName(5, "Pro Race (USA).zip"))
-        assertEquals("acquire_5", AcquireFileName.areaName(5, "Readme"))
-        assertEquals("acquire_5", AcquireFileName.areaName(5, "weird.ext ension"))
+        val stagingName = Regex("acquire_[0-9a-f-]{36}")
+        val first = AcquireFileName.areaName("Pro Race (USA).zip")
+        val second = AcquireFileName.areaName("Pro Race (USA).zip")
+        assertTrue(stagingName.matches(first.removeSuffix(".zip")) && first.endsWith(".zip"))
+        assertTrue(stagingName.matches(second.removeSuffix(".zip")) && second.endsWith(".zip"))
+        assertTrue(first != second)
+        assertTrue(stagingName.matches(AcquireFileName.areaName("Readme")))
+        assertTrue(stagingName.matches(AcquireFileName.areaName("weird.ext ension")))
     }
 
     private fun zipOf(file: File, vararg entries: Pair<String, String>): File {
