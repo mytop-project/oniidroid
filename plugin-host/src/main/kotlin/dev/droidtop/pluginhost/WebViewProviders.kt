@@ -230,7 +230,7 @@ object WebViewProviders {
         if (request.mode == WebSessionRequest.Mode.OPEN) {
             return synchronized(asked) {
                 if (pending[token] !== asked || asked.expired) refuse("this web view is no longer open")
-                val handoff = request.allowHostHandoff && asked.bodies.isEmpty() &&
+                val handoff = host != null && request.allowHostHandoff && asked.bodies.isEmpty() &&
                     NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url)
                 asked.handoff = url.takeIf { handoff }
                 if (handoff) Log.i(TAG, "$host: handed to droidtop's host resolvers")
