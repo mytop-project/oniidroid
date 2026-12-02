@@ -1748,8 +1748,9 @@ text, and TalkBack's first stop on the hint row. The sheet now says the same thi
 button (`Role.Button`) with one label and one activation. The visual "Current" label is conveyed through the
 "Current mode" state, and "Also here" is a section heading. The hint row is hidden from the
 screen reader (`clearAndSetSemantics`), and every sheet's title (`MenuPanelTitle`, one for all of `MenuPanel`'s sheets)
-is a heading and the pane title, first in the reading order. `RadioListDialog` keeps `DialogAccessibility`. The pad
-path is untouched. TalkBack's spoken output still needs a device: the emulator speaks nothing.
+is a heading and the pane title, first in the reading order. `RadioListDialog` keeps `DialogAccessibility`. Each radio row exposes a single label and checked state.
+On open, the picker focuses the checked row by its source index when visible and enabled. Otherwise it focuses the
+first enabled visible choice. TalkBack's spoken output still needs a device: the emulator speaks nothing.
 
 ### Recents in Mobile (mytop-project/tracker#90)
 
