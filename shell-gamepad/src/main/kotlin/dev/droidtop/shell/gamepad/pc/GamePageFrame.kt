@@ -75,6 +75,7 @@ import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
 import dev.droidtop.library.isUnscraped
 import dev.droidtop.shell.gamepad.ActionRow
+import dev.droidtop.shell.gamepad.ActionSheetItem
 import dev.droidtop.shell.gamepad.AnchoredMenu
 import dev.droidtop.shell.gamepad.CatalogDetailStrip
 import dev.droidtop.shell.gamepad.Corners
@@ -155,7 +156,7 @@ internal fun GamePageFrame(
     onPrimary: () -> Unit,
     // How it can run (docs/SPEC.md "How it runs, beside Play", mytop-project/tracker#965): the dropdown beside Play, each
     // row a runner, given the menu's close. Null, or no rows, draws no dropdown (a game with one way to run).
-    runWithRows: ((close: () -> Unit) -> List<ActionRow>)? = null,
+    runWithRows: ((close: () -> Unit) -> List<ActionSheetItem>)? = null,
     onToggleFavorite: () -> Unit,
     // The game's whole menu, which L2 and Select open; null opens Options instead.
     onGameMenu: (() -> Unit)?,

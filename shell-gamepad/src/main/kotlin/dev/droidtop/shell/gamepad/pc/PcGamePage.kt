@@ -38,6 +38,7 @@ import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.ownership
 import dev.droidtop.library.ownershipLabel
 import dev.droidtop.library.scraper.FieldSources
+import dev.droidtop.shell.gamepad.ActionNote
 import dev.droidtop.shell.gamepad.ActionRow
 import dev.droidtop.shell.gamepad.GameInfoKind
 import dev.droidtop.shell.gamepad.isAchievementsSignIn
@@ -726,7 +727,7 @@ internal fun PcGamePage(
                         } else if (how == null || !how.hasRows()) {
                             val label = if (how == null) words(R.string.gamepad_checking_runner_choices)
                                 else words(R.string.gamepad_no_runner_choices)
-                            listOf(ActionRow(label, onSelect = null))
+                            listOf(ActionNote(label))
                         } else howItRunsRows(
                             context,
                             entry,
