@@ -665,6 +665,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         ) { handoffError = it }
         if (captured.isEmpty() && fallbackUrl != null && fallbackUrl != url) {
             onStatus("That link started nothing. Pick the download again on ${label}'s page")
+            handoffError = null
             captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(
                 app, record, fallbackUrl, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES,
             ) { handoffError = it }
