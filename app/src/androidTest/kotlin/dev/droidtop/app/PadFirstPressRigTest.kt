@@ -64,16 +64,24 @@ class PadFirstPressRigTest {
     /**
      * Requires a visible, uniquely named title in Gaming Mode's Apps section.
      * Pass the installed game's package as the instrumentation argument gamingLaunchPackage.
+     * gamingLaunchInput selects controller (default), keyboard or touch.
      */
     @Test
     fun launchesTheRequestedInstalledGameFromGamingMode() {
-        val targetPackage = InstrumentationRegistry.getArguments().getString("gamingLaunchPackage").orEmpty()
+        val arguments = InstrumentationRegistry.getArguments()
+        val targetPackage = arguments.getString("gamingLaunchPackage").orEmpty()
         assumeTrue("Pass gamingLaunchPackage to run this device check", targetPackage.isNotBlank())
+        val input = arguments.getString("gamingLaunchInput") ?: "controller"
+        require(input in setOf("controller", "keyboard", "touch")) { "Unknown gamingLaunchInput: $input" }
         require(targetPackage != app.packageName) { "Select an installed game outside Droidtop." }
         val packages = app.packageManager
         checkNotNull(packages.getLaunchIntentForPackage(targetPackage)) { "$targetPackage has no launch activity" }
         val title = packages.getApplicationLabel(packages.getApplicationInfo(targetPackage, 0)).toString()
-        open(Intent().putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, "APPS"))
+        val shell = open(Intent().putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, "APPS"))
+        if (input != "touch") {
+            instrumentation.setInTouchMode(false)
+            instrumentation.waitForIdleSync()
+        }
 
         val automation = instrumentation.uiAutomation
         val root = checkNotNull(automation.rootInActiveWindow) { "Droidtop has no active window." }
@@ -83,7 +91,17 @@ class PadFirstPressRigTest {
             .mapNotNull { label -> generateSequence(label) { it.parent }.firstOrNull { it.isClickable && it.isVisibleToUser } }
             .distinct()
         check(candidates.size == 1) { "Expected one visible Gaming Mode tile for $title, found ${candidates.size}." }
-        assertTrue("Could not activate the $title tile", candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val tile = candidates.single()
+        if (input == "touch") {
+            assertTrue("Could not activate the $title tile", tile.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        } else {
+            if (!tile.isFocused) tile.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            instrumentation.waitForIdleSync()
+            val focused = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            check(focused == tile) { "The requested tile for $title did not take input focus." }
+            if (input == "controller") press(shell, KeyEvent.KEYCODE_BUTTON_A)
+            else instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        }
 
         val deadline = SystemClock.uptimeMillis() + 15_000
         while (SystemClock.uptimeMillis() < deadline) {
