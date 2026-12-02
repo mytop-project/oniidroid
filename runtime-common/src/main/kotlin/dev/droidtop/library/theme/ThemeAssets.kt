@@ -307,8 +307,8 @@ object ThemeAssets {
      * declares no profile, which is also ES-DE's own baseline.
      */
     fun activeTransitions(context: Context): Map<EsDeViewTransition, EsDeTransitionAnimation> {
-        val capabilities = resolveActiveTheme(context)?.let { capabilitiesOf(context, it) }
-        return capabilities.resolveTransitions(ThemePrefs.transitionsSetting(context))
+        val active = resolveActiveTheme(context) ?: return null.resolveTransitions()
+        return capabilitiesOf(context, active).resolveTransitions(ThemePrefs.transitionsSetting(context))
     }
 
     /**
