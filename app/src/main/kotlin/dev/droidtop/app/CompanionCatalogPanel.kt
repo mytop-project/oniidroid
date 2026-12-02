@@ -1,5 +1,6 @@
 package dev.droidtop.app
 
+import android.app.ActivityOptions
 import android.content.Intent
 
 import androidx.compose.foundation.background
@@ -274,15 +275,19 @@ internal fun CompanionCatalogItems(
                 is DocumentPickItem -> CatalogRow(item.title, item.subtitle, statusById[item.id]) {
                     if (item.confirmTitle != null) askingPick = item else pickHere(item.id) { pickers?.pickDocument(item) }
                 }
-                // A Presentation has no Activity task. Open external settings in their own task from that host.
+                // A Presentation needs a new task and an explicit display for external settings.
                 is SubScreenItem -> {
                     val failure = statusById[item.id]
                     CatalogRow(item.title, item.subtitle, failure, announceValue = failure != null) {
                         statusById.remove(item.id)
                         runCatching {
                             val intent = item.launchIntent(context)
-                            if (pickers == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
+                            if (pickers == null) {
+                                val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayIdOf(context))
+                                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
+                            } else {
+                                context.startActivity(intent)
+                            }
                         }.onFailure { error ->
                             statusById[item.id] = FailureText.of("Settings", error)
                         }
