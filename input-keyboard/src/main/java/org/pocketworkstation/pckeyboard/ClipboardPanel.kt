@@ -53,7 +53,8 @@ internal class ClipboardPanel(
     private val clearUnpinned = button(context.getString(R.string.clip_clear_unpinned)) { askClear() }
 
     /** The open menu or question over the list, with its buttons; null while none is. */
-    private var sheet: View? = null
+    private var sheet: FrameLayout? = null
+    private var focusBeforeSheet: View? = null
     private var sheetClip: String? = null
     private val sheetTools = ArrayList<View>()
 
@@ -64,6 +65,7 @@ internal class ClipboardPanel(
         setBackgroundColor(colors.panel)
         minimumHeight = dp(200)
         header.apply {
+            descendantFocusability = FOCUS_AFTER_DESCENDANTS
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(2), dp(4), dp(2))
@@ -93,6 +95,7 @@ internal class ClipboardPanel(
         addView(status)
         rows.orientation = VERTICAL
         scroll.isFocusable = false
+        scroll.descendantFocusability = FOCUS_AFTER_DESCENDANTS
         scroll.addView(rows)
         body.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
@@ -338,10 +341,14 @@ internal class ClipboardPanel(
             },
         )
         sheet = scrim
+        focusBeforeSheet = findFocus()
+        header.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        scroll.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         status.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         scroll.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         body.addView(scrim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (focusBeforeSheet != null) sheetTools.firstOrNull()?.requestFocus()
         PanelMotion.dim(scroll, DIMMED)
         PanelMotion.enter(card, dp(SHEET_RISE_DP).toFloat())
     }
@@ -351,6 +358,11 @@ internal class ClipboardPanel(
         sheet = null
         sheetClip = null
         sheetTools.clear()
+        open.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        header.descendantFocusability = FOCUS_AFTER_DESCENDANTS
+        scroll.descendantFocusability = FOCUS_AFTER_DESCENDANTS
+        focusBeforeSheet?.takeIf { it.isAttachedToWindow }?.requestFocus()
+        focusBeforeSheet = null
         open.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         status.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
