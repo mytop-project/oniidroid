@@ -64,7 +64,14 @@ fun rememberPcLaunch(onLaunch: (LibraryEntry) -> Unit, onOpenDownloads: () -> Un
                     StoreStage.WISHLIST -> say(context, openOnStore(context, entry))
                     null -> currentLaunch(entry)
                     else -> scope.launch {
-                        say(context, continueStoreDownload(context, entry, stage, download?.jobId) { currentOpenDownloads() })
+                        val message = try {
+                            continueStoreDownload(context, entry, stage, download?.jobId) { currentOpenDownloads() }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            dev.droidtop.library.userFacingErrorMessage(error)
+                        }
+                        say(context, message)
                     }
                 }
             },

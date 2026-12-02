@@ -1068,9 +1068,15 @@ private fun PcGameMenuSheet(
                                 // Store jobs use the same pause, resume and retry actions as the game page.
                                 null -> Unit
                                 else -> scope.launch {
-                                    status = continueStoreDownload(context, entry, store, playState.downloadJobId) {
-                                        onClose()
-                                        onOpenDownloads()
+                                    status = try {
+                                        continueStoreDownload(context, entry, store, playState.downloadJobId) {
+                                            onClose()
+                                            onOpenDownloads()
+                                        }
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        dev.droidtop.library.userFacingErrorMessage(error)
                                     }
                                 }
                             }
