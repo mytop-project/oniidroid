@@ -25,12 +25,12 @@ class KeyboardSetupTest {
                 .map(screen::getPreference)
                 .filterIsInstance<CheckBoxPreference>()
                 .first()
+            assertTrue(language.onPreferenceChangeListener.onPreferenceChange(language, true))
             language.isChecked = true
             val search = activity.findPreference("input_language_search") as EditTextPreference
             assertTrue(search.onPreferenceChangeListener.onPreferenceChange(search, "no_such_keyboard_locale"))
             assertNull(screen.findPreference(language.key))
 
-            controller.pause()
             val saved = PreferenceManager.getDefaultSharedPreferences(activity)
                 .getString(LatinIME.PREF_SELECTED_LANGUAGES, "").orEmpty()
             assertTrue(language.key in saved.split(','))
