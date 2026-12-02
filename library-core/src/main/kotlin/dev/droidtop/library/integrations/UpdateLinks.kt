@@ -148,9 +148,13 @@ class RecordCache(private val dir: File) {
     fun save(source: String, id: String, record: JSONObject, nowMs: Long = System.currentTimeMillis()) {
         val file = fileFor(source, id) ?: return
         file.parentFile?.mkdirs()
-        val part = File(file.parentFile, "${file.name}.part")
-        part.writeText(JSONObject().put("savedAt", nowMs).put("record", record).toString())
-        if (!part.renameTo(file)) part.delete()
+        val part = File.createTempFile("record-", ".part", file.parentFile)
+        try {
+            part.writeText(JSONObject().put("savedAt", nowMs).put("record", record).toString())
+            part.renameTo(file)
+        } finally {
+            part.delete()
+        }
     }
 
     fun load(source: String, id: String): Saved? {
