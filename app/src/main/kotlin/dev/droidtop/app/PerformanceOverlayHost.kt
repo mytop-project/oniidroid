@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
+import dev.droidtop.runtime.displayAvailability
 import dev.droidtop.runtime.systemstatus.OverlayCorner
 import dev.droidtop.runtime.systemstatus.OverlayLevel
 import dev.droidtop.runtime.systemstatus.OverlayReadings
@@ -54,21 +55,23 @@ object PerformanceOverlayHost {
             withContext(Dispatchers.IO) { PerformanceOverlay.load(app) }
             combine(PerformanceOverlay.level, LaunchLedger.lastChanges, ::Pair).collectLatest { (level, game) ->
                 if (level == OverlayLevel.OFF || game == null) return@collectLatest
-                // The permission, accessibility service and target display can change while a game is open.
-                flow {
+                // Permission can change independently of the selected game display.
+                val access = flow {
                     while (true) {
-                        emit(GameOverlay.canDraw(app, game.displayId))
+                        emit(GameOverlay.hasOverlayAccess(app, game.displayId))
                         delay(1_000)
                     }
-                }.distinctUntilChanged().collectLatest { available ->
-                    if (available) {
-                        try {
-                            showWhile(level, game)
-                        } finally {
-                            window.hide()
+                }
+                combine(displayAvailability(app, game.displayId), access) { display, allowed -> display && allowed }
+                    .distinctUntilChanged().collectLatest { available ->
+                        if (available) {
+                            try {
+                                showWhile(level, game)
+                            } finally {
+                                window.hide()
+                            }
                         }
                     }
-                }
             }
         }
     }

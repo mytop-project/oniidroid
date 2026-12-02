@@ -20,9 +20,11 @@ internal object GameOverlay {
      */
     fun canDraw(app: Context, displayId: Int): Boolean {
         val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)
-        return display?.isValid == true &&
-            (AccessibilityTyping.canDrawOverlay(displayId) || Settings.canDrawOverlays(app))
+        return display?.isValid == true && hasOverlayAccess(app, displayId)
     }
+
+    fun hasOverlayAccess(app: Context, displayId: Int): Boolean =
+        AccessibilityTyping.canDrawOverlay(displayId) || Settings.canDrawOverlays(app)
 
     /** A context for a window on [displayId] and the window type it takes, or null when droidtop may not draw there. */
     fun windowContext(app: Context, displayId: Int): Pair<Context, Int>? = try {
