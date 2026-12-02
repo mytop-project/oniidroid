@@ -9,7 +9,7 @@ import java.net.SocketTimeoutException
  * RetroArch's network commands (docs/plugin-api.md 3 B, `retroarch.command`; mytop-project/tracker#414 slice C10): one
  * line of text in a UDP datagram to RetroArch on this device, port 55355 (`DEFAULT_NETWORK_CMD_PORT`, command.h), which
  * RetroArch reads only while its `network_cmd_enable` is on. A contained plugin has no network of its own, so droidtop
- * sends the line for it, to the loopback address only, and only commands from [ALLOWED]: RetroArch's own hotkey names
+ * sends the line for it, to the loopback address only, and only status or commands from [ALLOWED]: RetroArch's own hotkey names
  * (command.h `map[]`) that act on the running game. Quit is not one: droidtop's own Quit ends a game.
  */
 object RetroArchCommands {
@@ -41,19 +41,23 @@ object RetroArchCommands {
         return Status(state, rest?.substringBefore(','), rest?.substringAfter(',', "")?.takeIf { it.isNotEmpty() })
     }
 
-    /** Sends [line] to RetroArch on this device; with [replyMs] above zero, waits that long for one answer. Blocks: never on the main thread. */
-    fun send(line: String, replyMs: Long, port: Int = PORT): String? = DatagramSocket().use { socket ->
-        val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
-        socket.send(DatagramPacket(bytes, bytes.size, InetAddress.getLoopbackAddress(), port))
-        if (replyMs <= 0) return@use null
-        socket.soTimeout = replyMs.toInt()
-        val buffer = ByteArray(4096)
-        val packet = DatagramPacket(buffer, buffer.size)
-        try {
-            socket.receive(packet)
-            String(packet.data, 0, packet.length, Charsets.UTF_8)
-        } catch (_: SocketTimeoutException) {
-            null
+    /** Sends an allowed command on loopback and optionally waits for a reply. Call off the main thread. */
+    fun send(line: String, replyMs: Long, port: Int = PORT): String? {
+        require(line == "GET_STATUS" || line in ALLOWED) { "Unsupported RetroArch command" }
+        return DatagramSocket().use { socket ->
+            socket.connect(InetAddress.getLoopbackAddress(), port)
+            val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
+            socket.send(DatagramPacket(bytes, bytes.size))
+            if (replyMs <= 0) return@use null
+            socket.soTimeout = replyMs.toInt()
+            val buffer = ByteArray(4096)
+            val packet = DatagramPacket(buffer, buffer.size)
+            try {
+                socket.receive(packet)
+                String(packet.data, 0, packet.length, Charsets.UTF_8)
+            } catch (_: SocketTimeoutException) {
+                null
+            }
         }
     }
 }
