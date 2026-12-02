@@ -136,7 +136,13 @@ internal fun PcGamePage(
     var runnerChoicesRetry by remember(entry.id) { mutableIntStateOf(0) }
     val howItRuns by key(entry.id, reloadToken, runnerRevision, remoteRevision, runnerChoicesRetry) {
         produceState<Result<HowItRuns>?>(null, entry) {
-            value = withContext(Dispatchers.IO) { runCatching { HowItRuns.load(context, entry) } }
+            value = try {
+                Result.success(withContext(Dispatchers.IO) { HowItRuns.load(context, entry) })
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
         }
     }
     var scrapeStatus by remember(entry.id) { mutableStateOf<String?>(null) }
