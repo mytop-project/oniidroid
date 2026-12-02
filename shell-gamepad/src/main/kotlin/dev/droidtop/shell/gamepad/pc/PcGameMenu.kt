@@ -182,6 +182,7 @@ private fun PcGameMenuSheet(
     // The progress or failure line of what the first row started (an install, a runner's setup): drawn as that
     // row's own detail, not as a loose note between the rows below it.
     var playStatus by remember(entry.id) { mutableStateOf<String?>(null) }
+    var storeControlRunning by remember(entry.id) { mutableStateOf(false) }
     var viewingMedia by remember(entry) { mutableStateOf(false) }
     var pickingMatch by remember(entry) { mutableStateOf(false) }
     // "Rescrape with…" (mytop-project/tracker#67): one game, from a source the person picks.
@@ -1053,9 +1054,10 @@ private fun PcGameMenuSheet(
             add(
                 ActionRow(
                     title = playState.verb,
-                    detail = playStatus ?: playState.detail,
-                    onSelect = if (playState.pressable) {
-                        {
+                    detail = if (storeControlRunning) "Working…" else playStatus ?: playState.detail,
+                    onSelect = if (playState.pressable && !storeControlRunning) {
+                        select@{
+                            if (storeControlRunning) return@select
                             val store = if (playState.chooseEngine) null else playState.store
                             when (store) {
                                 // Install and Update stop on the free-space
@@ -1067,16 +1069,21 @@ private fun PcGameMenuSheet(
                                 StoreStage.WISHLIST -> status = openOnStore(context, entry)
                                 // Store jobs use the same pause, resume and retry actions as the game page.
                                 null -> Unit
-                                else -> scope.launch {
-                                    status = try {
-                                        continueStoreDownload(context, entry, store, playState.downloadJobId) {
-                                            onClose()
-                                            onOpenDownloads()
+                                else -> {
+                                    storeControlRunning = true
+                                    scope.launch {
+                                        try {
+                                            status = continueStoreDownload(context, entry, store, playState.downloadJobId) {
+                                                onClose()
+                                                onOpenDownloads()
+                                            }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            status = dev.droidtop.library.userFacingErrorMessage(error)
+                                        } finally {
+                                            storeControlRunning = false
                                         }
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (error: Exception) {
-                                        dev.droidtop.library.userFacingErrorMessage(error)
                                     }
                                 }
                             }
