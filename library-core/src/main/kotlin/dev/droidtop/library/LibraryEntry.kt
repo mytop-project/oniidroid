@@ -2412,6 +2412,9 @@ class Library(
     suspend fun createCollection(name: String): dev.droidtop.library.consoles.CollectionEntity? =
         withContext(Dispatchers.IO) { romProvider?.createCollection(name) }
 
+    suspend fun createCollectionWithGame(name: String, entry: LibraryEntry): dev.droidtop.library.consoles.CollectionEntity? =
+        withContext(Dispatchers.IO) { romProvider?.createCollection(name, firstGameId = entry.id) }
+
     /** Copies a collection, a store's included, as one of the person's own; null when there is nothing to copy. */
     suspend fun copyCollection(id: String): dev.droidtop.library.consoles.CollectionEntity? =
         withContext(Dispatchers.IO) { romProvider?.copyCollection(id) }

@@ -1059,9 +1059,10 @@ class ConsoleRomProvider(
      * user-facing [name] -- see [CollectionEntity]'s own doc comment for
      * why.
      */
-    suspend fun createCollection(name: String): CollectionEntity {
+    suspend fun createCollection(name: String, firstGameId: String? = null): CollectionEntity {
         val collection = CollectionEntity(id = java.util.UUID.randomUUID().toString(), name = name)
-        dao.upsertCollection(collection)
+        if (firstGameId == null) dao.upsertCollection(collection)
+        else dao.createCollectionWithMember(collection, firstGameId)
         return collection
     }
 

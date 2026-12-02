@@ -283,6 +283,12 @@ interface RomDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCollection(collection: CollectionEntity)
 
+    @androidx.room.Transaction
+    suspend fun createCollectionWithMember(collection: CollectionEntity, gameId: String) {
+        upsertCollection(collection)
+        addCollectionMember(CollectionMemberEntity(collection.id, gameId))
+    }
+
     @Query("DELETE FROM collections WHERE id = :id")
     suspend fun deleteCollection(id: String)
 
