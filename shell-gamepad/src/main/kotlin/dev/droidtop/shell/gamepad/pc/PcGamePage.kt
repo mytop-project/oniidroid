@@ -133,7 +133,8 @@ internal fun PcGamePage(
     // checks, the store's files and the paired computers, read off the main thread with the runner itself.
     val remoteLibrary = dev.droidtop.library.computers.ComputerLibrary
     val remoteRevision by remoteLibrary.changes.collectAsState()
-    val howItRuns by key(entry.id, reloadToken, runnerRevision, remoteRevision) {
+    var runnerChoicesRetry by remember(entry.id) { mutableIntStateOf(0) }
+    val howItRuns by key(entry.id, reloadToken, runnerRevision, remoteRevision, runnerChoicesRetry) {
         produceState<Result<HowItRuns>?>(null, entry) {
             value = withContext(Dispatchers.IO) { runCatching { HowItRuns.load(context, entry) } }
         }
@@ -711,12 +712,14 @@ internal fun PcGamePage(
                 runWithRows = if (setupRunning || alternateLaunchRunning) null else {
                     { close ->
                         val how = howItRuns?.getOrNull()
-                        if (how == null || !how.hasRows()) {
-                            val label = when {
-                                howItRuns == null -> words(R.string.gamepad_checking_runner_choices)
-                                how == null -> words(R.string.gamepad_runner_choices_read_failed)
-                                else -> words(R.string.gamepad_no_runner_choices)
-                            }
+                        if (howItRuns?.isFailure == true) {
+                            listOf(ActionRow(
+                                words(R.string.gamepad_retry_runner_choices),
+                                words(R.string.gamepad_runner_choices_read_failed),
+                            ) { runnerChoicesRetry++ })
+                        } else if (how == null || !how.hasRows()) {
+                            val label = if (how == null) words(R.string.gamepad_checking_runner_choices)
+                                else words(R.string.gamepad_no_runner_choices)
                             listOf(ActionRow(label, onSelect = null))
                         } else howItRunsRows(
                             context,

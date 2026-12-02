@@ -191,6 +191,7 @@
     <string name="launch_alert_applying_fix">Working…</string>
     <string name="record_control_working">Working…</string>
     <string name="gamepad_checking_runner_choices">Checking runner choices…</string>
+    <string name="gamepad_retry_runner_choices">Retry runner choices</string>
     <string name="gamepad_runner_choices_read_failed">Couldn’t read runner choices</string>
     <string name="gamepad_no_runner_choices">No runner choices available</string>
 </resources>
