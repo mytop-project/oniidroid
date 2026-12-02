@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
@@ -196,7 +197,19 @@ internal object InGameOverlays {
         )
         runCatching { wm.addView(view, params) }
             .onSuccess {
-                shown = Shown(request.kind, request.displayId, view, wm, lifecycle)
+                val window = Shown(request.kind, request.displayId, view, wm, lifecycle)
+                shown = window
+                view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(view: View) = Unit
+
+                    override fun onViewDetachedFromWindow(view: View) {
+                        view.removeOnAttachStateChangeListener(this)
+                        // Finish after Android has removed the view and only if it is still our active overlay.
+                        scope.launch(Dispatchers.Main) {
+                            if (shown === window) close(removeWindow = false)
+                        }
+                    }
+                })
                 OverlayRequests.open = true
                 view.requestFocus()
                 Log.i(TAG, "${request.kind} over ${request.frontPackage ?: "the screen"} on display ${request.displayId}")
@@ -308,12 +321,14 @@ internal object InGameOverlays {
      * itself, at once rather than on the next traversal; then the lifecycle. The window that has focus afterwards is
      * logged, so a console log shows whether anything of droidtop's still holds the pad.
      */
-    private fun close() {
+    private fun close(removeWindow: Boolean = true) {
         val open = shown ?: return
         shown = null
         OverlayRequests.open = false
         runCatching { open.view.disposeComposition() }.onFailure { Log.w(TAG, "${open.kind}: composition not disposed", it) }
-        runCatching { open.windowManager.removeViewImmediate(open.view) }.onFailure { Log.w(TAG, "${open.kind}: window not removed", it) }
+        if (removeWindow) {
+            runCatching { open.windowManager.removeViewImmediate(open.view) }.onFailure { Log.w(TAG, "${open.kind}: window not removed", it) }
+        }
         open.lifecycle.currentState = Lifecycle.State.DESTROYED
         Log.i(TAG, "${open.kind} closed; window attached=${open.view.isAttachedToWindow}")
     }
