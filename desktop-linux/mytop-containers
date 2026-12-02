@@ -316,6 +316,10 @@ reply_reason() {
 }
 
 operation_error() {
+    if reason=$(reply_reason "$1"); then
+        printf '%s' "$reason"
+        return
+    fi
     case "$2" in
         1) message='The request was rejected or the container service could not be reached.' ;;
         2) message='The compartment backend is unavailable.' ;;
@@ -323,9 +327,6 @@ operation_error() {
         4) message='The service did not confirm the operation.' ;;
         *) message='The container client exited unexpectedly.' ;;
     esac
-    if reason=$(reply_reason "$1"); then
-        message=$(printf '%s\n\n%s' "$message" "$reason")
-    fi
     printf '%s' "$message"
 }
 
