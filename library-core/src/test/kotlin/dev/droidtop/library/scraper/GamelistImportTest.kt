@@ -66,6 +66,12 @@ class GamelistImportTest {
             FieldSources.decode(row.fieldSources),
         )
         assertNull(dao.getGameMetadataSingle(folder.resolve("Missing.chd").absolutePath))
+
+        assertEquals(
+            "Library: imported 2 of 3 gamelist entries (1 point at files that aren't here).",
+            importGamelistXml(context, folder),
+        )
+        assertEquals(row, dao.getGameMetadataSingle(rom.absolutePath))
     }
 
     @Test

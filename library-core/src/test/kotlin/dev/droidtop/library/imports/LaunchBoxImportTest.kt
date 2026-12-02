@@ -97,4 +97,15 @@ class LaunchBoxImportTest {
         assertNull(LaunchBoxImport.playSession(first, setOf(first.path)) { error("Already imported") })
         assertNull(LaunchBoxImport.playSession(other, emptySet()) { error("No play time") })
     }
+
+    @Test
+    fun `play history rejects durations or dates that underflow the start time`() {
+        val game = LaunchBoxImport.Game("game", "Game", "Game.chd", true, Long.MAX_VALUE, null)
+        assertNull(LaunchBoxImport.playSession(game, emptySet()) { error("Invalid duration") })
+        assertNull(LaunchBoxImport.playSession(game.copy(playSeconds = 1), emptySet()) { Long.MIN_VALUE + 999 })
+        assertEquals(
+            LaunchBoxImport.PlaySession("game", Long.MIN_VALUE, Long.MIN_VALUE + 1000),
+            LaunchBoxImport.playSession(game.copy(playSeconds = 1), emptySet()) { Long.MIN_VALUE + 1000 },
+        )
+    }
 }

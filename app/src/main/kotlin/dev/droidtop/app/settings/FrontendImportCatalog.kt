@@ -127,10 +127,13 @@ object FrontendImportCatalog {
         val done = withContext(Dispatchers.IO) { prefs.getStringSet(KEY_LAUNCHBOX_DONE, emptySet()).orEmpty().toMutableSet() }
         var found = 0
         var timed = 0
+        val favoritedDuringImport = mutableSetOf<String>()
         for ((game, path) in LaunchBoxImport.match(games, pathIndex)) {
             val entry = byId[path] ?: continue
             found++
-            if (game.favorite && !entry.favorite) library.toggleFavorite(entry)
+            if (game.favorite && !entry.favorite && path !in favoritedDuringImport) {
+                if (library.toggleFavorite(entry) == true) favoritedDuringImport += path
+            }
             val session = LaunchBoxImport.playSession(game, done, System::currentTimeMillis) ?: continue
             withContext(Dispatchers.IO) {
                 dev.droidtop.library.settings.PlayLogStore.record(

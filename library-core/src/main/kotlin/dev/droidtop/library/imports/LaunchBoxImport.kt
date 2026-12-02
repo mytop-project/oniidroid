@@ -36,9 +36,11 @@ object LaunchBoxImport {
      */
     fun playSession(game: Game, importedKeys: Set<String>, nowMs: () -> Long): PlaySession? {
         val key = game.id.ifEmpty { game.path }
-        if (game.playSeconds <= 0 || key in importedKeys) return null
+        if (game.playSeconds !in 1L..(Long.MAX_VALUE / 1000L) || key in importedKeys) return null
+        val durationMs = game.playSeconds * 1000L
         val end = lastPlayedMs(game) ?: nowMs()
-        return PlaySession(key, end - game.playSeconds * 1000L, end)
+        if (end < Long.MIN_VALUE + durationMs) return null
+        return PlaySession(key, end - durationMs, end)
     }
 
     private val GAME = Regex("<Game>(.*?)</Game>", RegexOption.DOT_MATCHES_ALL)
