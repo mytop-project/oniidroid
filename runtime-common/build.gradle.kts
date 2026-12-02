@@ -27,6 +27,7 @@ android {
             // The portable notice model; Android supplies Context for its actions.
             kotlin.srcDir("../vendor/mytop-plugins/ui-data/src/main/kotlin")
             kotlin.srcDir(mytopUi.resolve("components/src/commonMain/kotlin/dev/droidtop/library/settings"))
+            kotlin.srcDir(mytopUi.resolve("components/src/commonMain/kotlin/dev/droidtop/library/theme"))
             // The version and trust code droidtop and Enginehost share (vendor/mytop-net, mytop-project/mytop-net,
             // pinned as a submodule; docs/SPEC.md 12a "Shared trust code"): compiled in the same way as the notices.
             kotlin.srcDir("../vendor/mytop-net/version/src/main/kotlin")
