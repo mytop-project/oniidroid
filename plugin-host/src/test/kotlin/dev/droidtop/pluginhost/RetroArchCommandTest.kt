@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,15 @@ class RetroArchCommandTest {
             assertEquals(command, PluginErrorCode.INVALID_ARGS, call(env, command).code)
         }
         assertTrue(env.retroArchLines.isEmpty())
+    }
+
+    @Test fun `the transport rejects unsupported input before opening its socket`() {
+        for (command in listOf("INSTALL_CORE", "GET_STATUS\nSAVE_STATE", "")) {
+            val failure = assertThrows(IllegalArgumentException::class.java) {
+                RetroArchCommands.send(command, replyMs = 0, port = -1)
+            }
+            assertEquals("Unsupported RetroArch command", failure.message)
+        }
     }
 
     @Test fun `a plugin that did not declare the permission sends nothing`() {
