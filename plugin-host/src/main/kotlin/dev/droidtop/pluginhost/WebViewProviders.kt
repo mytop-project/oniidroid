@@ -92,36 +92,39 @@ object WebViewProviders {
         context: Context,
         request: WebSessionRequest,
         sites: Map<String, String>,
+        deadline: Long,
         onClosed: (WebSessionResult) -> Unit,
         fallback: () -> Unit,
     ): Boolean {
         val record = runCatching { provider(context) }.onFailure { Log.w(TAG, "web.view provider could not be read", it) }.getOrNull() ?: return false
-        if (Build.VERSION.SDK_INT < 30) return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, onClosed, fallback)
+        if (Build.VERSION.SDK_INT < 30) return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, deadline, onClosed, fallback)
         if (record.manifest.app?.packageName == null) return false
         val token = register(record.manifest.id, request, sites, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         val surfaceFallback = {
-            if (request.mode == WebSessionRequest.Mode.BROWSE || !openLegacy(app, record, request, sites, onClosed, fallback)) fallback()
+            if (request.mode == WebSessionRequest.Mode.BROWSE || !openLegacy(app, record, request, sites, deadline, onClosed, fallback)) fallback()
         }
         if (!BrowserSurfaceActivity.open(context, record, token, request.label, request.mode == WebSessionRequest.Mode.BROWSE, surfaceFallback)) {
             withdrawUntaken(token)
-            return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, onClosed, fallback)
+            return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, deadline, onClosed, fallback)
         }
         Log.i(TAG, "${request.mode.name.lowercase()} for ${request.label} shown in ${record.manifest.label}")
-        schedule(token, TAKE_MS) {
-            if (withdrawUntaken(token)) {
+        schedule(token, minOf(TAKE_MS, remainingTime(deadline))) {
+            if (remainingTime(deadline) == 0L) {
+                cancel(token)
+            } else if (withdrawUntaken(token)) {
                 BrowserSurfaceActivity.completed(token)
                 Log.w(TAG, "${record.manifest.label} did not take the page in ${TAKE_MS / 1000} s; showing it in droidtop's own view")
                 surfaceFallback()
             }
         }
-        schedule(token, TIMEOUT_MS) { cancel(token) }
+        schedule(token, remainingTime(deadline)) { cancel(token) }
         return true
     }
 
     /** Old providers and Android 26–29 retain Gecko in its own Activity, with a newly issued one-use token. */
-    private fun openLegacy(context: Context, record: PluginRecord, request: WebSessionRequest, sites: Map<String, String>, onClosed: (WebSessionResult) -> Unit, fallback: () -> Unit): Boolean {
+    private fun openLegacy(context: Context, record: PluginRecord, request: WebSessionRequest, sites: Map<String, String>, deadline: Long, onClosed: (WebSessionResult) -> Unit, fallback: () -> Unit): Boolean {
         if (request.mode == WebSessionRequest.Mode.BROWSE) return false
         val pkg = record.manifest.app?.packageName ?: return false
         val token = register(record.manifest.id, request, sites, onClosed)
@@ -144,8 +147,11 @@ object WebViewProviders {
             withdrawUntaken(token)
             return false
         }
-        schedule(token, TAKE_MS) { if (withdrawUntaken(token)) fallback() }
-        schedule(token, TIMEOUT_MS) { cancel(token) }
+        schedule(token, minOf(TAKE_MS, remainingTime(deadline))) {
+            if (remainingTime(deadline) == 0L) cancel(token)
+            else if (withdrawUntaken(token)) fallback()
+        }
+        schedule(token, remainingTime(deadline)) { cancel(token) }
         return true
     }
 
@@ -364,6 +370,9 @@ object WebViewProviders {
             if (pending[token] !== asked || asked.cleanup != null) false else { asked.cleanup = cleanup; true }
         }
     }
+
+    private fun remainingTime(deadline: Long): Long =
+        if (deadline == 0L) TIMEOUT_MS else (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)
 
     private fun schedule(token: String, delayMs: Long, action: () -> Unit) {
         val asked = pending[token] ?: return

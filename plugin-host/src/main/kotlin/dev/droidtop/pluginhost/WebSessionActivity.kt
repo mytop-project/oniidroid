@@ -413,7 +413,7 @@ class WebSessionActivity : Activity() {
             // An app that provides web.view (droidtop Browser) shows the page on its own engine when the person has it
             // (docs/plugin-api.md 3 G3a); droidtop keeps the session and the downloads either way.
             val app = context.applicationContext
-            val shownInApp = WebViewProviders.open(context, request, sites, onClosed) {
+            val shownInApp = WebViewProviders.open(context, request, sites, deadline, onClosed) {
                 // The app never took the page: droidtop's own view shows it, and the caller is answered from there.
                 if (!openOwn(app, request, sites, deadline, onClosed)) {
                     dev.droidtop.library.settings.Notices.flash(
