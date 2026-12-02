@@ -4,10 +4,13 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 
 fun isDisplayAvailable(context: Context, displayId: Int): Boolean =
     context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid == true
@@ -32,4 +35,7 @@ fun displayAvailability(context: Context, displayId: Int): Flow<Boolean> = callb
     displays.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
     trySend(displays.getDisplay(displayId)?.isValid == true)
     awaitClose { displays.unregisterDisplayListener(listener) }
-}.distinctUntilChanged()
+}.conflate()
+    .distinctUntilChanged()
+    // Read the initial state on the same looper that delivers changes.
+    .flowOn(Dispatchers.Main.immediate)
