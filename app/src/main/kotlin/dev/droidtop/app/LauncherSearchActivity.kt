@@ -1,7 +1,6 @@
 package dev.droidtop.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -12,6 +11,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.droidtop.library.LibraryKinds
 import dev.droidtop.library.scanFollowingGamesRoots
+import dev.droidtop.library.settings.NoticeTone
+import dev.droidtop.library.settings.Notices
 import dev.droidtop.library.hasGamePage
 import dev.droidtop.ui.shared.LauncherSearchApp
 import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
@@ -77,7 +78,7 @@ class LauncherSearchActivity : ComponentActivity() {
                                 icon = hit.icon,
                                 open = {
                                     if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
-                                        Toast.makeText(applicationContext, R.string.launcher_search_app_unavailable, Toast.LENGTH_SHORT).show()
+                                        Notices.flash(getString(R.string.launcher_search_app_unavailable), tone = NoticeTone.Caution, context = applicationContext)
                                     }
                                 },
                             )
@@ -96,7 +97,7 @@ class LauncherSearchActivity : ComponentActivity() {
                                     icon = hit.icon,
                                     open = {
                                         if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
-                                            Toast.makeText(applicationContext, R.string.launcher_search_shortcut_unavailable, Toast.LENGTH_SHORT).show()
+                                            Notices.flash(getString(R.string.launcher_search_shortcut_unavailable), tone = NoticeTone.Caution, context = applicationContext)
                                         }
                                     },
                                     detail = "Shortcut · ${hit.appTitle}",
