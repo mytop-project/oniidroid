@@ -713,9 +713,9 @@ internal fun PcGamePage(
                         val how = howItRuns?.getOrNull()
                         if (how == null || !how.hasRows()) {
                             val label = when {
-                                howItRuns == null -> "Checking runner choices…"
-                                how == null -> "Couldn’t read runner choices"
-                                else -> "No runner choices available"
+                                howItRuns == null -> words(R.string.gamepad_checking_runner_choices)
+                                how == null -> words(R.string.gamepad_runner_choices_read_failed)
+                                else -> words(R.string.gamepad_no_runner_choices)
                             }
                             listOf(ActionRow(label, onSelect = null))
                         } else howItRunsRows(
