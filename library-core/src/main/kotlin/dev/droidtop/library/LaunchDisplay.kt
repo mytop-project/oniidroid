@@ -166,7 +166,7 @@ object LaunchDisplay {
      * launch is simply abandoned; nothing was started yet).
      */
     @Volatile
-    var chooser: ((options: List<LaunchDisplayOption>, canRemember: Boolean, onChosen: (chosen: LaunchDisplayOption, remember: Boolean) -> Unit) -> Unit)? = null
+    var chooser: ((options: List<LaunchDisplayOption>, canRemember: Boolean, onChosen: (chosen: LaunchDisplayOption, remember: Boolean) -> Boolean) -> Unit)? = null
 
     /**
      * The display the most recent launch was sent to, kept until the shell
@@ -254,7 +254,7 @@ object LaunchDisplay {
                         context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid != true
                     ) {
                         onLaunchFailed?.invoke(IllegalStateException("That display disconnected. Choose a connected display and try again."))
-                        return@pick
+                        return@pick false
                     }
                     if (remember && ctx != null) {
                         LaunchScreenMemory.setGameChoice(
@@ -266,6 +266,7 @@ object LaunchDisplay {
                     runningPackageName = null
                     runningGame = ctx
                     startOn(context, intent, displayId, replacing)
+                    true
                 }
             }
         }

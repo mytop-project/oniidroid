@@ -600,10 +600,13 @@ internal fun GamepadShellBody(
             },
             onPickEveryGame = { option ->
                 displayChoice = null
-                // The built-in panel is the default display; any other screen offered is the second one.
-                val target = if (option.displayId == android.view.Display.DEFAULT_DISPLAY) "BUILT_IN" else "SECOND"
-                dev.droidtop.library.settings.GamingSettingsCatalog.setGameLaunchTarget(context, target)
-                request.onChosen(option, false)
+                val target = dev.droidtop.library.LaunchScreenResolution.screenFor(
+                    option.displayId,
+                    dev.droidtop.library.LaunchDisplay.secondDisplayId,
+                )
+                if (request.onChosen(option, false)) {
+                    dev.droidtop.library.settings.GamingSettingsCatalog.setGameLaunchTarget(context, target.name)
+                }
             },
             onCancel = {
                 displayChoice = null
@@ -2407,7 +2410,7 @@ internal fun GameCard(
 internal data class DisplayChoiceRequest(
     val options: List<dev.droidtop.library.LaunchDisplayOption>,
     val canRemember: Boolean,
-    val onChosen: (dev.droidtop.library.LaunchDisplayOption, Boolean) -> Unit,
+    val onChosen: (dev.droidtop.library.LaunchDisplayOption, Boolean) -> Boolean,
 )
 
 /**
