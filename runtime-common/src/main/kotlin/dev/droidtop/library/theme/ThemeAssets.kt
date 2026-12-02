@@ -307,20 +307,8 @@ object ThemeAssets {
      * declares no profile, which is also ES-DE's own baseline.
      */
     fun activeTransitions(context: Context): Map<EsDeViewTransition, EsDeTransitionAnimation> {
-        val active = resolveActiveTheme(context)
-            ?: return EsDeViewTransition.entries.associateWith { EsDeTransitionAnimation.INSTANT }
-        val capabilities = capabilitiesOf(context, active)
-        return esDeTransitionAnimations(
-            profiles = capabilities?.transitions.orEmpty(),
-            setting = ThemePrefs.transitionsSetting(context),
-            // ES-DE's `sVariantDefinedTransitions` -- a variant may name a
-            // profile of its own. droidtop's parser does not read the
-            // variant's `<transitions>` override yet, so this stays null
-            // and the first-declared rule applies, which is what a theme
-            // whose variants define none already gets.
-            variantDefinedTransitions = null,
-            suppressedProfiles = capabilities?.suppressedTransitionProfiles.orEmpty(),
-        )
+        val capabilities = resolveActiveTheme(context)?.let { capabilitiesOf(context, it) }
+        return capabilities.resolveTransitions(ThemePrefs.transitionsSetting(context))
     }
 
     /**
