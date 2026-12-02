@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Mytop Containers
-Comment=Start, inspect, or stop the configured Linux container
+Comment=Start, inspect, or stop configured containers and virtual machines
 Exec="@MYTOP_CONTAINERS_EXEC@"
 TryExec=@MYTOP_CONTAINERS_EXEC@
 Icon=utilities-system-monitor

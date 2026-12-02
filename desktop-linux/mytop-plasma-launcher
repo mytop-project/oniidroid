@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+if command -v busctl >/dev/null 2>&1 &&
+    busctl --user --auto-start=no --timeout=2 call org.kde.plasmashell \
+        /PlasmaShell org.kde.PlasmaShell activateLauncherMenu >/dev/null 2>&1; then
+    exit 0
+fi
+
+if command -v fuzzel >/dev/null 2>&1; then
+    exec fuzzel
+fi
+
+printf '%s\n' 'Could not open the Plasma menu. Use the panel launcher or install Fuzzel.' >&2
+exit 1

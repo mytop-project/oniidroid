@@ -20,6 +20,69 @@ or add the custom data directory to the corresponding services' search paths.
 The display manager must also be able to find `mytop-compositor` on its own `PATH`
 to list the native sessions.
 
+## Plasma shell preview
+
+When the Fedora 45 Unstable package is published, install
+`mytop-plasma-session` from the Mytop desktop RPM repository to add the
+preview login entry. It uses the shared native session package and Plasma
+Workspace. The existing `mytop-desktop-session` package provides the
+LXQt login entry.
+
+Plasma's per-display tasks and workspace widgets require the patched
+Plasma Workspace RPMs from the separate Mytop Plasma preview repository.
+Use the matching patched Mobile RPMs for the mobile shell. See the
+[Fedora 45 Plasma preview packaging](https://github.com/mytop-project/plasma-workspace/tree/develop/packaging/fedora45)
+for the pinned source overlays and repository setup.
+
+Select **Mytop Env (Preview)** in the display manager or run
+`mytop-session --native-plasma` from a Linux TTY with Plasma Workspace,
+Qt Wayland and the native compositor dependencies installed. The Mytop compositor starts
+`plasmashell` on its own Wayland display. For a nested preview, use
+`WLR_BACKENDS=wayland` from a Wayland session. The nested shell has a private
+D-Bus session. The patched Plasma Workspace gives the Mytop desktop its own
+panel and widget configuration while applications keep their usual settings.
+
+Set `MYTOP_PLASMA_SHELL_PLUGIN=org.kde.plasma.mobileshell` to try the
+installed Plasma Mobile shell plugin. The compositor supervises Plasma
+Shell, so the launcher disables Plasma's own crash respawn. Press
+**Super+Shift+E** to end the preview session with a current compositor.
+For a preview started in a terminal, Ctrl+C in that terminal also exits.
+
+Plasma's desktop and panels use layer shell. The stock task manager and
+virtual desktop widgets expect KDE Wayland protocols. The Mytop patches
+connect them to the compositor's private window and workspace interfaces.
+The patched Mobile task switcher opens a window list on the current
+workspace. The Mytop compositor provides session lock and desktop shortcuts.
+
+The login automatically enables the private Wayland connection for tasks and
+workspaces when the compositor supports it and the selected `plasmashell`
+ships its matching `plasmashell.mytop-adapters-v1` marker. Set
+`MYTOP_PLASMA_ADAPTERS=0` to disable the adapters or set it to `1` to use an
+older patched build that has no marker. Stock Plasma starts on the regular
+Wayland connection by default.
+With the patched desktop shell, **Super+D** opens the Plasma panel menu.
+If the shell cannot be reached, the shortcut uses Fuzzel when installed.
+**Super+Enter** opens Konsole when installed and falls back to Foot.
+**Alt+Space** opens KRunner when it is installed and the compositor
+supports the runner shortcut.
+Volume and mute keys control the default PipeWire output when WirePlumber
+and a compositor with audio shortcut support are available.
+
+The adapter patches are based on KDE Plasma Workspace and Plasma Mobile
+6.6.7. Configure the patched Workspace with
+`-DMYTOP_EXT_WORKSPACE=ON` and
+`-DMYTOP_WLR_PROTOCOLS_DIR=/path/to/wlr-protocols/unstable`. The first
+option needs wayland-protocols 1.42 or newer. The second path must contain
+`wlr-foreign-toplevel-management-unstable-v1.xml`. Use the patched
+Workspace task-manager library with the patched Mobile shell. The
+Mobile task button opens a window list on the current workspace when
+the adapters are enabled.
+
+The preview uses `xdg-desktop-portal-gtk` for file pickers and other
+supported desktop dialogs. Screen capture and remote desktop portals are
+unavailable in this preview. Windowcast's compositor-granted window sharing
+uses its own integration.
+
 ## LXQt foundation
 
 For either native compositor session, set `MYTOP_NATIVE_OUTPUT_SCALE` to a
@@ -52,18 +115,55 @@ the compositor supports `--session-menu`, including if the panel has exited.
 If the menu is unavailable, use LXQt's **Log Out** action. Older compositor
 versions may end the session immediately when you press the shortcut.
 
-**Mytop Containers** in the application menu checks the configured rootless
-Podman container's status and lets you start or stop it. Install KDialog, jq,
-and a Mytop container agent that supports `managed-container`. Run
-`systemctl --user edit mytop-container-agent.service` and add a `[Service]`
-section with `Environment=MYTOP_PODMAN_CONTAINER_ID=ID`, using the full
-64-character Podman container ID. Apply it with
-`systemctl --user restart mytop-container-agent.service` before opening the
-launcher.
+**Mytop Containers** lists the configured workloads by name and compartment
+ID. With a compatible agent, the list shows a status snapshot for all
+workloads and offers **Refresh workload list**. A workload whose provider
+does not report its state shows **Status unavailable**. Select one to
+inspect it again and request start or stop.
+A VM stop requests graceful shutdown. Refresh to see when it finishes.
+With a compatible agent, **Pause** is available while a container or VM
+is running. **Resume** is available for paused containers and paused or
+suspended VMs. The agent checks the selected runtime and
+its required isolation before resuming it.
+For a running libvirt VM with an available serial console, select
+**Preview serial output** to view a short, read-only sample. The action
+requires an agent that supports `compartment-console [SOCKET] ID UUID`.
+**Preview VM display** shows a snapshot of the running VM's primary display
+with an agent that supports `compartment-display [SOCKET] ID UUID`.
+When the installed client advertises execution checks, the menu confirms
+the running VM with the service before either preview. If the VM changed
+or the service cannot confirm it, refresh the workload and retry.
+With an agent that supports `compartment-capabilities`, **View isolation
+details** shows verified guarantees, known remaining authority, and any
+requirements that are still unmet. For a stopped VM, compatible agents
+also report guarantees supported by its startup configuration and known
+access such as a filesystem shared directly with the host.
 
-If Podman rejects an operation, refresh the container status before retrying.
-Run `journalctl --user -u mytop-container-agent.service` to see Podman's
-detailed error in the user service log. The container menu shows a short summary.
+Install KDialog, jq, and a Mytop container agent that supports
+`compartments` and the `compartment-*` lifecycle commands. Agents with
+default inventory support read `mytop/compartments.json` from the user
+configuration directory. Set `MYTOP_COMPARTMENTS_FILE` in the user
+service to use a different absolute path or to configure an older agent.
+Apply inventory changes with **Reload service inventory** when the agent
+supports live reload. The service keeps its last valid inventory if a
+reload fails. Older agents need a restart after the file changes.
+If workloads cannot be loaded, the launcher can start the service.
+Both screens can check the local inventory with a compatible agent. The check uses the desktop
+environment. A path override set only in the service may select a different
+file. Migrate
+any existing `MYTOP_PODMAN_CONTAINER_ID` setting to a `ROOTLESS_PODMAN`
+entry in that inventory. The agent configuration lives in
+[mytop-containers](https://github.com/mytop-project/mytop-containers#linux-container-agent).
+With a compatible agent, choose **Enroll an existing workload** to add
+a rootless Podman container or libvirt session VM by its full runtime ID.
+An agent with discovery support can list the available workloads for you
+to select. You can also enter the full ID manually.
+The desktop can restart the user service after saving the enrollment.
+Choose **Remove from inventory** to remove only the selected enrollment.
+The container or VM stays in its current state.
+
+Refresh the selected workload before retrying an unconfirmed operation.
+For details, run `journalctl --user -u mytop-container-agent.service`.
 
 Install `xdg-desktop-portal-lxqt` to use the LXQt file chooser in apps that
 request a portal dialog. The native LXQt preview falls back to the GTK file
@@ -91,6 +191,8 @@ upstream-supported path. [LXQt Wayland session documentation](https://lxqt-proje
 
 ## Mytop compositor preview
 
+Set `MYTOP_NATIVE_TERMINAL` for **Super+Enter** and `MYTOP_NATIVE_LAUNCHER` for **Super+D** to use your own terminal and application launcher in a native Mytop session. Each setting takes an absolute path to an executable file. Use an executable wrapper if your program needs arguments. Clear the setting or leave it empty to restore the session default.
+
 Set `MYTOP_NATIVE_IDLE_LOCK_SECONDS` to a positive timeout to lock automatically after inactivity. The default is `0` (automatic locking off). The timeout tracks keyboard and pointer activity, and begins again after unlocking.
 
 Install Mako to receive desktop notifications in a direct native session. A nested preview leaves notifications with the parent desktop.
@@ -103,6 +205,15 @@ With `mytop-compositor`, Swaylock, Foot, and Fuzzel installed, select
 the entry when it can find `mytop-compositor` on its executable search path.
 For a nested preview in a
 Wayland session, run `WLR_BACKENDS=wayland mytop-session --native`.
+
+Direct Mytop Env logins enable XWayland automatically when it is installed
+and the compositor supports `--xwayland auto`. The session can still start
+if XWayland initialization fails. Set `MYTOP_NATIVE_XWAYLAND=0` to disable
+that default. To require XWayland in a native or nested session, set
+`MYTOP_NATIVE_XWAYLAND=1`. For example, from a Wayland desktop, run
+`WLR_BACKENDS=wayland MYTOP_NATIVE_XWAYLAND=1 mytop-session --native-plasma`.
+Mytop gives apps its own X11 display. Nested Plasma publishes that display
+to its private D-Bus session, alongside the native Wayland display.
 
 | Action | Control |
 | --- | --- |
@@ -147,6 +258,21 @@ The preview uses Swaylock's system authentication and needs the
 distribution's Swaylock PAM setup where applicable. The native compositor
 starts it on a private Wayland connection. Leave Swaylock's daemonize
 option off so the compositor can supervise it.
+
+In **Mytop Env (Preview)**, the Plasma application menu's **Lock** action
+uses the compositor's locker when the patched Workspace RPM and the
+matching compositor are installed and the private shell adapters are
+enabled. **Super+L** works with a compositor that supports the Plasma
+shortcut. **Super+Escape** also works with older native compositor
+packages. Lock and wait for the lock screen before suspending or closing
+the lid. This is the default in the Fedora preview.
+
+On a supported compositor, `MYTOP_NATIVE_LOCK_BEFORE_SLEEP=1` requests
+experimental lock-before-sleep in a direct **Mytop Env (Preview)** login.
+It requires an active local logind session and the DRM backend. Logind
+can proceed when its delay expires, even if Mytop has not confirmed
+a locked frame. Check the session log for degraded operation and keep
+using the manual locker if the delay is unavailable.
 
 Install Waybar with its `ext/workspaces` module to get clickable workspaces,
 an **Apps** button, battery status on supported
