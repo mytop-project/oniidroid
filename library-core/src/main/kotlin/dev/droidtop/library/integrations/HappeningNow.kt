@@ -2,6 +2,7 @@ package dev.droidtop.library.integrations
 
 import dev.droidtop.library.LibraryRescanJob
 import dev.droidtop.library.scraper.LibraryScrapeJob
+import dev.droidtop.library.settings.HeldJobProgress
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.library.stores.StoreSaves
 import dev.droidtop.pluginhost.PluginJobsCenter
@@ -66,18 +67,12 @@ object HappeningNow {
      * forward. A smaller number for the same job is not drawn; a new job starts from its own number.
      */
     class Held {
-        private var shown: Now? = null
+        private val progress = HeldJobProgress()
 
         fun next(jobs: List<PluginJobsCenter.Entry>): Now? {
-            val now = of(jobs, keep = shown?.jobId)
-            val prev = shown
-            val forward = if (now != null && prev != null && prev.jobId == now.jobId && now.fraction >= 0f && now.fraction < prev.fraction) {
-                now.copy(fraction = prev.fraction)
-            } else {
-                now
-            }
-            shown = forward
-            return forward
+            val now = of(jobs, keep = progress.jobId)
+            val fraction = progress.update(now?.jobId, now?.fraction ?: -1f)
+            return now?.copy(fraction = fraction)
         }
     }
 }
