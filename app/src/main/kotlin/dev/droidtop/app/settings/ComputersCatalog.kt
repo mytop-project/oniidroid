@@ -97,7 +97,7 @@ object ComputersCatalog {
                                     id = "computers_pair_handheld",
                                     title = "Pair a handheld",
                                     subtitle = "Another device running Droidtop",
-                                    searchAliases = listOf("Pair another Droidtop", "Pair Android device", "Connect a handheld"),
+                                    searchAliases = listOf("Pair a device", "Pair another Droidtop", "Pair Android device", "Connect a handheld"),
                                     run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                                 ),
                             )
