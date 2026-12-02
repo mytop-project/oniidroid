@@ -116,11 +116,15 @@ internal object BrowserBodyOffers {
     private const val BODY_REVOKED = "The browser no longer has this download. Open the page and start it again."
     private const val BROWSER_DISCONNECTED = "The browser disconnected. Reopen the page and start the download again."
 
-    private suspend fun descriptor(entry: Offer): ParcelFileDescriptor {
+    private suspend fun descriptor(id: String, entry: Offer): ParcelFileDescriptor {
         val answer = CompletableDeferred<ParcelFileDescriptor?>()
         val unclaimed = AtomicReference<ParcelFileDescriptor?>()
         val request = Runnable {
             if (!answer.isActive) return@Runnable
+            if (offers[id] !== entry) {
+                answer.completeExceptionally(IOException(BODY_REVOKED))
+                return@Runnable
+            }
             try {
                 val fd = entry.provider.download(entry.token, entry.providerId)
                 unclaimed.set(fd)
@@ -187,7 +191,7 @@ internal object BrowserBodyOffers {
                 val coroutine = currentCoroutineContext()
                 try {
                     check(offers[id] === entry) { BROWSER_DISCONNECTED }
-                    val fd = descriptor(entry)
+                    val fd = descriptor(id, entry)
                     entry.descriptor.set(fd)
                     check(offers[id] === entry) { BROWSER_DISCONNECTED }
                     val started = SystemClock.elapsedRealtime()
