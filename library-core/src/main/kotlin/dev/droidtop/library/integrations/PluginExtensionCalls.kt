@@ -677,14 +677,20 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         // Where it lands is worked out once the page started something (mytop-project/tracker#859): a page opened only to read
         // (View thread on a game that is up to date) never fails for a folder it was never going to make.
         val descriptors = UpdateLinks.descriptorsFor(captured)
-        val (placement, name) = placementFor(label, gameName, version, newest).getOrElse { error ->
-            descriptors.forEach { runCatching { it.releaseBrowserResponse() } }
-            return error.message ?: "The update has nowhere to go"
+        val via = captured.firstNotNullOfOrNull { it.via }
+        var ready = false
+        val (placement, name) = try {
+            val destination = placementFor(label, gameName, version, newest).getOrElse { error ->
+                return error.message ?: "The update has nowhere to go"
+            }
+            // Files served by a host account or API identify that route in the job status (#638).
+            via?.let { onStatus("Downloading $it") }
+            ready = true
+            destination
+        } finally {
+            if (!ready) descriptors.forEach { runCatching { it.releaseBrowserResponse() } }
         }
         val title = "Download $name"
-        // Files a host account or the host's own API served say so in the job's line (#638), no page having opened.
-        val via = captured.firstNotNullOfOrNull { it.via }
-        via?.let { onStatus("Downloading $it") }
         val say: (String) -> Unit = { line -> onStatus(if (via == null) line else "$via: $line") }
         val done = AcquireDownload.run(app, record, title, JSONObject(), emptyMap(), descriptors, say, update = placement)
         if (!done.ok) Log.w(TAG, "update $source/$externalId: the download from the web view failed: ${done.error}")
