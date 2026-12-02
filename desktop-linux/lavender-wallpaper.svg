@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+  <title>Lavender wallpaper</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#161522"/>
+      <stop offset="1" stop-color="#33294E"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1920v1080H0z"/>
+  <path fill="#AAA4E6" fill-opacity=".16" d="M0 850C373 620 682 632 1040 820c315 165 574 172 880-30v290H0z"/>
+  <path fill="none" stroke="#AAA4E6" stroke-opacity=".6" stroke-width="3" d="M-20 930c386-240 727-188 1020-33 273 144 606 143 940-55"/>
+</svg>
