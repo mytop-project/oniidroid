@@ -665,6 +665,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         ) { handoffError = it }
         if (captured.isEmpty() && fallbackUrl != null && fallbackUrl != url) {
             onStatus("That link started nothing. Pick the download again on ${label}'s page")
+            handoffError = null
             captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(
                 app, record, fallbackUrl, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES,
             ) { handoffError = it }
@@ -696,7 +697,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
      * again ([RecordMirrors.sameIn]). Null when the record cannot be asked or no longer lists it.
      */
     private suspend fun currentLink(source: String, externalId: String, expired: String): String? =
-        currentDownload(source, externalId) { it.url == expired }?.url?.takeIf { it != expired }
+        currentDownload(source, externalId) { it.url == expired }?.url
 
     /**
      * The download [picked] names in droidtop's saved copy of [source]'s record [externalId], as the record asked again
