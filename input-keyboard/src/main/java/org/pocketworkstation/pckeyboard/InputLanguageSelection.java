@@ -218,6 +218,7 @@ public class InputLanguageSelection extends PreferenceActivity {
                         languageSelections.remove(fivecode);
                     }
                     updateLanguageSelectionStatus(selectionStatus, languageSelections.size());
+                    saveLanguageSelection(languageSelections);
                 }
                 return true;
             });
@@ -339,18 +340,10 @@ public class InputLanguageSelection extends PreferenceActivity {
                 + (TextUtils.isEmpty(country) ? "" : "_" + country);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        // Save the selected languages
+    private void saveLanguageSelection(Set<String> selections) {
         StringBuilder checkedLanguages = new StringBuilder();
         for (CheckBoxPreference row : languageRows) {
-            if (row.isChecked()) checkedLanguages.append(row.getKey()).append(',');
+            if (selections.contains(row.getKey())) checkedLanguages.append(row.getKey()).append(',');
         }
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
         Editor editor = sp.edit();
