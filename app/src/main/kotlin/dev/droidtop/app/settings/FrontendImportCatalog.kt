@@ -12,8 +12,10 @@ import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.TextBlockItem
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 
 /**
  * Settings > Library > Import from another frontend (mytop-project/tracker#724): what a person kept in another frontend,
@@ -112,7 +114,7 @@ object FrontendImportCatalog {
         return PegasusImport.reportLine(found, total, "${collections.size} collections")
     }
 
-    /** Which LaunchBox games' play time was already brought in, so a second import adds none twice. */
+    /** Keys written before play history and import markers were saved together. */
     private const val KEY_LAUNCHBOX_DONE = "droidtop_import_launchbox_played"
 
     private suspend fun importLaunchBoxPlatform(context: Context, uri: Uri): String {
@@ -124,9 +126,10 @@ object FrontendImportCatalog {
         val byId = entries.associateBy { it.id }
         val pathIndex = ImportPathIndex(entries.map { it.id })
         val prefs = dev.droidtop.library.settings.CatalogPrefs.prefs(context)
-        val done = withContext(Dispatchers.IO) { prefs.getStringSet(KEY_LAUNCHBOX_DONE, emptySet()).orEmpty().toMutableSet() }
+        val done = withContext(Dispatchers.IO) { prefs.getStringSet(KEY_LAUNCHBOX_DONE, emptySet()).orEmpty().toSet() }
         var found = 0
         var timed = 0
+        var historyFailures = 0
         val favoritedDuringImport = mutableSetOf<String>()
         for ((game, path) in LaunchBoxImport.match(games, pathIndex)) {
             val entry = byId[path] ?: continue
@@ -135,16 +138,24 @@ object FrontendImportCatalog {
                 if (library.toggleFavorite(entry) == true) favoritedDuringImport += path
             }
             val session = LaunchBoxImport.playSession(game, done, System::currentTimeMillis) ?: continue
-            withContext(Dispatchers.IO) {
-                dev.droidtop.library.settings.PlayLogStore.record(
-                    context, entry.id, entry.title, entry.systemId, session.startMs, session.endMs,
-                )
+            try {
+                val recorded = withContext(Dispatchers.IO) {
+                    dev.droidtop.library.settings.PlayLogStore.recordImported(
+                        context, session.importKey, entry.id, entry.title, entry.systemId, session.startMs, session.endMs,
+                    )
+                }
+                if (recorded) timed++
+            } catch (_: IOException) {
+                historyFailures++
+            } catch (_: JSONException) {
+                historyFailures++
             }
-            done += session.importKey
-            timed++
         }
-        withContext(Dispatchers.IO) { prefs.edit().putStringSet(KEY_LAUNCHBOX_DONE, done).apply() }
-        return PegasusImport.reportLine(found, games.size, "LaunchBox") + if (timed > 0) "; play time added for $timed" else ""
+        return buildString {
+            append(PegasusImport.reportLine(found, games.size, "LaunchBox"))
+            if (timed > 0) append("; play time added for $timed")
+            if (historyFailures > 0) append("; could not save play time for $historyFailures")
+        }
     }
 
     private suspend fun importPegasusFavorites(context: Context, uri: Uri): String {
