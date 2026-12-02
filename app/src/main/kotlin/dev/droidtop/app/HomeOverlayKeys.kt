@@ -1,6 +1,7 @@
 package dev.droidtop.app
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
@@ -8,6 +9,7 @@ import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import dev.droidtop.runtime.isDisplayAvailable
 import dev.droidtop.runtime.overlay.HomeChords
 import dev.droidtop.runtime.overlay.OverlayRequest
 import dev.droidtop.runtime.overlay.OverlayRequests
@@ -65,7 +67,7 @@ object HomeOverlayKeys {
                     "overlay=${decision.toOverlay} idle=${chords.idle}",
             )
         }
-        decision.open?.let { raise(it) }
+        decision.open?.let { raise(s, it) }
         if (decision.home) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         if (decision.toOverlay) sink?.invoke(event)
         return decision.consume
@@ -75,9 +77,16 @@ object HomeOverlayKeys {
      * Opens [kind] over what is in front, as its chord does: the touch route (Android's accessibility button,
      * [TypingAccessibilityService]) asks through here so it lands on the same display and app the chords would.
      */
-    fun raise(kind: OverlayRequest.Kind): Boolean {
+    fun raise(context: Context, kind: OverlayRequest.Kind): Boolean {
         val window = frontWindow
-        return OverlayRequests.raise(OverlayRequest(kind, window.displayId, window.packageName))
+        if (isDisplayAvailable(context, window.displayId)) {
+            return OverlayRequests.raise(OverlayRequest(kind, window.displayId, window.packageName))
+        }
+        // We know the requested display is gone, but do not know which app replaced it.
+        if (kind == OverlayRequest.Kind.CONTEXT_MENU || !isDisplayAvailable(context, Display.DEFAULT_DISPLAY)) {
+            return false
+        }
+        return OverlayRequests.raise(OverlayRequest(kind, Display.DEFAULT_DISPLAY, null))
     }
 
     /** Asks for the key filter while droidtop is the default home, and drops it otherwise. */

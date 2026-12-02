@@ -48,7 +48,7 @@ class TypingAccessibilityService : AccessibilityService() {
     private val menuButton = object : android.accessibilityservice.AccessibilityButtonController.AccessibilityButtonCallback() {
         override fun onClicked(controller: android.accessibilityservice.AccessibilityButtonController) {
             android.util.Log.i("droidtop.input", "accessibility button: menu picker")
-            HomeOverlayKeys.raise(dev.droidtop.runtime.overlay.OverlayRequest.Kind.PICKER)
+            HomeOverlayKeys.raise(this@TypingAccessibilityService, dev.droidtop.runtime.overlay.OverlayRequest.Kind.PICKER)
         }
     }
 
