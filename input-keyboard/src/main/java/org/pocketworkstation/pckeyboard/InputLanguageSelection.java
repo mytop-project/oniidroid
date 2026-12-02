@@ -32,6 +32,7 @@ import android.content.res.Configuration;
 import android.content.Context;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
+import android.preference.EditTextPreference;
 import android.preference.Preference;
 import android.preference.PreferenceActivity;
 import android.preference.PreferenceGroup;
@@ -160,6 +161,8 @@ public class InputLanguageSelection extends PreferenceActivity {
         }
     }
 
+    private final List<CheckBoxPreference> languageRows = new ArrayList<>();
+
     @Override
     protected void onCreate(Bundle icicle) {
         super.onCreate(icicle);
@@ -230,6 +233,7 @@ public class InputLanguageSelection extends PreferenceActivity {
             	}
             	pref.setSummary(summary.toString());
             }
+            languageRows.add(pref);
             parent.addPreference(pref);
             dictionaryChecks.execute(() -> {
                 try {
@@ -244,6 +248,38 @@ public class InputLanguageSelection extends PreferenceActivity {
                     Log.w(TAG, "Could not check dictionary for " + fivecode, error);
                 }
             });
+        }
+        EditTextPreference search = (EditTextPreference) findPreference("input_language_search");
+        Preference empty = new Preference(this);
+        empty.setTitle(R.string.input_languages_search_empty);
+        empty.setSelectable(false);
+        search.setOnPreferenceChangeListener((preference, value) -> {
+            String query = value.toString().trim();
+            if (query.isEmpty()) {
+                search.setSummary(R.string.input_languages_search_hint);
+            } else {
+                search.setSummary(query);
+            }
+            filterLanguages(parent, empty, query);
+            return true;
+        });
+    }
+
+    private void filterLanguages(PreferenceGroup parent, Preference empty, String query) {
+        String filter = query.toLowerCase(Locale.ROOT);
+        boolean hasMatch = false;
+        for (CheckBoxPreference row : languageRows) {
+            if (row.getTitle().toString().toLowerCase(Locale.ROOT).contains(filter)) {
+                parent.addPreference(row);
+                hasMatch = true;
+            } else {
+                parent.removePreference(row);
+            }
+        }
+        if (hasMatch) {
+            parent.removePreference(empty);
+        } else {
+            parent.addPreference(empty);
         }
     }
 
@@ -301,13 +337,8 @@ public class InputLanguageSelection extends PreferenceActivity {
         super.onPause();
         // Save the selected languages
         StringBuilder checkedLanguages = new StringBuilder();
-        PreferenceGroup parent = getPreferenceScreen();
-        int count = parent.getPreferenceCount();
-        for (int i = 0; i < count; i++) {
-            Preference row = parent.getPreference(i);
-            if (row instanceof CheckBoxPreference && ((CheckBoxPreference) row).isChecked()) {
-                checkedLanguages.append(row.getKey()).append(',');
-            }
+        for (CheckBoxPreference row : languageRows) {
+            if (row.isChecked()) checkedLanguages.append(row.getKey()).append(',');
         }
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
         Editor editor = sp.edit();

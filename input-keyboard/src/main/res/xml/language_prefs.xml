@@ -20,4 +20,11 @@
         android:key="input_language_selection_status"
         android:selectable="false"
         android:persistent="false" />
+    <EditTextPreference
+        android:key="input_language_search"
+        android:title="@string/input_languages_search"
+        android:dialogTitle="@string/input_languages_search"
+        android:summary="@string/input_languages_search_hint"
+        android:persistent="false"
+        android:inputType="text" />
 </PreferenceScreen>
