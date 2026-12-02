@@ -397,7 +397,7 @@ internal fun EntryDetailScreen(
                             "The saved emulator is unavailable. ${option.detail}"
                         } else option.detail
                         ActionRow(label, detail) {
-                            if (savingEmulator) return@ActionRow
+                            if (savingEmulator || streamingEntry) return@ActionRow
                             close()
                             if (!currentChoice) {
                                 savingEmulator = true
@@ -432,14 +432,16 @@ internal fun EntryDetailScreen(
                         play.detail.takeUnless { isApp && play.ready },
                         onSelect = if (play.pressable) {
                             {
-                                close()
-                                onLaunch()
+                                if (!streamingEntry && !savingEmulator) {
+                                    close()
+                                    onLaunch()
+                                }
                             }
                         } else null,
                     ))
                 }
                 localRows + dev.droidtop.shell.gamepad.pc.streamLaunchRows(context, entry, entryStreams, launch = { run ->
-                    if (!streamingEntry) {
+                    if (!streamingEntry && !savingEmulator) {
                         streamingEntry = true
                         scope.launch {
                             try {
