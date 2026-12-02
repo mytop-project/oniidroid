@@ -174,7 +174,7 @@ internal class ClipboardPanel(
 
     private fun restoreRefreshedClipFocus(text: String?) {
         if (text == null) return
-        val target = clipViews[text] ?: headerTools.firstOrNull { it.isShown }
+        val target = clipViews[text] ?: firstFocusableHeaderAction()
         if (sheet == null) target?.requestFocus() else focusBeforeSheet = target
     }
 
@@ -378,7 +378,11 @@ internal class ClipboardPanel(
         open.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         header.descendantFocusability = FOCUS_AFTER_DESCENDANTS
         scroll.descendantFocusability = FOCUS_AFTER_DESCENDANTS
-        focusBeforeSheet?.takeIf { it.isAttachedToWindow }?.requestFocus()
+        focusBeforeSheet?.let { previous ->
+            if (!previous.isAttachedToWindow || !previous.isShown || !previous.isEnabled || !previous.requestFocus()) {
+                firstFocusableHeaderAction()?.requestFocus()
+            }
+        }
         focusBeforeSheet = null
         open.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -387,6 +391,8 @@ internal class ClipboardPanel(
         if (immediate) body.removeView(open) else PanelMotion.exit(body, open, dp(SHEET_RISE_DP).toFloat())
         PanelMotion.dim(scroll, 1f)
     }
+
+    private fun firstFocusableHeaderAction(): View? = headerTools.firstOrNull { it.isShown && it.isEnabled }
 
     private fun button(label: String, onClick: () -> Unit): Button = flatButton(context, colors, label, onClick = onClick).apply {
         isFocusable = true
