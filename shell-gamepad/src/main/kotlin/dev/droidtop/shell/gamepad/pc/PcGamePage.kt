@@ -608,6 +608,10 @@ internal fun PcGamePage(
                                 onClose()
                                 onOpenDownloads()
                             }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            setupLine = dev.droidtop.library.userFacingErrorMessage(error)
                         } finally {
                             setupRunning = false
                         }
