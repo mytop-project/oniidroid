@@ -51,7 +51,13 @@ object ItemPageFacets {
         val about = bodies.filterIsInstance<FacetBody.Description>().firstOrNull()
         val images = bodies.filterIsInstance<FacetBody.Image>().map { it.media }
         val downloads = bodies.filterIsInstance<FacetBody.Download>().flatMap { it.entries }
-        val links = bodies.filterIsInstance<FacetBody.Links>().flatMap { it.entries }
+        val links = bodies.flatMap { body ->
+            when (body) {
+                is FacetBody.Links -> body.entries
+                is FacetBody.Link -> listOf(body)
+                else -> emptyList()
+            }
+        }
         if (meta == null && about == null && images.isEmpty() && downloads.isEmpty() && links.isEmpty()) return null
         return UpdateSources.Record(
             externalId = externalId,
