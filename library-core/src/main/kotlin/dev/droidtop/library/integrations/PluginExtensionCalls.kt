@@ -613,6 +613,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
             return dev.droidtop.library.UpdateSources.RecordAnswer(null, failure)
         }
         runCatching { records.save(source, externalId, raw) }
+            .onFailure { Log.w(TAG, "Could not save the source record", it) }
         return dev.droidtop.library.UpdateSources.RecordAnswer(parsed)
     }
 

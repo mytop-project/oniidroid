@@ -6,6 +6,7 @@ import dev.droidtop.pluginhost.SplitArchives
 import dev.droidtop.pluginhost.WebSessionDownload
 import dev.droidtop.pluginhost.WebSessions
 import java.io.File
+import java.io.IOException
 import org.json.JSONObject
 
 /**
@@ -151,7 +152,7 @@ class RecordCache(private val dir: File) {
         val part = File.createTempFile("record-", ".part", file.parentFile)
         try {
             part.writeText(JSONObject().put("savedAt", nowMs).put("record", record).toString())
-            part.renameTo(file)
+            if (!part.renameTo(file)) throw IOException("Could not replace the cached source record")
         } finally {
             part.delete()
         }
