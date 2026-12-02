@@ -198,6 +198,7 @@ object PcRunnerOptions {
         onStatus: (String) -> Unit = {},
         onFailure: (String) -> Unit = onStatus,
         onDone: (String) -> Unit = onStatus,
+        onRunnerResolved: (String) -> Unit = {},
     ) {
         if (entry.pcInfo?.installer != null) {
             onDone(FolderInstalls.install(context, entry, onStatus))
@@ -210,7 +211,10 @@ object PcRunnerOptions {
         }
         val setupAction = runner?.option?.action
         when {
-            runner?.option?.state == RunnerState.READY -> onLaunch()
+            runner?.option?.state == RunnerState.READY -> {
+                onRunnerResolved(runner.label)
+                onLaunch()
+            }
             setupAction != null -> {
                 val failure = runAction(context, entry, setupAction, onLaunch, onStatus)
                 if (failure != null) onFailure(failure)
