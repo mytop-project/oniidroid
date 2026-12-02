@@ -80,6 +80,12 @@ internal object BrowserBodyOffers {
 
     fun revoke(headers: Map<String, String>) { headers[TOKEN]?.let(::revoke) }
 
+    fun canQueue(headers: Map<String, String>): Boolean {
+        val id = headers[TOKEN] ?: return REQUIRED !in headers
+        val entry = offers[id] ?: return false
+        return !entry.claimed.get() && SystemClock.elapsedRealtime() < entry.expiresAt
+    }
+
     fun discardUnused(headers: Map<String, String>) {
         val id = headers[TOKEN] ?: return
         val entry = offers[id] ?: return
