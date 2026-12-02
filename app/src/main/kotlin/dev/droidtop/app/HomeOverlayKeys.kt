@@ -27,13 +27,10 @@ object HomeOverlayKeys {
     private var filtering = false
     private var checkedAt = 0L
 
-    /** The display of the window that last came to the front, where an overlay is drawn. */
-    @Volatile
-    private var frontDisplay = Display.DEFAULT_DISPLAY
+    private data class FrontWindow(val displayId: Int, val packageName: String?)
 
-    /** The app whose window last came to the front, droidtop's own included: what HOME + L2's menu is about. */
     @Volatile
-    private var frontPackage: String? = null
+    private var frontWindow = FrontWindow(Display.DEFAULT_DISPLAY, null)
 
     fun connect(s: AccessibilityService) {
         checkedAt = 0L
@@ -42,10 +39,13 @@ object HomeOverlayKeys {
 
     fun onEvent(s: AccessibilityService, event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        // droidtop's own overlay coming to the front is not what the person was looking at.
-        if (!OverlayRequests.open) {
-            event.packageName?.toString()?.let { frontPackage = it }
-            if (android.os.Build.VERSION.SDK_INT >= 30) event.source?.window?.displayId?.let { frontDisplay = it }
+        val packageName = event.packageName?.toString()
+        // Ignore our own overlay taking focus, but keep tracking another app or display.
+        if (!OverlayRequests.open || (packageName != null && packageName != s.packageName)) {
+            val previous = frontWindow
+            val displayId = if (android.os.Build.VERSION.SDK_INT >= 30) event.source?.window?.displayId else null
+            val targetDisplay = displayId?.takeIf { it != Display.INVALID_DISPLAY } ?: previous.displayId
+            frontWindow = FrontWindow(targetDisplay, packageName ?: previous.packageName.takeIf { targetDisplay == previous.displayId })
         }
         refresh(s)
     }
@@ -75,7 +75,10 @@ object HomeOverlayKeys {
      * Opens [kind] over what is in front, as its chord does: the touch route (Android's accessibility button,
      * [TypingAccessibilityService]) asks through here so it lands on the same display and app the chords would.
      */
-    fun raise(kind: OverlayRequest.Kind): Boolean = OverlayRequests.raise(OverlayRequest(kind, frontDisplay, frontPackage))
+    fun raise(kind: OverlayRequest.Kind): Boolean {
+        val window = frontWindow
+        return OverlayRequests.raise(OverlayRequest(kind, window.displayId, window.packageName))
+    }
 
     /** Asks for the key filter while droidtop is the default home, and drops it otherwise. */
     private fun refresh(s: AccessibilityService) {
