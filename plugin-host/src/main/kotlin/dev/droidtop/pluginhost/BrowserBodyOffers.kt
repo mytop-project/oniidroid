@@ -113,6 +113,7 @@ internal object BrowserBodyOffers {
         entry.lease.close()
     }
 
+    private const val BODY_REVOKED = "The browser no longer has this download. Open the page and start it again."
     private const val BROWSER_DISCONNECTED = "The browser disconnected. Reopen the page and start the download again."
 
     private suspend fun descriptor(entry: Offer): ParcelFileDescriptor {
@@ -137,7 +138,7 @@ internal object BrowserBodyOffers {
         }
         return try {
             val fd = withTimeoutOrNull(5_000) {
-                answer.await() ?: error("The browser no longer has this download. Open the page and start it again.")
+                answer.await() ?: error(BODY_REVOKED)
             } ?: error("The browser did not respond. Open the page and start the download again.")
             unclaimed.set(null)
             fd
@@ -269,6 +270,7 @@ internal object BrowserBodyOffers {
         } catch (failure: Exception) {
             // Closing the pipe on binder death can surface an I/O error before the next offer check.
             if (!entry.provider.binder.isBinderAlive) throw IOException(BROWSER_DISCONNECTED, failure)
+            if (offers[id] !== entry) throw IOException(BODY_REVOKED, failure)
             throw failure
         } finally {
             active.decrementAndGet()
