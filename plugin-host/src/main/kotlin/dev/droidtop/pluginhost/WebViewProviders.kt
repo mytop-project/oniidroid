@@ -345,7 +345,9 @@ object WebViewProviders {
     /** A browse surface reports addresses only; its private cookies, forms and downloads never enter the broker. */
     internal fun surfacePage(token: String, url: String) {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.BROWSE } ?: return
-        if (WebSurfaceEvents.safeUrl(url)) asked.request.onPage?.invoke(url)
+        if (!asked.expired && pending[token] === asked && WebSurfaceEvents.safeUrl(url)) {
+            asked.request.onPage?.invoke(url)
+        }
     }
 
     internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean {
@@ -367,7 +369,7 @@ object WebViewProviders {
     internal fun bodyReady(token: String, transport: BrowserBodyTransport): Boolean {
         val asked = pending[token] ?: return false
         return synchronized(asked) {
-            if (pending[token] !== asked || asked.taken) false else { asked.bodyTransport = transport; true }
+            if (pending[token] !== asked || asked.taken || asked.expired) false else { asked.bodyTransport = transport; true }
         }
     }
 
@@ -381,7 +383,7 @@ object WebViewProviders {
     internal fun keepBodyProvider(token: String, cleanup: () -> Unit): Boolean {
         val asked = pending[token] ?: return false
         return synchronized(asked) {
-            if (pending[token] !== asked || asked.cleanup != null) false else { asked.cleanup = cleanup; true }
+            if (pending[token] !== asked || asked.expired || asked.cleanup != null) false else { asked.cleanup = cleanup; true }
         }
     }
 
