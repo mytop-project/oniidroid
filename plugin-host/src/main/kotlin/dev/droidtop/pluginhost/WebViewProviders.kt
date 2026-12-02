@@ -227,15 +227,18 @@ object WebViewProviders {
             return JSONObject().put("finish", false)
         }
         val host = NetScope.hostOf(url)
+        if (request.mode == WebSessionRequest.Mode.OPEN) {
+            return synchronized(asked) {
+                if (pending[token] !== asked || asked.expired) refuse("this web view is no longer open")
+                val handoff = request.allowHostHandoff && asked.bodies.isEmpty() &&
+                    NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url)
+                asked.handoff = url.takeIf { handoff }
+                if (handoff) Log.i(TAG, "$host: handed to droidtop's host resolvers")
+                JSONObject().put("finish", handoff)
+            }
+        }
         val finish = when {
             host == null -> false
-            // A link onto a file host droidtop serves closes there, before anything was taken (mytop-project/tracker#650).
-            request.mode == WebSessionRequest.Mode.OPEN && request.allowHostHandoff && asked.bodies.isEmpty() &&
-                NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url) -> {
-                asked.handoff = url
-                Log.i(TAG, "$host: handed to droidtop's host resolvers")
-                true
-            }
             // A browser check passes on the site's own page with a pass cookie for it, and, where the plugin signs in
             // there, once it is signed in (mytop-project/tracker#600).
             request.mode == WebSessionRequest.Mode.CHECK &&
@@ -283,7 +286,8 @@ object WebViewProviders {
             }
             if (renewed.isNotEmpty() && context != null) DownloadSites.renewLater(context.applicationContext, renewed)
             reported = true
-            complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, asked.handoff))
+            val resolverHandoff = asked.handoff.takeIf { downloads.isEmpty() }
+            complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, resolverHandoff))
             return true
         } catch (error: Exception) {
             if (!reported) {
