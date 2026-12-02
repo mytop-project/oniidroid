@@ -375,8 +375,12 @@ internal fun EntryDetailScreen(
     val savingEmulatorText = words(R.string.gamepad_saving_emulator_choice)
     GamePageFrame(
         entry = shown,
-        play = if (savingEmulator) play.copy(detail = savingEmulatorText, pressable = false) else play,
-        runWithRows = if (isApp || isRomEntry || entryStreams.isNotEmpty()) {
+        play = when {
+            streamingEntry -> play.copy(detail = words(R.string.gamepad_starting_stream), pressable = false)
+            savingEmulator -> play.copy(detail = savingEmulatorText, pressable = false)
+            else -> play
+        },
+        runWithRows = if (!streamingEntry && (isApp || isRomEntry || entryStreams.isNotEmpty())) {
             { close ->
                 val localRows = when {
                     savingEmulator -> listOf(ActionNote(savingEmulatorText))
@@ -514,7 +518,7 @@ internal fun EntryDetailScreen(
             ) + if (isApp) appOptionRows(close) else emptyList()
         },
         // The frame's pad A/X path also invokes this callback; a disabled touch chip alone is not a launch gate.
-        onPrimary = { if (play.pressable && !savingEmulator) onLaunch() },
+        onPrimary = { if (play.pressable && !savingEmulator && !streamingEntry) onLaunch() },
         onToggleFavorite = {
             scope.launch {
                 // Null is a kind with no favourite of its own: no sound, nothing changes.
