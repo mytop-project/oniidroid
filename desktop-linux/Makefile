@@ -30,4 +30,5 @@ install:
 		sed "s|@MYTOP_SESSION_EXEC@|$$session_path|g" "$$session.desktop" > "$(DESTDIR)$(SESSIONDIR)/$$session.desktop"; \
 		chmod 644 "$(DESTDIR)$(SESSIONDIR)/$$session.desktop"; \
 	done
+	install -D -m 644 mytop-preview.svg "$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/mytop-preview.svg"
 	install -m 644 sway.conf waybar.json native-waybar.json style.css "$(DESTDIR)$(DATADIR)/mytop-session/"

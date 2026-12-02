@@ -42,6 +42,13 @@ Qt Wayland and the native compositor dependencies installed. The Mytop composito
 D-Bus session. The patched Plasma Workspace gives the Mytop desktop its own
 panel and widget configuration while applications keep their usual settings.
 
+The preview login entry declares the Mytop project icon. The display manager
+decides whether to render session icons. The launcher icon, splash, lock
+screen, About page, and wallpaper still use their existing defaults. Any
+follow-up branding belongs in Mytop's session configuration, shell adapter,
+or an opt-in look-and-feel package. Stock Plasma keeps its own theme and
+upstream attribution.
+
 Set `MYTOP_PLASMA_SHELL_PLUGIN=org.kde.plasma.mobileshell` to try the
 installed Plasma Mobile shell plugin. The compositor supervises Plasma
 Shell, so the launcher disables Plasma's own crash respawn. Press

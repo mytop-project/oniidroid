@@ -3,5 +3,6 @@ Name=Mytop Env (Preview)
 Comment=Launch Plasma Shell on the Mytop Wayland compositor
 Exec="@MYTOP_SESSION_EXEC@" --native-plasma
 TryExec=plasmashell
+Icon=mytop-preview
 Type=Application
 DesktopNames=Mytop-Plasma;Mytop;KDE;
