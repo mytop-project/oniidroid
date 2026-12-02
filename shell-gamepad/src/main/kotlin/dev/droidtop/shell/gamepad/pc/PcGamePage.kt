@@ -134,8 +134,8 @@ internal fun PcGamePage(
     val remoteLibrary = dev.droidtop.library.computers.ComputerLibrary
     val remoteRevision by remoteLibrary.changes.collectAsState()
     val howItRuns by key(entry.id, reloadToken, runnerRevision, remoteRevision) {
-        produceState<HowItRuns?>(null, entry) {
-            value = withContext(Dispatchers.IO) { runCatching { HowItRuns.load(context, entry) }.getOrNull() }
+        produceState<Result<HowItRuns>?>(null, entry) {
+            value = withContext(Dispatchers.IO) { runCatching { HowItRuns.load(context, entry) } }
         }
     }
     var scrapeStatus by remember(entry.id) { mutableStateOf<String?>(null) }
@@ -708,9 +708,17 @@ internal fun PcGamePage(
                     )
                 },
                 onPrimary = { pressPrimary() },
-                runWithRows = howItRuns?.takeIf { !setupRunning && !alternateLaunchRunning && it.hasRows() }?.let { how ->
+                runWithRows = if (setupRunning || alternateLaunchRunning) null else {
                     { close ->
-                        howItRunsRows(
+                        val how = howItRuns?.getOrNull()
+                        if (how == null || !how.hasRows()) {
+                            val label = when {
+                                howItRuns == null -> "Checking runner choices…"
+                                how == null -> "Couldn’t read runner choices"
+                                else -> "No runner choices available"
+                            }
+                            listOf(ActionRow(label, onSelect = null))
+                        } else howItRunsRows(
                             context,
                             entry,
                             how,
