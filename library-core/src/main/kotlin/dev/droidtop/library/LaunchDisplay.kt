@@ -4,6 +4,7 @@ import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.hardware.display.DisplayManager
 import android.util.Log
 import dev.droidtop.runtime.AudioHandOff
 import dev.droidtop.runtime.tasks.LaunchLedger
@@ -231,7 +232,6 @@ object LaunchDisplay {
     fun start(context: Context, intent: Intent, ctx: LaunchContext? = launchContext) {
         // Read before this launch overwrites them: the game it may replace.
         val replacing = runningFlow.value?.context?.gameId?.let { id -> runningPackageName?.let { LaunchReplace.Running(id, it) } }
-        runningPackageName = null
         val remembered = ctx?.let { LaunchScreenMemory.choiceFor(context, it.gameId, it.systemId) }
         val options = askOptions
         val ask = chooser
@@ -239,6 +239,7 @@ object LaunchDisplay {
 
         when (val decision = LaunchScreenResolution.decide(remembered, secondDisplayId, askable, targetDisplayId)) {
             is LaunchScreenResolution.Decision.Start -> {
+                runningPackageName = null
                 runningGame = ctx
                 startOn(context, intent, decision.displayId, replacing)
             }
@@ -246,8 +247,15 @@ object LaunchDisplay {
                     // The question is a modal layer, so the shell silences droidtop's sound behind it by the layer
                 // rule (docs/SPEC.md "Launch audio hand-off"); the line says what was open as it appeared.
                 AudioHandOff.mark("screen question opened (${options!!.size} screens); open: ${AudioHandOff.openStreams()}")
-                ask!!(options, ctx != null) { chosen, remember ->
+                ask!!(options, ctx != null) pick@{ chosen, remember ->
                     AudioHandOff.mark("screen question answered")
+                    val displayId = chosen.displayId
+                    if (displayId != null &&
+                        context.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.isValid != true
+                    ) {
+                        onLaunchFailed?.invoke(IllegalStateException("That display disconnected. Choose a connected display and try again."))
+                        return@pick
+                    }
                     if (remember && ctx != null) {
                         LaunchScreenMemory.setGameChoice(
                             context,
@@ -255,8 +263,9 @@ object LaunchDisplay {
                             LaunchScreenResolution.screenFor(chosen.displayId, secondDisplayId),
                         )
                     }
+                    runningPackageName = null
                     runningGame = ctx
-                    startOn(context, intent, chosen.displayId, replacing)
+                    startOn(context, intent, displayId, replacing)
                 }
             }
         }
