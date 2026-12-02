@@ -239,7 +239,7 @@ object SourceItemPage {
             val refresh = picked?.let { d ->
                 {
                     onStatus("That link had expired. Asking ${record.manifest.label} for a current one")
-                    kotlinx.coroutines.runBlocking { current(context, d) }?.url?.takeIf { it != url }
+                    kotlinx.coroutines.runBlocking { current(context, d) }?.url
                 }
             }
             var handoffError: String? = null
