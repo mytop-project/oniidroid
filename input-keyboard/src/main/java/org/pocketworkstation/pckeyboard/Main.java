@@ -216,14 +216,21 @@ public class Main extends Activity {
     }
 
     private void updateSetupFocusOrder() {
-        View previous = findViewById(R.id.main_setup_btn_configure_imes);
-        int[] nextIds = { R.id.main_setup_btn_set_ime, R.id.main_setup_edit_test,
-                R.id.main_setup_clear_practice, R.id.main_setup_btn_input_lang };
-        for (int id : nextIds) {
+        int[] focusIds = { R.id.main_setup_btn_configure_imes, R.id.main_setup_btn_set_ime,
+                R.id.main_setup_edit_test, R.id.main_setup_clear_practice, R.id.main_setup_btn_input_lang,
+                R.id.main_setup_btn_get_dicts, R.id.main_setup_btn_settings };
+        View previous = null;
+        for (int id : focusIds) {
             View next = findViewById(id);
+            next.setNextFocusUpId(View.NO_ID);
+            next.setNextFocusDownId(View.NO_ID);
+            next.setNextFocusForwardId(View.NO_ID);
             if (!next.isEnabled()) continue;
-            previous.setNextFocusDownId(id);
-            next.setNextFocusUpId(previous.getId());
+            if (previous != null) {
+                previous.setNextFocusDownId(id);
+                previous.setNextFocusForwardId(id);
+                next.setNextFocusUpId(previous.getId());
+            }
             previous = next;
         }
     }

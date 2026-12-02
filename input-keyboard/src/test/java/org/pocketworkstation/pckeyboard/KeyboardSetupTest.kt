@@ -61,6 +61,28 @@ class KeyboardSetupTest {
         }
     }
 
+    @Test fun directionalNavigationSkipsDisabledSetupSteps() {
+        Robolectric.buildActivity(Main::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val enabledOrder = listOf(
+                R.id.main_setup_btn_configure_imes,
+                R.id.main_setup_btn_input_lang,
+                R.id.main_setup_btn_get_dicts,
+                R.id.main_setup_btn_settings,
+            )
+            for ((from, to) in enabledOrder.zipWithNext()) {
+                val earlier = activity.findViewById<View>(from)
+                val later = activity.findViewById<View>(to)
+                assertEquals(to, earlier.nextFocusDownId)
+                assertEquals(to, earlier.nextFocusForwardId)
+                assertEquals(from, later.nextFocusUpId)
+            }
+            val disabled = activity.findViewById<View>(R.id.main_setup_edit_test)
+            assertEquals(View.NO_ID, disabled.nextFocusUpId)
+            assertEquals(View.NO_ID, disabled.nextFocusDownId)
+        }
+    }
+
     @Test fun dictionariesOpensTheExistingManagerThroughSettings() {
         Robolectric.buildActivity(Main::class.java).setup().use { controller ->
             val activity = controller.get()
