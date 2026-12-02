@@ -607,8 +607,13 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         // Contract 3: the item's bundles (docs/plugin-api.md 1.10, item.page); contract 2: a record object.
         val raw = ItemPageFacets.itemJson(reply.data, externalId) ?: reply.data.optJSONObject("record")
         val parsed = raw?.let { readRecord(source, externalId, it) }
-        if (raw != null && parsed != null) runCatching { records.save(source, externalId, raw) }
-        return dev.droidtop.library.UpdateSources.RecordAnswer(parsed, if (parsed == null) "The source sent no page for this record" else null)
+        if (raw == null || parsed == null) {
+            val failure = "The source sent no page for this record"
+            savedRecord(source, externalId)?.let { return it.copy(failure = failure) }
+            return dev.droidtop.library.UpdateSources.RecordAnswer(null, failure)
+        }
+        runCatching { records.save(source, externalId, raw) }
+        return dev.droidtop.library.UpdateSources.RecordAnswer(parsed)
     }
 
     /**
