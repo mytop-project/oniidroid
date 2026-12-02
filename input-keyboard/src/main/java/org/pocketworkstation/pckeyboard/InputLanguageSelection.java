@@ -161,6 +161,7 @@ public class InputLanguageSelection extends PreferenceActivity {
         }
     }
 
+    private static final String LANGUAGE_SEARCH = "input_language_search";
     private final List<CheckBoxPreference> languageRows = new ArrayList<>();
 
     @Override
@@ -249,27 +250,38 @@ public class InputLanguageSelection extends PreferenceActivity {
                 }
             });
         }
-        EditTextPreference search = (EditTextPreference) findPreference("input_language_search");
+        EditTextPreference search = (EditTextPreference) findPreference(LANGUAGE_SEARCH);
         Preference empty = new Preference(this);
         empty.setTitle(R.string.input_languages_search_empty);
         empty.setSelectable(false);
         search.setOnPreferenceChangeListener((preference, value) -> {
-            String query = value.toString().trim();
-            if (query.isEmpty()) {
-                search.setSummary(R.string.input_languages_search_hint);
-            } else {
-                search.setSummary(query);
-            }
-            filterLanguages(parent, empty, query);
+            filterLanguages(parent, search, empty, value.toString().trim());
             return true;
         });
+        if (icicle != null) {
+            String query = icicle.getString(LANGUAGE_SEARCH, "").trim();
+            search.setText(query);
+            filterLanguages(parent, search, empty, query);
+        }
     }
 
-    private void filterLanguages(PreferenceGroup parent, Preference empty, String query) {
-        String filter = query.toLowerCase(Locale.ROOT);
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        EditTextPreference search = (EditTextPreference) findPreference(LANGUAGE_SEARCH);
+        state.putString(LANGUAGE_SEARCH, search.getText() == null ? "" : search.getText());
+    }
+
+    private void filterLanguages(PreferenceGroup parent, Preference search, Preference empty, String query) {
+        if (query.isEmpty()) {
+            search.setSummary(R.string.input_languages_search_hint);
+        } else {
+            search.setSummary(query);
+        }
+        String filter = query.toLowerCase(Locale.ROOT).replace('-', '_');
         boolean hasMatch = false;
         for (CheckBoxPreference row : languageRows) {
-            if (row.getTitle().toString().toLowerCase(Locale.ROOT).contains(filter)) {
+            if (row.getTitle().toString().toLowerCase(Locale.ROOT).replace('-', '_').contains(filter)) {
                 parent.addPreference(row);
                 hasMatch = true;
             } else {
