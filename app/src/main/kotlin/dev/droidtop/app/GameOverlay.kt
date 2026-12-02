@@ -18,18 +18,25 @@ internal object GameOverlay {
      * (installed in [PerformanceOverlayHost.install]), so the row never offers an overlay droidtop cannot draw, and
      * offers the grant when it cannot (mytop-project/tracker#83, rig 2783).
      */
-    fun canDraw(app: Context, displayId: Int): Boolean =
-        AccessibilityTyping.overlayContext(displayId) != null ||
-            (Settings.canDrawOverlays(app) && app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId) != null)
+    fun canDraw(app: Context, displayId: Int): Boolean {
+        val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)
+        return display?.isValid == true &&
+            (AccessibilityTyping.canDrawOverlay(displayId) || Settings.canDrawOverlays(app))
+    }
 
     /** A context for a window on [displayId] and the window type it takes, or null when droidtop may not draw there. */
-    fun windowContext(app: Context, displayId: Int): Pair<Context, Int>? =
+    fun windowContext(app: Context, displayId: Int): Pair<Context, Int>? = try {
         AccessibilityTyping.overlayContext(displayId)?.let { it to WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY }
             ?: appOverlayContext(app, displayId)?.let { it to WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY }
+    } catch (_: WindowManager.InvalidDisplayException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    }
 
     private fun appOverlayContext(app: Context, displayId: Int): Context? {
         if (!Settings.canDrawOverlays(app)) return null
-        val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId) ?: return null
+        val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)?.takeIf { it.isValid } ?: return null
         val displayContext = app.createDisplayContext(display)
         return if (Build.VERSION.SDK_INT >= 30) {
             displayContext.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)

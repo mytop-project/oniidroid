@@ -248,6 +248,9 @@ internal object AccessibilityTyping {
     }
 
     /** A context that can add an accessibility overlay on [displayId], while the service is connected. */
+    fun canDrawOverlay(displayId: Int): Boolean =
+        service != null && (displayId == Display.DEFAULT_DISPLAY || Build.VERSION.SDK_INT >= 30)
+
     fun overlayContext(displayId: Int): Context? = service?.let { overlayContext(it, displayId) }
 
     private fun overlayContext(s: AccessibilityService, displayId: Int): Context? {
