@@ -23,9 +23,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -51,10 +54,20 @@ object PerformanceOverlayHost {
             withContext(Dispatchers.IO) { PerformanceOverlay.load(app) }
             combine(PerformanceOverlay.level, LaunchLedger.lastChanges, ::Pair).collectLatest { (level, game) ->
                 if (level == OverlayLevel.OFF || game == null) return@collectLatest
-                try {
-                    showWhile(level, game)
-                } finally {
-                    window.hide()
+                // The permission, accessibility service and target display can change while a game is open.
+                flow {
+                    while (true) {
+                        emit(GameOverlay.canDraw(app, game.displayId))
+                        delay(1_000)
+                    }
+                }.distinctUntilChanged().collectLatest { available ->
+                    if (available) {
+                        try {
+                            showWhile(level, game)
+                        } finally {
+                            window.hide()
+                        }
+                    }
                 }
             }
         }

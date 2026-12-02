@@ -19,7 +19,8 @@ internal object GameOverlay {
      * offers the grant when it cannot (mytop-project/tracker#83, rig 2783).
      */
     fun canDraw(app: Context, displayId: Int): Boolean =
-        AccessibilityTyping.overlayContext(displayId) != null || Settings.canDrawOverlays(app)
+        AccessibilityTyping.overlayContext(displayId) != null ||
+            (Settings.canDrawOverlays(app) && app.getSystemService(DisplayManager::class.java)?.getDisplay(displayId) != null)
 
     /** A context for a window on [displayId] and the window type it takes, or null when droidtop may not draw there. */
     fun windowContext(app: Context, displayId: Int): Pair<Context, Int>? =
