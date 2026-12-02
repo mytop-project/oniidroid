@@ -51,6 +51,7 @@ fun rememberPcLaunch(onLaunch: (LibraryEntry) -> Unit, onOpenDownloads: () -> Un
     val currentOpenDownloads by rememberUpdatedState(onOpenDownloads)
     val offer = remember { mutableStateOf<StoreInstallOffer?>(null) }
     return remember(offer, scope) {
+        val pendingStoreControls = mutableSetOf<String>()
         PcLaunch(
             offer = offer,
             launch = { entry ->
@@ -63,15 +64,23 @@ fun rememberPcLaunch(onLaunch: (LibraryEntry) -> Unit, onOpenDownloads: () -> Un
                     }
                     StoreStage.WISHLIST -> say(context, openOnStore(context, entry))
                     null -> currentLaunch(entry)
-                    else -> scope.launch {
-                        val message = try {
-                            continueStoreDownload(context, entry, stage, download?.jobId) { currentOpenDownloads() }
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            dev.droidtop.library.userFacingErrorMessage(error)
+                    else -> {
+                        val key = download?.jobId ?: entry.id
+                        if (pendingStoreControls.add(key)) {
+                            scope.launch {
+                                try {
+                                    say(context, continueStoreDownload(context, entry, stage, download?.jobId) {
+                                        currentOpenDownloads()
+                                    })
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    say(context, dev.droidtop.library.userFacingErrorMessage(error))
+                                } finally {
+                                    pendingStoreControls.remove(key)
+                                }
+                            }
                         }
-                        say(context, message)
                     }
                 }
             },
