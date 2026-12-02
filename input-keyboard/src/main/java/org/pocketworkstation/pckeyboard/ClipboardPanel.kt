@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import java.util.TimeZone
 
 /*
@@ -207,6 +208,12 @@ internal class ClipboardPanel(
             setOnLongClickListener {
                 openMenu(entry)
                 true
+            }
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, context.getString(R.string.clip_paste)) { view, _ ->
+                view.performClick()
+            }
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_LONG_CLICK, context.getString(R.string.clip_open_actions)) { view, _ ->
+                view.performLongClick()
             }
         }
         val words = LinearLayout(context).apply { orientation = VERTICAL }

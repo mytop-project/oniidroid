@@ -911,6 +911,7 @@
     </plurals>
     <string name="clip_cancel">Cancel</string>
     <string name="clip_paste">Paste</string>
+    <string name="clip_open_actions">Open clipboard actions</string>
     <string name="clip_pin_mark" translatable="false">📌</string>
     <string name="clip_group_pinned">Pinned</string>
     <string name="clip_group_recent">Recent</string>
