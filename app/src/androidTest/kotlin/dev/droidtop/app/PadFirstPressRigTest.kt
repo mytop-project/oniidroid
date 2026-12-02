@@ -5,11 +5,13 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.droidtop.library.OwnGameScreens
 import dev.droidtop.shell.standard.BackButtonMenu
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -57,6 +59,38 @@ class PadFirstPressRigTest {
             assertTrue("the first D-pad press in the ${KeyEvent.keyCodeToString(menuKey)} menu was dropped", firstPress(shell, KeyEvent.KEYCODE_DPAD_DOWN))
             press(shell, KeyEvent.KEYCODE_BUTTON_B)
         }
+    }
+
+    /**
+     * Requires a visible, uniquely named title in Gaming Mode's Apps section.
+     * Pass the installed game's package as the instrumentation argument gamingLaunchPackage.
+     */
+    @Test
+    fun launchesTheRequestedInstalledGameFromGamingMode() {
+        val targetPackage = InstrumentationRegistry.getArguments().getString("gamingLaunchPackage").orEmpty()
+        assumeTrue("Pass gamingLaunchPackage to run this device check", targetPackage.isNotBlank())
+        require(targetPackage != app.packageName) { "Select an installed game outside Droidtop." }
+        val packages = app.packageManager
+        checkNotNull(packages.getLaunchIntentForPackage(targetPackage)) { "$targetPackage has no launch activity" }
+        val title = packages.getApplicationLabel(packages.getApplicationInfo(targetPackage, 0)).toString()
+        open(Intent().putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, "APPS"))
+
+        val automation = instrumentation.uiAutomation
+        val root = checkNotNull(automation.rootInActiveWindow) { "Droidtop has no active window." }
+        check(root.packageName == app.packageName) { "The active window is not Droidtop." }
+        val candidates = root.findAccessibilityNodeInfosByText(title).orEmpty()
+            .filter { it.text?.toString() == title || it.contentDescription?.toString() == title }
+            .mapNotNull { label -> generateSequence(label) { it.parent }.firstOrNull { it.isClickable && it.isVisibleToUser } }
+            .distinct()
+        check(candidates.size == 1) { "Expected one visible Gaming Mode tile for $title, found ${candidates.size}." }
+        assertTrue("Could not activate the $title tile", candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK))
+
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (automation.rootInActiveWindow?.packageName?.toString() == targetPackage) return
+            Thread.sleep(200)
+        }
+        throw AssertionError("$targetPackage did not take the foreground after its Gaming Mode tile was activated.")
     }
 
     /** Gaming, opened as a person would reach it, then left in touch mode as a touch on the companion leaves it. */
