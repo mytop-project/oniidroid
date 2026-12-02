@@ -226,6 +226,7 @@ private fun PairScreen(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val addressFocus = remember { FocusRequester() }
+    val codeFocus = remember { FocusRequester() }
     var address by rememberSaveable(handheld) { mutableStateOf("") }
     var showQr by rememberSaveable(handheld) { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -241,7 +242,7 @@ private fun PairScreen(
         if (!AgentNative.available || connecting || state is PairState.Paired) return
         if (!canSubmit()) {
             connectionError = if (address.isBlank()) addressRequired else codeLength
-            if (address.isBlank()) addressFocus.requestFocus()
+            if (address.isBlank()) addressFocus.requestFocus() else codeFocus.requestFocus()
             return
         }
         val requestedAddress = address.trim()
@@ -387,6 +388,7 @@ private fun PairScreen(
                 placeholder = { Text(stringResource(R.string.pair_computer_address_example)) },
                 isError = connectionError == addressRequired,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { codeFocus.requestFocus() }),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().focusRequester(addressFocus),
             )
@@ -405,7 +407,7 @@ private fun PairScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(codeFocus),
             )
             if (connecting) {
                 Text(stringResource(R.string.pair_computer_connecting), modifier = statusAnnouncement, style = MaterialTheme.typography.bodyMedium)
