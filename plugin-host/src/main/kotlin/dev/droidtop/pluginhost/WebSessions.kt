@@ -164,6 +164,9 @@ data class WebSessionDownload(
     /** The file's MD5 when the host says only that (GoFile), checked once the file is whole; a SHA-256 is preferred when both are given. */
     val md5: String? = null,
 ) {
+    /** Releases an unqueued browser response if acquisition cannot proceed. */
+    fun releaseBrowserResponse() = BrowserBodyOffers.revoke(headers)
+
     companion object {
         /** A file droidtop knows the address of, named as a page's download would be. */
         fun direct(url: String, fileName: String, size: Long?, headers: Map<String, String> = emptyMap(), sha256: String? = null, via: String? = null, md5: String? = null) =
