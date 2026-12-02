@@ -3,6 +3,7 @@ package org.pocketworkstation.pckeyboard
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import java.util.TimeZone
 
 /*
@@ -169,6 +171,7 @@ internal class ClipboardPanel(
                 ClipGroups.Group.OLDER -> R.string.clip_group_older
             },
         )
+        ViewCompat.setAccessibilityHeading(this, true)
         textSize = 12f
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(colors.muted)
@@ -181,10 +184,15 @@ internal class ClipboardPanel(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = plate(colors.key)
+            background = StateListDrawable().apply {
+                val focused = plate(colors.key).apply { setStroke(dp(2), colors.text) }
+                addState(intArrayOf(android.R.attr.state_focused), focused)
+                addState(intArrayOf(), plate(colors.key))
+            }
             isClickable = true
             isLongClickable = true
-            isFocusable = false
+            isFocusable = true
+            ViewCompat.setScreenReaderFocusable(this, true)
             setOnClickListener { if (clipIsVisible(context, entry.text)) onPaste(entry.text) }
             setOnLongClickListener {
                 openMenu(entry)
