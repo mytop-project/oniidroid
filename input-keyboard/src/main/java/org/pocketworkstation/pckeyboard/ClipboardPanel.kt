@@ -49,7 +49,7 @@ internal class ClipboardPanel(
     private val scroll = ScrollView(context)
     private val body = FrameLayout(context)
     private val headerTools = ArrayList<View>()
-    private val clipViews = ArrayList<View>()
+    private val clipViews = LinkedHashMap<String, View>()
     private val clearUnpinned = button(context.getString(R.string.clip_clear_unpinned)) { askClear() }
 
     /** The open menu or question over the list, with its buttons; null while none is. */
@@ -116,11 +116,11 @@ internal class ClipboardPanel(
     }
 
     /** What the pad steps through: the open sheet's buttons, else the clips then the header's buttons. */
-    fun padTargets(): List<View> = (if (sheet != null) sheetTools else clipViews + headerTools).filter { it.isShown }
+    fun padTargets(): List<View> = (if (sheet != null) sheetTools else clipViews.values + headerTools).filter { it.isShown }
 
     /** X on a pad: [target]'s menu, when it is a clip. True when one opened. */
     fun padMenu(target: View?): Boolean {
-        if (sheet != null || target == null || target !in clipViews) return false
+        if (sheet != null || target == null || target !in clipViews.values) return false
         return target.performLongClick()
     }
 
@@ -132,6 +132,7 @@ internal class ClipboardPanel(
     }
 
     private fun refresh() {
+        val focusedClip = if (sheet == null) clipViews.entries.firstOrNull { it.value.hasFocus() }?.key else null
         rows.removeAllViews()
         clipViews.clear()
         val incognito = ToolsPrefs.incognito(context)
@@ -155,15 +156,19 @@ internal class ClipboardPanel(
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 },
             )
+            if (focusedClip != null) headerTools.firstOrNull { it.isShown }?.requestFocus()
             return
         }
         ClipGroups.of(entries, now).forEach { (group, clips) ->
             rows.addView(sectionTitle(group))
             clips.forEach { entry ->
                 val row = clipRow(entry, now)
-                clipViews += row
+                clipViews[entry.text] = row
                 rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
             }
+        }
+        if (focusedClip != null) {
+            (clipViews[focusedClip] ?: headerTools.firstOrNull { it.isShown })?.requestFocus()
         }
     }
 
