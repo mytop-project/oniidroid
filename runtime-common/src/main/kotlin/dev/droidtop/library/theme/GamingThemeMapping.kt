@@ -1,5 +1,10 @@
 package dev.droidtop.library.theme
 
+import dev.droidtop.lib.ui.tokens.defaultGamingPalette
+import dev.droidtop.lib.ui.tokens.highContrastGamingPalette
+import dev.droidtop.lib.ui.tokens.DeclaredGamingTheme
+import dev.droidtop.lib.ui.tokens.DISABLED_TEXT_FLOOR
+import dev.droidtop.lib.ui.tokens.buildGamingThemePalette
 import dev.droidtop.notices.ColorMath
 
 // The shared palette retains the old Kotlin name for the ES-DE adapter and its callers.
@@ -45,25 +50,10 @@ object GamingThemeMapping {
     const val TEXT_FLOOR = ColorMath.TEXT_FLOOR
 
     /** Disabled labels are held to the large-text floor, as they always were. */
-    const val DISABLED_FLOOR = 3.0
+    const val DISABLED_FLOOR = DISABLED_TEXT_FLOOR
 
     private val GROUND_VARIABLES = listOf("backgroundColor", "systemBackgroundColor")
     private val TITLE_TYPES = setOf("text", "textlist", "gamelistinfo")
-
-    private class Declared(
-        var ground: Int? = null,
-        var texturePath: String? = null,
-        var primary: Int? = null,
-        var secondary: Int? = null,
-        var surface: Int? = null,
-        var accent: Int? = null,
-        var bodyFont: String? = null,
-        var displayFont: String? = null,
-    ) {
-        val any: Boolean
-            get() = ground != null || primary != null || secondary != null || surface != null ||
-                accent != null || bodyFont != null || displayFont != null
-    }
 
     /**
      * Whether the theme draws its own clock or system status in [view] (`system` or `gamelist`), docs/SPEC.md 7k2,
@@ -85,26 +75,9 @@ object GamingThemeMapping {
     /** The views of [theme] that draw their own clock or status ([drawsOwnStatus]). */
     fun ownStatusViews(theme: EsDeTheme?): Set<String> = setOf("system", "gamelist").filterTo(HashSet()) { drawsOwnStatus(theme, it) }
 
-    /** Body text under High contrast (docs/SPEC.md 7k, "High contrast"): WCAG AAA. */
-    const val HIGH_CONTRAST_FLOOR = 7.0
+    const val HIGH_CONTRAST_FLOOR = dev.droidtop.lib.ui.tokens.HIGH_CONTRAST_FLOOR
 
-    /**
-     * [colors] under High contrast: every text role moved the shortest way to 7:1 over every surface it is drawn
-     * on (contrast wins over the theme's hue when both cannot hold). Pure.
-     */
-    fun highContrast(colors: GamingThemeColors): GamingThemeColors {
-        val m = ColorMath
-        val surfaces = listOf(colors.ground, colors.overlaySurface, colors.card, colors.cardFocused, colors.cardInset, colors.hintBar)
-        fun strong(fg: Int) = m.ensure(fg, surfaces, HIGH_CONTRAST_FLOOR)
-        return colors.copy(
-            onSurface = strong(colors.onSurface),
-            onSurfaceMuted = strong(colors.onSurfaceMuted),
-            value = strong(colors.value),
-            placeholder = strong(colors.placeholder),
-            sectionLabel = strong(colors.sectionLabel),
-            accent = strong(colors.accent),
-        )
-    }
+    fun highContrast(colors: GamingThemeColors): GamingThemeColors = highContrastGamingPalette(colors)
 
     /**
      * The palette for [theme] in the appearance asked for: null [light] is the theme as it is. A theme whose ground is
@@ -116,10 +89,10 @@ object GamingThemeMapping {
         if (theme == null) return defaultFor(light == true)
         val declared = read(theme)
         if (!declared.any) return defaultFor(light == true)
-        val built = build(declared)
+        val built = buildGamingThemePalette(declared)
         if (light == null || built.isLight == light) return built
-        return build(
-            Declared(
+        return buildGamingThemePalette(
+            DeclaredGamingTheme(
                 ground = defaultFor(light).ground,
                 accent = declared.accent,
                 bodyFont = declared.bodyFont,
@@ -157,7 +130,7 @@ object GamingThemeMapping {
             m.mix(colors.overlaySurface, ink, 0.17),
         )
         val held = m.ensure(accent, surfaces, TEXT_FLOOR)
-        // Declared, so a theme that names no colours still draws the tint (its Material scheme from these roles).
+        // Marked as declared, so a theme that names no colours still draws the tint (its Material scheme from these roles).
         return colors.copy(accent = held, onAccent = m.pickOn(held), rowFillSelected = m.withAlpha(held, 0x38), declared = true)
     }
 
@@ -220,8 +193,8 @@ object GamingThemeMapping {
      * theme's are ([build]): text held to 4.5:1 on every surface, the accent held by lightness alone. Pure.
      */
     fun fromDevicePalette(palette: DevicePalette, light: Boolean): GamingThemeColors {
-        val built = build(
-            Declared(
+        val built = buildGamingThemePalette(
+            DeclaredGamingTheme(
                 ground = palette.neutral(if (light) 50 else 900),
                 surface = palette.neutral(if (light) 100 else 800),
                 accent = palette.accent(if (light) 600 else 200),
@@ -267,16 +240,12 @@ object GamingThemeMapping {
      * theme's palette is (every text role held to 4.5:1) over a pale grey ground with a blue accent (docs/SPEC.md 7k,
      * "Light and dark").
      */
-    fun defaultFor(light: Boolean): GamingThemeColors = if (light) DEFAULT_LIGHT else GamingThemeColors.DEFAULT
-
-    private val DEFAULT_LIGHT: GamingThemeColors by lazy {
-        build(Declared(ground = 0xFFF2F3F5.toInt(), accent = 0xFF1F5FD1.toInt())).copy(declared = false)
-    }
+    fun defaultFor(light: Boolean): GamingThemeColors = defaultGamingPalette(light)
 
     // ---- reading what the theme declares ----------------------------------
 
-    private fun read(theme: EsDeTheme): Declared {
-        val d = Declared()
+    private fun read(theme: EsDeTheme): DeclaredGamingTheme {
+        val d = DeclaredGamingTheme()
         val ordered = listOfNotNull(theme.views["system"], theme.views["all"], theme.views["gamelist"])
         val elements = ordered.flatMap { it.elements.values }
         val systemElements = listOfNotNull(theme.views["system"], theme.views["all"]).flatMap { it.elements.values }
@@ -361,85 +330,4 @@ object GamingThemeMapping {
     }
 
     // ---- building the roles ------------------------------------------------
-
-    private fun build(d: Declared): GamingThemeColors {
-        val base = GamingThemeColors.DEFAULT
-        val m = ColorMath
-        val ground = d.ground ?: base.ground
-        // Which end of the scale text sits at: whichever the ground can carry.
-        val ink = if (m.ratio(m.WHITE, ground) >= m.ratio(m.BLACK, ground)) m.WHITE else m.BLACK
-        val overlay = d.surface?.let { m.over(it, ground) }
-            ?.takeIf { m.ratio(it, ground) > 1.04 }
-            ?: m.mix(ground, ink, 0.11)
-        val card = m.mix(ground, ink, 0.10)
-        val cardFocused = m.mix(ground, ink, 0.165)
-        val cardInset = m.mix(ground, ink, 0.08)
-        val hintBar = m.mix(ground, ink, 0.07)
-        val chosenTile = m.mix(overlay, ink, 0.17)
-        val surfaces = listOf(ground, overlay, card, cardFocused, cardInset, hintBar, chosenTile)
-
-        val primary = m.ensure(d.primary ?: ink, surfaces, TEXT_FLOOR)
-        val muted = m.ensure(d.secondary ?: m.mix(primary, overlay, 0.35), surfaces, TEXT_FLOOR)
-        val value = m.ensure(m.mix(primary, muted, 0.35), surfaces, TEXT_FLOOR)
-        val placeholder = m.ensure(m.mix(muted, ground, 0.2), surfaces, TEXT_FLOOR)
-        val sectionLabel = m.ensure(m.mix(muted, ground, 0.1), surfaces, TEXT_FLOOR)
-        val disabled = m.ensure(m.mix(primary, overlay, 0.5), surfaces, DISABLED_FLOOR)
-        // A theme that names no accent takes droidtop's azure, held to the text floor on its own surfaces by lightness
-        // alone (ColorMath.ensure mixes toward white or black, never another hue): owner, 2026-10-24, mytop-project/tracker#644,
-        // "do we still grant accents and stuff from the selected retro theme?" Its own accent, when it has one, wins.
-        val accent = m.ensure(d.accent ?: base.accent, surfaces, TEXT_FLOOR)
-
-        val plate = m.mix(ground, base.danger, 0.22)
-        val plateFlat = m.over(m.withAlpha(plate, 0xCC), ground)
-        val surfacesWithPlate = surfaces + plateFlat
-        val danger = m.ensure(base.danger, surfacesWithPlate, TEXT_FLOOR)
-        val affirmative = m.ensure(base.affirmative, surfaces, TEXT_FLOOR)
-        val favourite = m.ensure(base.favourite, surfaces, TEXT_FLOOR)
-
-        // The launch button is a fill with a label on it: the label is the
-        // ink the rest of the chrome reads in, so the fill is what moves.
-        val awayFromInk = if (m.luminance(primary) > 0.4) m.BLACK else m.WHITE
-        val launch = m.ensureFill(m.mix(ground, accent, 0.40), primary, TEXT_FLOOR, awayFromInk)
-        val launchFocused = m.ensureFill(m.mix(launch, primary, 0.12), primary, TEXT_FLOOR, awayFromInk)
-        val onLaunchMuted = m.ensure(m.mix(primary, launch, 0.15), listOf(launch, launchFocused), TEXT_FLOOR)
-
-        val selected = primary
-        return GamingThemeColors(
-            ground = ground,
-            overlaySurface = overlay,
-            card = card,
-            cardFocused = cardFocused,
-            cardInset = cardInset,
-            hintBar = hintBar,
-            onSurface = primary,
-            onSurfaceMuted = muted,
-            value = value,
-            placeholder = placeholder,
-            sectionLabel = sectionLabel,
-            onSurfaceDisabled = disabled,
-            accent = accent,
-            onAccent = m.pickOn(accent),
-            danger = danger,
-            affirmative = affirmative,
-            favourite = favourite,
-            // Fills are the ink at low alpha, so they work on a light ground too.
-            rowFill = m.withAlpha(ink, 0x0D),
-            // A focused row is the accent at 22 percent (mytop-project/tracker#644, 4.5 "Focus"): the theme's accent where it has one.
-            rowFillSelected = m.withAlpha(accent, 0x38),
-            cardOutline = m.withAlpha(ink, 0x1F),
-            hintPillOutline = m.withAlpha(ink, 0x33),
-            selected = selected,
-            onSelected = m.pickOn(selected),
-            scrim = m.withAlpha(ground, 0xCC),
-            dangerPlate = m.withAlpha(plate, 0xCC),
-            launch = launch,
-            launchFocused = launchFocused,
-            launchDisabled = cardInset,
-            onLaunchMuted = onLaunchMuted,
-            bodyFontPath = d.bodyFont,
-            displayFontPath = d.displayFont,
-            textureImagePath = d.texturePath,
-            declared = true,
-        )
-    }
 }

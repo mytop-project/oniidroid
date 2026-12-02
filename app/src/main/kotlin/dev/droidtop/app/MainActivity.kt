@@ -46,6 +46,7 @@ import dev.droidtop.shell.gamepad.pc.PcLaunchOfferSheet
 import dev.droidtop.shell.gamepad.pc.rememberPcLaunch
 import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
 import dev.droidtop.shell.gamepad.GamepadShell
+import dev.mytop.gaming.GameLauncher
 import dev.droidtop.shell.gamepad.ShellRestore
 import dev.droidtop.shell.gamepad.input.LocalOverlayKeys
 import dev.droidtop.shell.gamepad.input.OverlayKeys
@@ -398,6 +399,8 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             when (mode) {
                 Mode.GAMING -> GamepadShell(
                     library = library,
+                    launcher = remember(library) { GameLauncher { entry -> library.launch(entry) } },
+                    libraryFeed = remember(library) { DroidtopGamingLibraryFeed(applicationContext, library) },
                     onFocusedEntryChanged = { CompanionState.focusedEntry.value = it },
                     // The companion's idle rotation draws from this
                     // (docs/SPEC.md section 4d). Published here rather

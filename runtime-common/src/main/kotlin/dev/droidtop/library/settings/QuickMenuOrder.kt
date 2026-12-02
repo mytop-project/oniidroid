@@ -16,21 +16,9 @@ object QuickMenuOrder {
     private const val KEY = "order"
 
     /** The Quick Menu's sections in droidtop's own order, with their names: the order a fresh install shows. */
-    val DEFAULT: List<Pair<ControlPanel, String>> = listOf(
-        ControlPanel.APPS to "Running apps",
-        ControlPanel.NOTIFICATIONS to "Notifications",
-        // Steam's Friends, moved off the left menu (owner, 2026-10-24: "Game sources go into the qam, as does social").
-        ControlPanel.SOCIAL to "Social",
-        ControlPanel.CONNECTIONS to "Connections",
-        ControlPanel.SYSTEM to "Power and mode",
-        ControlPanel.PERFORMANCE to "Performance",
-        ControlPanel.AUDIO to "Audio",
-        ControlPanel.DISPLAY to "Display",
-        ControlPanel.DOWNLOADS to "Downloads",
-        ControlPanel.PLUGINS to "Plugins",
-        // The person's own name and picture (owner, 2026-10-28, mytop-project/tracker#586).
-        ControlPanel.PROFILE to "Profile",
-    )
+    val DEFAULT: List<Pair<ControlPanel, String>> = QuickMenuSection.entries.map { section ->
+        ControlPanel.valueOf(section.name) to section.label
+    }
 
     private val names = DEFAULT.toMap()
     private val state = MutableStateFlow(DEFAULT.map { it.first })

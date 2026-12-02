@@ -18,14 +18,15 @@ android {
         // The notice colours and the colour arithmetic are the shared library droidtop and Enginehost both
         // compile (mytop-ui's notices module, vendor/mytop-ui, mytop-project/mytop-ui, pinned as a submodule; docs/SPEC.md 7k "Notices").
         getByName("main") {
-            kotlin.srcDir("../vendor/mytop-ui/notices/src/commonMain/kotlin")
+            val mytopUi = project(":shell-gamepad").projectDir.canonicalFile.parentFile
+            kotlin.srcDir(mytopUi.resolve("notices/src/commonMain/kotlin"))
             // The palette model and neutral job states are also shared source, compiled only here. The Compose
             // components which use them are compiled by :ui-shared, so no UI code enters :runtime-common.
-            kotlin.srcDir("../vendor/mytop-ui/tokens/src/commonMain/kotlin")
-            kotlin.srcDir("../vendor/mytop-ui/format/src/commonMain/kotlin")
+            kotlin.srcDir(mytopUi.resolve("tokens/src/commonMain/kotlin"))
+            kotlin.srcDir(mytopUi.resolve("format/src/commonMain/kotlin"))
             // The portable notice model; Android supplies Context for its actions.
             kotlin.srcDir("../vendor/mytop-plugins/ui-data/src/main/kotlin")
-            kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/library/settings")
+            kotlin.srcDir(mytopUi.resolve("components/src/commonMain/kotlin/dev/droidtop/library/settings"))
             // The version and trust code droidtop and Enginehost share (vendor/mytop-net, mytop-project/mytop-net,
             // pinned as a submodule; docs/SPEC.md 12a "Shared trust code"): compiled in the same way as the notices.
             kotlin.srcDir("../vendor/mytop-net/version/src/main/kotlin")

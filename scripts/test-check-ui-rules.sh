@@ -15,7 +15,7 @@ fixture() { # rule file content
 }
 
 fixture toast app/src/main/kotlin/A.kt 'Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()'
-fixture error-colour shell-gamepad/src/main/kotlin/A.kt 'val c = MaterialTheme.colorScheme.error'
+fixture error-colour vendor/mytop-ui/gaming-ui/src/main/kotlin/A.kt 'val c = MaterialTheme.colorScheme.error'
 fixture empty-run app/src/main/kotlin/A.kt 'ActionItem(id = "x", title = "x", run = {})'
 fixture warning-text app/src/main/kotlin/A.kt 'TextBlockItem("w", "WARNING: this is risky")'
 fixture hex-colour app/src/main/kotlin/A.kt 'val c = Color(0xFF123456)'
@@ -34,7 +34,7 @@ fixture raw-corners shell-gamepad/src/main/kotlin/A.kt 'Modifier.clip(RoundedCor
 fixture press-target shell-gamepad/src/main/kotlin/A.kt 'Modifier.heightIn(min = window.minTouchTarget)'
 fixture companion-words app/src/main/kotlin/dev/droidtop/app/CompanionA.kt 'CompanionNote("Needs the helper app")'
 fixture copy-phrases app/src/main/kotlin/A.kt 'ActionItem(id = "x", title = "Reset", subtitle = "Clears it; the rest stays")'
-fixture copy-phrases-res app/src/main/res/values/strings.xml '<string name="x">The file could not be read</string>'
+fixture copy-phrases-res vendor/mytop-ui/gaming-ui/src/main/res/values/strings.xml '<string name="x">The file could not be read</string>'
 
 status=0
 for dir in "$tmp"/*/; do

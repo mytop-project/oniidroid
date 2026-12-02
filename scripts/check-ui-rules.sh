@@ -58,9 +58,15 @@ RULES=(
 )
 
 failed=0
+gaming_sources=./vendor/mytop-ui/gaming-ui/src/main
 sources() {
-    find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/test' -prune \
-        -o -path ./scripts/ui-rules-fixtures -prune -o -name '*.kt' -print 2>/dev/null | sed 's|^\./||'
+    {
+        find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/test' -prune \
+            -o -path ./scripts/ui-rules-fixtures -prune -o -name '*.kt' -print
+        if [ -d "$gaming_sources" ]; then
+            find "$gaming_sources" -name '*.kt' -print
+        fi
+    } 2>/dev/null | sed 's|^\./||'
 }
 files="$(sources)"
 
@@ -107,8 +113,13 @@ for rule in "${RULES[@]}"; do
 done
 
 # copy-phrases for string resources: the same phrases in a <string> of any module's values/strings.xml (vendored
-# trees aside). Scanned here because the rules above read Kotlin only.
-res_sites="$(find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/main/res/values/strings.xml' -print 2>/dev/null \
+# trees aside, except the shared Gaming Mode module). The rules above read Kotlin only.
+res_sites="$({
+    find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/main/res/values/strings.xml' -print
+    if [ -f "$gaming_sources/res/values/strings.xml" ]; then
+        printf '%s\n' "$gaming_sources/res/values/strings.xml"
+    fi
+} 2>/dev/null \
     | sed 's|^\./||' | xargs -r grep -EnH -- '<string [^>]*>[^<]*([a-z)]; [a-z]|its own (page|screen)|(cannot|can not|could not|couldn.t) be [a-z]+|Recommended\.|\b(Press|Select|Tap|Click) (to|here)\b)' 2>/dev/null || true)"
 res_count=0
 [ -n "$res_sites" ] && res_count="$(printf '%s\n' "$res_sites" | wc -l | tr -d ' ')"
