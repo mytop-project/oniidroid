@@ -423,8 +423,7 @@ object LaunchDisplay {
     }
 
     /** True when Android marked the target force-stopped or it has been uninstalled. */
-    suspend fun isRunningPackageForceStopped(context: Context): Boolean = withContext(Dispatchers.IO) {
-        val packageName = runningPackageName ?: return@withContext false
+    internal suspend fun isPackageForceStopped(context: Context, packageName: String): Boolean = withContext(Dispatchers.IO) {
         val info = try {
             context.packageManager.getApplicationInfo(packageName, 0)
         } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
