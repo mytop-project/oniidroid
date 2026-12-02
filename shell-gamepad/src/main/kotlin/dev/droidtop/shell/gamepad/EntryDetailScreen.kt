@@ -374,7 +374,7 @@ internal fun EntryDetailScreen(
     GamePageFrame(
         entry = shown,
         play = if (savingEmulator) play.copy(detail = "Saving emulator choice…", pressable = false) else play,
-        runWithRows = if (isApp || emulatorChoices != null || entryStreams.isNotEmpty()) {
+        runWithRows = if (isApp || isRomEntry || entryStreams.isNotEmpty()) {
             { close ->
                 val localRows = when {
                     savingEmulator -> listOf(ActionRow("Saving emulator choice…", onSelect = null))
