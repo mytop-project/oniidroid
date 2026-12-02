@@ -51,6 +51,48 @@ class PadFirstPressRigTest {
     }
 
     @Test
+    fun systemTileSelectionMovesAndReturns() {
+        val shell = open(Intent().putExtra(OwnGameScreens.EXTRA_QUICK_MENU, true))
+        instrumentation.setInTouchMode(false)
+        instrumentation.waitForIdleSync()
+        val keyboard = InstrumentationRegistry.getArguments().getString("gamingLaunchInput") == "keyboard"
+        fun send(key: Int) {
+            if (keyboard) instrumentation.sendKeyDownUpSync(key) else press(shell, key)
+        }
+
+        // The System pane can list sliders ahead of its first tile.
+        var first = selectedSystemTile()
+        repeat(8) {
+            if (first == null) {
+                send(KeyEvent.KEYCODE_DPAD_DOWN)
+                first = selectedSystemTile()
+            }
+        }
+        val initial = checkNotNull(first) { "No Quick Menu System tile became selected." }
+        send(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val next = selectedSystemTile()
+        assertTrue("Right should select another System tile, saw $next", next != null && next != initial)
+        send(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue("Left should return to $initial", selectedSystemTile() == initial)
+    }
+
+    private fun selectedSystemTile(): String? {
+        fun label(node: AccessibilityNodeInfo): String? =
+            node.text?.toString()?.takeIf(String::isNotBlank)
+                ?: (0 until node.childCount).firstNotNullOfOrNull { node.getChild(it)?.let(::label) }
+
+        fun selected(node: AccessibilityNodeInfo): String? {
+            if (node.isSelected && node.isClickable && node.className?.toString() == "android.widget.Button") {
+                label(node)?.let { return it }
+            }
+            return (0 until node.childCount).firstNotNullOfOrNull { node.getChild(it)?.let(::selected) }
+        }
+
+        instrumentation.waitForIdleSync()
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::selected)
+    }
+
+    @Test
     fun theFirstDpadPressIsHandledInTheStartAndL2Menus() {
         for (menuKey in listOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_L2)) {
             val shell = open(Intent().putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, "APPS"))
