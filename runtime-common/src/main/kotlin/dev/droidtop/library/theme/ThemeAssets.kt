@@ -60,15 +60,6 @@ import java.util.Locale
 object ThemeAssets {
     private const val BUNDLED_THEMES_ASSET_ROOT = "themes"
     private const val EXTRACTED_MARKER = ".extracted"
-    // droidtop's own real, intended default theme (see [resolveActiveTheme]'s
-    // own doc comment) -- matches the vendored folder name under
-    // [BUNDLED_THEMES_ASSET_ROOT], not a display name.
-    private const val DEFAULT_THEME_NAME = "decaffe-es-de"
-    // The default on a PORTRAIT display -- see [defaultThemeFor]. Slate is
-    // ES-DE's own default theme and the only bundled one that declares
-    // vertical variants (16:9_vertical, 4:3_vertical).
-    private const val PORTRAIT_DEFAULT_THEME_NAME = "slate-es-de"
-
     data class ThemeDescriptor(val name: String, val bundledAssetFolder: String?, val userDir: File?)
 
     /**
@@ -180,7 +171,7 @@ object ThemeAssets {
     }
 
     /**
-     * The default when the user has chosen nothing: [DEFAULT_THEME_NAME]
+     * The default when the user has chosen nothing: [GamingBundledThemes.LANDSCAPE]
      * normally, but on a PORTRAIT screen the first discovered theme that
      * actually ships a vertical variant.
      *
@@ -203,12 +194,12 @@ object ThemeAssets {
         discovered: List<ThemeDescriptor> = discoverThemes(context),
     ): ThemeDescriptor? {
         if (discovered.isEmpty()) return null
-        val landscapeDefault = discovered.firstOrNull { it.name == DEFAULT_THEME_NAME }
+        val landscapeDefault = discovered.firstOrNull { it.name == GamingBundledThemes.LANDSCAPE }
             ?: discovered.first()
         if (!isPortraitDevice(context)) return landscapeDefault
         if (hasVerticalVariant(context, landscapeDefault)) return landscapeDefault
         return discovered.firstOrNull {
-            it.name == PORTRAIT_DEFAULT_THEME_NAME && hasVerticalVariant(context, it)
+            it.name == GamingBundledThemes.PORTRAIT && hasVerticalVariant(context, it)
         }
             ?: discovered.firstOrNull { hasVerticalVariant(context, it) }
             ?: landscapeDefault
