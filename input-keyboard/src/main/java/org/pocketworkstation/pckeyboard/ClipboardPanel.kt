@@ -1,6 +1,7 @@
 package org.pocketworkstation.pckeyboard
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -184,11 +185,7 @@ internal class ClipboardPanel(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = StateListDrawable().apply {
-                val focused = plate(colors.key).apply { setStroke(dp(2), colors.text) }
-                addState(intArrayOf(android.R.attr.state_focused), focused)
-                addState(intArrayOf(), plate(colors.key))
-            }
+            background = focusPlate(colors.key)
             isClickable = true
             isLongClickable = true
             isFocusable = true
@@ -362,7 +359,16 @@ internal class ClipboardPanel(
         PanelMotion.dim(scroll, 1f)
     }
 
-    private fun button(label: String, onClick: () -> Unit): Button = flatButton(context, colors, label, onClick = onClick)
+    private fun button(label: String, onClick: () -> Unit): Button = flatButton(context, colors, label, onClick = onClick).apply {
+        isFocusable = true
+        background = focusPlate(Color.TRANSPARENT)
+    }
+
+    private fun focusPlate(color: Int) = StateListDrawable().apply {
+        val focused = plate(color).apply { setStroke(dp(2), colors.text) }
+        addState(intArrayOf(android.R.attr.state_focused), focused)
+        addState(intArrayOf(), plate(color))
+    }
 
     private fun plate(color: Int) = GradientDrawable().apply {
         setColor(color)
