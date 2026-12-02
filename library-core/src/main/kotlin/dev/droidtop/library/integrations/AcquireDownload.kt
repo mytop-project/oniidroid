@@ -38,16 +38,6 @@ internal object AcquireDownload {
         onPercent: (Int) -> Unit = {},
     ): PluginResult {
         if (descriptors.isEmpty()) return PluginResult.failure("${record.manifest.label} returned an invalid download descriptor")
-        // The source's system hint: the game's own system folder, unless this screen is already that system's. An
-        // update goes beside the game's other versions whatever the source hints.
-        val systemHint = AcquireSystemHint.valid(values[AcquireSystemHint.KEY]).takeIf { update == null }
-        val destination = if (update != null) {
-            update["destinationPath"]
-        } else if (AcquireSystemHint.overrides(systemHint, hostContext)) {
-            AcquireSystemHint.folderFor(context, systemHint!!) { made -> onStatus("Made a ${made.name} folder in ${made.parentFile?.name ?: made.parent}") }?.absolutePath
-        } else {
-            hostContext.optString("destination").takeIf { it.isNotBlank() }
-        }
         // Downloads a page started in the plugin's web session: droidtop's own headers for each, by its token.
         val now = System.currentTimeMillis()
         val captured = descriptors.map { descriptor ->
@@ -60,6 +50,16 @@ internal object AcquireDownload {
         if (descriptors.indices.any { descriptors[it].session != null && captured[it] == null }) {
             releaseUnqueuedResponses()
             return PluginResult.failure("the download from ${record.manifest.label}'s web page is no longer waiting; open it again")
+        }
+        // The source's system hint: the game's own system folder, unless this screen is already that system's. An
+        // update goes beside the game's other versions whatever the source hints.
+        val systemHint = AcquireSystemHint.valid(values[AcquireSystemHint.KEY]).takeIf { update == null }
+        val destination = if (update != null) {
+            update["destinationPath"]
+        } else if (AcquireSystemHint.overrides(systemHint, hostContext)) {
+            AcquireSystemHint.folderFor(context, systemHint!!) { made -> onStatus("Made a ${made.name} folder in ${made.parentFile?.name ?: made.parent}") }?.absolutePath
+        } else {
+            hostContext.optString("destination").takeIf { it.isNotBlank() }
         }
         if (destination == null) {
             releaseUnqueuedResponses()

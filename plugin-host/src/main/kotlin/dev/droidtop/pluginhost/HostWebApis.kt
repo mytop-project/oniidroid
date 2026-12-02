@@ -174,11 +174,13 @@ internal object HostWebApis {
             if (selectedDownloads.isEmpty()) return@HostOp JSONObject().put("captured", false)
             // A missing part can make every file in a multipart archive unusable.
             if (selectedDownloads.any { NetScope.hostOf(it.url) == null }) {
+                downloads.forEach { BrowserBodyOffers.discardUnused(it.headers) }
                 throw BrokerException(
                     PluginErrorCode.FAILED,
                     "Droidtop could not keep every file in the download selection. Open the page and select the files again.",
                 )
             }
+            downloads.drop(max).forEach { BrowserBodyOffers.discardUnused(it.headers) }
             val described = selectedDownloads.map { download ->
                 val fileName = WebSessions.safeFileName(WebSessions.fileNameFor(download.url, download.contentDisposition))
                 val headers = buildMap {
