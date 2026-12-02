@@ -84,17 +84,20 @@ object UpdateLinks {
     }
 
     /**
-     * Part [index]'s address in [fresh], the same release's parts in the record asked again: null when the release now
-     * has a different number of parts (the source changed it, so which part is which is not known) or the address is
-     * the one that expired. Pure.
+     * Part [index]'s address in [fresh], matched by its label even when the source reorders the parts.
+     * Return null when the labels are ambiguous, the set changed, or the address is still the one that expired.
      */
     fun partAgain(
         parts: List<dev.droidtop.library.UpdateSources.Download.Part>,
         index: Int,
         fresh: List<dev.droidtop.library.UpdateSources.Download.Part>,
     ): String? {
+        val original = parts.getOrNull(index) ?: return null
         if (fresh.size != parts.size) return null
-        return fresh[index].url?.takeIf { it != parts[index].url }
+        val originalLabels = parts.map { it.label }.toSet()
+        val freshByLabel = fresh.associateBy { it.label }
+        if (originalLabels.size != parts.size || freshByLabel.keys != originalLabels) return null
+        return freshByLabel[original.label]?.url?.takeIf { it != original.url }
     }
 
     /**
