@@ -353,8 +353,9 @@ private fun PairScreen(
                 Text(s.reason, modifier = statusAnnouncement, style = MaterialTheme.typography.bodyLarge)
                 if (AgentNative.available) {
                     Button(
+                        enabled = !connecting,
                         onClick = {
-                            if (state is PairState.Failed) {
+                            if (!connecting && state is PairState.Failed) {
                                 showQr = false
                                 state = PairState.Starting
                                 attempt++
