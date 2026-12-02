@@ -1745,7 +1745,8 @@ Only the code path is changed: TalkBack itself has not been run on either dialog
 opens `ModeSwitcherSheet` (`:shell-gamepad`, through `ModeSwitcherActivity`), not `BackButtonMenu`'s views, so the
 helper above no longer reached it: the rig's node dump showed plain `View` rows, the current mode's "Current" only as
 text, and TalkBack's first stop on the hint row. The sheet now says the same things in Compose's terms: each row is a
-button (`Role.Button`), the mode in use is selected with "Current mode" as its state, the hint row is hidden from the
+button (`Role.Button`) with one label and one activation. The visual "Current" label is conveyed through the
+"Current mode" state, and "Also here" is a section heading. The hint row is hidden from the
 screen reader (`clearAndSetSemantics`), and every sheet's title (`MenuPanelTitle`, one for all of `MenuPanel`'s sheets)
 is a heading and the pane title, first in the reading order. `RadioListDialog` keeps `DialogAccessibility`. The pad
 path is untouched. TalkBack's spoken output still needs a device: the emulator speaks nothing.
