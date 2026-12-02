@@ -84,31 +84,47 @@ class PadFirstPressRigTest {
         }
 
         val automation = instrumentation.uiAutomation
-        val root = checkNotNull(automation.rootInActiveWindow) { "Droidtop has no active window." }
-        check(root.packageName == app.packageName) { "The active window is not Droidtop." }
-        val candidates = root.findAccessibilityNodeInfosByText(title).orEmpty()
-            .filter { it.text?.toString() == title || it.contentDescription?.toString() == title }
-            .mapNotNull { label -> generateSequence(label) { it.parent }.firstOrNull { it.isClickable && it.isVisibleToUser } }
-            .distinct()
-        check(candidates.size == 1) { "Expected one visible Gaming Mode tile for $title, found ${candidates.size}." }
-        val tile = candidates.single()
+        val tileDeadline = SystemClock.uptimeMillis() + 10_000
+        var tile: AccessibilityNodeInfo? = null
+        while (tile == null && SystemClock.uptimeMillis() < tileDeadline) {
+            val root = automation.rootInActiveWindow
+            if (root?.packageName?.toString() == app.packageName) {
+                val candidates = root.findAccessibilityNodeInfosByText(title).orEmpty()
+                    .filter { it.text?.toString() == title || it.contentDescription?.toString() == title }
+                    .mapNotNull { label ->
+                        generateSequence(label) { it.parent }.firstOrNull { it.isClickable && it.isVisibleToUser }
+                    }
+                    .distinct()
+                check(candidates.size <= 1) { "Expected one visible Gaming Mode tile for $title, found ${candidates.size}." }
+                tile = candidates.singleOrNull()
+            }
+            if (tile == null) SystemClock.sleep(200)
+        }
+        val launchTile = checkNotNull(tile) { "No visible Gaming Mode tile for $title appeared." }
         if (input == "touch") {
-            assertTrue("Could not activate the $title tile", tile.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue("Could not activate the $title tile", launchTile.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         } else {
-            if (!tile.isFocused) tile.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            if (!launchTile.isFocused) launchTile.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             instrumentation.waitForIdleSync()
             val focused = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            check(focused == tile) { "The requested tile for $title did not take input focus." }
+            check(focused == launchTile) { "The requested tile for $title did not take input focus." }
             if (input == "controller") press(shell, KeyEvent.KEYCODE_BUTTON_A)
             else instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
         }
 
         val deadline = SystemClock.uptimeMillis() + 15_000
+        var foregroundSince: Long? = null
+        var foregroundPackage: String? = null
         while (SystemClock.uptimeMillis() < deadline) {
-            if (automation.rootInActiveWindow?.packageName?.toString() == targetPackage) return
-            Thread.sleep(200)
+            foregroundPackage = automation.rootInActiveWindow?.packageName?.toString()
+            val now = SystemClock.uptimeMillis()
+            foregroundSince = if (foregroundPackage == targetPackage) foregroundSince ?: now else null
+            if (foregroundSince != null && now - foregroundSince >= 1_000) return
+            SystemClock.sleep(200)
         }
-        throw AssertionError("$targetPackage did not take the foreground after its Gaming Mode tile was activated.")
+        throw AssertionError(
+            "$targetPackage did not stay in the foreground after $input activation of $title. Last active package: $foregroundPackage",
+        )
     }
 
     /** Gaming, opened as a person would reach it, then left in touch mode as a touch on the companion leaves it. */
