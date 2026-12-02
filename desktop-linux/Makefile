@@ -19,7 +19,7 @@ install:
 	asset_path=$$(printf '%s' "$(DATADIR)/mytop-session" | sed 's/[&|]/\\&/g'); \
 		sed "s|@MYTOP_SESSION_DATADIR@|$$asset_path|g" mytop-session > "$(DESTDIR)$(BINDIR)/mytop-session"
 	chmod 755 "$(DESTDIR)$(BINDIR)/mytop-session"
-	install -m 755 mytop-windowcast mytop-plasma-shell mytop-plasma-launcher "$(DESTDIR)$(DATADIR)/mytop-session/"
+	install -m 755 mytop-windowcast mytop-plasma-shell mytop-plasma-launcher mytop-plasma-lock "$(DESTDIR)$(DATADIR)/mytop-session/"
 	install -d "$(DESTDIR)$(APPDIR)"
 	install -m 755 mytop-containers "$(DESTDIR)$(BINDIR)/mytop-containers"
 	container_path=$$(printf '%s' "$(BINDIR)/mytop-containers" | sed 's/[&|]/\\&/g'); \

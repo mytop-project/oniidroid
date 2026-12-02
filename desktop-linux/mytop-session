@@ -145,7 +145,11 @@ case "${1:-}" in
         export XDG_CURRENT_DESKTOP=Mytop
         export XDG_SESSION_DESKTOP=mytop-native
         export XDG_SESSION_TYPE=wayland
-        set -- mytop-compositor --locker "$(command -v swaylock)" --terminal "$terminal"
+        locker=$(command -v swaylock)
+        if [ "$desktop_mode" = --native-plasma ] && [ -x "@MYTOP_SESSION_DATADIR@/mytop-plasma-lock" ]; then
+            locker="@MYTOP_SESSION_DATADIR@/mytop-plasma-lock"
+        fi
+        set -- mytop-compositor --locker "$locker" --terminal "$terminal"
         config_root=${XDG_CONFIG_HOME:-}
         case "$config_root" in
             /*) ;;

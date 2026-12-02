@@ -1,0 +1,2 @@
+#!/bin/sh
+exec swaylock --scaling solid_color --color 242238 --ring-color AAA4E6
