@@ -52,8 +52,6 @@ object GamingThemeMapping {
     /** Disabled labels are held to the large-text floor, as they always were. */
     const val DISABLED_FLOOR = DISABLED_TEXT_FLOOR
 
-    private val GROUND_VARIABLES = listOf("backgroundColor", "systemBackgroundColor")
-    private val TITLE_TYPES = setOf("text", "textlist", "gamelistinfo")
 
     /**
      * Whether the theme draws its own clock or system status in [view] (`system` or `gamelist`), docs/SPEC.md 7k2,
@@ -79,27 +77,8 @@ object GamingThemeMapping {
 
     fun highContrast(colors: GamingThemeColors): GamingThemeColors = highContrastGamingPalette(colors)
 
-    /**
-     * The palette for [theme] in the appearance asked for: null [light] is the theme as it is. A theme whose ground is
-     * the other appearance's (no colour scheme of it matched, ThemeAssets) keeps its accent and fonts over droidtop's
-     * own ground for [light], and its text colours, written for the other ground, are derived again; its texture is
-     * left out (docs/SPEC.md 7k, "Light and dark").
-     */
-    fun map(theme: EsDeTheme?, light: Boolean? = null): GamingThemeColors {
-        if (theme == null) return defaultFor(light == true)
-        val declared = read(theme)
-        if (!declared.any) return defaultFor(light == true)
-        val built = buildGamingThemePalette(declared)
-        if (light == null || built.isLight == light) return built
-        return buildGamingThemePalette(
-            DeclaredGamingTheme(
-                ground = defaultFor(light).ground,
-                accent = declared.accent,
-                bodyFont = declared.bodyFont,
-                displayFont = declared.displayFont,
-            ),
-        )
-    }
+    fun map(theme: EsDeTheme?, light: Boolean? = null): GamingThemeColors =
+        mapEsDeGamingPalette(theme, light, ::isThemeFile)
 
     /**
      * [map], then High contrast when it is on: the colours a palette draws with for one parse of the active theme
@@ -143,7 +122,7 @@ object GamingThemeMapping {
      * the two agree. A theme that declares no accent is returned as it is. Pure.
      */
     fun tintTheme(theme: EsDeTheme, accent: Int): EsDeTheme {
-        val own = read(theme).accent ?: return theme
+        val own = readEsDeGamingPalette(theme, ::isThemeFile).accent ?: return theme
         val held = tint(map(theme), accent).accent
         val ownRgb = own.toLong() and RGB_MASK
         if (ownRgb == (held.toLong() and RGB_MASK)) return theme
@@ -241,93 +220,4 @@ object GamingThemeMapping {
      * "Light and dark").
      */
     fun defaultFor(light: Boolean): GamingThemeColors = defaultGamingPalette(light)
-
-    // ---- reading what the theme declares ----------------------------------
-
-    private fun read(theme: EsDeTheme): DeclaredGamingTheme {
-        val d = DeclaredGamingTheme()
-        val ordered = listOfNotNull(theme.views["system"], theme.views["all"], theme.views["gamelist"])
-        val elements = ordered.flatMap { it.elements.values }
-        val systemElements = listOfNotNull(theme.views["system"], theme.views["all"]).flatMap { it.elements.values }
-        val ofType = { type: String -> elements.filter { it.type == type } }
-        val systemOfType = { type: String -> systemElements.filter { it.type == type } }
-
-        // Ground and texture.
-        val named = elements.firstOrNull { it.type == "image" && it.key.contains("background", ignoreCase = true) && opaqueColor(it, "color") != null }
-        val covering = elements
-            .filter { it.type == "image" && covers(it) && opaqueColor(it, "color") != null }
-            .minByOrNull { it.floatOrNull("zIndex") ?: 30f }
-        val groundElement = named ?: covering
-        d.ground = groundElement?.let { opaqueColor(it, "color") }
-            ?: GROUND_VARIABLES.firstNotNullOfOrNull { name -> theme.variables[name]?.let { parseVariableColor(it) } }
-        d.texturePath = elements
-            .firstOrNull { it.type == "image" && it.key.contains("background", ignoreCase = true) && it.boolOrNull("tile") == true }
-            ?.existingPathOrNull("path")
-
-        // Text drawn straight on the ground, then the help row's, then a list's.
-        d.primary = firstColor(
-            systemOfType("clock").map { it.colorArgb("color") } +
-                systemOfType("systemstatus").map { it.colorArgb("color") } +
-                systemOfType("carousel").map { it.colorArgb("textColor") } +
-                systemOfType("text").map { it.colorArgb("color") } +
-                ofType("helpsystem").map { it.colorArgb("textColor") } +
-                ofType("textlist").map { it.colorArgb("primaryColor") } +
-                ofType("text").map { it.colorArgb("color") },
-        )
-        d.secondary = firstColor(ofType("helpsystem").map { it.colorArgb("textColor") })
-        d.surface = firstColor(ofType("helpsystem").map { it.colorArgb("backgroundColor") })
-
-        // The first declared colour with real chroma.
-        val accentCandidates = ofType("helpsystem").map { it.colorArgb("iconColor") } +
-            ofType("textlist").flatMap { listOf(it.colorArgb("selectedColor"), it.colorArgb("selectorColor")) } +
-            ofType("carousel").flatMap { listOf(it.colorArgb("color"), it.colorArgb("textColor")) } +
-            ofType("clock").map { it.colorArgb("color") } +
-            ofType("text").map { it.colorArgb("color") } +
-            ofType("image").map { it.colorArgb("color") }
-        d.accent = accentCandidates.firstOrNull { it != null && ColorMath.saturation(it) >= CHROMA_FLOOR && ColorMath.alpha(it) >= 0x80 }
-
-        // Typefaces.
-        d.bodyFont = (ofType("helpsystem") + systemOfType("clock") + systemOfType("systemstatus") + ofType("text") + ofType("carousel"))
-            .firstNotNullOfOrNull { it.existingPathOrNull("fontPath") }
-        d.displayFont = (ofType("carousel") + elements.filter { it.type in TITLE_TYPES })
-            .firstNotNullOfOrNull { it.existingPathOrNull("fontPath") } ?: d.bodyFont
-        return d
-    }
-
-    private const val CHROMA_FLOOR = 0.35
-
-    /** A declared colour as ARGB, null when unset or fully transparent. */
-    private fun EsDeThemeElement.colorArgb(name: String): Int? {
-        val packed = (this as EsDeThemeElement?).colorOrNull(name) ?: return null
-        val argb = rgbaToArgb(packed)
-        return if (ColorMath.alpha(argb) == 0) null else argb
-    }
-
-    private fun opaqueColor(element: EsDeThemeElement, name: String): Int? =
-        element.colorArgb(name)?.takeIf { ColorMath.alpha(it) == 0xFF }
-
-    private fun firstColor(list: List<Int?>): Int? = list.firstOrNull { it != null }
-
-    private fun rgbaToArgb(rgba: Long): Int =
-        (((rgba ushr 8) and 0xFFFFFF).toInt()) or ((rgba and 0xFF).toInt() shl 24)
-
-    /** A variable's own value (6 or 8 hex digits, RRGGBB[AA]) as ARGB, null when it is not a colour. */
-    private fun parseVariableColor(raw: String): Int? {
-        val hex = raw.trim().removePrefix("#")
-        if (hex.length != 6 && hex.length != 8) return null
-        val value = hex.toLongOrNull(16) ?: return null
-        return if (hex.length == 6) (0xFF000000.toInt() or value.toInt()) else rgbaToArgb(value)
-    }
-
-    /** An image that fills the screen: its box reaches both edges. */
-    private fun covers(element: EsDeThemeElement): Boolean {
-        val size = element.valueOrNull<EsDeThemeValue.Pair>("size") ?: return false
-        val pos = element.valueOrNull<EsDeThemeValue.Pair>("pos") ?: EsDeThemeValue.Pair(0f, 0f)
-        val origin = element.valueOrNull<EsDeThemeValue.Pair>("origin") ?: EsDeThemeValue.Pair(0f, 0f)
-        val left = pos.x - origin.x * size.x
-        val top = pos.y - origin.y * size.y
-        return left <= 0.02f && top <= 0.02f && left + size.x >= 0.98f && top + size.y >= 0.98f
-    }
-
-    // ---- building the roles ------------------------------------------------
 }

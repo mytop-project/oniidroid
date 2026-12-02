@@ -15,4 +15,4 @@ internal fun EsDeTheme.checkPaths() {
     }
 }
 
-private fun isThemeFile(path: String): Boolean = File(path).isFile
+internal fun isThemeFile(path: String): Boolean = File(path).isFile
