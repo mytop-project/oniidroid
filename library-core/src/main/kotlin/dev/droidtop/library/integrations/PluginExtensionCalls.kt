@@ -672,7 +672,8 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         }
         if (captured.isEmpty()) {
             Log.w(TAG, "update $source/$externalId: the web view started no download from ${dev.droidtop.pluginhost.NetScope.hostOf(url)}")
-            return handoffError ?: dev.droidtop.library.DownloadPick.NOTHING_STARTED
+            return handoffError?.let(dev.droidtop.library.DownloadPick::broughtNothing)
+                ?: dev.droidtop.library.DownloadPick.NOTHING_STARTED
         }
         // Where it lands is worked out once the page started something (mytop-project/tracker#859): a page opened only to read
         // (View thread on a game that is up to date) never fails for a folder it was never going to make.

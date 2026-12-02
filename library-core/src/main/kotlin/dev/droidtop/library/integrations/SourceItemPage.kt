@@ -246,7 +246,10 @@ object SourceItemPage {
             val captured = PluginWebAccount.openForDownloads(context, record, url, DownloadJobs.MAX_FILES, refresh) {
                 handoffError = it
             }
-            if (captured.isEmpty()) return handoffError ?: dev.droidtop.library.DownloadPick.NOTHING_STARTED
+            if (captured.isEmpty()) {
+                return handoffError?.let { if (picked != null) DownloadPick.broughtNothing(it) else it }
+                    ?: DownloadPick.NOTHING_STARTED
+            }
             return said(AcquireDownload.run(context, record, title, hostContext, emptyMap(), UpdateLinks.descriptorsFor(captured), onStatus))
         }
 
