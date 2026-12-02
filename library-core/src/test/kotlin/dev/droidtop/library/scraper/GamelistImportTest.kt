@@ -86,4 +86,34 @@ class GamelistImportTest {
         assertTrue(importGamelistXml(context, folder).startsWith("Couldn't parse ${gamelist.absolutePath}:"))
         assertNull(RomDatabase.get(context).romDao().getGameMetadataSingle(rom.absolutePath))
     }
+
+    @Test
+    fun `a storage failure rolls back earlier games and the same import can be retried`() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val folder = temp.newFolder("Retry")
+        val first = folder.resolve("First.chd").apply { writeText("ROM") }
+        val second = folder.resolve("Second.chd").apply { writeText("ROM") }
+        folder.resolve("gamelist.xml").writeText(
+            "<gameList><game><path>First.chd</path><desc>First</desc></game>" +
+                "<game><path>Second.chd</path><desc>Second</desc></game></gameList>",
+        )
+        val database = RomDatabase.get(context)
+        val sql = database.openHelper.writableDatabase
+        val dao = database.romDao()
+        sql.execSQL(
+            "CREATE TRIGGER reject_import BEFORE INSERT ON game_metadata " +
+                "WHEN NEW.id LIKE '%/Retry/Second.chd' BEGIN SELECT RAISE(ABORT, 'import failed'); END",
+        )
+        try {
+            assertTrue(runCatching { importGamelistXml(context, folder) }.isFailure)
+            assertNull(dao.getGameMetadataSingle(first.absolutePath))
+            assertNull(dao.getGameMetadataSingle(second.absolutePath))
+        } finally {
+            sql.execSQL("DROP TRIGGER reject_import")
+        }
+
+        assertEquals("Retry: imported 2 of 2 gamelist entries.", importGamelistXml(context, folder))
+        assertEquals("First", dao.getGameMetadataSingle(first.absolutePath)?.description)
+        assertEquals("Second", dao.getGameMetadataSingle(second.absolutePath)?.description)
+    }
 }
