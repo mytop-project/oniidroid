@@ -1,5 +1,6 @@
 package dev.droidtop.shell.gamepad
 
+import dev.droidtop.library.settings.words
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -371,13 +372,14 @@ internal fun EntryDetailScreen(
     }
     var streamingEntry by remember(entry.id) { mutableStateOf(false) }
 
+    val savingEmulatorText = words(R.string.gamepad_saving_emulator_choice)
     GamePageFrame(
         entry = shown,
-        play = if (savingEmulator) play.copy(detail = "Saving emulator choice…", pressable = false) else play,
+        play = if (savingEmulator) play.copy(detail = savingEmulatorText, pressable = false) else play,
         runWithRows = if (isApp || isRomEntry || entryStreams.isNotEmpty()) {
             { close ->
                 val localRows = when {
-                    savingEmulator -> listOf(ActionRow("Saving emulator choice…", onSelect = null))
+                    savingEmulator -> listOf(ActionNote(savingEmulatorText))
                     emulatorChoices != null -> emulatorChoices.map { option ->
                         val canClearSavedChoice = option.id == null && entry.altEmulator != null
                         val currentChoice = option.current && !canClearSavedChoice

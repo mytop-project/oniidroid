@@ -190,6 +190,7 @@
     <string name="gamepad_app_update_key_differs">From %1$s, different key: Android refuses it</string>
     <string name="launch_alert_applying_fix">Working…</string>
     <string name="record_control_working">Working…</string>
+    <string name="gamepad_saving_emulator_choice">Saving emulator choice…</string>
     <string name="gamepad_checking_runner_choices">Checking runner choices…</string>
     <string name="gamepad_retry_runner_choices">Retry runner choices</string>
     <string name="gamepad_runner_choices_read_failed">Couldn’t read runner choices</string>
