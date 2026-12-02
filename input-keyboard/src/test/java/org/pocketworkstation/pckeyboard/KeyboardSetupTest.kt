@@ -1,5 +1,8 @@
 package org.pocketworkstation.pckeyboard
 
+import android.preference.CheckBoxPreference
+import android.preference.EditTextPreference
+import android.preference.PreferenceManager
 import android.view.View
 import android.widget.EditText
 import android.widget.ScrollView
@@ -14,6 +17,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class KeyboardSetupTest {
+    @Test fun filteringLanguagesKeepsHiddenSelections() {
+        Robolectric.buildActivity(InputLanguageSelection::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val screen = activity.preferenceScreen
+            val language = (0 until screen.preferenceCount)
+                .map(screen::getPreference)
+                .filterIsInstance<CheckBoxPreference>()
+                .first()
+            assertTrue(language.onPreferenceChangeListener.onPreferenceChange(language, true))
+            language.isChecked = true
+            val search = activity.findPreference("input_language_search") as EditTextPreference
+            assertTrue(search.onPreferenceChangeListener.onPreferenceChange(search, "no_such_keyboard_locale"))
+            assertNull(screen.findPreference(language.key))
+
+            val saved = PreferenceManager.getDefaultSharedPreferences(activity)
+                .getString(LatinIME.PREF_SELECTED_LANGUAGES, "").orEmpty()
+            assertTrue(language.key in saved.split(','))
+        }
+    }
+
     @Test fun setupFitsANarrowViewportAndScrollsToItsInstructions() {
         Robolectric.buildActivity(Main::class.java).setup().use { controller ->
             val activity = controller.get()
@@ -35,6 +58,28 @@ class KeyboardSetupTest {
             val field = activity.findViewById<EditText>(R.id.main_setup_edit_test)
             assertEquals("", field.text.toString())
             assertEquals(activity.getString(R.string.main_setup_practice_hint), field.hint.toString())
+        }
+    }
+
+    @Test fun directionalNavigationSkipsDisabledSetupSteps() {
+        Robolectric.buildActivity(Main::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val enabledOrder = listOf(
+                R.id.main_setup_btn_configure_imes,
+                R.id.main_setup_btn_input_lang,
+                R.id.main_setup_btn_get_dicts,
+                R.id.main_setup_btn_settings,
+            )
+            for ((from, to) in enabledOrder.zipWithNext()) {
+                val earlier = activity.findViewById<View>(from)
+                val later = activity.findViewById<View>(to)
+                assertEquals(to, earlier.nextFocusDownId)
+                assertEquals(to, earlier.nextFocusForwardId)
+                assertEquals(from, later.nextFocusUpId)
+            }
+            val disabled = activity.findViewById<View>(R.id.main_setup_edit_test)
+            assertEquals(View.NO_ID, disabled.nextFocusUpId)
+            assertEquals(View.NO_ID, disabled.nextFocusDownId)
         }
     }
 

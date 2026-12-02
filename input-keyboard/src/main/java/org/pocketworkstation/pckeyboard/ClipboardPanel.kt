@@ -1,8 +1,10 @@
 package org.pocketworkstation.pckeyboard
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -12,6 +14,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import java.util.TimeZone
 
 /*
@@ -46,21 +50,23 @@ internal class ClipboardPanel(
     private val scroll = ScrollView(context)
     private val body = FrameLayout(context)
     private val headerTools = ArrayList<View>()
-    private val clipViews = ArrayList<View>()
+    private val clipViews = LinkedHashMap<String, View>()
     private val clearUnpinned = button(context.getString(R.string.clip_clear_unpinned)) { askClear() }
 
     /** The open menu or question over the list, with its buttons; null while none is. */
-    private var sheet: View? = null
+    private var sheet: FrameLayout? = null
+    private var focusBeforeSheet: View? = null
     private var sheetClip: String? = null
     private val sheetTools = ArrayList<View>()
 
-    private val listener: () -> Unit = { post { refresh() } }
+    private val listener: () -> Unit = { post { if (isAttachedToWindow) refresh() } }
 
     init {
         orientation = VERTICAL
         setBackgroundColor(colors.panel)
         minimumHeight = dp(200)
         header.apply {
+            descendantFocusability = FOCUS_AFTER_DESCENDANTS
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(2), dp(4), dp(2))
@@ -90,6 +96,7 @@ internal class ClipboardPanel(
         addView(status)
         rows.orientation = VERTICAL
         scroll.isFocusable = false
+        scroll.descendantFocusability = FOCUS_AFTER_DESCENDANTS
         scroll.addView(rows)
         body.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
@@ -106,15 +113,20 @@ internal class ClipboardPanel(
 
     override fun onDetachedFromWindow() {
         ClipboardHistoryStore.removeListener(listener)
+        // Discard any confirmation or clip action from the previous keyboard window.
+        focusBeforeSheet = null
+        closeSheet(immediate = true)
+        scroll.animate().cancel()
+        scroll.alpha = 1f
         super.onDetachedFromWindow()
     }
 
     /** What the pad steps through: the open sheet's buttons, else the clips then the header's buttons. */
-    fun padTargets(): List<View> = (if (sheet != null) sheetTools else clipViews + headerTools).filter { it.isShown }
+    fun padTargets(): List<View> = (if (sheet != null) sheetTools else clipViews.values + headerTools).filter { it.isShown }
 
     /** X on a pad: [target]'s menu, when it is a clip. True when one opened. */
     fun padMenu(target: View?): Boolean {
-        if (sheet != null || target == null || target !in clipViews) return false
+        if (sheet != null || target == null || target !in clipViews.values) return false
         return target.performLongClick()
     }
 
@@ -126,6 +138,8 @@ internal class ClipboardPanel(
     }
 
     private fun refresh() {
+        val focusedView = if (sheet == null) findFocus() else focusBeforeSheet
+        val focusedClip = clipViews.entries.firstOrNull { it.value === focusedView }?.key
         rows.removeAllViews()
         clipViews.clear()
         val incognito = ToolsPrefs.incognito(context)
@@ -149,16 +163,24 @@ internal class ClipboardPanel(
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 },
             )
+            restoreRefreshedClipFocus(focusedClip)
             return
         }
         ClipGroups.of(entries, now).forEach { (group, clips) ->
             rows.addView(sectionTitle(group))
             clips.forEach { entry ->
                 val row = clipRow(entry, now)
-                clipViews += row
+                clipViews[entry.text] = row
                 rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
             }
         }
+        restoreRefreshedClipFocus(focusedClip)
+    }
+
+    private fun restoreRefreshedClipFocus(text: String?) {
+        if (text == null) return
+        val target = clipViews[text] ?: firstFocusableHeaderAction()
+        if (sheet == null) target?.requestFocus() else focusBeforeSheet = target
     }
 
     private fun sectionTitle(group: ClipGroups.Group): View = TextView(context).apply {
@@ -169,6 +191,7 @@ internal class ClipboardPanel(
                 ClipGroups.Group.OLDER -> R.string.clip_group_older
             },
         )
+        ViewCompat.setAccessibilityHeading(this, true)
         textSize = 12f
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(colors.muted)
@@ -181,14 +204,21 @@ internal class ClipboardPanel(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = plate(colors.key)
+            background = focusPlate(colors.key)
             isClickable = true
             isLongClickable = true
-            isFocusable = false
+            isFocusable = true
+            ViewCompat.setScreenReaderFocusable(this, true)
             setOnClickListener { if (clipIsVisible(context, entry.text)) onPaste(entry.text) }
             setOnLongClickListener {
                 openMenu(entry)
                 true
+            }
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_CLICK, context.getString(R.string.clip_paste)) { view, _ ->
+                view.performClick()
+            }
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_LONG_CLICK, context.getString(R.string.clip_open_actions)) { view, _ ->
+                view.performLongClick()
             }
         }
         val words = LinearLayout(context).apply { orientation = VERTICAL }
@@ -333,10 +363,14 @@ internal class ClipboardPanel(
             },
         )
         sheet = scrim
+        focusBeforeSheet = findFocus()
+        header.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        scroll.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         status.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         scroll.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         body.addView(scrim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (focusBeforeSheet != null) sheetTools.firstOrNull()?.requestFocus()
         PanelMotion.dim(scroll, DIMMED)
         PanelMotion.enter(card, dp(SHEET_RISE_DP).toFloat())
     }
@@ -346,6 +380,15 @@ internal class ClipboardPanel(
         sheet = null
         sheetClip = null
         sheetTools.clear()
+        open.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        header.descendantFocusability = FOCUS_AFTER_DESCENDANTS
+        scroll.descendantFocusability = FOCUS_AFTER_DESCENDANTS
+        focusBeforeSheet?.let { previous ->
+            if (!previous.isAttachedToWindow || !previous.isShown || !previous.isEnabled || !previous.requestFocus()) {
+                firstFocusableHeaderAction()?.requestFocus()
+            }
+        }
+        focusBeforeSheet = null
         open.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         status.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -354,7 +397,18 @@ internal class ClipboardPanel(
         PanelMotion.dim(scroll, 1f)
     }
 
-    private fun button(label: String, onClick: () -> Unit): Button = flatButton(context, colors, label, onClick = onClick)
+    private fun firstFocusableHeaderAction(): View? = headerTools.firstOrNull { it.isShown && it.isEnabled }
+
+    private fun button(label: String, onClick: () -> Unit): Button = flatButton(context, colors, label, onClick = onClick).apply {
+        isFocusable = true
+        background = focusPlate(Color.TRANSPARENT)
+    }
+
+    private fun focusPlate(color: Int) = StateListDrawable().apply {
+        val focused = plate(color).apply { setStroke(dp(2), colors.text) }
+        addState(intArrayOf(android.R.attr.state_focused), focused)
+        addState(intArrayOf(), plate(color))
+    }
 
     private fun plate(color: Int) = GradientDrawable().apply {
         setColor(color)

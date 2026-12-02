@@ -911,6 +911,7 @@
     </plurals>
     <string name="clip_cancel">Cancel</string>
     <string name="clip_paste">Paste</string>
+    <string name="clip_open_actions">Open clipboard actions</string>
     <string name="clip_pin_mark" translatable="false">📌</string>
     <string name="clip_group_pinned">Pinned</string>
     <string name="clip_group_recent">Recent</string>
@@ -977,4 +978,7 @@
     <string name="dictionary_refused_not_saved">Couldn\'t save the dictionary</string>
     <string name="dictionary_refused_not_opened">Couldn\'t open the file</string>
     <string name="dictionary_refused_not_read">Couldn\'t read the file: %1$s</string>
+    <string name="input_languages_search">Find a language</string>
+    <string name="input_languages_search_hint">Filter by language name or locale code</string>
+    <string name="input_languages_search_empty">No matching languages</string>
 </resources>
