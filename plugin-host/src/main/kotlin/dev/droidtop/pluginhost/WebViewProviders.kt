@@ -276,6 +276,11 @@ object WebViewProviders {
                 if (download.cookie != null && !scoped) throw BrokerException(PluginErrorCode.UNSUPPORTED, "This download needs cookies outside this page's approved sites; open that site in its own signed-in session")
                 download
             } else emptyList()
+            if (asked.expired) {
+                reported = true
+                complete(token, asked, WebSessionResult(false, null, null))
+                return true
+            }
             if (renewed.isNotEmpty() && context != null) DownloadSites.renewLater(context.applicationContext, renewed)
             reported = true
             complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, asked.handoff))
