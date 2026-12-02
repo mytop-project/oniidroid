@@ -667,6 +667,11 @@ object DownloadJobs {
         require(more.size < MAX_FILES) { "a download has at most $MAX_FILES files" }
         require(swarm == null || more.isEmpty()) { "a torrent is one download of its own" }
         val partHeaders = listOf(headers) + more.map { it.headers }
+        val browserTokens = partHeaders.mapNotNull { it[BrowserBodyOffers.TOKEN] }
+        if (browserTokens.distinct().size != browserTokens.size) {
+            partHeaders.forEach(BrowserBodyOffers::discardUnused)
+            return PluginResult.failure("The browser sent the same download for more than one file. Open the page and select the files again.")
+        }
         if (partHeaders.any { !BrowserBodyOffers.canQueue(it) }) {
             partHeaders.forEach(BrowserBodyOffers::discardUnused)
             return PluginResult.failure("A browser download expired before it could be queued. Open the page and select the files again.")
