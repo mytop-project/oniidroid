@@ -121,6 +121,83 @@ class AppSelfUpdateReleaseTest {
         assertEquals("Release info carries no valid APK digest", error.message)
     }
 
+    @Test
+    fun newIdentityUsesOnlyItsFeedForBothFixedChannelsAndUnstable() {
+        val packageName = AppSelfUpdate.NEW_PACKAGE
+        for (channel in Channel.entries) {
+            val tagUrl = "${newFeed.downloads}/${channel.tag}"
+            val infoUrl = if (channel == Channel.UNSTABLE) "fixture:new-info" else "$tagUrl/release-info.json"
+            val apkUrl = if (channel == Channel.UNSTABLE) "fixture:new-apk" else "$tagUrl/release.apk"
+            val requests = mutableListOf<String>()
+
+            val info = AppSelfUpdate.fetch(channel, false, packageName, newFeed) { url, _ ->
+                requests += url
+                when (url) {
+                    newUnstableUrl -> JSONArray().put(
+                        release("v0.2.0-dev.7", asset("release-info.json", infoUrl), asset("release.apk", apkUrl)),
+                    ).toString()
+                    infoUrl -> metadata().put("applicationId", packageName).toString()
+                    else -> error("Unexpected request $url")
+                }
+            }
+
+            assertEquals(channel, info.channel)
+            assertEquals(apkUrl, info.apkUrl)
+            assertEquals(if (channel == Channel.UNSTABLE) listOf(newUnstableUrl, infoUrl) else listOf(infoUrl), requests)
+        }
+    }
+
+    @Test
+    fun newIdentityWithNoFeedNeverReadsLegacyMetadata() {
+        val error = assertThrows(IllegalStateException::class.java) {
+            AppSelfUpdate.fetch(Channel.UNSTABLE, false, AppSelfUpdate.NEW_PACKAGE) { _, _ ->
+                error("A disabled updater must not read any feed")
+            }
+        }
+        assertEquals("Updates are not configured for ${AppSelfUpdate.NEW_PACKAGE}", error.message)
+    }
+
+    @Test
+    fun newIdentityRejectsAnEndpointSharedWithTheBridgeBeforeReadingIt() {
+        val shared = newFeed.copy(releases = feedUrl.substringBefore('?'))
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            AppSelfUpdate.fetch(Channel.UNSTABLE, false, AppSelfUpdate.NEW_PACKAGE, shared) { _, _ ->
+                error("A shared feed must not be read")
+            }
+        }
+        assertEquals("The new app requires a separate update feed", error.message)
+    }
+
+    @Test
+    fun newIdentityRejectsMissingOrLegacyPackageMetadata() {
+        val packageName = AppSelfUpdate.NEW_PACKAGE
+        for (declared in listOf(null, AppSelfUpdate.LEGACY_PACKAGE)) {
+            val body = metadata()
+            if (declared != null) body.put("applicationId", declared)
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                AppSelfUpdate.fetch(Channel.TESTING, false, packageName, newFeed) { _, _ -> body.toString() }
+            }
+            assertEquals("This update feed does not identify $packageName", error.message)
+        }
+    }
+
+    @Test
+    fun legacyBridgeRejectsExplicitNewPackageMetadata() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            AppSelfUpdate.fetch(Channel.STABLE, false, AppSelfUpdate.LEGACY_PACKAGE, newFeed) { url, _ ->
+                assertEquals("https://github.com/mytop-project/droidtop/releases/download/stable/release-info.json", url)
+                metadata().put("applicationId", AppSelfUpdate.NEW_PACKAGE).toString()
+            }
+        }
+        assertEquals("This update feed does not identify ${AppSelfUpdate.LEGACY_PACKAGE}", error.message)
+    }
+
+    private val newFeed = AppSelfUpdate.FeedEndpoints(
+        "https://download.fixture.invalid/new",
+        "https://api.fixture.invalid/new/releases",
+    )
+    private val newUnstableUrl = "${newFeed.releases}?per_page=100"
+
     private fun metadata(debugName: String = "") = JSONObject()
         .put("formatVersion", 1)
         .put("versionCode", 41L)
