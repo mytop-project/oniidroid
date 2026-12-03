@@ -167,4 +167,15 @@ class LaunchBoxImportTest {
         assertEquals("Rock & Roll.chd", game.path)
         assertEquals("Rock & Roll &amp; </Title>", game.title)
     }
+
+    @Test
+    fun `whitespace before XML tag endings is accepted`() {
+        val game = LaunchBoxImport.parse(
+            "<Game \r\n><ApplicationPath \t>Game.chd</ApplicationPath \n>" +
+                "<Favorite >true</Favorite ></Game \t>",
+        ).single()
+
+        assertEquals("Game.chd", game.path)
+        assertEquals(true, game.favorite)
+    }
 }

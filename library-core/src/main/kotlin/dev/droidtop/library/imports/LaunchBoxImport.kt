@@ -46,7 +46,7 @@ object LaunchBoxImport {
     private const val CDATA = """<!\[CDATA\[.*?]]>"""
     private val CDATA_SECTION = Regex(CDATA, RegexOption.DOT_MATCHES_ALL)
     private val COMMENT_OR_CDATA = Regex("<!--.*?-->|$CDATA", RegexOption.DOT_MATCHES_ALL)
-    private val GAME_BOUNDARY = Regex("$CDATA|</?Game>", RegexOption.DOT_MATCHES_ALL)
+    private val GAME_BOUNDARY = Regex("""$CDATA|</?Game[ \t\r\n]*>""", RegexOption.DOT_MATCHES_ALL)
 
     private fun gameBodies(xml: String): Sequence<String> = sequence {
         var start: Int? = null
@@ -55,7 +55,7 @@ object LaunchBoxImport {
         }
         for (boundary in GAME_BOUNDARY.findAll(document)) {
             if (boundary.value.startsWith("<![CDATA[")) continue
-            if (boundary.value == "<Game>") {
+            if (!boundary.value.startsWith("</")) {
                 // A new row after a missing closing tag must not inherit the broken row's fields.
                 start = boundary.range.last + 1
             } else {
@@ -70,7 +70,7 @@ object LaunchBoxImport {
         fun tag(name: String): String? {
             // Scan past standalone CDATA, and consume CDATA inside a field as a single token.
             val pattern = Regex(
-                """$CDATA|<$name>((?:$CDATA|[^<]++|<(?!/$name>|!\[CDATA\[))*+)</$name>""",
+                """$CDATA|<$name[ \t\r\n]*>((?:$CDATA|[^<]++|<(?!/$name[ \t\r\n]*>|!\[CDATA\[))*+)</$name[ \t\r\n]*>""",
                 RegexOption.DOT_MATCHES_ALL,
             )
             val raw = pattern.findAll(body).firstNotNullOfOrNull { it.groups[1]?.value } ?: return null
