@@ -196,7 +196,15 @@ object PluginWebAccount {
         var refusal: String? = null
         // The debrid accounts' host lists first, so the view hands on a mirror they serve as it navigates (#638).
         runCatching { dev.droidtop.pluginhost.debrid.DebridLinks.prime() }
-        dev.droidtop.pluginhost.hosts.HostLinks.resolve(url, refused = { refusal = it })?.let { return it.take(max) }
+        fun exceedsSelectionLimit(downloads: List<WebSessionDownload>): Boolean {
+            if (downloads.size <= max) return false
+            downloads.forEach { runCatching { it.releaseBrowserResponse() } }
+            onHandoffStopped("This mirror returned more files than this selection accepts. Open the thread and choose the files together.")
+            return true
+        }
+        dev.droidtop.pluginhost.hosts.HostLinks.resolve(url, refused = { refusal = it })?.let { resolved ->
+            return if (exceedsSelectionLimit(resolved)) emptyList() else resolved
+        }
         val domains = WebSessions.declaredDomains(record.manifest.v2.permissions)
         val snapshot = PluginGrants.forContext(context).read(record.manifest.id)
         val grant = PluginGrants.stateOf(record, snapshot, WebSessions.PERMISSION)
@@ -235,7 +243,8 @@ object PluginWebAccount {
         // The page led to a host droidtop serves (a masked link the person unmasked, mytop-project/tracker#650): that link
         // goes through the resolvers above, and opens its own page only if none serves it.
         // A host whose API refused the link (Mega's limit on anonymous downloads) says so in the job's line.
-        val captured = result.downloads.take(max).map { download -> refusal?.let { download.copy(via = "from the web page ($it)") } ?: download }
+        if (exceedsSelectionLimit(result.downloads)) return emptyList()
+        val captured = result.downloads.map { download -> refusal?.let { download.copy(via = "from the web page ($it)") } ?: download }
         val handoff = result.handoff ?: return captured
         return captured + openForDownloads(context, record, handoff, max - captured.size, null, onHandoffStopped, visited)
     }
