@@ -163,7 +163,7 @@ internal class ClipboardPanel(
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 },
             )
-            restoreRefreshedClipFocus(focusedClip)
+            restoreRefreshFocus(focusedClip, focusedView)
             return
         }
         ClipGroups.of(entries, now).forEach { (group, clips) ->
@@ -174,12 +174,15 @@ internal class ClipboardPanel(
                 rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
             }
         }
-        restoreRefreshedClipFocus(focusedClip)
+        restoreRefreshFocus(focusedClip, focusedView)
     }
 
-    private fun restoreRefreshedClipFocus(text: String?) {
-        if (text == null) return
-        val target = clipViews[text] ?: firstFocusableHeaderAction()
+    private fun restoreRefreshFocus(text: String?, previous: View?) {
+        val target = when {
+            text != null -> clipViews[text] ?: firstFocusableHeaderAction()
+            previous === clearUnpinned && !clearUnpinned.isShown -> firstFocusableHeaderAction()
+            else -> return
+        }
         if (sheet == null) target?.requestFocus() else focusBeforeSheet = target
     }
 
