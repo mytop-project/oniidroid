@@ -9,7 +9,6 @@ permissions:
   contents: read
 
 env:
-  CACHE_KEY: native-artifact-verification-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
   ARTIFACT_PATHS: |
     input-japanese/mozc
     input-chinese/rime
@@ -21,7 +20,10 @@ jobs:
   cold:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      CACHE_KEY: native-artifact-verification-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
     outputs:
+      cache_key: ${{ steps.fingerprint.outputs.cache_key }}
       digest: ${{ steps.fingerprint.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -67,7 +69,7 @@ jobs:
             echo "::error::No staged files were available to fingerprint"
             exit 1
           fi
-          printf 'digest=%s\n' "$DIGEST" >> "$GITHUB_OUTPUT"
+          printf 'digest=%s\ncache_key=%s\n' "$DIGEST" "$CACHE_KEY" >> "$GITHUB_OUTPUT"
 
       - name: Save verification cache
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -77,6 +79,9 @@ jobs:
 
   warm:
     needs: cold
+    env:
+      # A warm-only rerun must use the key from the cold job that saved it.
+      CACHE_KEY: ${{ needs.cold.outputs.cache_key }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
