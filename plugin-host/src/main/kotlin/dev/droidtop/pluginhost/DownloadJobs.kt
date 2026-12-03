@@ -680,9 +680,10 @@ object DownloadJobs {
             partHeaders.forEach(BrowserBodyOffers::discardUnused)
             throw cancelled
         }
-        if (!offersReady) {
+        // Earlier parts can expire or be revoked while later reservations are in flight.
+        if (!offersReady || !partHeaders.all(BrowserBodyOffers::canQueue)) {
             partHeaders.forEach(BrowserBodyOffers::discardUnused)
-            return PluginResult.failure("A browser download expired before it could be queued. Open the page and select the files again.")
+            return PluginResult.failure("A browser download is no longer ready to queue. Open the page and select the files again.")
         }
         torrent?.let { bytes ->
             require(
