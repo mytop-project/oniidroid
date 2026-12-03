@@ -8,6 +8,7 @@ import java.io.File
 import dev.droidtop.net.DownloadPolicy
 import dev.droidtop.net.Http
 import dev.droidtop.shared.trust.Sha256
+import dev.droidtop.shared.version.ReleaseSelection
 import dev.droidtop.app.apps.ApkInstaller
 
 /**
@@ -44,7 +45,7 @@ object AppSelfUpdate {
     // BASE_VERSION/BUILD_TAG_RE): "v" + versionName. testing/stable never
     // match this, so they are never picked up as an Unstable build by
     // accident.
-    private val BUILD_TAG = Regex("""^v0\.2\.0-dev\.\d+$""")
+    private const val BUILD_TAG_PREFIX = "v0.2.0-dev."
 
     private const val PREFS = "app_update_check"
     private const val KEY_CHECK_DAILY = "updates_check_daily"
@@ -174,7 +175,8 @@ object AppSelfUpdate {
 
     /** The newest build a check has seen, when newer than what is running. */
     fun newerSeenVersionName(context: Context): String? {
-        if (prefs(context).getLong(KEY_SEEN_CODE, 0L) <= installedVersionCode(context)) return null
+        val seenCode = prefs(context).getLong(KEY_SEEN_CODE, 0L)
+        if (!ReleaseSelection.isNewerBuild(installedVersionCode(context), seenCode)) return null
         return prefs(context).getString(KEY_SEEN_NAME, null)
     }
 
@@ -243,7 +245,11 @@ object AppSelfUpdate {
         return try {
             val info = fetch(context)
             recordSeen(context, info)
-            if (info.versionCode > installedVersionCode(context)) "droidtop ${info.versionName} is available" else "droidtop is up to date"
+            if (ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode)) {
+                "droidtop ${info.versionName} is available"
+            } else {
+                "droidtop is up to date"
+            }
         } catch (error: Exception) {
             recordFailure(context, error)
             "droidtop could not check: " + (error.message ?: error.javaClass.simpleName)
@@ -260,17 +266,18 @@ object AppSelfUpdate {
      * failure, including a channel that has never been published (its
      * release-info.json is simply not there).
      */
-    fun fetch(context: Context): Info {
-        val channel = channel(context)
-        val wantDebug = debugBuilds(context)
-        return if (channel == Channel.UNSTABLE) {
-            fetchNewestBuild(wantDebug)
-        } else {
-            parseReleaseInfo(
-                channel,
-                wantDebug,
-                openJson("$DOWNLOADS/${channel.tag}/release-info.json"),
-            ) { name -> "$DOWNLOADS/${channel.tag}/$name" }
+    fun fetch(context: Context): Info = fetch(channel(context), debugBuilds(context), ::fetchText)
+
+    internal fun fetch(
+        channel: Channel,
+        wantDebug: Boolean,
+        read: (String, Map<String, String>) -> String,
+    ): Info = if (channel == Channel.UNSTABLE) {
+        fetchNewestBuild(wantDebug, read)
+    } else {
+        val releaseUrl = "$DOWNLOADS/${channel.tag}"
+        parseReleaseInfo(channel, wantDebug, JSONObject(read("$releaseUrl/release-info.json", emptyMap()))) { name ->
+            "$releaseUrl/$name"
         }
     }
 
@@ -284,20 +291,27 @@ object AppSelfUpdate {
      * build; testing/stable never match it. release-info.json and the APK
      * both come from that one release's own assets, never a fixed URL.
      */
-    private fun fetchNewestBuild(wantDebug: Boolean): Info {
-        val releases = JSONArrayCompat(openJsonArray("$API_RELEASES?per_page=100"))
-        val release = releases.firstOrNull { BUILD_TAG.matches(it.getString("tag_name")) }
-            ?: throw IllegalStateException("No per-build release found on the Unstable channel")
+    private fun fetchNewestBuild(wantDebug: Boolean, read: (String, Map<String, String>) -> String): Info {
+        val feed = read("$API_RELEASES?per_page=100", mapOf("Accept" to "application/vnd.github+json"))
+        val releases = JSONArrayCompat(org.json.JSONArray(feed))
+        val release = ReleaseSelection.discoverNumberedBuild(
+            releases,
+            BUILD_TAG_PREFIX,
+            tagOf = { it.getString("tag_name") },
+            assetsOf = ::releaseAssets,
+        ) ?: throw IllegalStateException("No per-build release found on the Unstable channel")
+        val infoUrl = release.assetUrls["release-info.json"]
+            ?: throw IllegalStateException("Release ${release.tag} carries no release-info.json")
+        return parseReleaseInfo(Channel.UNSTABLE, wantDebug, JSONObject(read(infoUrl, emptyMap()))) { name ->
+            release.assetUrls[name] ?: throw IllegalStateException("Release ${release.tag} carries no asset named $name")
+        }
+    }
+
+    private fun releaseAssets(release: JSONObject): Sequence<Pair<String, String>> = sequence {
         val assets = release.getJSONArray("assets")
-        val urls = HashMap<String, String>()
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            urls[asset.getString("name")] = asset.getString("browser_download_url")
-        }
-        val infoUrl = urls["release-info.json"]
-            ?: throw IllegalStateException("Release ${release.getString("tag_name")} carries no release-info.json")
-        return parseReleaseInfo(Channel.UNSTABLE, wantDebug, openJson(infoUrl)) { name ->
-            urls[name] ?: throw IllegalStateException("Release ${release.getString("tag_name")} carries no asset named $name")
+            yield(asset.getString("name") to asset.getString("browser_download_url"))
         }
     }
 
@@ -306,7 +320,8 @@ object AppSelfUpdate {
         // The debug APK is an added key, not a new format: a build from
         // before it existed reads the same document and sees the release
         // APK it always did.
-        val debug = wantDebug && json.optString("debugApkName").isNotBlank()
+        val variant = ReleaseSelection.preferredVariant(wantDebug) { json.optString("debugApkName") }
+        val debug = variant == ReleaseSelection.Variant.ALTERNATE
         val name = if (debug) json.getString("debugApkName") else json.getString("apkName")
         val digest = (if (debug) json.getString("debugApkSha256") else json.getString("apkSha256")).uppercase()
         require(digest.matches(Regex("[A-F0-9]{64}"))) { "Release info carries no valid APK digest" }
@@ -322,11 +337,6 @@ object AppSelfUpdate {
             urlFor(name),
         )
     }
-
-    private fun openJson(url: String): JSONObject = JSONObject(fetchText(url, emptyMap()))
-
-    private fun openJsonArray(url: String): org.json.JSONArray =
-        org.json.JSONArray(fetchText(url, mapOf("Accept" to "application/vnd.github+json")))
 
     private fun fetchText(url: String, headers: Map<String, String>): String {
         val answer = Http.request(url, headers = headers)

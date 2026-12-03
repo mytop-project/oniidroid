@@ -2,6 +2,7 @@ package dev.droidtop.app.update
 
 import android.content.Context
 import android.util.Log
+import dev.droidtop.shared.version.ReleaseSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,7 +44,11 @@ object UpdateNow {
     enum class Verdict { ALREADY_CURRENT, INSTALL }
 
     fun verdict(installedVersionCode: Long, publishedVersionCode: Long): Verdict =
-        if (publishedVersionCode > installedVersionCode) Verdict.INSTALL else Verdict.ALREADY_CURRENT
+        if (ReleaseSelection.isNewerBuild(installedVersionCode, publishedVersionCode)) {
+            Verdict.INSTALL
+        } else {
+            Verdict.ALREADY_CURRENT
+        }
 
     /** Where the running pass is, for whoever started or joined it. [outcome] is set once [running] is false. */
     data class PassState(val running: Boolean, val line: String = "", val outcome: String? = null)
