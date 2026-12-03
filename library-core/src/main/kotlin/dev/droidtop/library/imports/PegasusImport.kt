@@ -54,19 +54,18 @@ object PegasusImport {
      * works whatever folder the metadata sits in), else the one entry with that file name; one that names several is
      * not matched. Pure.
      */
-    fun match(files: List<String>, entryPaths: List<String>): Match {
-        val byName = entryPaths.groupBy { it.substringAfterLast('/') }
-        val ids = mutableListOf<String>()
+    fun match(files: List<String>, entryPaths: List<String>): Match =
+        match(files, ImportPathIndex(entryPaths))
+
+    /** Matches a group of imported files using the same index as the rest of the import. */
+    fun match(files: List<String>, index: ImportPathIndex): Match {
+        val ids = linkedSetOf<String>()
         val unmatched = mutableListOf<String>()
         for (file in files) {
-            val clean = file.replace('\\', '/').removePrefix("./")
-            // A path that names more than one entry is not guessed at: it is reported as not found.
-            val found = entryPaths.firstOrNull { it == clean }
-                ?: entryPaths.filter { it.endsWith("/$clean") }.singleOrNull()
-                ?: byName[clean.substringAfterLast('/')]?.singleOrNull()
+            val found = index.find(file)
             if (found != null) ids.add(found) else unmatched.add(file)
         }
-        return Match(ids.distinct(), unmatched)
+        return Match(ids.toList(), unmatched)
     }
 
     /** The one line an import reports: "12 of 15 games found; 3 not in your library". Pure. */

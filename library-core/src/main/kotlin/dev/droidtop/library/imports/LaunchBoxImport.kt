@@ -18,14 +18,48 @@ object LaunchBoxImport {
     ) {
         /** [path] in the form the matcher takes: forward slashes, no leading `..` steps, no drive letter. */
         val matchPath: String
-            get() = path.replace('\\', '/').split('/').dropWhile { it == ".." || it == "." || it.matches(Regex("[A-Za-z]:")) }
+            get() = path.withImportSlashes().split('/').dropWhile { it == ".." || it == "." || it.matches(Regex("[A-Za-z]:")) }
                 .joinToString("/")
     }
 
-    private val GAME = Regex("<Game>(.*?)</Game>", RegexOption.DOT_MATCHES_ALL)
+    data class MatchedGame(val game: Game, val libraryPath: String)
 
-    fun parse(xml: String): List<Game> = GAME.findAll(xml).mapNotNull { block ->
-        val body = block.groupValues[1]
+    data class PlaySession(val importKey: String, val startMs: Long, val endMs: Long)
+
+    /** Resolve rows in source order. Several LaunchBox rows can refer to the same library game. */
+    fun match(games: List<Game>, index: ImportPathIndex): Sequence<MatchedGame> =
+        games.asSequence().mapNotNull { game -> index.find(game.matchPath)?.let { MatchedGame(game, it) } }
+
+    /**
+     * Turn a row into one session if its source key has not been imported. Record the key only after
+     * the caller has written the session, so subsequent rows in the same import see the same rule.
+     */
+    fun playSession(game: Game, importedKeys: Set<String>, nowMs: () -> Long): PlaySession? {
+        val key = game.id.ifEmpty { game.path }
+        if (game.playSeconds !in 1L..(Long.MAX_VALUE / 1000L) || key in importedKeys) return null
+        val durationMs = game.playSeconds * 1000L
+        val end = lastPlayedMs(game) ?: nowMs()
+        if (end < Long.MIN_VALUE + durationMs) return null
+        return PlaySession(key, end - durationMs, end)
+    }
+
+    private val GAME_BOUNDARY = Regex("</?Game>")
+
+    private fun gameBodies(xml: String): Sequence<String> = sequence {
+        var start: Int? = null
+        for (boundary in GAME_BOUNDARY.findAll(xml)) {
+            if (boundary.value == "<Game>") {
+                // A new row after a missing closing tag must not inherit the broken row's fields.
+                start = boundary.range.last + 1
+            } else {
+                val bodyStart = start
+                if (bodyStart != null) yield(xml.substring(bodyStart, boundary.range.first))
+                start = null
+            }
+        }
+    }
+
+    fun parse(xml: String): List<Game> = gameBodies(xml).mapNotNull { body ->
         fun tag(name: String): String? =
             Regex("<$name>(.*?)</$name>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1)?.let(::unescape)?.trim()
         val path = tag("ApplicationPath")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
