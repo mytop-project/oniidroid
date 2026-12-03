@@ -429,17 +429,22 @@ object WebViewProviders {
 
     private fun finishDownloads(asked: Pending, list: JSONArray?): List<WebSessionDownload> {
         list ?: return emptyList()
-        val accepted = (0 until list.length().coerceAtMost(256)).asSequence().mapNotNull { index ->
-            val item = list.optJSONObject(index) ?: return@mapNotNull null
+        if (list.length() > asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES)) {
+            refuse("The browser returned more downloads than requested. Reopen the page and try again.")
+        }
+        val accepted = List(list.length()) { index ->
+            val item = list.optJSONObject(index) ?: refuse("The browser returned an invalid download entry.")
             if (item.has("streamOfferId")) {
                 if (item.keys().asSequence().toSet() != setOf("streamOfferId")) refuse("a browser body descriptor may only name its offer")
-                asked.bodies[item.optString("streamOfferId")] ?: refuse("the browser body was not offered to this page")
-            } else downloadsOf(JSONArray().put(item), 1).singleOrNull()
-        }.distinctBy { it.headers[BrowserBodyOffers.TOKEN] ?: it.url }
-            .take(asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES))
-            .toList()
-        if (list.length() > 0 && accepted.isEmpty()) {
-            refuse("The browser returned no usable download. Reopen the page and try again.")
+                val id = item.opt("streamOfferId") as? String ?: refuse("the browser body offer must be a string")
+                asked.bodies[id] ?: refuse("the browser body was not offered to this page")
+            } else {
+                downloadsOf(JSONArray().put(item), 1).singleOrNull()
+                    ?: refuse("The browser returned an unusable download address.")
+            }
+        }
+        if (accepted.distinctBy { it.headers[BrowserBodyOffers.TOKEN] ?: it.url }.size != accepted.size) {
+            refuse("The browser returned a duplicate download. Reopen the page and try again.")
         }
         return accepted
     }
