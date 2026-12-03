@@ -35,3 +35,23 @@ class LintSummary(unittest.TestCase):
         self.assertIn("2  InlinedApi (Error)  vendored 1, ? 1", output)
         self.assertIn("widget.xml:42", output)
         self.assertNotIn("Framework.kt:42", output)
+
+    def test_unavailable_reports_do_not_mask_gradle_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.xml"
+            partial = Path(directory) / "partial.xml"
+            partial.write_text("<issues><issue", encoding="utf-8")
+
+            for fixture in (missing, partial):
+                with self.subTest(report=fixture.name):
+                    result = subprocess.run(
+                        [sys.executable, "-I", ROOT / "scripts/lint-summary.py", fixture],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 0)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(len(result.stdout.splitlines()), 1)
+                    self.assertTrue(result.stdout.startswith(
+                        f"lint-summary: no readable report at {fixture}: "
+                    ))
