@@ -31,9 +31,9 @@ object PegasusImport {
             val value = raw.substring(colon + 1).trim()
             lastKey = key
             when (key) {
-                "collection" -> if (value.isNotEmpty()) {
-                    current = value
-                    collections.getOrPut(value) { mutableListOf() }
+                "collection" -> {
+                    current = value.takeIf { it.isNotEmpty() }
+                    current?.let { collections.getOrPut(it) { mutableListOf() } }
                 }
                 "file", "files" -> if (value.isNotEmpty()) current?.let { collections.getValue(it).add(value) }
             }

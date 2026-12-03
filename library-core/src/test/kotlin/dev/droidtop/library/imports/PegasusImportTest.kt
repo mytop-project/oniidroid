@@ -98,4 +98,26 @@ class PegasusImportTest {
             PegasusImport.parseFavorites("\uFEFFfirst.chd\r\nsecond.chd"),
         )
     }
+
+    @Test
+    fun `an unnamed collection cannot append games to the preceding collection`() {
+        val text = """
+            collection: First
+            file: first.chd
+            collection:
+            game: Unassigned
+            files:
+              unassigned.chd
+            collection: Second
+            file: second.chd
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                PegasusImport.Collection("First", listOf("first.chd")),
+                PegasusImport.Collection("Second", listOf("second.chd")),
+            ),
+            PegasusImport.parseMetadata(text),
+        )
+    }
 }
