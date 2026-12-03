@@ -72,7 +72,12 @@ internal object UpdateDownload {
     /** What the pass for [info] does: finds the job still going, or the verified file on disk, or neither. Blocking (it hashes a file). */
     fun find(context: Context, info: AppSelfUpdate.Info): Found {
         val name = fileName(info.versionCode)
-        jobFor(name)?.let { return Found.Downloading(it) }
+        activeJobFor(name)?.let { entry ->
+            require(matchesRelease(PluginJobsCenter.argsOf(entry.jobId).orEmpty(), info)) {
+                "A different update is using this download. Cancel it in Downloads and try again."
+            }
+            return Found.Downloading(entry.jobId)
+        }
         val apk = DownloadJobs.fileFor(context, name)
         if (apk.isFile) {
             if (Sha256.hex(apk).equals(info.apkSha256, ignoreCase = true)) return Found.Ready(apk)
@@ -97,10 +102,15 @@ internal object UpdateDownload {
             PluginJobsCenter.argsOf(entry.jobId)?.get("name")?.let { UpdateFiles.buildOf(it) } != null
     }
 
-    /** The id of the running download job for the file [name], or null. */
-    fun jobFor(name: String): String? = PluginJobsCenter.entries().value.firstOrNull { entry ->
+    private fun activeJobFor(name: String): PluginJobsCenter.Entry? = PluginJobsCenter.entries().value.firstOrNull { entry ->
         entry.nativeKind == DownloadJobs.KIND && !entry.done && PluginJobsCenter.argsOf(entry.jobId)?.get("name") == name
-    }?.jobId
+    }
+
+    internal fun matchesRelease(args: Map<String, String>, info: AppSelfUpdate.Info): Boolean =
+        args["post"] == POST &&
+            args[ARG_BUILD]?.toLongOrNull() == info.versionCode &&
+            args["url"] == info.apkUrl &&
+            args[ARG_SHA256]?.equals(info.apkSha256, ignoreCase = true) == true
 
     /**
      * Runs the download job for [info] to its end (the post step has asked the installer and heard its answer) and
