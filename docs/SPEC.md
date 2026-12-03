@@ -23915,6 +23915,8 @@ streamed by windowcast's host, which the agent embeds (Stream from
   actions. Two Droidtop devices can pair by entering the address and code
   displayed by either handheld. Computer pairing works with Pythia or
   droidtop-agent:
+  - both settings actions request the same display where they were opened.
+    Rotation or resizing keeps the existing code and listener active.
   - the screens draw their text in the theme's text colour
     (`onBackground`): they have no Surface to set it, and the default is
     black on the ground (mytop-project/tracker#527);
