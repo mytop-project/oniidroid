@@ -365,7 +365,19 @@ object WebViewProviders {
         }
     }
 
-    internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean {
+    internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean =
+        bodyOffer(token, providerId, provider,
+            createOffer = { pluginId -> BrowserBodyOffers.offer(context, pluginId, token, providerId, provider, metadata) },
+            discardOffer = { BrowserBodyOffers.discardUnused(it.headers) },
+        )
+
+    internal fun bodyOffer(
+        token: String,
+        providerId: String,
+        provider: BrowserBodyTransport,
+        createOffer: (String) -> WebSessionDownload?,
+        discardOffer: (WebSessionDownload) -> Unit,
+    ): Boolean {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.OPEN } ?: return false
         fun canAccept(): Boolean {
             val expected = asked.bodyTransport ?: return false
@@ -377,7 +389,7 @@ object WebViewProviders {
         if (!synchronized(asked) { canAccept() }) return false
         // Offer validation reads the installed plugin and acquires a Binder lease.
         // Closing the page must be able to retire its token while that work runs.
-        val download = BrowserBodyOffers.offer(context, asked.pluginId, token, providerId, provider, metadata) ?: return false
+        val download = createOffer(asked.pluginId) ?: return false
         val accepted = synchronized(asked) {
             if (!canAccept()) false
             else {
@@ -385,7 +397,7 @@ object WebViewProviders {
                 true
             }
         }
-        if (!accepted) BrowserBodyOffers.discardUnused(download.headers)
+        if (!accepted) discardOffer(download)
         return accepted
     }
 

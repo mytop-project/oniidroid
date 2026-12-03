@@ -2,6 +2,9 @@ package dev.droidtop.pluginhost
 
 import android.os.IBinder
 import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -57,6 +60,40 @@ class BodyTransportTokenTest {
             WebViewProviders.cancel(token)
             assertFalse(WebViewProviders.withdrawUntaken(token))
             assertEquals(1, released.get())
+        }
+    }
+
+    @Test fun `closing a request does not wait for offer validation and discards the late offer`() {
+        val closed = AtomicInteger()
+        val discarded = AtomicInteger()
+        val token = token { closed.incrementAndGet() }
+        val provider = transport()
+        assertTrue(WebViewProviders.bodyReady(token, provider))
+        WebViewProviders.take("browser", token)
+        val validating = CountDownLatch(1)
+        val finishValidation = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val offer = executor.submit<Boolean> {
+                WebViewProviders.bodyOffer(token, "offer-1", provider,
+                    createOffer = {
+                        validating.countDown()
+                        assertTrue(finishValidation.await(10, SECONDS))
+                        WebSessionDownload.direct("https://example.com/game.zip", "game.zip", 3L, emptyMap())
+                    },
+                    discardOffer = { discarded.incrementAndGet() },
+                )
+            }
+            assertTrue(validating.await(5, SECONDS))
+            assertTrue(executor.submit<Boolean> { WebViewProviders.cancel(token) }.get(5, SECONDS))
+            assertEquals(1, closed.get())
+            finishValidation.countDown()
+            assertFalse(offer.get(5, SECONDS))
+            assertEquals(1, discarded.get())
+        } finally {
+            finishValidation.countDown()
+            executor.shutdownNow()
+            WebViewProviders.cancel(token)
         }
     }
 
