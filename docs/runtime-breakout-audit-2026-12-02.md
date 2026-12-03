@@ -43,14 +43,20 @@ resolves it was not checked); `:runtime-common` carries UI-side `library/setting
    Duplicate to resolve later: `WineBuildRules.elf` parses ELF machine and interpreter, while `mytop-runners`
    `:launch` `ElfHeader.arch` parses ELF machine for `ContainerArch`. They answer different questions (interpreter,
    big-endian handling), so they were not merged without a parity test.
-2. **Next: `WineVcRuntimes`, `WineIcu`, `WineKeyNames`, `WineXAudioRegistry`, `WinePrefixSaves`, `PrefixDrives`,
+2. **Done in this lane: `WineIcu`, `WineXAudioRegistry`, `WinePrefixSaves`** (java.io/nio only) to `:wine`.
+   **Still to do: `WineVcRuntimes`, `WineKeyNames`, `PrefixDrives`,
    `redist/{PeInfo,RedistTable,RedistFinder}`** (pure by import, 40 to 190 lines each). `WineVcRuntimes` depends on the
    vendored `com.winlator.core.WineRegistryEditor`, so it moves only after that editor does, or with the registry
-   write behind an interface. `RedistTable` is data and is the cleanest "launch templates as data" candidate.
+   write behind an interface. `WineKeyNames` needs the vendored `XKeycode` enum; `PrefixDrives` needs
+   `runtime-common`'s `EnvironmentMounts.WINE_DRIVE_LETTERS`; the redist files share a package and one test file
+   (`RedistTest`) with Android-coupled `RedistPlan`/`RedistInstall`, so they move with a test split. `RedistTable` is data and is the cleanest "launch templates as data" candidate.
 3. **`:runtime-linux-noroot` pure files** `RootfsTarExtractor` (207), `ProotProcesses` (134), `TreeDelete`, `ProcStandIns`
    to `mytop-containers`. `RootfsTarExtractor` overlaps the `lib-split` lane's tar member-name rule in `mytop-archives`
    (`review/archive-tar-paths`); coordinate with that lane instead of moving it first.
-4. **`:runtime-common` container stack, pure by import:** `DockerApi` (838), `LibpodApi` (739), `EngineCli` (830),
+4. **Owned elsewhere for now.** `mytop-containers` develop already carries `engine-contract` (including
+   `dev.droidtop.runtime.ContainerUser`, `EngineHttp`, `EngineTime`, `LogTimes`) and the daemon (`container-agent`), which
+   the `daemon-kvm` session owns; contract needs go to it through LANES.md. The list below is a candidate list only.
+   **`:runtime-common` container stack, pure by import:** `DockerApi` (838), `LibpodApi` (739), `EngineCli` (830),
    `Container` (476), `ContainerLayout` (467), `OciFlattener` (327), `ContainerLauncher` (309), `ContainerNames`,
    `ContainerExports`, `EngineInspect`, `CraneRootfsPuller` to `mytop-containers`. That repo's daemon and Lavender
    packaging are another session's; these would go on their own branch from `develop` into a new module, not into the

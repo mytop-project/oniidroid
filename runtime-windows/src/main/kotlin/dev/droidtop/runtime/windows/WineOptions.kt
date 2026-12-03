@@ -20,6 +20,7 @@ import dev.droidtop.library.WineGameOptionsPrefs
 import com.winlator.core.KeyValueSet
 import com.winlator.core.StringUtils
 import dev.droidtop.shared.runners.wine.WineOptionPlan
+import dev.droidtop.shared.runners.wine.WinePrefixSaves
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
