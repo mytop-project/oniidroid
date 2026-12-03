@@ -129,10 +129,15 @@ class WebSessionsTest {
     @Test
     fun `multipart plugin requests forward explicit visible expiry but not cancellation`() {
         var expired = true
+        val renewed = WebSessions.Stored("UA", mapOf("forum.example" to "session=renewed"))
         val (_, env) = env { request ->
             assertEquals(16, request.maxDownloads)
             assertEquals(listOf("link has expired"), request.expiredText)
-            WebSessionResult(false, null, null, expired = expired)
+            if (expired) WebSessionResult(false, renewed, null, expired = true)
+            else {
+                assertEquals(renewed, request.session)
+                WebSessionResult(false, null, null)
+            }
         }
         val args = JSONObject().put("url", "https://forum.example/masked/1").put("max", 16)
 
@@ -140,6 +145,7 @@ class WebSessionsTest {
         assertTrue(stale.ok)
         assertFalse(stale.data.getBoolean("captured"))
         assertTrue(stale.data.getBoolean("expired"))
+        assertFalse(stale.data.toString().contains("session=renewed"))
 
         expired = false
         val closed = call(env, "web.session", "open_in_session", args)
