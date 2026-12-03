@@ -10,6 +10,18 @@ plugins {
 }
 
 android {
+    // System ids and GameLanguage are mytop-project/mytop-library's :systems and :language, pinned as vendor/mytop-library and
+    // compiled here by source directory; the :systems tests run here against the pin (droidtop keeps its whole GameLanguageTest) (mytop-project/tracker#960).
+    sourceSets {
+        getByName("main") {
+            kotlin.srcDir("../vendor/mytop-library/systems/src/main/kotlin")
+            kotlin.srcDir("../vendor/mytop-library/language/src/main/kotlin")
+        }
+        getByName("test") {
+            kotlin.srcDir("../vendor/mytop-library/systems/src/test/kotlin")
+        }
+    }
+
     namespace = "dev.droidtop.library"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
 
