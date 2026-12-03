@@ -236,19 +236,26 @@ class BrowserSurfaceActivity : Activity() {
     }
 
     private fun caller(): Boolean = session?.uid?.let { it >= 0 && Binder.getCallingUid() == it } == true
-    private fun connect(remoteProvider: IWebViewSurfaceProvider, bodies: Boolean, isolatedBrowse: Boolean = false) {
+    private var bodyReservationCapable = false
+    private fun connect(
+        remoteProvider: IWebViewSurfaceProvider,
+        bodies: Boolean,
+        isolatedBrowse: Boolean = false,
+        reservations: Boolean = false,
+    ) {
         scope.launch {
             if (provider != null || isFinishing) return@launch
             if (session?.browse == true && !isolatedBrowse) { failed(); return@launch }
             if (session?.token?.let(WebViewProviders::bodyIsRequired) == true && !bodies) { failed(); return@launch }
             bodyCapable = bodies
+            bodyReservationCapable = bodies && reservations
             provider = remoteProvider
             val runtime = binding?.runtime?.asBinder() ?: run { failed(); return@launch }
             val asked = session ?: run { failed(); return@launch }
             val recipient = IBinder.DeathRecipient { scope.launch { failed() } }.also { death = it }
             try {
                 remoteProvider.asBinder().linkToDeath(recipient, 0)
-                if (bodies && !WebViewProviders.bodyReady(asked.token, SurfaceBodyTransport(remoteProvider, runtime))) {
+                if (bodies && !WebViewProviders.bodyReady(asked.token, SurfaceBodyTransport(remoteProvider, runtime, bodyReservationCapable))) {
                     failed()
                     return@launch
                 }
@@ -264,7 +271,12 @@ class BrowserSurfaceActivity : Activity() {
         }
         override fun connectedCapabilities(remoteProvider: IWebViewSurfaceProvider?, capabilities: Array<out String>?) {
             if (!caller() || remoteProvider == null || capabilities == null || capabilities.size > 16 || capabilities.any { it.length > 128 }) return
-            connect(remoteProvider, "web.download.body.v1" in capabilities, "web.browse.isolated.v1" in capabilities)
+            connect(
+                remoteProvider,
+                "web.download.body.v1" in capabilities,
+                "web.browse.isolated.v1" in capabilities,
+                BODY_RESERVATION_CAPABILITY in capabilities,
+            )
         }
         override fun surfaceReady(token: String?) {
             if (!caller() || token != session?.token) return
@@ -320,7 +332,7 @@ class BrowserSurfaceActivity : Activity() {
                 val accepted = try {
                     showDownloadStatus && !isFinishing && !isDestroyed && bodyCapable && metadata != null && runtime != null &&
                         withContext(Dispatchers.IO) {
-                            WebViewProviders.bodyOffer(this@BrowserSurfaceActivity, token!!, offerId, SurfaceBodyTransport(p, runtime), metadata)
+                            WebViewProviders.bodyOffer(this@BrowserSurfaceActivity, token!!, offerId, SurfaceBodyTransport(p, runtime, bodyReservationCapable), metadata)
                         }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

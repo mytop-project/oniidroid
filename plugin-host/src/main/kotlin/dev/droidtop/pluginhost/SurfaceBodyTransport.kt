@@ -5,7 +5,12 @@ import android.os.IBinder
 
 /** Loaded only by the API 30+ embedded surface path. */
 @TargetApi(30)
-internal class SurfaceBodyTransport(private val provider: IWebViewSurfaceProvider, override val runtime: IBinder) : BrowserBodyTransport {
+internal class SurfaceBodyTransport(
+    private val provider: IWebViewSurfaceProvider,
+    override val runtime: IBinder,
+    override val supportsReservation: Boolean,
+) : BrowserBodyTransport {
+    override fun reserve(token: String, offerId: String) = provider.reserveDownload(token, offerId)
     override val binder: IBinder get() = provider.asBinder()
     override fun download(token: String, offerId: String) = provider.download(token, offerId)
     override fun cancel(token: String, offerId: String) = provider.cancelDownload(token, offerId)
