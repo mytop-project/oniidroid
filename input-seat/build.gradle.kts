@@ -10,6 +10,13 @@ android {
         minSdk = 26
     }
 
+    // PointerTransform and PointerTarget are mytop-project/mytop-input's :seat (vendor/mytop-input), compiled here by source
+    // directory like :input-mapping's engine; their test runs here against the pin as the parity check.
+    sourceSets {
+        getByName("main") { kotlin.srcDir("../vendor/mytop-input/seat/src/main/kotlin") }
+        getByName("test") { kotlin.srcDir("../vendor/mytop-input/seat/src/test/kotlin") }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
