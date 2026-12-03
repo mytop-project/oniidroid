@@ -45,7 +45,7 @@ object UpdateLinks {
         parts: List<dev.droidtop.library.UpdateSources.Download.Part>,
         onStatus: (String) -> Unit,
         again: (suspend () -> List<dev.droidtop.library.UpdateSources.Download.Part>?)? = null,
-        byToken: suspend (link: String, which: String) -> List<AcquireDownloadDescriptor>,
+        byToken: suspend (link: String, which: String) -> Result<List<AcquireDownloadDescriptor>>,
     ): Result<List<AcquireDownloadDescriptor>> {
         val gathered = mutableListOf<AcquireDownloadDescriptor>()
         var handedOff = false
@@ -67,13 +67,19 @@ object UpdateLinks {
                     }
                     descriptorsFor(captured)
                 } else {
-                    byToken(part.link.orEmpty(), which)
+                    byToken(part.link.orEmpty(), which).getOrElse { error ->
+                        handoffError = error.message
+                        emptyList()
+                    }
                 }
                 if (got.isEmpty()) {
                     val reason = handoffError?.let { " $it" }.orEmpty()
                     return Result.failure(IllegalStateException("$which (${part.label}) was not downloaded, so nothing was added.$reason"))
                 }
                 gathered += got
+                if (gathered.size > dev.droidtop.pluginhost.DownloadJobs.MAX_FILES) {
+                    return Result.failure(IllegalStateException("$which exceeded the file limit for this release. Nothing was added."))
+                }
             }
             val result = joined(gathered)
             handedOff = true
