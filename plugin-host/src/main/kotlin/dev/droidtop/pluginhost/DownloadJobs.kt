@@ -1420,6 +1420,7 @@ object DownloadJobs {
                 BrowserBodyOffers.discardUnused(headers)
                 error("This browser download cannot resume from a partial file. Open the page and start the download again.")
             }
+            report(-1, "Waiting for the browser…", null)
             BrowserBodyOffers.transfer(headers, destination, maxBytes, numbers, report)
             return
         }
