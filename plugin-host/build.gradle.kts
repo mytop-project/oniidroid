@@ -42,6 +42,8 @@ android {
             // mytop-project/mytop-plugins' android/aidl (mytop-project/tracker#867). Binder numbers a method by its place in the file,
             // so two hand-kept copies drifted (Enginehost's IPluginRuntime still described contract 1).
             aidl.srcDir("../vendor/mytop-plugins/android/aidl")
+            // The job state and numbers every job shares (mytop-project/mytop-downloads, pinned as a submodule).
+            kotlin.srcDir("../vendor/mytop-downloads/downloads/src/main/kotlin")
         }
         // The contracts droidtop and an app plugin both implement (docs/contracts, web-view.json first): the tests check
         // droidtop against them, and the app's CI checks the app against the same files.

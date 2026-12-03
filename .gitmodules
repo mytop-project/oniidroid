@@ -124,3 +124,6 @@
 [submodule "vendor/mytop-archives"]
 	path = vendor/mytop-archives
 	url = https://github.com/mytop-project/mytop-archives.git
+[submodule "vendor/mytop-downloads"]
+	path = vendor/mytop-downloads
+	url = https://github.com/mytop-project/mytop-downloads.git

@@ -14,41 +14,15 @@ import kotlin.coroutines.CoroutineContext
  * numbers and outcomes, not prose about them.
  */
 
-/**
- * Where a job stands. Derived from [PluginJobsCenter.Entry] by [PluginJobsCenter.Entry.state]. A job that lost its
- * connection waits for it ([WAITING_FOR_NETWORK]) and carries on by itself when it is back; a lost connection is
- * never [FAILED] (mytop-project/tracker#577).
- */
-enum class JobState { RUNNING, WAITING_FOR_NETWORK, WAITING_TO_RETRY, HELD, PAUSED, DONE, FAILED }
+// The state and numbers of a job are the shared model (mytop-downloads, vendor/mytop-downloads, mytop-project/tracker#960
+// step 1.7); these keep the names every caller here already uses.
+typealias JobState = dev.droidtop.shared.downloads.JobState
+typealias WaitReason = dev.droidtop.shared.downloads.WaitReason
+typealias JobWait = dev.droidtop.shared.downloads.JobWait
+typealias JobNumbers = dev.droidtop.shared.downloads.JobNumbers
 
-/** Why a running job is not moving right now, set and cleared by the job ([JobHandle.waiting]). */
-enum class WaitReason { NETWORK, RETRY }
-
-/** A running job's wait: why, and for a retry when it tries again (epoch ms, null when not known). */
-data class JobWait(val reason: WaitReason, val untilMs: Long? = null)
-
-/** A job's numbers, each -1 when the job does not know it. Bytes for a transfer, items for work counted in things. */
-data class JobNumbers(
-    val bytesDone: Long = -1,
-    val bytesTotal: Long = -1,
-    val downloadBps: Long = -1,
-    val uploadBps: Long = -1,
-    val itemsDone: Int = -1,
-    val itemsTotal: Int = -1,
-)
-
-/**
- * How far a job is, 0 to 100, for every bar, ring, widget and notification that draws it: the percent it reported,
- * else its bytes against a known total, else its items done of its items; -1 when none of these is known (Droidtop/
- * tracker#877: a download that sent only its bytes stayed a spinner and a line for its whole life). Pure.
- */
-fun jobPercent(percent: Int, numbers: JobNumbers?): Int = when {
-    percent >= 0 -> percent.coerceAtMost(100)
-    numbers == null -> -1
-    numbers.bytesTotal > 0 && numbers.bytesDone >= 0 -> (numbers.bytesDone * 100 / numbers.bytesTotal).toInt().coerceIn(0, 100)
-    numbers.itemsTotal > 0 && numbers.itemsDone >= 0 -> (numbers.itemsDone * 100 / numbers.itemsTotal).coerceIn(0, 100)
-    else -> -1
-}
+/** How far a job is, 0 to 100, or -1 when unknown; the rule is the shared one. */
+fun jobPercent(percent: Int, numbers: JobNumbers?): Int = dev.droidtop.shared.downloads.jobPercent(percent, numbers)
 
 /** What "Open" on a job or a line of its report goes to. */
 sealed interface OpenTarget {
