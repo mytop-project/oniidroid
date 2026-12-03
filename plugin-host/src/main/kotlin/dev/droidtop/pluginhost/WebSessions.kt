@@ -161,6 +161,8 @@ data class WebSessionResult(
      * Open view before anything was taken: the view closed there, and the caller asks the host's resolvers for it.
      */
     val handoff: String? = null,
+    /** The download page explicitly showed an expired link before any file was captured. */
+    val expired: Boolean = false,
 )
 
 /** A download a page started in the web view, as the web view reported it. */
