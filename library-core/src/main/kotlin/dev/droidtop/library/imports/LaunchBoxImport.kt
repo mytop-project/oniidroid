@@ -43,17 +43,23 @@ object LaunchBoxImport {
         return PlaySession(key, end - durationMs, end)
     }
 
-    private val GAME_BOUNDARY = Regex("</?Game>")
+    private const val CDATA = """<!\[CDATA\[.*?]]>"""
+    private val COMMENT_OR_CDATA = Regex("<!--.*?-->|$CDATA", RegexOption.DOT_MATCHES_ALL)
+    private val GAME_BOUNDARY = Regex("$CDATA|</?Game>", RegexOption.DOT_MATCHES_ALL)
 
     private fun gameBodies(xml: String): Sequence<String> = sequence {
         var start: Int? = null
-        for (boundary in GAME_BOUNDARY.findAll(xml)) {
+        val document = COMMENT_OR_CDATA.replace(xml) { token ->
+            if (token.value.startsWith("<!--")) "" else token.value
+        }
+        for (boundary in GAME_BOUNDARY.findAll(document)) {
+            if (boundary.value.startsWith("<![CDATA[")) continue
             if (boundary.value == "<Game>") {
                 // A new row after a missing closing tag must not inherit the broken row's fields.
                 start = boundary.range.last + 1
             } else {
                 val bodyStart = start
-                if (bodyStart != null) yield(xml.substring(bodyStart, boundary.range.first))
+                if (bodyStart != null) yield(document.substring(bodyStart, boundary.range.first))
                 start = null
             }
         }

@@ -137,4 +137,22 @@ class LaunchBoxImportTest {
             ImportPathIndex(listOf("/library/Roms/Café.chd")).find(game.matchPath),
         )
     }
+
+    @Test
+    fun `comments and CDATA cannot contribute game record boundaries`() {
+        val games = LaunchBoxImport.parse(
+            """
+            <LaunchBox>
+              <!-- <Game><ApplicationPath>Comment.chd</ApplicationPath></Game> -->
+              <Game>
+                <!-- <ApplicationPath>Old.chd</ApplicationPath> -->
+                <Notes><![CDATA[Example: <Game></Game>]]></Notes>
+                <ApplicationPath>Current.chd</ApplicationPath>
+              </Game>
+            </LaunchBox>
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf("Current.chd"), games.map { it.path })
+    }
 }
