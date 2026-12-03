@@ -30,13 +30,13 @@ import kotlinx.coroutines.sync.withPermit
 internal object BrowserBodyOffers {
     const val TOKEN = "X-Droidtop-Browser-Body-Token"
     const val REQUIRED = "X-Droidtop-Browser-Body-Required"
-    const val RESTART_REQUIRED = "This browser download cannot resume after a restart; open the page and start it again"
+    const val RESTART_REQUIRED = "This browser download stopped when Droidtop restarted. Open the page and start the download again."
     private const val OFFER_LIFETIME_MS = 60_000L
     private const val PROGRESS_INTERVAL_MS = 250L
     private const val CANCEL_LEASE_TIMEOUT_MS = 5_000L
     private const val RENEWAL_RETRY_MS = 30_000L
     private const val MIN_RENEWABLE_LEASE_MS = 60_000L
-    private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
+    private const val OFFER_EXPIRED = "This browser download expired. Open the page and start the download again."
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
         val claimed = AtomicBoolean()
