@@ -1177,6 +1177,14 @@ object DownloadJobs {
         val fetchOrder = parts.indices.let { indices ->
             if (parts.first()[ARG_LIVE_FIRST] == "1") indices.sortedBy { !isBrowserPart(parts[it]) } else indices.toList()
         }
+        // A legacy checkpoint may list HTTP files before the browser part.
+        // Fail before fetching any of them if the live body cannot be recovered.
+        if (fetchOrder.withIndex().any { (index, partIndex) ->
+                val part = parts[partIndex]
+                isBrowserPart(part) && (index >= done || !files[partIndex].isFile) &&
+                    part[ARG_SECRET_REF]?.let(secretHeaders::get)?.containsKey(BrowserBodyOffers.TOKEN) != true
+            }
+        ) error(BrowserBodyOffers.RESTART_REQUIRED)
         for ((index, partIndex) in fetchOrder.withIndex()) {
             val part = parts[partIndex]
             val file = files[partIndex]
