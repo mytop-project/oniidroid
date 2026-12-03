@@ -1,10 +1,24 @@
 #!/bin/sh
 set -eu
 
-if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
-    printf '%s\n' 'Mytop needs a Linux user login with XDG_RUNTIME_DIR set.' >&2
-    exit 1
-fi
+case "${1:-}" in
+    --native-plasma) preview_name='Lavender (Preview)' ;;
+    --native-lilac) preview_name='Lilac (Preview)' ;;
+    *) preview_name='Mytop' ;;
+esac
+
+case "${XDG_RUNTIME_DIR:-}" in
+    /*)
+        if [ ! -d "$XDG_RUNTIME_DIR" ] || [ ! -O "$XDG_RUNTIME_DIR" ]; then
+            printf '%s needs a local login with a runtime directory owned by your user.\n' "$preview_name" >&2
+            exit 1
+        fi
+        ;;
+    *)
+        printf '%s needs an absolute XDG_RUNTIME_DIR from the Linux login session.\n' "$preview_name" >&2
+        exit 1
+        ;;
+esac
 
 run_session() {
     if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
@@ -29,6 +43,48 @@ supports_windowcast() {
     "$1" --help 2>/dev/null | grep -Fq -- 'droidtop-agent share-granted-window --listen'
 }
 
+use_plasma_keyboard_layout() {
+    # Explicit XKB layout or variant settings take precedence as a pair.
+    if [ "${XKB_DEFAULT_LAYOUT+x}" = x ] || [ "${XKB_DEFAULT_VARIANT+x}" = x ]; then
+        return 0
+    fi
+    command -v kreadconfig6 >/dev/null 2>&1 || return 0
+    # Older Plasma records an explicit Use switch. Newer layouts omit it.
+    kreadconfig6 --file kxkbrc --group Layout --key Use --type bool --default true || return 0
+    layout=$(kreadconfig6 --file kxkbrc --group Layout --key LayoutList) || return 0
+    variant=$(kreadconfig6 --file kxkbrc --group Layout --key VariantList) || return 0
+    case "$layout" in
+        ''|*[!a-zA-Z0-9_,+-]*) return 0 ;;
+    esac
+    case "$variant" in
+        '\0') variant= ;;
+        *[!a-zA-Z0-9_,+-]*) return 0 ;;
+    esac
+    export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant"
+    if [ "${XKB_DEFAULT_OPTIONS+x}" != x ]; then
+        options=$(kreadconfig6 --file kxkbrc --group Layout --key Options) || return 0
+        case "$options" in
+            ''|*[!a-zA-Z0-9_:,+-]*) ;;
+            *) export XKB_DEFAULT_OPTIONS="$options" ;;
+        esac
+    fi
+}
+
+has_plasma_mobile_shell() (
+    IFS=:
+    set -f
+    for root in "${XDG_DATA_HOME:-${HOME:+$HOME/.local/share}}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        case "$root" in
+            /*)
+                if [ -r "$root/plasma/shells/org.kde.plasma.mobileshell/metadata.json" ]; then
+                    exit 0
+                fi
+                ;;
+        esac
+    done
+    exit 1
+)
+
 require_native_shortcut_executable() {
     case "$2" in
         /*)
@@ -49,13 +105,24 @@ case "${1:-}" in
         fi
         run_session startlxqtwayland
         ;;
-    --native|--native-lxqt|--native-plasma)
+    --native|--native-lxqt|--native-plasma|--native-lilac)
         # The user manager may publish an empty DISPLAY for a session with
         # no XWayland. Empty values must not turn a greeter login into a nested one.
         [ -n "${WAYLAND_DISPLAY:-}" ] || unset WAYLAND_DISPLAY
         [ -n "${WAYLAND_SOCKET:-}" ] || unset WAYLAND_SOCKET
         [ -n "${DISPLAY:-}" ] || unset DISPLAY
         desktop_mode=$1
+        if [ "$desktop_mode" = --native-lilac ]; then
+            if ! has_plasma_mobile_shell; then
+                printf '%s\n' 'Install Plasma Mobile to launch Lilac (Preview).' >&2
+                exit 1
+            fi
+            export MYTOP_PLASMA_SHELL_PLUGIN=org.kde.plasma.mobileshell
+            desktop_mode=--native-plasma
+        elif [ "$desktop_mode" = --native-plasma ]; then
+            export MYTOP_PLASMA_SHELL_PLUGIN=org.kde.plasma.desktop
+        fi
+        if [ "$desktop_mode" = --native-plasma ]; then use_plasma_keyboard_layout; fi
         private_plasma_bus=false
         plasma_session_flag=--desktop-session
         direct_backend=false
@@ -86,12 +153,12 @@ case "${1:-}" in
         fi
         if [ "$desktop_mode" = --native-plasma ]; then
             if ! plasma_shell=$(command -v plasmashell); then
-                printf '%s\n' 'Install Plasma Workspace to use the Mytop Plasma preview.' >&2
+                printf 'Install Plasma Workspace to launch %s.\n' "$preview_name" >&2
                 exit 1
             fi
             desktop_session="@MYTOP_SESSION_DATADIR@/mytop-plasma-shell"
             if [ ! -x "$desktop_session" ]; then
-                printf '%s\n' 'Reinstall the Mytop session package to launch Plasma.' >&2
+                printf 'Reinstall the Mytop session package to launch %s.\n' "$preview_name" >&2
                 exit 1
             fi
             export MYTOP_PLASMA_EXEC="$plasma_shell"
@@ -139,7 +206,12 @@ case "${1:-}" in
         elif [ "$desktop_mode" = --native-lxqt ] && terminal=$(command -v qterminal); then
             :
         elif ! terminal=$(command -v foot); then
-            printf '%s\n' 'Install Foot or, for the LXQt preview, QTerminal.' >&2
+            case "$desktop_mode" in
+                --native-plasma) message="Install Konsole or Foot to launch $preview_name." ;;
+                --native-lxqt) message='Install QTerminal or Foot to launch the LXQt preview.' ;;
+                *) message='Install Foot to launch the native Mytop session.' ;;
+            esac
+            printf '%s\n' "$message" >&2
             exit 1
         fi
         export XDG_CURRENT_DESKTOP=Mytop
@@ -147,7 +219,6 @@ case "${1:-}" in
         export XDG_SESSION_TYPE=wayland
         locker=$(command -v swaylock)
         if [ "$desktop_mode" = --native-plasma ] &&
-            [ "${MYTOP_PLASMA_SHELL_PLUGIN:-org.kde.plasma.desktop}" = org.kde.plasma.desktop ] &&
             [ -x "@MYTOP_SESSION_DATADIR@/mytop-plasma-lock" ]; then
             locker="@MYTOP_SESSION_DATADIR@/mytop-plasma-lock"
         fi
@@ -167,8 +238,8 @@ case "${1:-}" in
             0) ;;
             1)
                 if [ "$desktop_mode" != --native-plasma ] || ! "$direct_backend" ||
-                    [ -n "${WAYLAND_DISPLAY+x}${WAYLAND_SOCKET+x}${DISPLAY+x}" ]; then
-                    printf '%s\n' 'Lock before sleep requires a direct Lavender (Preview) login from the display manager or a Linux TTY.' >&2
+                    [ -n "${WAYLAND_DISPLAY:-}${WAYLAND_SOCKET:-}${DISPLAY:-}" ]; then
+                    printf 'Lock before sleep requires a direct %s login from the display manager or a Linux TTY.\n' "$preview_name" >&2
                     exit 1
                 fi
                 if ! printf '%s\n' "$compositor_help" | grep -Fq -- '--direct-logind on'; then
@@ -182,17 +253,34 @@ case "${1:-}" in
                 exit 1
                 ;;
         esac
-        if [ "${MYTOP_NATIVE_XWAYLAND:-}" = 1 ]; then
-            if ! printf '%s\n' "$compositor_help" | grep -Fq -- '--xwayland on'; then
-                printf '%s\n' 'Install a mytop-compositor build with XWayland support to enable native X11 apps.' >&2
+        case "${MYTOP_NATIVE_XWAYLAND:-auto}" in
+            1)
+                if ! command -v Xwayland >/dev/null 2>&1; then
+                    printf 'Install XWayland before starting %s with native X11 support required.\n' "$preview_name" >&2
+                    exit 1
+                fi
+                if ! printf '%s\n' "$compositor_help" | grep -Fq -- '--xwayland on'; then
+                    printf '%s\n' 'Install a mytop-compositor build with XWayland support to enable native X11 apps.' >&2
+                    exit 1
+                fi
+                set -- "$@" --xwayland on
+                ;;
+            auto)
+                if [ "$desktop_mode" = --native-plasma ] && ! "$private_plasma_bus"; then
+                    if command -v Xwayland >/dev/null 2>&1 &&
+                        printf '%s\n' "$compositor_help" | grep -Fq -- '--xwayland auto'; then
+                        set -- "$@" --xwayland auto
+                    else
+                        printf '%s is starting without XWayland. X11 applications will be unavailable.\n' "$preview_name" >&2
+                    fi
+                fi
+                ;;
+            0) ;;
+            *)
+                printf '%s\n' 'Set MYTOP_NATIVE_XWAYLAND to auto, 0, or 1.' >&2
                 exit 1
-            fi
-            set -- "$@" --xwayland on
-        elif [ -z "${MYTOP_NATIVE_XWAYLAND:-}" ] && [ "$desktop_mode" = --native-plasma ] &&
-            ! "$private_plasma_bus" && command -v Xwayland >/dev/null 2>&1 &&
-            printf '%s\n' "$compositor_help" | grep -Fq -- '--xwayland auto'; then
-            set -- "$@" --xwayland auto
-        fi
+                ;;
+        esac
         idle_lock=${MYTOP_NATIVE_IDLE_LOCK_SECONDS:-0}
         if [ "$idle_lock" != 0 ]; then
             if printf '%s\n' "$compositor_help" | grep -Fq -- '[--idle-lock SECONDS]'; then
@@ -208,9 +296,12 @@ case "${1:-}" in
         fi
 
         if [ "$desktop_mode" = --native-plasma ] &&
-            printf '%s\n' "$compositor_help" | grep -Fq -- '--runner PATH' &&
-            runner=$(command -v krunner); then
-            set -- "$@" --runner "$runner"
+            printf '%s\n' "$compositor_help" | grep -Fq -- '--runner PATH'; then
+            if runner=$(command -v krunner) || runner=$(command -v fuzzel); then
+                set -- "$@" --runner "$runner"
+            else
+                printf 'Install KRunner or Fuzzel to use Alt+Space and Alt+F2 in %s.\n' "$preview_name" >&2
+            fi
         fi
 
         if [ "$desktop_mode" = --native-plasma ] &&
@@ -227,7 +318,14 @@ case "${1:-}" in
         elif [ "$desktop_mode" = --native-plasma ] && [ "$plasma_session_flag" = --private-desktop-session ] &&
             [ "${MYTOP_PLASMA_SHELL_PLUGIN:-org.kde.plasma.desktop}" = org.kde.plasma.desktop ] &&
             [ -x "@MYTOP_SESSION_DATADIR@/mytop-plasma-launcher" ]; then
-            set -- "$@" --launcher "@MYTOP_SESSION_DATADIR@/mytop-plasma-launcher"
+            launcher_flag=--launcher
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '--launcher-output PATH'; then
+                launcher_flag=--launcher-output
+            fi
+            set -- "$@" "$launcher_flag" "@MYTOP_SESSION_DATADIR@/mytop-plasma-launcher"
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '--super-launcher-shortcut on'; then
+                set -- "$@" --super-launcher-shortcut on
+            fi
         elif launcher=$(command -v fuzzel); then
             set -- "$@" --launcher "$launcher"
         elif [ "$desktop_mode" = --native ]; then
@@ -252,7 +350,44 @@ case "${1:-}" in
                 printf '%s\n' 'Update mytop-compositor to use MYTOP_NATIVE_TOUCH_OUTPUT.' >&2
             fi
         fi
-        if [ -n "${MYTOP_NATIVE_CAPTURE_CLIENT:-}${MYTOP_WINDOWCAST_LISTEN:-}${MYTOP_WINDOWCAST_STATE:-}" ]; then
+        capture_list=${config_root:+$config_root/mytop/windowcast-launchers}
+        if [ -z "${MYTOP_NATIVE_CAPTURE_CLIENT:-}" ] && [ -n "$capture_list" ] && [ -f "$capture_list" ]; then
+            if ! printf '%s\n' "$compositor_help" | grep -Fq -- '[--capture-client PATH]...'; then
+                printf '%s\n' 'Update Carabiner to use the windowcast-launchers file. Starting without window sharing.' >&2
+            elif [ -r "$capture_list" ] && [ -O "$capture_list" ]; then
+                capture_paths=
+                capture_count=0
+                newline='
+'
+                while IFS= read -r path || [ -n "$path" ]; do
+                    case "$path" in
+                        ''|\#*) continue ;;
+                        /*) ;;
+                        *) capture_count=0; break ;;
+                    esac
+                    case "$newline$capture_paths" in
+                        *"$newline$path$newline"*) capture_count=0; break ;;
+                    esac
+                    if [ "$capture_count" -ge 4 ] || [ ! -f "$path" ] || [ ! -x "$path" ]; then
+                        capture_count=0
+                        break
+                    fi
+                    capture_count=$((capture_count + 1))
+                    capture_paths=$capture_paths$path$newline
+                done < "$capture_list"
+                if [ "$capture_count" -gt 0 ]; then
+                    while IFS= read -r path; do
+                        if [ -n "$path" ]; then set -- "$@" --capture-client "$path"; fi
+                    done <<EOF
+$capture_paths
+EOF
+                else
+                    printf '%s\n' 'List one to four distinct absolute executable paths in windowcast-launchers. Starting without window sharing.' >&2
+                fi
+            else
+                printf '%s\n' 'Use a readable windowcast-launchers file owned by your user. Starting without window sharing.' >&2
+            fi
+        elif [ -n "${MYTOP_NATIVE_CAPTURE_CLIENT:-}${MYTOP_WINDOWCAST_LISTEN:-}${MYTOP_WINDOWCAST_STATE:-}" ]; then
             capture_client="@MYTOP_SESSION_DATADIR@/mytop-windowcast"
             if ! printf '%s\n' "$compositor_help" | grep -Fq -- '[--capture-client PATH]'; then
                 printf '%s\n' 'This Mytop compositor does not support window sharing. Starting the desktop without it.' >&2
@@ -281,6 +416,15 @@ case "${1:-}" in
                 if [ "${MYTOP_WINDOWCAST_STATE#/}" = "$MYTOP_WINDOWCAST_STATE" ] ||
                     [ ! -d "$MYTOP_WINDOWCAST_STATE" ] || [ ! -x "$MYTOP_WINDOWCAST_STATE" ]; then
                     printf '%s\n' 'Set MYTOP_WINDOWCAST_STATE to an absolute directory the desktop user can access. Starting without window sharing.' >&2
+                elif [ -n "${MYTOP_WINDOWCAST_AGENT:-}" ]; then
+                    if [ "${MYTOP_WINDOWCAST_AGENT#/}" != "$MYTOP_WINDOWCAST_AGENT" ] &&
+                        [ -f "$MYTOP_WINDOWCAST_AGENT" ] && [ -x "$MYTOP_WINDOWCAST_AGENT" ] &&
+                        supports_windowcast "$MYTOP_WINDOWCAST_AGENT"; then
+                        export MYTOP_WINDOWCAST_AGENT
+                        set -- "$@" --capture-client "$capture_client"
+                    else
+                        printf '%s\n' 'Set MYTOP_WINDOWCAST_AGENT to an absolute Droidtop Agent executable with window sharing support. Starting without window sharing.' >&2
+                    fi
                 elif [ -z "$agent$user_agent" ]; then
                     printf '%s\n' 'Install Droidtop Agent to enable window sharing.' >&2
                 elif [ -n "$agent" ] && supports_windowcast "$agent"; then
@@ -356,7 +500,8 @@ case "${1:-}" in
         elif [ "$desktop_mode" = --native-plasma ]; then
             export XDG_CURRENT_DESKTOP=Mytop-Plasma:Mytop:KDE
             screencast_backend=${MYTOP_NATIVE_SCREENCAST_BACKEND:-}
-            if [ -z "${MYTOP_NATIVE_SCREENCAST_BACKEND+x}" ]; then
+            if [ -z "${MYTOP_NATIVE_SCREENCAST_BACKEND+x}" ] &&
+                [ "$MYTOP_PLASMA_SHELL_PLUGIN" = org.kde.plasma.desktop ]; then
                 if [ -n "$config_root" ] && [ -f "$config_root/mytop/enable-screencast" ]; then
                     screencast_backend=/usr/libexec/mytop-screencast-backend
                 fi
@@ -384,8 +529,11 @@ case "${1:-}" in
                         --portal-capture-backend "$screencast_backend"
                 fi
             fi
+            if [ -x /usr/bin/mytop-view-compartment ] &&
+                printf '%s\n' "$compositor_help" | grep -Fq -- '--compartment-viewer PATH'; then
+                set -- "$@" --compartment-viewer /usr/bin/mytop-view-compartment
+            fi
             export XDG_SESSION_DESKTOP=mytop-native-plasma
-            export QT_QPA_PLATFORM=wayland
             export XDG_MENU_PREFIX=plasma-
             polkit_agent=/usr/libexec/kf6/polkit-kde-authentication-agent-1
             if ! "$private_plasma_bus" && [ -x "$polkit_agent" ] &&
@@ -395,6 +543,9 @@ case "${1:-}" in
             if [ "${MYTOP_PLASMA_SHELL_PLUGIN:-}" = org.kde.plasma.mobileshell ]; then
                 export PLASMA_PLATFORM="${PLASMA_PLATFORM:-phone:handset}"
                 export QT_QUICK_CONTROLS_MOBILE="${QT_QUICK_CONTROLS_MOBILE:-true}"
+            else
+                # A desktop preview can be launched from inside a mobile session.
+                unset PLASMA_PLATFORM QT_QUICK_CONTROLS_MOBILE
             fi
             if "$private_plasma_bus"; then
                 export MYTOP_PLASMA_PRIVATE_BUS=1
@@ -407,7 +558,11 @@ case "${1:-}" in
                 unset MYTOP_PLASMA_EXT_WORKSPACE MYTOP_PLASMA_WLR_TASKS
             fi
             set -- "$@" "$plasma_session_flag" "$desktop_session"
-            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--exit-shortcut on]'; then
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--confirm-exit PATH]'; then
+                if confirmation=$(command -v kdialog); then
+                    set -- "$@" --confirm-exit "$confirmation"
+                fi
+            elif printf '%s\n' "$compositor_help" | grep -Fq -- '[--exit-shortcut on]'; then
                 set -- "$@" --exit-shortcut on
             fi
         elif [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ] && panel=$(command -v waybar); then
@@ -430,6 +585,9 @@ case "${1:-}" in
             if activation_environment=$(command -v dbus-update-activation-environment) &&
                 printf '%s\n' "$compositor_help" | grep -Fq -- '[--activation-environment PATH]'; then
                 set -- "$@" --activation-environment "$activation_environment"
+            elif [ "$desktop_mode" = --native-plasma ]; then
+                printf '%s needs dbus-update-activation-environment and a current mytop-compositor. Select another session at the login screen.\n' "$preview_name" >&2
+                exit 1
             elif [ "$desktop_mode" = --native-lxqt ]; then
                 printf '%s\n' 'Install dbus-update-activation-environment and a current mytop-compositor to publish the display for desktop services.' >&2
             fi
@@ -445,7 +603,7 @@ case "${1:-}" in
         ;;
     '') ;;
     *)
-        printf '%s\n' 'Usage: mytop-session [--lxqt | --native | --native-lxqt | --native-plasma]' >&2
+        printf '%s\n' 'Usage: mytop-session [--lxqt | --native | --native-lxqt | --native-plasma | --native-lilac]' >&2
         exit 2
         ;;
 esac

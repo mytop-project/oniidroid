@@ -23,6 +23,10 @@ supports_bound_lifecycle() {
     printf '%s\n' "$1" | grep -Fq -- 'ID [--instance INSTANCE]'
 }
 
+supports_bound_vm_control() {
+    printf '%s\n' "$1" | grep -Fq -- 'Append --execution EXECUTION to VM pause, resume, or stop'
+}
+
 user_agent=
 case "${HOME:-}" in
     /*)
@@ -35,18 +39,23 @@ esac
 path_agent=$(command -v mytop-container-agent || :)
 agent=
 agent_help=
+agent_rank=-1
 for candidate in "$user_agent" "$path_agent"; do
     [ -n "$candidate" ] && [ "$candidate" != "$agent" ] || continue
     help=$("$candidate" --help 2>/dev/null) || continue
     printf '%s\n' "$help" | grep -Fq -- 'compartment-inspect' || continue
-    # Preserve the local preference when both clients support instance IDs.
-    if [ -z "$agent" ] || supports_bound_lifecycle "$help"; then
+    rank=0
+    if supports_bound_lifecycle "$help"; then
+        rank=1
+        if supports_bound_vm_control "$help"; then rank=2; fi
+    fi
+    # Prefer execution checks, using the per-user client when equally capable.
+    if [ "$rank" -gt "$agent_rank" ]; then
         agent=$candidate
         agent_help=$help
+        agent_rank=$rank
     fi
-    if supports_bound_lifecycle "$agent_help"; then
-        break
-    fi
+    if [ "$agent_rank" -eq 2 ]; then break; fi
 done
 if [ -z "$user_agent$path_agent" ]; then
     error 'Install the Mytop container agent and start its user service.'
@@ -58,9 +67,28 @@ console_available=false
 display_available=false
 capabilities_available=false
 bound_lifecycle=false
+bound_vm_control=false
 pause_available=false
 resume_available=false
 bulk_status_available=false
+live_viewer=false
+live_serial_viewer=false
+viewer_route=
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:Mytop-Plasma:*) viewer_route=--through-compositor ;;
+    *)
+        if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ] &&
+            [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.compartments" ]; then
+            viewer_route=--through-compositor
+        fi
+        ;;
+esac
+viewer=/usr/bin/mytop-view-compartment
+if [ -x "$viewer" ] &&
+    printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-capabilities [SOCKET] ID INSTANCE [--execution EXECUTION]'; then
+    if "$viewer" --available ${viewer_route:+"$viewer_route"} 2>/dev/null; then live_viewer=true; fi
+    if "$viewer" --serial --available ${viewer_route:+"$viewer_route"} 2>/dev/null; then live_serial_viewer=true; fi
+fi
 if printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-statuses [SOCKET]'; then
     bulk_status_available=true
 fi
@@ -75,6 +103,9 @@ if printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-capabilities [SOCKET] 
 fi
 if supports_bound_lifecycle "$agent_help"; then
     bound_lifecycle=true
+fi
+if supports_bound_vm_control "$agent_help"; then
+    bound_vm_control=true
 fi
 if printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-pause [SOCKET] ID --instance INSTANCE'; then
     pause_available=true
@@ -98,6 +129,14 @@ enrollment_available=false
 if printf '%s\n' "$agent_help" | grep -Fq -- 'enroll ID NAME BACKEND INSTANCE'; then
     enrollment_available=true
 fi
+enrollment_policy_available=false
+if printf '%s\n' "$agent_help" | grep -Fq -- 'enroll ID NAME BACKEND INSTANCE [--require GUARANTEE]'; then
+    enrollment_policy_available=true
+fi
+edit_policy_available=false
+if printf '%s\n' "$agent_help" | grep -Fq -- 'set-requirements ID BACKEND INSTANCE --add GUARANTEE'; then
+    edit_policy_available=true
+fi
 unenrollment_available=false
 if printf '%s\n' "$agent_help" | grep -Fq -- 'unenroll ID BACKEND INSTANCE'; then
     unenrollment_available=true
@@ -111,13 +150,24 @@ select_runtime() (
     title=$1
     backend=$2
     manual_prompt=$3
+    case "$backend" in
+        ROOTLESS_PODMAN)
+            provider='Rootless Podman'
+            id_pattern='^[a-f0-9]{64}$'
+            ;;
+        LIBVIRT_QEMU_SESSION)
+            provider='Libvirt QEMU user session (qemu:///session)'
+            id_pattern='^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+            ;;
+        *) exit 1 ;;
+    esac
     choices=
     if "$discovery_available" &&
         reply=$("$agent" discover "$backend" 2>/dev/null) &&
-        choices=$(printf '%s\n' "$reply" | jq -ecs --arg backend "$backend" '
+        choices=$(printf '%s\n' "$reply" | jq -ecs --arg backend "$backend" --arg pattern "$id_pattern" '
             select(length == 1) | .[0] | objects | select(.backend == $backend and (.workloads | type == "array")) |
             .workloads | map(select(.enrolledCompartmentId == null and
-                (.instanceId | type == "string" and test("^[a-z0-9-]{1,128}$")) and (.name | type == "string")) |
+                (.instanceId | type == "string" and test($pattern)) and (.name | type == "string")) |
                 {id: .instanceId, name: (.name | gsub("[[:cntrl:]<>]"; " ") | .[0:128])}) |
             unique_by(.id) | sort_by(.name | ascii_downcase)
         ' 2>/dev/null) && [ "$choices" != '[]' ]; then
@@ -141,19 +191,15 @@ ROWS
         if [ "$choices" = '[]' ]; then
             manual_prompt="No unenrolled workloads were found in the available results. $manual_prompt"
         else
-            manual_prompt="Could not list the available workloads. $manual_prompt"
+            manual_prompt="Could not list workloads from $provider. Check that it is available, or enter the ID manually. $manual_prompt"
         fi
     fi
     entered=
     while :; do
         entered=$(kdialog --title "$title" --inputbox "$manual_prompt" "$entered") || exit 1
-        if selection=$(jq -cen --arg id "$entered" --arg backend "$backend" '
+        if selection=$(jq -cen --arg id "$entered" --arg pattern "$id_pattern" '
             ($id | gsub("^\\s+|\\s+$"; "") | ascii_downcase) as $canonical |
-            if $backend == "ROOTLESS_PODMAN" then
-                select($canonical | test("^[a-f0-9]{64}$"))
-            else
-                select($canonical | test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$"))
-            end | {id: $canonical, name: ""}
+            select($canonical | test($pattern)) | {id: $canonical, name: ""}
         '); then
             printf '%s\n' "$selection"
             break
@@ -184,8 +230,63 @@ enroll_workload() (
         kdialog --title "$title" --error 'Use up to 64 lowercase letters, digits and hyphens. Start with a letter.' || :
     done
     name=$(kdialog --title "$title" --inputbox 'Choose the name shown in Mytop Containers.' "${suggested_name:-$id}") || exit 0
+    requirement=
+    set -- enroll "$id" "$name" "$backend" "$instance"
+    if "$enrollment_policy_available" && [ "$backend" = LIBVIRT_QEMU_SESSION ]; then
+        policy=$(kdialog --title "$title" --menu 'Choose what the VM must provide before it can start.' \
+            separate 'Require a separate kernel' default 'No additional requirement') || exit 0
+        case "$policy" in
+            separate)
+                requirement=SEPARATE_KERNEL
+                set -- "$@" --require "$requirement"
+                ;;
+            default) ;;
+            *) exit 0 ;;
+        esac
+    fi
     kdialog --title "$title" --yesno 'Add this workload to your local inventory? The user service may use a different file if it has a path override.' || exit 0
-    update_inventory "$title" 'Workload enrolled.' "$id" "$instance" enroll "$id" "$name" "$backend" "$instance"
+    update_inventory "$title" 'Workload enrolled.' "$id" "$instance" "$requirement" "$@"
+)
+
+edit_vm_policy() (
+    id=$1
+    label=$2
+    instance=$3
+    title="Isolation requirement — $label"
+    rule=$(kdialog --title "$title" --menu 'Choose a requirement to view or change.' \
+        SEPARATE_KERNEL 'Separate kernel' MEDIATED_FILES 'Mediated file sharing') || exit 0
+    case "$rule" in
+        SEPARATE_KERNEL) rule_label='a separate kernel' ;;
+        MEDIATED_FILES) rule_label='verified file mediation' ;;
+        *) exit 0 ;;
+    esac
+    if ! report=$("$agent" compartment-capabilities "$id" "$instance") ||
+        ! current=$(printf '%s\n' "$report" | jq -ers --arg id "$id" --arg instance "$instance" --arg rule "$rule" '
+            select(length == 1) | .[0] | objects |
+            select(.type == "report" and .compartmentId == $id and
+                .capabilities.runtime.backend == "LIBVIRT_QEMU_SESSION" and
+                .capabilities.runtime.instanceId == $instance) |
+            .requiredGuarantees | arrays |
+            if index($rule) != null then "required" else "optional" end
+        ' 2>/dev/null); then
+        kdialog --title "$title" --error 'Could not confirm the VM’s current isolation rule. Refresh the workload list and retry.' || :
+        exit 0
+    fi
+    if [ "$current" = required ]; then
+        policy=remove
+        expected="!$rule"
+        prompt="This VM currently requires $rule_label. Clear that requirement for future starts and resumes?"
+    else
+        policy=add
+        expected=$rule
+        prompt="Require $rule_label for future starts and resumes?"
+        if [ "$rule" = MEDIATED_FILES ]; then
+            prompt="$prompt The daemon will refuse to start or resume the VM until it can verify file mediation."
+        fi
+    fi
+    kdialog --title "$title" --yesno "$prompt" || exit 0
+    update_inventory "$title" 'Isolation requirement saved.' "$id" "$instance" "$expected" \
+        set-requirements "$id" LIBVIRT_QEMU_SESSION "$instance" "--$policy" "$rule"
 )
 
 update_inventory() (
@@ -193,7 +294,8 @@ update_inventory() (
     success_message=$2
     id=$3
     instance=$4
-    shift 4
+    requirement=$5
+    shift 5
     edit=$1
     error_file=$(mktemp) || error 'Could not prepare the inventory change.'
     trap 'rm -f -- "$error_file"' EXIT
@@ -203,8 +305,12 @@ update_inventory() (
             select(.compartmentId == $id and .instanceId == $instance and .restartRequired == true)
         ' >/dev/null 2>&1; then
             if "$inventory_reload_available"; then
-                if kdialog --title "$title" --yesno "$success_message Reload the user service inventory now?"; then
-                    reload_service_inventory "$title" "$edit" "$id" "$instance" || :
+                if [ "$edit" = set-requirements ]; then
+                    if reload_service_inventory "$title" "$edit" "$id" "$instance" "$requirement"; then
+                        kdialog --title "$title" --msgbox 'Isolation requirement updated for future starts and resumes.' || :
+                    fi
+                elif kdialog --title "$title" --yesno "$success_message Reload the user service inventory now?"; then
+                    reload_service_inventory "$title" "$edit" "$id" "$instance" "$requirement" || :
                 fi
             elif command -v systemctl >/dev/null 2>&1; then
                 if kdialog --title "$title" --yesno "$success_message Restart the user service now to load the updated inventory?"; then
@@ -231,25 +337,36 @@ reload_service_inventory() (
     edit=${2:-}
     id=${3:-}
     instance=${4:-}
+    requirement=${5:-}
     if ! response=$("$agent" reload-inventory 2>/dev/null); then
-        message='Could not reload the user service inventory. Its previous inventory remains available if the service rejected the reload.'
+        case "$edit" in
+            set-requirements) message='The rule was saved. Choose Reload service inventory before starting or resuming this VM.' ;;
+            enroll|unenroll) message='The change was saved on disk. Choose Reload service inventory to apply it.' ;;
+            *) message='Could not reload the user service inventory.' ;;
+        esac
         if reason=$(reply_reason "$response"); then
             message=$(printf '%s\n\n%s' "$message" "$reason")
         fi
         kdialog --title "$title" --error "$message" || :
         exit 1
     fi
-    if ! printf '%s\n' "$response" | jq -es --arg edit "$edit" --arg id "$id" --arg instance "$instance" '
+    if ! printf '%s\n' "$response" | jq -es --arg edit "$edit" --arg id "$id" --arg instance "$instance" --arg requirement "$requirement" '
         select(length == 1) | .[0] | objects | select(.type == "reloaded") |
         .compartments | arrays |
-        if $edit == "enroll" then any(.[]; .id == $id and .runtime.instanceId == $instance)
+        if $edit == "enroll" or $edit == "set-requirements" then
+            any(.[]; .id == $id and .runtime.instanceId == $instance and
+                ((.requiredGuarantees // []) as $rules |
+                    if $requirement == "" then true
+                    elif ($requirement | startswith("!")) then ($rules | index($requirement[1:]) == null)
+                    else ($rules | index($requirement) != null) end))
         elif $edit == "unenroll" then all(.[]; .id != $id or .runtime.instanceId != $instance)
         else true end
     ' >/dev/null 2>&1; then
         message='The service did not confirm the inventory reload.'
-        if [ -n "$edit" ]; then
-            message='The service inventory did not confirm the change. Check whether the desktop and service use the same inventory path.'
-        fi
+        case "$edit" in
+            set-requirements) message='The rule was saved, but the service did not confirm it. Check the service inventory path and reload before starting or resuming this VM.' ;;
+            enroll|unenroll) message='The service inventory did not confirm the change. Check whether the desktop and service use the same inventory path.' ;;
+        esac
         kdialog --title "$title" --error "$message" || :
         exit 1
     fi
@@ -292,7 +409,15 @@ recover_inventory() {
         start|restart)
             if ! systemctl --user "$choice" mytop-container-agent.service; then
                 kdialog --title 'Mytop Containers' --error "Could not $choice mytop-container-agent.service. Check that the agent package is installed and review its user service log." || :
+                return 0
             fi
+            # Type=exec confirms the launcher started, before Java binds the socket.
+            for delay in 0 1 1; do
+                [ "$delay" = 0 ] || sleep "$delay"
+                if "$agent" compartments >/dev/null 2>&1; then
+                    return 0
+                fi
+            done
             return 0
             ;;
         check)
@@ -340,36 +465,63 @@ confirmed_reply() {
 request_lifecycle() {
     if [ "$1" = inspect ] && ! "$bound_lifecycle"; then
         "$agent" compartment-inspect "$2"
+    elif [ -n "${4:-}" ]; then
+        "$agent" "compartment-$1" "$2" --instance "$3" --execution "$4"
     else
         "$agent" "compartment-$1" "$2" --instance "$3"
     fi
 }
 
 show_capabilities() (
+    id=$1
     title="Isolation details — $2"
-    if reply=$("$agent" compartment-capabilities "$1" "$4"); then
-        if ! report=$(printf '%s\n' "$reply" | jq -ers --arg id "$1" --arg backend "$3" --arg instance "$4" '
+    backend=$3
+    instance=$4
+    selected_execution=${5:-}
+    execution=
+    set -- compartment-capabilities "$id" "$instance"
+    if [ -n "$selected_execution" ] && printf '%s\n' "$agent_help" |
+        grep -Fq -- 'compartment-capabilities [SOCKET] ID INSTANCE [--execution EXECUTION]'; then
+        execution=$selected_execution
+        set -- "$@" --execution "$execution"
+    fi
+    if reply=$("$agent" "$@"); then
+        if ! report=$(printf '%s\n' "$reply" | jq -ers --arg id "$id" --arg backend "$backend" \
+            --arg instance "$instance" --arg execution "$execution" '
             def names($empty):
                 arrays | select(all(.[]; type == "string" and test("^[A-Z][A-Z0-9_]{0,63}$"))) |
                 map(if . == "HOST_FILESYSTEM_PASSTHROUGH" then
                         "direct host filesystem access"
+                    elif . == "EXTERNAL_FILESYSTEM_SERVICE" then
+                        "filesystem access supplied by an external service"
+                    elif . == "MEDIATED_FILES" then
+                        "verified file mediation"
                     else ascii_downcase | gsub("_"; " ") end) |
                 if length == 0 then $empty else join(", ") end;
             select(length == 1) | .[0] | objects |
             select(.type == "report" and .compartmentId == $id and
-                .capabilities.runtime.backend == $backend and .capabilities.runtime.instanceId == $instance) |
+                .capabilities.runtime.backend == $backend and .capabilities.runtime.instanceId == $instance and
+                ($execution == "" or .executionId == $execution)) |
             "Required guarantees: \(.requiredGuarantees | names("None configured"))\n" +
             "Verified guarantees: \(.capabilities.effectiveGuarantees | names("None verified"))\n" +
             (if has("plannedGuarantees") then
-                "Expected on startup: \(.plannedGuarantees | names("None verified"))\n"
+                "Planned guarantees at startup: \(.plannedGuarantees | names("None verified"))\n"
              else "" end) +
-            "Known remaining authority: \(.capabilities.residualAuthority | names("None reported"))\n" +
+            (if .runtimeUnavailableReason == null and has("plannedGuarantees") and
+                (.runtimeState as $state |
+                    (if $backend == "LIBVIRT_QEMU_SESSION" then ["shutoff", "crashed"]
+                     elif $backend == "ROOTLESS_PODMAN" then ["stopped", "exited", "created", "configured", "initialized"]
+                     else [] end) | index($state) != null) then
+                "Required guarantees missing from the startup plan: \((.requiredGuarantees - .plannedGuarantees) | names("None"))\n"
+             else "" end) +
+            "Known remaining access: \(.capabilities.residualAuthority | names("None reported"))\n" +
             (if has("plannedResidualAuthority") and (.plannedResidualAuthority | length) > 0 then
                 "Known startup access: \(.plannedResidualAuthority | names("None reported"))\n"
              else "" end) +
             "Requirements unmet now: \(.unmetGuarantees | names("None"))" +
-            (if .runtimeUnavailableReason != null then
-                "\n\nThe service could not verify the workload state."
+            (if (.runtimeUnavailableReason | type) == "string" then
+                "\n\nThe service could not verify the workload state.\n" +
+                (.runtimeUnavailableReason | gsub("[[:cntrl:]<>]"; " ") | .[0:512])
              else "" end)
         ' 2>/dev/null); then
             kdialog --title "$title" --error 'The service did not confirm the isolation details for this workload. Reload the list before retrying.' || :
@@ -382,24 +534,35 @@ show_capabilities() (
     fi
 )
 
+supports_bound_preview() {
+    printf '%s\n' "$agent_help" | grep -Fq -- "compartment-$1 [SOCKET] ID UUID [--execution EXECUTION]"
+}
+
+selected_vm_execution() (
+    id=$1
+    instance=$2
+    expected_state=$3
+    report=$("$agent" compartment-capabilities "$id" "$instance" 2>/dev/null) || exit 1
+    printf '%s\n' "$report" | jq -ers --arg id "$id" --arg instance "$instance" --arg state "$expected_state" '
+        select(length == 1) | .[0] | objects |
+        select(.type == "report" and .compartmentId == $id and
+            .capabilities.runtime.backend == "LIBVIRT_QEMU_SESSION" and
+            .capabilities.runtime.instanceId == $instance and
+            .runtimeState == $state and .runtimeUnavailableReason == null) |
+        .executionId | strings | select(test("^[0-9a-f]{64}$"))
+    ' 2>/dev/null
+)
+
 request_vm_preview() (
     mode=$1
     id=$2
     instance=$3
+    execution=$4
     verb="compartment-$mode"
-    if ! printf '%s\n' "$agent_help" | grep -Fq -- "$verb [SOCKET] ID UUID [--execution EXECUTION]"; then
+    if ! supports_bound_preview "$mode"; then
         exec "$agent" "$verb" "$id" "$instance"
     fi
-
-    if report=$("$agent" compartment-capabilities "$id" "$instance" 2>/dev/null) &&
-        execution=$(printf '%s\n' "$report" | jq -ers --arg id "$id" --arg instance "$instance" '
-            select(length == 1) | .[0] | objects |
-            select(.type == "report" and .compartmentId == $id and
-                .capabilities.runtime.backend == "LIBVIRT_QEMU_SESSION" and
-                .capabilities.runtime.instanceId == $instance and
-                .runtimeState == "running" and .runtimeUnavailableReason == null) |
-            .executionId | strings | select(test("^[0-9a-f]{64}$"))
-        ' 2>/dev/null); then
+    if [ -n "$execution" ]; then
         exec "$agent" "$verb" "$id" "$instance" --execution "$execution"
     fi
     printf '%s\n' '{"type":"unavailable","reason":"Could not confirm the running VM. Refresh its status and retry. If you just updated the agent, restart its user service once."}'
@@ -407,11 +570,16 @@ request_vm_preview() (
 )
 
 show_console() (
-    title="Serial output — $2"
-    if reply=$(request_vm_preview console "$1" "$3"); then
-        if ! encoded=$(printf '%s\n' "$reply" | jq -ers --arg id "$1" --arg instance "$3" '
+    title="Serial output sample — $2"
+    execution=
+    if supports_bound_preview console; then
+        execution=$4
+    fi
+    if reply=$(request_vm_preview console "$1" "$3" "$execution"); then
+        if ! encoded=$(printf '%s\n' "$reply" | jq -ers --arg id "$1" --arg instance "$3" --arg execution "$execution" '
             select(length == 1) | .[0] | objects |
-            select(.type == "captured" and .compartmentId == $id and .instanceId == $instance) |
+            select(.type == "captured" and .compartmentId == $id and .instanceId == $instance and
+                ($execution == "" or .executionId == $execution)) |
             .outputBase64 | strings | select(length <= 1368 and
                 test("^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$")
             )
@@ -426,27 +594,40 @@ show_console() (
     fi
     serial_file=$(mktemp) || error 'Could not create the VM serial preview.'
     trap 'rm -f -- "$serial_file"' EXIT
-    if ! printf '%s' "$encoded" | base64 --decode > "$serial_file"; then
+    if ! printf '%s' "$encoded" | base64 --decode > "$serial_file" ||
+        [ "$(wc -c < "$serial_file")" -gt 1024 ]; then
         kdialog --title "$title" --error 'The serial sample was incomplete. Try again.' || :
         exit 0
     fi
     # Display a text sample without terminal control bytes or markup.
     output=$(LC_ALL=C tr -cd '\011\012\040-\073\075\077-\176' < "$serial_file")
     if [ -n "$output" ]; then
-        printf '%s\n' "$output" | kdialog --title "$title" --textbox - 460 300 &
+        printf '%s\n' "$output" > "$serial_file" || error 'Could not prepare the VM serial preview.'
+        kdialog --title "$title" --textbox "$serial_file" 460 300 || {
+            result=$?
+            if [ "$result" -ne 1 ]; then
+                kdialog --title "$title" --error 'Could not open the VM serial preview in the current session.' || :
+            fi
+        }
     else
         kdialog --title "$title" --msgbox 'The VM produced no displayable serial output during the sample.' || :
     fi
 )
 
 show_display() (
-    title="VM display — $2"
-    if reply=$(request_vm_preview display "$1" "$3"); then
-        if ! encoded=$(printf '%s\n' "$reply" | jq -ers --arg id "$1" --arg instance "$3" '
+    title="VM display snapshot — $2"
+    execution=
+    if supports_bound_preview display; then
+        execution=$4
+    fi
+    if reply=$(request_vm_preview display "$1" "$3" "$execution"); then
+        if ! image=$(printf '%s\n' "$reply" | jq -ers --arg id "$1" --arg instance "$3" --arg execution "$execution" '
             select(length == 1) | .[0] | objects |
-            select(.type == "captured" and .compartmentId == $id and .instanceId == $instance) |
+            select(.type == "captured" and .compartmentId == $id and .instanceId == $instance and
+                ($execution == "" or .executionId == $execution)) |
             select(.mimeType == "image/png" or .mimeType == "image/x-portable-pixmap") |
-            .imageBase64 | strings | select(length > 0 and length <= 11184812)
+            . as $image |
+            .imageBase64 | strings | select(length > 0 and length <= 11184812) | "\($image.mimeType) \(.)"
         ' 2>/dev/null); then
             kdialog --title "$title" --error 'The service did not confirm the display for this VM. Reload the workload list before retrying.' || :
             exit 1
@@ -456,7 +637,12 @@ show_display() (
         kdialog --title "$title" --error "$message" || :
         exit 0
     fi
-    image_file=$(mktemp) || error 'Could not create the VM display preview.'
+    case "${image%% *}" in
+        image/png) extension=png ;;
+        image/x-portable-pixmap) extension=ppm ;;
+    esac
+    encoded=${image#* }
+    image_file=$(mktemp --suffix=".$extension") || error 'Could not create the VM display preview.'
     trap 'rm -f -- "$image_file"' EXIT
     if ! printf '%s' "$encoded" | base64 --decode > "$image_file" || [ ! -s "$image_file" ]; then
         kdialog --title "$title" --error 'The display snapshot was incomplete. Try again.' || :
@@ -466,13 +652,13 @@ show_display() (
         kdialog --title "$title" --error 'The display snapshot exceeds the preview size limit.' || :
         exit 0
     fi
-    # The dialog owns the snapshot until it closes. Keep the workload menu
-    # available so another workload can be inspected alongside this one.
-    (
-        trap 'rm -f -- "$image_file"' EXIT
-        kdialog --title "$title" --imgbox "$image_file" || :
-    ) &
-    trap - EXIT
+    # This preview process owns the snapshot until its dialog closes.
+    kdialog --title "$title" --imgbox "$image_file" || {
+        result=$?
+        if [ "$result" -ne 1 ]; then
+            kdialog --title "$title" --error 'Could not open the VM display preview in the current session.' || :
+        fi
+    }
 )
 
 show_compartment() {
@@ -491,7 +677,20 @@ show_compartment() {
             status=$(operation_error "$reply" "$?")
         fi
 
-        if [ -n "$state" ]; then
+        vm_execution=
+        vm_control_ready=true
+        vm_execution_missing=false
+        case "$backend:$state" in
+            LIBVIRT_QEMU_SESSION:running|LIBVIRT_QEMU_SESSION:blocked|LIBVIRT_QEMU_SESSION:paused|LIBVIRT_QEMU_SESSION:suspended)
+                if "$bound_vm_control" || "$live_viewer" || "$live_serial_viewer" || supports_bound_preview console || supports_bound_preview display; then
+                    if ! vm_execution=$(selected_vm_execution "$workload_id" "$instance" "$state"); then
+                        vm_execution_missing=true
+                        if "$bound_vm_control"; then vm_control_ready=false; fi
+                    fi
+                fi
+                ;;
+        esac
+        if [ -n "$state" ] && [ "$state" != unknown ]; then
             set -- refresh 'Refresh status' back 'Back to workloads'
         else
             set -- back 'Reload workload list' refresh 'Retry status for this selection'
@@ -503,10 +702,13 @@ show_compartment() {
         if "$unenrollment_available"; then
             set -- "$@" unenroll 'Remove from inventory'
         fi
+        if "$edit_policy_available" && "$capabilities_available" && [ "$backend" = LIBVIRT_QEMU_SESSION ]; then
+            set -- "$@" policy 'Change the VM isolation requirement'
+        fi
         if "$bound_lifecycle"; then
             case "$backend:$state" in
                 LIBVIRT_QEMU_SESSION:running|LIBVIRT_QEMU_SESSION:blocked)
-                    set -- "$@" stop 'Request guest shutdown' ;;
+                    if "$vm_control_ready"; then set -- "$@" stop 'Request guest shutdown'; fi ;;
                 ROOTLESS_PODMAN:running|ROOTLESS_PODMAN:paused|ROOTLESS_PODMAN:blocked)
                     set -- "$@" stop 'Stop' ;;
                 ROOTLESS_PODMAN:stopped|ROOTLESS_PODMAN:exited|ROOTLESS_PODMAN:created|\
@@ -520,6 +722,9 @@ show_compartment() {
             stopping|shutting-down) status='Stopping. Refresh to check again.' ;;
             removing) status='Being removed. Refresh to check again.' ;;
             stopped|shutoff|exited) status='Stopped' ;;
+            created|configured|initialized) status='Ready to start' ;;
+            crashed) status='Crashed' ;;
+            blocked) status='Waiting for the provider' ;;
             suspended) status='Suspended' ;;
             paused)
                 status='Paused'
@@ -530,29 +735,42 @@ show_compartment() {
             unknown) status='The provider could not determine the workload state.' ;;
         esac
         if [ -n "$state" ] && ! "$bound_lifecycle"; then
-            status="$status. Update the container client to enable Start and Stop."
+            status=$(printf '%s\n\nUpdate the container client to enable Start and Stop.' "$status")
         fi
         if "$pause_available"; then
             case "$backend:$state" in
-                ROOTLESS_PODMAN:running|LIBVIRT_QEMU_SESSION:running) set -- "$@" pause 'Pause' ;;
+                ROOTLESS_PODMAN:running|LIBVIRT_QEMU_SESSION:running)
+                    if "$vm_control_ready"; then set -- "$@" pause 'Pause'; fi ;;
             esac
         fi
         if "$resume_available"; then
             case "$backend:$state" in
                 ROOTLESS_PODMAN:paused|LIBVIRT_QEMU_SESSION:paused|LIBVIRT_QEMU_SESSION:suspended)
-                    set -- "$@" resume 'Resume'
+                    if "$vm_control_ready"; then set -- "$@" resume 'Resume'; fi
                     if [ "$state" = suspended ]; then
                         status='Suspended. Resume to wake the VM.'
                     fi
                     ;;
             esac
         fi
-        if [ "$backend" = LIBVIRT_QEMU_SESSION ] && [ "$state" = running ]; then
-            if "$console_available"; then
-                set -- "$@" console 'Preview serial output'
+        if "$vm_execution_missing"; then
+            status=$(printf '%s\n\nCould not confirm the current VM execution. Refresh status to retry.' "$status")
+        fi
+        if [ "$backend" = LIBVIRT_QEMU_SESSION ] && {
+            [ "$state" = running ] || [ "$state" = blocked ] || { [ "$state" = paused ] && { "$display_available" || "$live_viewer"; }; }
+        }; then
+            if [ "$state" != paused ] && "$console_available" &&
+                { [ -n "$vm_execution" ] || ! supports_bound_preview console; }; then
+                set -- "$@" console 'Sample serial output…'
             fi
-            if "$display_available"; then
-                set -- "$@" display 'Preview VM display'
+            if "$live_serial_viewer" && [ "$state" != paused ] && [ -n "$vm_execution" ]; then
+                set -- "$@" live_serial 'Open live serial output (view only)…'
+            fi
+            if "$live_viewer" && [ -n "$vm_execution" ]; then
+                set -- "$@" live_display 'Open live display (view only)…'
+            fi
+            if "$display_available" && { [ -n "$vm_execution" ] || ! supports_bound_preview display; }; then
+                set -- "$@" display 'Capture display snapshot…'
             fi
         fi
         action=$(kdialog --title 'Mytop Containers' --menu "$label: $status" "$@") || return 0
@@ -564,12 +782,31 @@ show_compartment() {
                     kdialog --title 'Workload IDs' --textbox - 620 180 || :
                 continue
                 ;;
-            isolation) show_capabilities "$workload_id" "$label" "$backend" "$instance" || return 0; continue ;;
-            console) show_console "$workload_id" "$label" "$instance" || return 0; continue ;;
-            display) show_display "$workload_id" "$label" "$instance" || return 0; continue ;;
+            isolation) show_capabilities "$workload_id" "$label" "$backend" "$instance" "$vm_execution" || return 0; continue ;;
+            policy) edit_vm_policy "$workload_id" "$label" "$instance"; continue ;;
+            console)
+                show_console "$workload_id" "$label" "$instance" "$vm_execution" </dev/null &
+                return 0
+                ;;
+            live_display|live_serial)
+                (
+                    set -- "$workload_id" "$instance" "$vm_execution"
+                    if [ "$action" = live_serial ]; then set -- --serial "$@"; fi
+                    if [ -n "$viewer_route" ]; then set -- "$viewer_route" "$@"; fi
+                    if ! viewer_error=$("$viewer" "$@" 2>&1); then
+                        details=$(printf '%.512s' "$viewer_error" | LC_ALL=C tr '[:cntrl:]<>' ' ')
+                        kdialog --title 'Live VM viewer' --error "${details:-Could not open the live view. Refresh the workload and try again.}" || :
+                    fi
+                ) </dev/null &
+                return 0
+                ;;
+            display)
+                show_display "$workload_id" "$label" "$instance" "$vm_execution" </dev/null &
+                return 0
+                ;;
             unenroll)
                 kdialog --title 'Remove from inventory' --yesno "Remove $label from the local inventory? The container or VM stays in its current state." || continue
-                update_inventory 'Remove from inventory' 'Workload removed from the inventory.' "$workload_id" "$instance" \
+                update_inventory 'Remove from inventory' 'Workload removed from the inventory.' "$workload_id" "$instance" '' \
                     unenroll "$workload_id" "$backend" "$instance"
                 return 0
                 ;;
@@ -585,17 +822,26 @@ show_compartment() {
             *) return 0 ;;
         esac
 
-        if reply=$(request_lifecycle "$action" "$workload_id" "$instance"); then
+        action_execution=
+        if "$bound_vm_control" && [ "$backend" = LIBVIRT_QEMU_SESSION ] && [ "$action" != start ]; then
+            action_execution=$vm_execution
+            if [ -z "$action_execution" ]; then continue; fi
+        fi
+        if reply=$(request_lifecycle "$action" "$workload_id" "$instance" "$action_execution"); then
             if ! confirmed_reply "$reply" "$action" "$instance" >/dev/null; then
                 kdialog --title 'Mytop Containers' --error 'The service did not confirm the selected workload. Return to the list to reload it.' || :
                 return 0
             fi
             if [ "$backend" = LIBVIRT_QEMU_SESSION ] && [ "$action" = stop ]; then
-                kdialog --title 'Mytop Containers' --msgbox 'Shutdown requested. Refresh status to check whether the VM has stopped.' || :
+                message='Shutdown requested. The VM may take a moment to stop.'
+                if ! command -v notify-send >/dev/null 2>&1 ||
+                    ! notify-send 'Mytop Containers' "$message"; then
+                    kdialog --title 'Mytop Containers' --msgbox "$message" || :
+                fi
             fi
         else
             message=$(operation_error "$reply" "$?")
-            kdialog --title 'Mytop Containers' --error "$(printf '%s\n\nRefresh the workload status before retrying.' "$message")" || :
+            kdialog --title 'Mytop Containers' --error "$(printf '%s\n\nThe workload status will reload when you close this message.' "$message")" || :
         fi
     done
 }
@@ -606,6 +852,9 @@ format_workload_list() {
         def readable_state:
             if . == null then "Status unavailable"
             elif . == "shutoff" or . == "exited" then "Stopped"
+            elif . == "created" or . == "configured" or . == "initialized" then "Ready to start"
+            elif . == "blocked" then "Waiting for the provider"
+            elif . == "unknown" then "Status unavailable"
             elif . == "shutting-down" or . == "stopping" then "Stopping"
             else gsub("-"; " ") | (.[0:1] | ascii_upcase) + .[1:] end;
         select(length == 1) | .[0] | arrays |
@@ -617,6 +866,7 @@ format_workload_list() {
                 (.instanceId | matches("^[A-Za-z0-9_-]{1,128}$"))) and
             (if $live then has("state") and (.state == null or (.state | matches("^[a-z][a-z-]{0,31}$"))) else true end))) |
         select(length == (map(.id) | unique | length)) |
+        select(length == (map([.runtime.backend, .runtime.instanceId]) | unique | length)) |
         map(. + {label: (
             (.name | gsub("[<>]"; "")) + " (" +
             (if .runtime.backend == "ROOTLESS_PODMAN" then "Container"
@@ -628,11 +878,19 @@ format_workload_list() {
 }
 
 while :; do
+    prompt='Select a workload'
     if "$bulk_status_available" &&
         snapshot=$("$agent" compartment-statuses 2>/dev/null) &&
         workloads=$(printf '%s\n' "$snapshot" | format_workload_list true); then
-        :
+        if printf '%s\n' "$workloads" | jq -e 'any(.[]; .state == null or .state == "unknown")' >/dev/null; then
+            prompt='Some statuses are unavailable. Select a workload to check it directly.'
+        fi
     else
+        if "$bulk_status_available"; then
+            prompt='Could not refresh workload statuses. Select a workload to check it directly.'
+        else
+            prompt='Select a workload to check its status.'
+        fi
         if ! inventory=$("$agent" compartments); then
             recover_inventory unavailable || break
             continue
@@ -662,7 +920,7 @@ ROWS
     if "$inventory_reload_available"; then
         set -- "$@" __reload__ 'Reload service inventory'
     fi
-    selected=$(kdialog --title 'Mytop Containers' --menu 'Select a workload' "$@") || break
+    selected=$(kdialog --title 'Mytop Containers' --menu "$prompt" "$@") || break
     case "$selected" in
         __enroll__) enroll_workload; continue ;;
         __refresh__) continue ;;

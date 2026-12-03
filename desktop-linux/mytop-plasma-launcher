@@ -1,14 +1,42 @@
 #!/bin/sh
 set -eu
 
-if command -v busctl >/dev/null 2>&1 &&
-    busctl --user --auto-start=no --timeout=2 call org.kde.plasmashell \
+output=${1:-}
+
+# Select the session that launched the shortcut, including a nested preview.
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    set -- "--address=$DBUS_SESSION_BUS_ADDRESS"
+elif [ "${MYTOP_PLASMA_PRIVATE_BUS:-}" = 1 ]; then
+    set --
+else
+    set -- --user
+fi
+
+if [ "$#" -gt 0 ] && command -v busctl >/dev/null 2>&1; then
+    if [ -n "$output" ] &&
+        reply=$(busctl "$@" --auto-start=no --timeout=2 call org.kde.plasmashell \
+            /PlasmaShell org.kde.PlasmaShell activateLauncherMenuOnOutput s "$output" 2>/dev/null); then
+        # An empty reply is success from the earlier Lavender endpoint.
+        case "$reply" in
+            ''|'b true') exit 0 ;;
+        esac
+    elif busctl "$@" --auto-start=no --timeout=2 call org.kde.plasmashell \
         /PlasmaShell org.kde.PlasmaShell activateLauncherMenu >/dev/null 2>&1; then
-    exit 0
+        exit 0
+    fi
 fi
 
 if command -v fuzzel >/dev/null 2>&1; then
+    if [ -n "$output" ]; then
+        exec fuzzel "--output=$output"
+    fi
     exec fuzzel
+fi
+
+# KRunner can reuse a process on the session bus. Only use it when the
+# helper was able to select the correct bus for this login.
+if [ "$#" -gt 0 ] && command -v krunner >/dev/null 2>&1; then
+    exec krunner
 fi
 
 printf '%s\n' 'Could not open the Plasma menu. Use the panel launcher or install Fuzzel.' >&2

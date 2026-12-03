@@ -1,2 +1,6 @@
 #!/bin/sh
-exec swaylock --scaling solid_color --color 242238 --ring-color AAA4E6
+# Carabiner supervises the foreground locker; ignore other sessions’ swaylock options.
+if [ "${MYTOP_PLASMA_SHELL_PLUGIN:-}" = org.kde.plasma.mobileshell ]; then
+    exec swaylock --config /dev/null
+fi
+exec swaylock --config /dev/null --scaling solid_color --color 242238 --ring-color AAA4E6

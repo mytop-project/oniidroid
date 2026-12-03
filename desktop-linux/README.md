@@ -42,16 +42,19 @@ Qt Wayland and the native compositor dependencies installed. The Mytop composito
 D-Bus session. The patched Plasma Workspace gives the Mytop desktop its own
 panel and widget configuration while applications keep their usual settings.
 
-The preview login entry declares the Mytop project icon. The display manager
-decides whether to render session icons. The launcher icon, splash, lock
-screen, About page, and wallpaper still use their existing defaults. Any
-follow-up branding belongs in Mytop's session configuration, shell adapter,
-or an opt-in look-and-feel package. Stock Plasma keeps its own theme and
-upstream attribution.
+The Lavender login entry and new taskbar launchers use the Lavender preview
+icon. New layouts use the packaged wallpaper. The session starts without the
+upstream Plasma splash and uses a Lavender-colored lock screen. The patched
+shell's About page names Lavender, Onii Rainbow, and Onii Mediaworks and
+credits KDE Plasma. Existing layouts keep their chosen wallpaper and launcher
+settings. The greeter decides whether to render session icons.
 
-Set `MYTOP_PLASMA_SHELL_PLUGIN=org.kde.plasma.mobileshell` to try the
-installed Plasma Mobile shell plugin. The compositor supervises Plasma
-Shell, so the launcher disables Plasma's own crash respawn. Press
+With the matching patched Plasma Mobile RPMs installed, select **Lilac
+(Preview)** in the display manager or run `mytop-session --native-lilac` from
+a Linux TTY. Its login entry and About window use the packaged neutral icon.
+Lilac is the Linux mobile UI in Onii Rainbow. Its stock-shell fallback
+keeps a separate configuration from Lavender. The compositor supervises
+Plasma Shell, so the launcher disables Plasma's own crash respawn. Press
 **Super+Shift+E** to end the preview session with a current compositor.
 For a preview started in a terminal, Ctrl+C in that terminal also exits.
 
@@ -68,7 +71,8 @@ ships its matching `plasmashell.mytop-adapters-v1` marker. Set
 older patched build that has no marker. Stock Plasma starts on the regular
 Wayland connection by default.
 With the patched desktop shell, **Super+D** opens the Plasma panel menu.
-If the shell cannot be reached, the shortcut uses Fuzzel when installed.
+If the shell cannot open a launcher, the shortcut uses Fuzzel when installed and passes the requested display.
+KRunner is the fallback when Fuzzel is unavailable and the session bus is known.
 **Super+Enter** opens Konsole when installed and falls back to Foot.
 **Alt+Space** opens KRunner when it is installed and the compositor
 supports the runner shortcut.
@@ -133,9 +137,14 @@ is running. **Resume** is available for paused containers and paused or
 suspended VMs. The agent checks the selected runtime and
 its required isolation before resuming it.
 For a running libvirt VM with an available serial console, select
-**Preview serial output** to view a short, read-only sample. The action
+**Sample serial output…** to view a short, read-only sample. The action
 requires an agent that supports `compartment-console [SOCKET] ID UUID`.
-**Preview VM display** shows a snapshot of the running VM's primary display
+**Open live display (view only)…** uses the VM package's viewer when
+GTK-VNC support is installed and the agent verifies the current VM
+execution. It requires an enrolled VM with one VNC display.
+**Open live serial output (view only)…** shows a continuous plain-text
+serial feed from a running VM with a safe libvirt serial console.
+**Capture display snapshot…** shows the primary display of a running or paused VM
 with an agent that supports `compartment-display [SOCKET] ID UUID`.
 When the installed client advertises execution checks, the menu confirms
 the running VM with the service before either preview. If the VM changed
@@ -259,7 +268,11 @@ sharing video from the focused window with a trusted device. The share uses a
 private Wayland connection and ends when the compositor revokes the grant.
 
 To supply your own capture client, set `MYTOP_NATIVE_CAPTURE_CLIENT` to its
-absolute executable path. This takes precedence over the bundled launcher.
+absolute executable path. This takes precedence over the bundled launcher
+and the launcher list. For simultaneous shares, list one to four distinct
+absolute executable paths in `${XDG_CONFIG_HOME:-$HOME/.config}/mytop/windowcast-launchers`.
+Each trusted launcher must use a separate listener address and state directory.
+Blank lines and lines beginning with `#` are ignored.
 
 The preview uses Swaylock's system authentication and needs the
 distribution's Swaylock PAM setup where applicable. The native compositor
