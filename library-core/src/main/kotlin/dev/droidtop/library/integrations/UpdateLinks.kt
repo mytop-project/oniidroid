@@ -76,9 +76,14 @@ object UpdateLinks {
                     val reason = handoffError?.let { " $it" }.orEmpty()
                     return Result.failure(IllegalStateException("$which (${part.label}) was not downloaded, so nothing was added.$reason"))
                 }
-                gathered += got
+                val now = System.currentTimeMillis()
+                val owned = got.map { it.retainBrowserResponse(record.manifest.id, now) }
+                gathered += owned
                 if (gathered.size > dev.droidtop.pluginhost.DownloadJobs.MAX_FILES) {
                     return Result.failure(IllegalStateException("$which exceeded the file limit for this release. Nothing was added."))
+                }
+                if (!owned.all { it.reserveBrowserResponse() }) {
+                    return Result.failure(IllegalStateException("$which expired before the release was ready. Open the mirror and try again."))
                 }
             }
             val result = joined(gathered)

@@ -1659,6 +1659,14 @@ data class AcquireDownloadDescriptor(
 ) {
     val hasBrowserResponse: Boolean get() = BrowserBodyOffers.TOKEN in headers
 
+    /** Take a captured response into this host-owned descriptor before opening the release's next page. */
+    fun retainBrowserResponse(pluginId: String, nowMs: Long): AcquireDownloadDescriptor {
+        val body = session?.let { WebSessions.takeBrowserBody(pluginId, it, url, nowMs) } ?: return this
+        return copy(headers = headers + body.headers, size = size ?: body.size, session = null)
+    }
+
+    suspend fun reserveBrowserResponse(): Boolean = BrowserBodyOffers.reserveForQueue(headers)
+
     /** Releases an unqueued browser response when the enclosing download cannot proceed. */
     fun releaseBrowserResponse() = BrowserBodyOffers.revoke(headers)
 
