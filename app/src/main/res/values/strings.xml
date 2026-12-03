@@ -205,4 +205,5 @@
     <string name="update_check_repo_failed">Could not finish checking trusted plugin repositories. Try again.</string>
     <string name="update_check_repo_running">Trusted plugin repositories are already being checked.</string>
     <string name="onboarding_identify_screens">Identify screens</string>
+    <string name="english_ime_name">Hacker\'s Keyboard (OniiDroid)</string>
 </resources>
