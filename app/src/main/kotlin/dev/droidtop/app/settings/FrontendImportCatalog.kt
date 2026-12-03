@@ -2,6 +2,7 @@ package dev.droidtop.app.settings
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import dev.droidtop.app.LibraryCore
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
@@ -90,6 +91,13 @@ object FrontendImportCatalog {
     private suspend fun roms(context: Context): List<LibraryEntry> =
         LibraryCore.library(context).currentEntriesOf(setOf(LibraryEntryKind.CONSOLE_ROM))
 
+    private suspend fun markImportedFavorite(database: RomDatabase, id: String) {
+        database.withTransaction {
+            val dao = database.romDao()
+            if (dao.getGameMetadataSingle(id)?.favorite != true) dao.setFavorite(id, favorite = true)
+        }
+    }
+
     private suspend fun importPegasusCollections(context: Context, uri: Uri): String {
         val text = readText(context, uri) ?: return "That file could not be read"
         val collections = PegasusImport.parseMetadata(text)
@@ -122,7 +130,7 @@ object FrontendImportCatalog {
         val text = readText(context, uri) ?: return "That file could not be read"
         val games = LaunchBoxImport.parse(text)
         if (games.isEmpty()) return "No LaunchBox game in that file"
-        val dao = RomDatabase.get(context).romDao()
+        val database = RomDatabase.get(context)
         val entries = roms(context)
         val byId = entries.associateBy { it.id }
         val pathIndex = ImportPathIndex(entries.map { it.id })
@@ -135,7 +143,7 @@ object FrontendImportCatalog {
         for ((game, path) in LaunchBoxImport.match(games, pathIndex)) {
             val entry = byId[path] ?: continue
             found++
-            if (game.favorite && favoritesApplied.add(path)) dao.setFavorite(path, favorite = true)
+            if (game.favorite && favoritesApplied.add(path)) markImportedFavorite(database, path)
             val session = LaunchBoxImport.playSession(game, done, System::currentTimeMillis) ?: continue
             try {
                 val recorded = withContext(Dispatchers.IO) {
@@ -161,10 +169,10 @@ object FrontendImportCatalog {
         val text = readText(context, uri) ?: return "That file could not be read"
         val files = PegasusImport.parseFavorites(text)
         if (files.isEmpty()) return "No favourite in that file"
-        val dao = RomDatabase.get(context).romDao()
+        val database = RomDatabase.get(context)
         val entries = roms(context)
         val match = PegasusImport.match(files, entries.map { it.id })
-        for (id in match.ids) dao.setFavorite(id, favorite = true)
+        for (id in match.ids) markImportedFavorite(database, id)
         return PegasusImport.reportLine(match.ids.size, files.size, "Favourites")
     }
 }
