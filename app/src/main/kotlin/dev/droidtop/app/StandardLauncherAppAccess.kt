@@ -11,13 +11,14 @@ import com.android.launcher3.util.Executors
 import dev.droidtop.library.AppIconFiles
 import dev.droidtop.library.AppLabels
 import dev.droidtop.library.LauncherAppAccess
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 
 internal class StandardLauncherAppAccess(private val context: Context) : LauncherAppAccess {
     private val appState by lazy { LauncherAppState.getInstance(context) }
     private val modelDispatcher by lazy { Executors.MODEL_EXECUTOR.asCoroutineDispatcher() }
 
-    override val iconDispatcher
+    override val iconDispatcher: CoroutineDispatcher
         get() {
             // Initialize before dispatching to the model thread, as the app scan did previously.
             appState
