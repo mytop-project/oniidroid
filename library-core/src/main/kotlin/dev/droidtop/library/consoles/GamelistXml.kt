@@ -1,6 +1,7 @@
 package dev.droidtop.library.consoles
 
 import android.util.Xml
+import dev.droidtop.library.imports.GamelistXmlReader
 import java.io.File
 import org.xmlpull.v1.XmlPullParser
 
@@ -41,45 +42,12 @@ object GamelistXml {
 
     fun fileFor(systemFolder: File): File = File(systemFolder, "gamelist.xml")
 
-    fun parse(gamelist: File): List<Entry> {
+    fun parse(gamelist: File): List<Entry> = gamelist.bufferedReader().use { reader ->
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(gamelist.inputStream().bufferedReader())
+            setInput(reader)
         }
-        val entries = mutableListOf<Entry>()
-        var inGame = false
-        var tag: String? = null
-        val fields = mutableMapOf<String, String>()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> {
-                    if (parser.name == "game") {
-                        inGame = true
-                        fields.clear()
-                    } else if (inGame) {
-                        tag = parser.name
-                    }
-                }
-                XmlPullParser.TEXT -> {
-                    if (inGame && tag != null) {
-                        val text = parser.text
-                        if (!text.isNullOrBlank()) fields[tag!!] = (fields[tag] ?: "") + text
-                    }
-                }
-                XmlPullParser.END_TAG -> {
-                    when {
-                        parser.name == "game" -> {
-                            inGame = false
-                            fields["path"]?.let { entries += toEntry(it, fields) }
-                        }
-                        inGame -> tag = null
-                    }
-                }
-            }
-            event = parser.next()
-        }
-        return entries
+        GamelistXmlReader.read(parser)
     }
 
     /** Resolves a gamelist-relative path (`./Game.chd`, `media/x.png`) against the gamelist's directory. */
@@ -87,26 +55,5 @@ object GamelistXml {
         val cleaned = raw.trim().removePrefix("./")
         val candidate = File(cleaned)
         return if (candidate.isAbsolute) candidate else File(systemFolder, cleaned)
-    }
-
-    private fun toEntry(path: String, fields: Map<String, String>): Entry {
-        fun value(key: String): String? = fields[key]?.trim()?.takeIf { it.isNotBlank() && it != "unknown" }
-        val rating = value("rating")?.toFloatOrNull()?.takeIf { it > 0f }
-        val releaseDate = value("releasedate")?.takeIf { !it.startsWith("19700101") }
-        return Entry(
-            path = path.trim(),
-            name = value("name"),
-            description = value("desc"),
-            rating = rating,
-            releaseDate = releaseDate,
-            developer = value("developer"),
-            publisher = value("publisher"),
-            genre = value("genre"),
-            players = value("players"),
-            favorite = value("favorite")?.equals("true", ignoreCase = true) == true,
-            completed = value("completed")?.equals("true", ignoreCase = true) == true,
-            imagePath = value("image"),
-            videoPath = value("video"),
-        )
     }
 }

@@ -1,10 +1,13 @@
 package dev.droidtop.library.scraper
 
 import android.content.Context
+import androidx.room.withTransaction
 import dev.droidtop.library.EsDeArtwork
 import dev.droidtop.library.consoles.ConsoleSystemDef
 import dev.droidtop.library.consoles.GameMetadataEntity
+import dev.droidtop.library.consoles.GamelistXml
 import dev.droidtop.library.consoles.RomDatabase
+import dev.droidtop.library.imports.GamelistImport
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -536,63 +539,54 @@ suspend fun importGamelistXml(
     context: android.content.Context,
     folder: File,
 ): String = withContext(Dispatchers.IO) {
-    val gamelist = dev.droidtop.library.consoles.GamelistXml.fileFor(folder)
+    val gamelist = GamelistXml.fileFor(folder)
     if (!gamelist.isFile) return@withContext "No gamelist.xml in ${folder.name} — run an external scraper against this folder first."
     val entries = try {
-        dev.droidtop.library.consoles.GamelistXml.parse(gamelist)
+        GamelistXml.parse(gamelist)
     } catch (t: Exception) {
         return@withContext "Couldn't parse ${gamelist.absolutePath}: ${t.message}"
     }
-    val dao = RomDatabase.get(context).romDao()
-    var imported = 0
-    var missing = 0
-    entries.forEach { entry ->
-        val romFile = dev.droidtop.library.consoles.GamelistXml.resolve(folder, entry.path)
-        if (!romFile.isFile) {
-            missing++
-            return@forEach
+    val database = RomDatabase.get(context)
+    val dao = database.romDao()
+    val result = database.withTransaction {
+        GamelistImport.apply(
+            entries,
+            findFile = { path -> GamelistXml.resolve(folder, path).takeIf { it.isFile }?.absolutePath },
+        ) { entry, romPath, artwork, video ->
+            val existing = dao.getGameMetadataSingle(romPath)
+            val had = existing?.fieldSources
+            // An imported gamelist is recorded as the source it is: whichever
+            // scraper wrote it is not named in the file.
+            val source = FieldSources.GAMELIST
+            val written = buildMap {
+                if (entry.description != null) put(FieldSources.DESCRIPTION, source)
+                if (entry.developer != null) put(FieldSources.DEVELOPER, source)
+                if (entry.publisher != null) put(FieldSources.PUBLISHER, source)
+                if (entry.genre != null) put(FieldSources.GENRE, source)
+                if (entry.releaseDate != null) put(FieldSources.RELEASE_DATE, source)
+                if (entry.rating != null) put(FieldSources.RATING, source)
+                if (entry.players != null) put(FieldSources.PLAYERS, source)
+                if (artwork != null) put(FieldSources.COVER, source)
+            }
+            dao.upsertGameMetadata(
+                (existing ?: GameMetadataEntity(id = romPath)).copy(
+                    description = FieldSources.keep(had, FieldSources.DESCRIPTION, entry.description, existing?.description),
+                    developer = FieldSources.keep(had, FieldSources.DEVELOPER, entry.developer, existing?.developer),
+                    publisher = FieldSources.keep(had, FieldSources.PUBLISHER, entry.publisher, existing?.publisher),
+                    genre = FieldSources.keep(had, FieldSources.GENRE, entry.genre, existing?.genre),
+                    releaseDate = FieldSources.keep(had, FieldSources.RELEASE_DATE, entry.releaseDate, existing?.releaseDate),
+                    rating = FieldSources.keep(had, FieldSources.RATING, entry.rating, existing?.rating),
+                    players = FieldSources.keep(had, FieldSources.PLAYERS, entry.players, existing?.players),
+                    fieldSources = FieldSources.merge(had, written),
+                    favorite = (existing?.favorite == true) || entry.favorite,
+                    completed = (existing?.completed == true) || entry.completed,
+                    artworkPath = artwork ?: existing?.artworkPath,
+                    videoPath = video ?: existing?.videoPath,
+                ),
+            )
         }
-        val artwork = entry.imagePath
-            ?.let { dev.droidtop.library.consoles.GamelistXml.resolve(folder, it) }
-            ?.takeIf { it.isFile }?.absolutePath
-        val video = entry.videoPath
-            ?.let { dev.droidtop.library.consoles.GamelistXml.resolve(folder, it) }
-            ?.takeIf { it.isFile }?.absolutePath
-        val existing = dao.getGameMetadataSingle(romFile.absolutePath)
-        val had = existing?.fieldSources
-        // An imported gamelist is recorded as the source it is: whichever
-        // scraper wrote it is not named in the file.
-        val source = FieldSources.GAMELIST
-        val written = buildMap {
-            if (entry.description != null) put(FieldSources.DESCRIPTION, source)
-            if (entry.developer != null) put(FieldSources.DEVELOPER, source)
-            if (entry.publisher != null) put(FieldSources.PUBLISHER, source)
-            if (entry.genre != null) put(FieldSources.GENRE, source)
-            if (entry.releaseDate != null) put(FieldSources.RELEASE_DATE, source)
-            if (entry.rating != null) put(FieldSources.RATING, source)
-            if (entry.players != null) put(FieldSources.PLAYERS, source)
-            if (artwork != null) put(FieldSources.COVER, source)
-        }
-        dao.upsertGameMetadata(
-            (existing ?: GameMetadataEntity(id = romFile.absolutePath)).copy(
-                description = FieldSources.keep(had, FieldSources.DESCRIPTION, entry.description, existing?.description),
-                developer = FieldSources.keep(had, FieldSources.DEVELOPER, entry.developer, existing?.developer),
-                publisher = FieldSources.keep(had, FieldSources.PUBLISHER, entry.publisher, existing?.publisher),
-                genre = FieldSources.keep(had, FieldSources.GENRE, entry.genre, existing?.genre),
-                releaseDate = FieldSources.keep(had, FieldSources.RELEASE_DATE, entry.releaseDate, existing?.releaseDate),
-                rating = FieldSources.keep(had, FieldSources.RATING, entry.rating, existing?.rating),
-                players = FieldSources.keep(had, FieldSources.PLAYERS, entry.players, existing?.players),
-                fieldSources = FieldSources.merge(had, written),
-                favorite = (existing?.favorite == true) || entry.favorite,
-                completed = (existing?.completed == true) || entry.completed,
-                artworkPath = artwork ?: existing?.artworkPath,
-                videoPath = video ?: existing?.videoPath,
-            ),
-        )
-        imported++
     }
-    "${folder.name}: imported $imported of ${entries.size} gamelist entries" +
-        if (missing > 0) " ($missing point at files that aren't here)." else "."
+    result.report(folder.name)
 }
 
 /**

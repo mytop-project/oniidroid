@@ -13590,7 +13590,11 @@ ROM's favourite is ES-DE metadata (`GameMetadataEntity`, the field ES-DE's
 `gamelist.xml` carries; droidtop reads gamelists and never writes one —
 the record and the metadata store are the truth, and a gamelist is
 written only by the explicit export of §7b's library sync, so a person's
-own ES-DE gamelists are never edited behind their back). Every other kind — an engine game, a PC game, an
+own ES-DE gamelists are never edited behind their back). `GamelistXmlReader` reads entries from the standard
+XML pull interface. `GamelistXml` configures
+the Android parser and supplies the file-based entry point and path resolution. The import layer applies entries in
+document order, including repeat rows, and counts a missing ROM once for each row that names it. The Android importer
+resolves media to existing files and merges metadata through Room. Every other kind — an engine game, a PC game, an
 app — has no gamelist, so its favourite lives in the library's own
 `FavoritesStore` (a `favorites` table beside play history, keyed by entry
 id) and is merged into the scanned entries the way play history is.
@@ -14838,7 +14842,8 @@ another frontend kept into droidtop's own favourites and collections, matched ag
 it only reads (no ROM is touched, moved or copied, and the other frontend's files are never written) and each import
 says how many of its games were found ("12 of 15 games found; 3 not in your library"). A game is found by its file:
 the same absolute path, the same relative path inside a games folder, or the one game with that file name; a name
-that fits several is not guessed (`PegasusImport.match`). Slice 1 reads Pegasus: `metadata.pegasus.txt`'s
+that fits several is not guessed. The shared `ImportPathIndex` implements that order for frontend paths, and
+`PegasusImport.match` keeps the first occurrence of each matched library path. Slice 1 reads Pegasus: `metadata.pegasus.txt`'s
 collections (each becomes a collection of that name, with the games found) and its `favorites.txt` (the games found
 become favourites). Slice 2 reads LaunchBox's platform files (`Data/Platforms/<platform>.xml`, one at a time): each game's
 favourite mark, and its play time as one session of "Your play" ending at its last play (`LaunchBoxImport`), once per

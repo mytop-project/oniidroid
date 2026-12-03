@@ -3,7 +3,10 @@ package dev.droidtop.library.settings
 import android.content.Context
 import dev.droidtop.runtime.R
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.ZoneId
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** One game's play: its name and system as they were when it was played, all its time, and its last two weeks by day. */
@@ -82,6 +85,8 @@ object PlayLog {
 /** The play log as a file of droidtop's own. Small reads and writes; call them off the main thread. */
 object PlayLogStore {
     private const val FILE = "play-log.json"
+    // Older play-log readers skip top-level values that are not game objects.
+    private const val IMPORTED_KEYS = "_launchBoxImportKeys"
 
     private fun file(context: Context) = File(context.filesDir, FILE)
 
@@ -89,13 +94,52 @@ object PlayLogStore {
 
     @Synchronized
     fun record(context: Context, gameId: String, title: String, system: String?, startMs: Long, endMs: Long, zone: ZoneId = ZoneId.systemDefault()) {
-        val updated = PlayLog.add(log(context), gameId, title, system, startMs, endMs, zone)
-        runCatching {
-            val target = file(context)
-            val temp = File(target.parentFile, "$FILE.tmp")
-            temp.writeText(PlayLog.format(updated))
-            if (!temp.renameTo(target)) target.writeText(PlayLog.format(updated))
+        runCatching { update(context, gameId, title, system, startMs, endMs, zone, importKey = null) }
+    }
+
+    /** Records an imported session and its retry key in the same file replacement. False means already imported. */
+    @Synchronized
+    fun recordImported(
+        context: Context,
+        importKey: String,
+        gameId: String,
+        title: String,
+        system: String?,
+        startMs: Long,
+        endMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Boolean = update(context, gameId, title, system, startMs, endMs, zone, importKey)
+
+    private fun update(
+        context: Context,
+        gameId: String,
+        title: String,
+        system: String?,
+        startMs: Long,
+        endMs: Long,
+        zone: ZoneId,
+        importKey: String?,
+    ): Boolean {
+        val target = file(context)
+        val raw = if (target.exists()) target.readText() else null
+        val keys = raw?.let { JSONObject(it).optJSONArray(IMPORTED_KEYS) } ?: JSONArray()
+        if (importKey != null && (0 until keys.length()).any { keys.optString(it) == importKey }) return false
+        val updated = PlayLog.add(PlayLog.parse(raw), gameId, title, system, startMs, endMs, zone)
+        val document = JSONObject(PlayLog.format(updated))
+        if (importKey != null) keys.put(importKey)
+        if (keys.length() > 0) document.put(IMPORTED_KEYS, keys)
+
+        val temp = File(target.parentFile, "$FILE.tmp")
+        try {
+            temp.outputStream().use { stream ->
+                stream.write(document.toString().toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            if (temp.isFile) temp.delete()
         }
+        return true
     }
 }
 

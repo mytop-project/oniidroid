@@ -47,4 +47,43 @@ class PegasusImportTest {
         assertEquals("Favourites: 2 of 3 games found; 1 not in your library", PegasusImport.reportLine(2, 3, "Favourites"))
         assertEquals("Favourites: 3 of 3 games found", PegasusImport.reportLine(3, 3, "Favourites"))
     }
+
+    @Test
+    fun `reopened collections keep their order and repeated file listings collapse`() {
+        val text = """
+            file: ignored-before-a-collection.chd
+            collection: First
+            FiLeS: first.chd
+              # comment between file values
+              second.chd
+            invalid line
+              first.chd
+            genre: puzzle
+              ignored-non-file-continuation.chd
+            collection: Other
+            file: other.chd
+            collection: First
+            file: third.chd
+            file: second.chd
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                PegasusImport.Collection("First", listOf("first.chd", "second.chd", "third.chd")),
+                PegasusImport.Collection("Other", listOf("other.chd")),
+            ),
+            PegasusImport.parseMetadata(text),
+        )
+        assertEquals(emptyList<PegasusImport.Collection>(), PegasusImport.parseMetadata("  orphan\nno colon"))
+    }
+
+    @Test
+    fun `exact matches win while ambiguous and missing references remain in input order`() {
+        val paths = listOf("/a/snes/Game.sfc", "/b/snes/Game.sfc", "/a/gba/Unique.gba")
+        val match = PegasusImport.match(
+            listOf("snes\\Game.sfc", "/b/snes/Game.sfc", "Unique.gba", "./gba/Unique.gba", "missing", "missing"),
+            paths,
+        )
+        assertEquals(listOf("/b/snes/Game.sfc", "/a/gba/Unique.gba"), match.ids)
+        assertEquals(listOf("snes\\Game.sfc", "missing", "missing"), match.unmatched)
+    }
 }
