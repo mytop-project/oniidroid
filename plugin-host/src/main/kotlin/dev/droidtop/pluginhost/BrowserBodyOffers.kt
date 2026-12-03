@@ -90,16 +90,18 @@ internal object BrowserBodyOffers {
     }
 
     private fun expireIfDue(id: String, entry: Offer) {
-        val remaining = synchronized(entry) {
+        synchronized(entry) {
             if (offers[id] !== entry || entry.claimed.get()) return
-            (entry.expiresAt - SystemClock.elapsedRealtime()).also {
-                if (it <= 0 && !entry.claimed.compareAndSet(false, true)) return
+            val remaining = entry.expiresAt - SystemClock.elapsedRealtime()
+            if (remaining > 0) {
+                main.removeCallbacks(entry.expiry)
+                main.postDelayed(entry.expiry, remaining)
+                if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.expiry)
+                return
             }
+            if (!entry.claimed.compareAndSet(false, true)) return
         }
-        if (remaining <= 0) revoke(id) else {
-            main.postDelayed(entry.expiry, remaining)
-            if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.expiry)
-        }
+        revoke(id)
     }
 
     suspend fun reserveForQueue(headers: Map<String, String>): Boolean {
@@ -166,9 +168,14 @@ internal object BrowserBodyOffers {
             entry.hasConfirmedLease = true
             main.removeCallbacks(entry.renewal)
             val remaining = entry.expiresAt - SystemClock.elapsedRealtime()
+            main.removeCallbacks(entry.expiry)
+            main.postDelayed(entry.expiry, remaining)
             if (remaining >= MIN_RENEWABLE_LEASE_MS) main.postDelayed(entry.renewal, remaining / 2)
         }
-        if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
+        if (offers[id] !== entry || entry.claimed.get()) {
+            main.removeCallbacks(entry.expiry)
+            main.removeCallbacks(entry.renewal)
+        }
         return true
     }
 
