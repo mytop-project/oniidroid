@@ -1,6 +1,9 @@
 package dev.droidtop.app.update
 
 import dev.droidtop.shared.trust.Sha256
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -10,6 +13,28 @@ import org.junit.rules.TemporaryFolder
 class UpdateApkIdentityTest {
     @get:Rule
     val files = TemporaryFolder()
+
+    @Test
+    fun staleOrAlreadyInstalledBuildCannotSubmitAnInstallerSession() = runBlocking {
+        for (build in listOf(40L, 41L)) {
+            val result = runCatching {
+                AppSelfUpdate.submitVerifiedUpdate(build, { 41L }) { error("Unexpected installer submission") }
+            }
+            assertEquals("This update is no longer newer than the installed app.", result.exceptionOrNull()?.message)
+        }
+        assertEquals(7, AppSelfUpdate.submitVerifiedUpdate(42L, { 41L }) { 7 })
+    }
+
+    @Test
+    fun cancellationDuringFinalVersionCheckPreventsInstallerSubmission() = runBlocking {
+        val job = launch {
+            AppSelfUpdate.submitVerifiedUpdate(42L, { cancel(); 41L }) {
+                error("Unexpected installer submission")
+            }
+        }
+        job.join()
+        org.junit.Assert.assertTrue(job.isCancelled)
+    }
 
     @Test
     fun correctDigestStillRequiresTheInstalledPackage() {

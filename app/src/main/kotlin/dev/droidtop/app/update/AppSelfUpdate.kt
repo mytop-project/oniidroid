@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import dev.droidtop.net.DownloadPolicy
 import dev.droidtop.net.Http
 import dev.droidtop.shared.trust.Sha256
@@ -451,7 +453,7 @@ object AppSelfUpdate {
      * one, or its confirmation UI. The APK itself comes from droidtop's own
      * download runner ([UpdateDownload]).
      */
-    fun install(context: Context, apk: File, versionCode: Long, versionName: String, digest: String): Int {
+    suspend fun install(context: Context, apk: File, versionCode: Long, versionName: String, digest: String): Int {
         requireInstallAllowed(context)
         verifyDownloadedApk(apk, digest, context.packageName) { path ->
             @Suppress("DEPRECATION")
@@ -459,8 +461,25 @@ object AppSelfUpdate {
         }
         // Installing ends this process. Every running job is written down first with its last checkpoint, so the new
         // version runs it again from there instead of losing up to a second of it (mytop-project/tracker#842).
-        runCatching { kotlinx.coroutines.runBlocking { dev.droidtop.pluginhost.PluginJobsCenter.flushNow() } }
-        return commitSession(context, apk, "$versionName (build $versionCode)")
+        try {
+            dev.droidtop.pluginhost.PluginJobsCenter.flushNow()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Checkpoint flushing is best effort.
+        }
+        return submitVerifiedUpdate(versionCode, { installedVersionCode(context) }) {
+            commitSession(context, apk, "$versionName (build $versionCode)")
+        }
+    }
+
+    internal suspend fun submitVerifiedUpdate(build: Long, installedCode: () -> Long, submit: () -> Int): Int {
+        currentCoroutineContext().ensureActive()
+        require(ReleaseSelection.isNewerBuild(installedCode(), build)) {
+            "This update is no longer newer than the installed app."
+        }
+        currentCoroutineContext().ensureActive()
+        return submit()
     }
 
     internal fun verifyDownloadedApk(apk: File, digest: String, packageName: String, archivePackage: (String) -> String?) {
