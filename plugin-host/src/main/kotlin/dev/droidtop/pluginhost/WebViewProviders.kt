@@ -49,8 +49,11 @@ object WebViewProviders {
         val request: WebSessionRequest,
         /** droidtop's own signed-in download sites put into the page, by domain (docs/SPEC.md 12a "Download sites"). */
         val sites: Map<String, String>,
+        val deadline: Long,
         val onClosed: (WebSessionResult) -> Unit,
     ) {
+        val expired: Boolean get() = deadline != 0L && SystemClock.elapsedRealtime() >= deadline
+
         @Volatile var taken = false
         @Volatile var handoff: String? = null
         val bodies = ConcurrentHashMap<String, WebSessionDownload>()
@@ -92,39 +95,42 @@ object WebViewProviders {
         context: Context,
         request: WebSessionRequest,
         sites: Map<String, String>,
+        deadline: Long,
         onClosed: (WebSessionResult) -> Unit,
         fallback: () -> Unit,
     ): Boolean {
         val record = runCatching { provider(context) }.onFailure { Log.w(TAG, "web.view provider could not be read", it) }.getOrNull() ?: return false
-        if (Build.VERSION.SDK_INT < 30) return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, onClosed, fallback)
+        if (Build.VERSION.SDK_INT < 30) return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, deadline, onClosed, fallback)
         if (record.manifest.app?.packageName == null) return false
-        val token = register(record.manifest.id, request, sites, onClosed)
+        val token = register(record.manifest.id, request, sites, deadline, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         val surfaceFallback = {
-            if (request.mode == WebSessionRequest.Mode.BROWSE || !openLegacy(app, record, request, sites, onClosed, fallback)) fallback()
+            if (request.mode == WebSessionRequest.Mode.BROWSE || !openLegacy(app, record, request, sites, deadline, onClosed, fallback)) fallback()
         }
         if (!BrowserSurfaceActivity.open(context, record, token, request.label, request.mode == WebSessionRequest.Mode.BROWSE, surfaceFallback)) {
             withdrawUntaken(token)
-            return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, onClosed, fallback)
+            return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, deadline, onClosed, fallback)
         }
         Log.i(TAG, "${request.mode.name.lowercase()} for ${request.label} shown in ${record.manifest.label}")
-        schedule(token, TAKE_MS) {
-            if (withdrawUntaken(token)) {
+        schedule(token, minOf(TAKE_MS, remainingTime(deadline))) {
+            if (remainingTime(deadline) == 0L) {
+                cancel(token)
+            } else if (withdrawUntaken(token)) {
                 BrowserSurfaceActivity.completed(token)
                 Log.w(TAG, "${record.manifest.label} did not take the page in ${TAKE_MS / 1000} s; showing it in droidtop's own view")
                 surfaceFallback()
             }
         }
-        schedule(token, TIMEOUT_MS) { cancel(token) }
+        schedule(token, remainingTime(deadline)) { cancel(token) }
         return true
     }
 
     /** Old providers and Android 26–29 retain Gecko in its own Activity, with a newly issued one-use token. */
-    private fun openLegacy(context: Context, record: PluginRecord, request: WebSessionRequest, sites: Map<String, String>, onClosed: (WebSessionResult) -> Unit, fallback: () -> Unit): Boolean {
+    private fun openLegacy(context: Context, record: PluginRecord, request: WebSessionRequest, sites: Map<String, String>, deadline: Long, onClosed: (WebSessionResult) -> Unit, fallback: () -> Unit): Boolean {
         if (request.mode == WebSessionRequest.Mode.BROWSE) return false
         val pkg = record.manifest.app?.packageName ?: return false
-        val token = register(record.manifest.id, request, sites, onClosed)
+        val token = register(record.manifest.id, request, sites, deadline, onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         fun start(): Boolean = runCatching {
@@ -144,8 +150,11 @@ object WebViewProviders {
             withdrawUntaken(token)
             return false
         }
-        schedule(token, TAKE_MS) { if (withdrawUntaken(token)) fallback() }
-        schedule(token, TIMEOUT_MS) { cancel(token) }
+        schedule(token, minOf(TAKE_MS, remainingTime(deadline))) {
+            if (remainingTime(deadline) == 0L) cancel(token)
+            else if (withdrawUntaken(token)) fallback()
+        }
+        schedule(token, remainingTime(deadline)) { cancel(token) }
         return true
     }
 
@@ -161,13 +170,19 @@ object WebViewProviders {
 
     private fun isUntaken(token: String): Boolean {
         val asked = pending[token] ?: return false
-        return synchronized(asked) { pending[token] === asked && !asked.taken }
+        return synchronized(asked) { pending[token] === asked && !asked.taken && !asked.expired }
     }
 
     /** A page given to [pluginId]'s app, by its new one-use token. */
-    internal fun register(pluginId: String, request: WebSessionRequest, sites: Map<String, String>, onClosed: (WebSessionResult) -> Unit): String {
+    internal fun register(
+        pluginId: String,
+        request: WebSessionRequest,
+        sites: Map<String, String>,
+        deadline: Long = 0,
+        onClosed: (WebSessionResult) -> Unit,
+    ): String {
         val token = UUID.randomUUID().toString()
-        pending[token] = Pending(pluginId, request, sites, onClosed)
+        pending[token] = Pending(pluginId, request, sites, deadline, onClosed)
         return token
     }
 
@@ -176,6 +191,7 @@ object WebViewProviders {
         val asked = pending[token]?.takeIf { it.pluginId == pluginId } ?: refuse("no such web view")
         synchronized(asked) {
             if (pending[token] !== asked || asked.taken) refuse("this web view was already taken or withdrawn")
+            if (asked.expired) refuse("this web view request has expired")
             if (asked.bodyRequired && asked.bodyTransport == null) refuse("the browser response capability is not ready")
             asked.taken = true
         }
@@ -204,21 +220,25 @@ object WebViewProviders {
      */
     internal fun page(pluginId: String, token: String, url: String, title: String?, hostCookies: String?, signedIn: Boolean?): JSONObject {
         val asked = pending[token]?.takeIf { it.pluginId == pluginId && it.taken } ?: refuse("no such web view")
+        if (asked.expired) refuse("this web view request has expired")
         val request = asked.request
         if (request.mode == WebSessionRequest.Mode.BROWSE) {
             if (WebSurfaceEvents.safeUrl(url)) deliver { request.onPage?.invoke(url) }
             return JSONObject().put("finish", false)
         }
         val host = NetScope.hostOf(url)
+        if (request.mode == WebSessionRequest.Mode.OPEN) {
+            return synchronized(asked) {
+                if (pending[token] !== asked || asked.expired) refuse("this web view is no longer open")
+                val handoff = host != null && request.allowHostHandoff && asked.bodies.isEmpty() &&
+                    NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url)
+                asked.handoff = url.takeIf { handoff }
+                if (handoff) Log.i(TAG, "$host: handed to droidtop's host resolvers")
+                JSONObject().put("finish", handoff)
+            }
+        }
         val finish = when {
             host == null -> false
-            // A link onto a file host droidtop serves closes there, before anything was taken (mytop-project/tracker#650).
-            request.mode == WebSessionRequest.Mode.OPEN && request.allowHostHandoff && asked.bodies.isEmpty() &&
-                NetScope.isHttps(url) && dev.droidtop.pluginhost.hosts.HostLinks.served(url) -> {
-                asked.handoff = url
-                Log.i(TAG, "$host: handed to droidtop's host resolvers")
-                true
-            }
             // A browser check passes on the site's own page with a pass cookie for it, and, where the plugin signs in
             // there, once it is signed in (mytop-project/tracker#600).
             request.mode == WebSessionRequest.Mode.CHECK &&
@@ -240,7 +260,7 @@ object WebViewProviders {
         try {
             val request = asked.request
             // Closing the page cancels any resolver handoff or response offers still held by this request.
-            if (request.mode == WebSessionRequest.Mode.BROWSE || !args.optBoolean("completed", false)) {
+            if (asked.expired || request.mode == WebSessionRequest.Mode.BROWSE || !args.optBoolean("completed", false)) {
                 reported = true
                 complete(token, asked, WebSessionResult(false, null, null))
                 return true
@@ -259,9 +279,17 @@ object WebViewProviders {
                 if (download.cookie != null && !scoped) throw BrokerException(PluginErrorCode.UNSUPPORTED, "This download needs cookies outside this page's approved sites; open that site in its own signed-in session")
                 download
             } else emptyList()
+            if (asked.expired) {
+                reported = true
+                complete(token, asked, WebSessionResult(false, null, null))
+                return true
+            }
             if (renewed.isNotEmpty() && context != null) DownloadSites.renewLater(context.applicationContext, renewed)
             reported = true
-            complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, asked.handoff))
+            val resolverHandoff = asked.handoff?.takeIf { url ->
+                downloads.isEmpty() && (!args.has("handoffUrl") || args.opt("handoffUrl") == url)
+            }
+            complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, resolverHandoff))
             return true
         } catch (error: Exception) {
             if (!reported) {
@@ -328,13 +356,18 @@ object WebViewProviders {
     /** A browse surface reports addresses only; its private cookies, forms and downloads never enter the broker. */
     internal fun surfacePage(token: String, url: String) {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.BROWSE } ?: return
-        if (WebSurfaceEvents.safeUrl(url)) asked.request.onPage?.invoke(url)
+        if (!asked.expired && pending[token] === asked && WebSurfaceEvents.safeUrl(url)) {
+            asked.request.onPage?.invoke(url)
+        }
     }
 
     internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.OPEN } ?: return false
         return synchronized(asked) {
-            if (pending[token] !== asked || asked.bodies.size >= asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) || asked.bodies.containsKey(providerId)) return false
+            if (pending[token] !== asked || asked.expired ||
+                asked.bodies.size >= asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) ||
+                asked.bodies.containsKey(providerId)
+            ) return false
             val expected = asked.bodyTransport ?: return false
             if (expected.binder != provider.binder || expected.runtime != provider.runtime) return false
             val download = BrowserBodyOffers.offer(context, asked.pluginId, token, providerId, provider, metadata) ?: return false
@@ -347,7 +380,7 @@ object WebViewProviders {
     internal fun bodyReady(token: String, transport: BrowserBodyTransport): Boolean {
         val asked = pending[token] ?: return false
         return synchronized(asked) {
-            if (pending[token] !== asked || asked.taken) false else { asked.bodyTransport = transport; true }
+            if (pending[token] !== asked || asked.taken || asked.expired) false else { asked.bodyTransport = transport; true }
         }
     }
 
@@ -361,9 +394,12 @@ object WebViewProviders {
     internal fun keepBodyProvider(token: String, cleanup: () -> Unit): Boolean {
         val asked = pending[token] ?: return false
         return synchronized(asked) {
-            if (pending[token] !== asked || asked.cleanup != null) false else { asked.cleanup = cleanup; true }
+            if (pending[token] !== asked || asked.expired || asked.cleanup != null) false else { asked.cleanup = cleanup; true }
         }
     }
+
+    private fun remainingTime(deadline: Long): Long =
+        if (deadline == 0L) TIMEOUT_MS else (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0)
 
     private fun schedule(token: String, delayMs: Long, action: () -> Unit) {
         val asked = pending[token] ?: return
@@ -393,17 +429,22 @@ object WebViewProviders {
 
     private fun finishDownloads(asked: Pending, list: JSONArray?): List<WebSessionDownload> {
         list ?: return emptyList()
-        val accepted = (0 until list.length().coerceAtMost(256)).asSequence().mapNotNull { index ->
-            val item = list.optJSONObject(index) ?: return@mapNotNull null
+        if (list.length() > asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES)) {
+            refuse("The browser returned more downloads than requested. Reopen the page and try again.")
+        }
+        val accepted = List(list.length()) { index ->
+            val item = list.optJSONObject(index) ?: refuse("The browser returned an invalid download entry.")
             if (item.has("streamOfferId")) {
                 if (item.keys().asSequence().toSet() != setOf("streamOfferId")) refuse("a browser body descriptor may only name its offer")
-                asked.bodies[item.optString("streamOfferId")] ?: refuse("the browser body was not offered to this page")
-            } else downloadsOf(JSONArray().put(item), 1).singleOrNull()
-        }.distinctBy { it.headers[BrowserBodyOffers.TOKEN] ?: it.url }
-            .take(asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES))
-            .toList()
-        if (list.length() > 0 && accepted.isEmpty()) {
-            refuse("The browser returned no usable download. Reopen the page and try again.")
+                val id = item.opt("streamOfferId") as? String ?: refuse("the browser body offer must be a string")
+                asked.bodies[id] ?: refuse("the browser body was not offered to this page")
+            } else {
+                downloadsOf(JSONArray().put(item), 1).singleOrNull()
+                    ?: refuse("The browser returned an unusable download address.")
+            }
+        }
+        if (accepted.distinctBy { it.headers[BrowserBodyOffers.TOKEN] ?: it.url }.size != accepted.size) {
+            refuse("The browser returned a duplicate download. Reopen the page and try again.")
         }
         return accepted
     }

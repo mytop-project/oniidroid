@@ -168,12 +168,14 @@ object DownloadJobs {
      * is there is touched.
      */
     const val ARG_VERSION_FOLDER = "versionFolder"
-    private val PART_KEYS = listOf(ARG_URL, ARG_NAME, ARG_TARGET, ARG_SHA256, ARG_SHA1, ARG_MD5, ARG_MAX_BYTES, ARG_HEADERS)
+    private val PART_KEYS = listOf(ARG_URL, ARG_NAME, ARG_TARGET, ARG_SHA256, ARG_SHA1, ARG_MD5, ARG_MAX_BYTES, ARG_HEADERS, ARG_SECRET_REF)
 
     /** The job argument value that unpacks the downloaded archive into a folder instead of placing the file. */
     const val UNPACK_ARCHIVE = "archive"
     private const val ARG_MAX_BYTES = "maxBytes"
     private const val ARG_HEADERS = "headers"
+    private const val ARG_SECRET_REF = "secretRef"
+    private const val ARG_LIVE_FIRST = "liveFirst"
 
     private val posts = ConcurrentHashMap<String, DownloadPost>().apply { put(POST_KEEP, DownloadPost { _, _, _ -> "Downloaded" }) }
 
@@ -182,7 +184,7 @@ object DownloadJobs {
 
     /**
      * Credential headers are never written to the persisted job arguments (they would sit in
-     * plain text in the jobs store); they live here for the process, keyed by the file name. After a
+     * plain text in the jobs store); they live here for the process, keyed by an opaque per-part reference. After a
      * restart a download Android no longer has is queued again without them and fails clearly.
      */
     private val secretHeaders = ConcurrentHashMap<String, Map<String, String>>()
@@ -666,16 +668,35 @@ object DownloadJobs {
     ): PluginResult {
         require(more.size < MAX_FILES) { "a download has at most $MAX_FILES files" }
         require(swarm == null || more.isEmpty()) { "a torrent is one download of its own" }
+        val partHeaders = listOf(headers) + more.map { it.headers }
+        val browserTokens = partHeaders.mapNotNull { it[BrowserBodyOffers.TOKEN] }
+        if (browserTokens.distinct().size != browserTokens.size) {
+            partHeaders.forEach(BrowserBodyOffers::discardUnused)
+            return PluginResult.failure("The browser sent the same download for more than one file. Open the page and select the files again.")
+        }
+        val offersReady = try {
+            partHeaders.all { BrowserBodyOffers.reserveForQueue(it) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            partHeaders.forEach(BrowserBodyOffers::discardUnused)
+            throw cancelled
+        }
+        // Earlier parts can expire or be revoked while later reservations are in flight.
+        if (!offersReady || !partHeaders.all(BrowserBodyOffers::canQueue)) {
+            partHeaders.forEach(BrowserBodyOffers::discardUnused)
+            return PluginResult.failure("A browser download is no longer ready to queue. Open the page and select the files again.")
+        }
         torrent?.let { bytes ->
             require(
                 swarm == SWARM_TORRENT && looksLikeTorrent(bytes) || swarm == SWARM_METALINK && looksLikeMetalink(bytes),
             ) { "that is not a torrent or Metalink file" }
             withContext(Dispatchers.IO) { swarmFileFor(fileFor(context, name), swarm!!).let { it.parentFile?.mkdirs(); it.writeBytes(bytes) } }
         }
-        val plain = holdSecrets(name, headers)
-        val morePlain = more.map { holdSecrets(it.name, it.headers) }
+        val (plain, secretRef) = holdSecrets(headers)
+        val morePlain = more.map { holdSecrets(it.headers) }
         val args = buildMap {
             putAll(extra)
+            remove(ARG_LIVE_FIRST)
+            if (more.isNotEmpty() && browserTokens.isNotEmpty()) put(ARG_LIVE_FIRST, "1")
             put(ARG_URL, url)
             put(ARG_NAME, name)
             put(ARG_TITLE, title)
@@ -685,6 +706,8 @@ object DownloadJobs {
             md5?.let { put(ARG_MD5, it) }
             unpack?.let { put(ARG_UNPACK, it) }
             if (maxBytes > 0) put(ARG_MAX_BYTES, maxBytes.toString())
+            remove(ARG_SECRET_REF)
+            secretRef?.let { put(ARG_SECRET_REF, it) }
             if (plain.isNotEmpty()) put(ARG_HEADERS, JSONObject(plain).toString())
             if (more.isNotEmpty()) {
                 put(ARG_MORE, JSONArray(more.mapIndexed { index, part ->
@@ -693,7 +716,9 @@ object DownloadJobs {
                         part.sha1?.let { o.put(ARG_SHA1, it) }
                         part.md5?.let { o.put(ARG_MD5, it) }
                         if (part.maxBytes > 0) o.put(ARG_MAX_BYTES, part.maxBytes.toString())
-                        if (morePlain[index].isNotEmpty()) o.put(ARG_HEADERS, JSONObject(morePlain[index]).toString())
+                        val (partHeaders, partSecretRef) = morePlain[index]
+                        if (partHeaders.isNotEmpty()) o.put(ARG_HEADERS, JSONObject(partHeaders).toString())
+                        partSecretRef?.let { o.put(ARG_SECRET_REF, it) }
                     }
                 }).toString())
             }
@@ -711,8 +736,7 @@ object DownloadJobs {
         }
         // Pausing cancels the transfer, which consumes a one-use browser offer.
         return startAndWatch(context, title, args, onStatus, onPercent, pausable = !hasBrowserBody(args)) {
-            discardUnusedSecrets(name)
-            more.forEach { discardUnusedSecrets(it.name) }
+            partsOf(args).forEach { part -> part[ARG_SECRET_REF]?.let(::discardUnusedSecrets) }
         }
     }
 
@@ -797,17 +821,19 @@ object DownloadJobs {
         else -> DownloadCategory.SYSTEM
     }
 
-    /** Splits [headers] of the download file [name]: the credential ones stay in memory, the rest are returned to be persisted. */
-    private fun holdSecrets(name: String, headers: Map<String, String>): Map<String, String> {
+    /** Keeps credential headers in memory and returns the persistable headers and their lookup reference. */
+    private fun holdSecrets(headers: Map<String, String>): Pair<Map<String, String>, String?> {
         val (secret, plain) = headers.entries.partition { entry ->
             listOf("authorization", "proxy-authorization", "cookie", "credential", "token", "api-key", "secret")
                 .any { marker -> entry.key.contains(marker, ignoreCase = true) }
         }
-        if (secret.isNotEmpty()) secretHeaders[name] = secret.associate { it.key to it.value }
+        val ref = if (secret.isEmpty()) null else java.util.UUID.randomUUID().toString().also {
+            secretHeaders[it] = secret.associate { entry -> entry.key to entry.value }
+        }
         // The key to decrypt with stays in memory; what is persisted says there was one, so a restart fails instead of placing the encrypted file.
         val marker = (if (HostDecryption.SECRET in headers) mapOf(HostDecryption.PENDING to "1") else emptyMap()) +
             (if (BrowserBodyOffers.TOKEN in headers) mapOf(BrowserBodyOffers.REQUIRED to "1") else emptyMap())
-        return plain.associate { it.key to it.value } + marker
+        return (plain.associate { it.key to it.value } + marker) to ref
     }
 
     /**
@@ -839,15 +865,16 @@ object DownloadJobs {
     }
 
     internal fun hasBrowserBody(args: Map<String, String>): Boolean = runCatching {
-        partsOf(args).any { part ->
-            part[ARG_HEADERS]?.let { JSONObject(it).has(BrowserBodyOffers.REQUIRED) } == true
-        }
+        partsOf(args).any(::isBrowserPart)
     }.getOrDefault(false)
+
+    private fun isBrowserPart(part: Map<String, String>): Boolean =
+        part[ARG_HEADERS]?.let { JSONObject(it).has(BrowserBodyOffers.REQUIRED) } == true
 
     private fun headersOf(context: Context, part: Map<String, String>): Map<String, String> {
         val given = buildMap {
             part[ARG_HEADERS]?.let { raw -> JSONObject(raw).let { o -> o.keys().forEach { put(it, o.getString(it)) } } }
-            part[ARG_NAME]?.let { secretHeaders[it] }?.let { putAll(it) }
+            part[ARG_SECRET_REF]?.let { secretHeaders[it] }?.let { putAll(it) }
         }
         if (BrowserBodyOffers.REQUIRED in given || BrowserBodyOffers.TOKEN in given) return given
         // A file on a download site the person signed in to under Internet sends that site's cookies
@@ -942,19 +969,19 @@ object DownloadJobs {
         } finally {
             if (ended) {
                 jobId?.let { resolvedHere.remove(it) }
-                partsOf(download).forEach { part -> part[ARG_NAME]?.let(::discardUnusedSecrets) }
+                partsOf(download).forEach { part -> part[ARG_SECRET_REF]?.let(::discardUnusedSecrets) }
             }
         }
     }
 
-    private fun discardUnusedSecrets(name: String) {
-        secretHeaders.remove(name)?.let(BrowserBodyOffers::discardUnused)
+    private fun discardUnusedSecrets(ref: String) {
+        secretHeaders.remove(ref)?.let(BrowserBodyOffers::discardUnused)
     }
 
     private fun cancelDownload(context: Context, args: Map<String, String>, checkpoint: String?) {
         if (args[ARG_SWARM] != null) {
+            args[ARG_SECRET_REF]?.let(::discardUnusedSecrets)
             args[ARG_NAME]?.let { name ->
-                secretHeaders.remove(name)
                 runCatching {
                     val folder = fileFor(context, name)
                     folder.parentFile?.let { SafeDelete.deleteWithin(it, folder) }
@@ -966,10 +993,12 @@ object DownloadJobs {
             return
         }
         partsOf(args).forEach { part ->
-            part[ARG_NAME]?.let { name ->
-                secretHeaders.remove(name)?.let { headers ->
+            part[ARG_SECRET_REF]?.let { ref ->
+                secretHeaders.remove(ref)?.let { headers ->
                     runCatching { BrowserBodyOffers.revoke(headers) }
                 }
+            }
+            part[ARG_NAME]?.let { name ->
                 runCatching {
                     val file = fileFor(context, name)
                     file.delete()
@@ -1143,8 +1172,14 @@ object DownloadJobs {
         placedManyBeforeTheProcessEnded(files, parts, postName, done) { LibraryPaths.report(context, PathChange(added = it.map(File::getAbsolutePath))) }?.let { return it }
         val job = JobHandle.current()
         var before = 0L
-        for ((index, part) in parts.withIndex()) {
-            val file = files[index]
+        // Only jobs written with the marker use this order, including after a
+        // restore. Keep the source's part order for the final placement step.
+        val fetchOrder = parts.indices.let { indices ->
+            if (parts.first()[ARG_LIVE_FIRST] == "1") indices.sortedBy { !isBrowserPart(parts[it]) } else indices.toList()
+        }
+        for ((index, partIndex) in fetchOrder.withIndex()) {
+            val part = parts[partIndex]
+            val file = files[partIndex]
             if (index < done && file.isFile) {
                 before += withContext(Dispatchers.IO) { file.length() }
                 TransferNumbers(job, before, index + 1, parts.size).bytes(0, -1, 0)
@@ -1588,9 +1623,9 @@ object AcquireFileName {
     }
 
     /** A bare, safe name for the file in droidtop's downloads area: the extension of [display], nothing else of it. */
-    fun areaName(stamp: Long, display: String): String {
+    fun areaName(display: String): String {
         val extension = display.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
-        return "acquire_$stamp" + (extension?.let { ".$it" } ?: "")
+        return "acquire_${java.util.UUID.randomUUID()}" + (extension?.let { ".$it" } ?: "")
     }
 }
 
@@ -1623,6 +1658,16 @@ data class AcquireDownloadDescriptor(
     /** The `.torrent` the reply gave as data (`torrent`, base64); [url] is then empty. */
     val torrent: ByteArray? = null,
 ) {
+    val hasBrowserResponse: Boolean get() = BrowserBodyOffers.TOKEN in headers
+
+    /** Take a captured response into this host-owned descriptor before opening the release's next page. */
+    fun retainBrowserResponse(pluginId: String, nowMs: Long): AcquireDownloadDescriptor {
+        val body = session?.let { WebSessions.takeBrowserBody(pluginId, it, url, nowMs) } ?: return this
+        return copy(headers = headers + body.headers, size = size ?: body.size, session = null)
+    }
+
+    suspend fun reserveBrowserResponse(): Boolean = BrowserBodyOffers.reserveForQueue(headers)
+
     /** Releases an unqueued browser response when the enclosing download cannot proceed. */
     fun releaseBrowserResponse() = BrowserBodyOffers.revoke(headers)
 

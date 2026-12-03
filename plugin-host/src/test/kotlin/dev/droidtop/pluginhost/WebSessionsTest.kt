@@ -126,6 +126,23 @@ class WebSessionsTest {
     }
 
     @Test
+    fun `multipart retention claims only a scoped live browser response`() {
+        val now = System.currentTimeMillis()
+        val link = WebSessions.Captured("acme.web", "https://files.example/get/1", "game.zip", 42L, null, emptyMap(), now)
+        val linkToken = WebSessions.keep(link)
+        val body = link.copy(headers = mapOf(BrowserBodyOffers.TOKEN to "fake-offer"))
+        val bodyToken = WebSessions.keep(body)
+
+        assertNull(WebSessions.takeBrowserBody("other.plugin", bodyToken, body.url, now))
+        assertNull(WebSessions.takeBrowserBody(body.pluginId, bodyToken, "https://files.example/get/2", now))
+        assertEquals(body, WebSessions.takeBrowserBody(body.pluginId, bodyToken, body.url, now))
+        assertNull(WebSessions.take(body.pluginId, bodyToken, body.url, now))
+
+        assertNull(WebSessions.takeBrowserBody(link.pluginId, linkToken, link.url, now))
+        assertEquals(link, WebSessions.take(link.pluginId, linkToken, link.url, now))
+    }
+
+    @Test
     fun `a page that offers several files is taken in one visit, each a token of its own`() {
         val first = WebSessionDownload("https://files.example/get/1", "UA", "attachment; filename=\"Game.part1.rar\"", null, 10L, "https://forum.example/t/1", "s=1")
         val second = WebSessionDownload("https://files.example/get/2", "UA", "attachment; filename=\"Game.part2.rar\"", null, 10L, "https://forum.example/t/1", "s=1")

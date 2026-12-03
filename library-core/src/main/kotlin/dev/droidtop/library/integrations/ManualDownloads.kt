@@ -115,12 +115,11 @@ object ManualDownloads {
     suspend fun start(context: Context, offer: Offer, folder: File, toGames: Boolean): String {
         val ready = withContext(Dispatchers.IO) { (folder.isDirectory || folder.mkdirs()) && folder.canWrite() }
         if (!ready) return "droidtop cannot write to ${folder.absolutePath}. It needs access to that storage (Settings > Storage)"
-        val now = System.currentTimeMillis()
         val target = AcquireFileName.clean(offer.label) ?: "Download"
         val (url, name, swarm, bytes) = when (offer) {
-            is Offer.Link -> Quad(offer.url, AcquireFileName.areaName(now, target), null, null)
-            is Offer.Magnet -> Quad(offer.uri, AcquireFileName.areaName(now, ""), DownloadJobs.SWARM_MAGNET, null)
-            is Offer.File -> Quad("", AcquireFileName.areaName(now, ""), offer.swarm, offer.bytes)
+            is Offer.Link -> Quad(offer.url, AcquireFileName.areaName(target), null, null)
+            is Offer.Magnet -> Quad(offer.uri, AcquireFileName.areaName(""), DownloadJobs.SWARM_MAGNET, null)
+            is Offer.File -> Quad("", AcquireFileName.areaName(""), offer.swarm, offer.bytes)
         }
         if (pending === offer) pending = null
         val app = context.applicationContext

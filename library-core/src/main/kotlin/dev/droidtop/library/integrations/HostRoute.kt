@@ -26,7 +26,9 @@ object HostRoute {
         served: (String) -> Boolean,
         resolve: (String) -> List<WebSessionDownload>?,
     ): List<Routed> = descriptors.map { d ->
-        if (d.session != null || d.auth != null || d.swarm != null || !d.url.startsWith("https://") || !served(d.url)) {
+        if (d.session != null || d.hasBrowserResponse || d.auth != null || d.swarm != null ||
+            !d.url.startsWith("https://") || !served(d.url)
+        ) {
             return@map Routed(d, null)
         }
         val file = resolve(d.url)?.singleOrNull() ?: return@map Routed(d, null)
