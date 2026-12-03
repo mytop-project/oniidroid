@@ -792,16 +792,21 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
     ) {
         val saved = savedRecord(source, externalId)?.record
         if (saved != null && saved.url?.startsWith("https://") != true) return
+        val opening = java.util.concurrent.atomic.AtomicBoolean()
         dev.droidtop.pluginhost.PluginJobsCenter.offerInstead(
             jobId,
             dev.droidtop.pluginhost.PluginJobsCenter.Instead(
                 title = dev.droidtop.library.OPEN_THREAD,
                 subtitle = "Start the download on $label's page. droidtop places it as this game's update",
             ) { _ ->
-                threadScope.launch {
-                    val said = openThread(source, externalId, version, gameName, newest) { line -> Log.i(TAG, "open thread $source/$externalId: $line") }
-                    Log.i(TAG, "open thread $source/$externalId: $said")
-                    dev.droidtop.library.settings.Notices.flash(said.take(512), context = app)
+                if (opening.compareAndSet(false, true)) {
+                    threadScope.launch {
+                        val said = openThread(source, externalId, version, gameName, newest) { line ->
+                            Log.i(TAG, "open thread $source/$externalId: $line")
+                        }
+                        Log.i(TAG, "open thread $source/$externalId: $said")
+                        dev.droidtop.library.settings.Notices.flash(said.take(512), context = app)
+                    }.invokeOnCompletion { opening.set(false) }
                 }
             },
         )
