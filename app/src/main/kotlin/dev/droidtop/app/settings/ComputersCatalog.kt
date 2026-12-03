@@ -1,7 +1,6 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
-import android.content.Intent
 import dev.droidtop.app.LibraryCore
 import dev.droidtop.app.PairComputerActivity
 import dev.droidtop.library.LibraryEntry
@@ -89,7 +88,7 @@ object ComputersCatalog {
                                     title = "Pair a computer",
                                     subtitle = "A computer running Pythia or droidtop-agent",
                                     searchAliases = listOf("Pair Pythia", "Pair PC", "Connect a computer"),
-                                    run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                                    run = { ctx -> PairComputerActivity.open(ctx) },
                                 ),
                             )
                             add(
@@ -98,7 +97,7 @@ object ComputersCatalog {
                                     title = "Pair a handheld",
                                     subtitle = "Another device running Droidtop",
                                     searchAliases = listOf("Pair a device", "Pair another Droidtop", "Pair Android device", "Connect a handheld"),
-                                    run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                                    run = { ctx -> PairComputerActivity.open(ctx, handheld = true) },
                                 ),
                             )
                         }

@@ -1,5 +1,6 @@
 package dev.droidtop.app
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
@@ -165,8 +166,21 @@ class PairComputerActivity : AppCompatActivity() {
         /** Pairing another handheld running droidtop rather than a computer: the same pairing, worded for it. */
         const val EXTRA_HANDHELD = "dev.droidtop.extra.PAIR_HANDHELD"
 
-        fun intent(context: Context, handheld: Boolean = false): Intent =
-            Intent(context, PairComputerActivity::class.java).putExtra(EXTRA_HANDHELD, handheld)
+        fun open(context: Context, handheld: Boolean = false) {
+            val intent = Intent(context, PairComputerActivity::class.java)
+                .putExtra(EXTRA_HANDHELD, handheld)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayIdOf(context))
+                context.startActivity(intent, options.toBundle())
+            }.onFailure { error ->
+                dev.droidtop.library.settings.Notices.flash(
+                    dev.droidtop.runtime.FailureText.of("Pairing", error),
+                    tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                    context = context,
+                )
+            }
+        }
     }
 }
 
