@@ -182,6 +182,10 @@ object ThreadDownloads {
                 if (label.isEmpty()) continue
                 if (END_HEADINGS.containsMatchIn(label) && out.isNotEmpty()) break
                 if (label.length > 60) continue
+                if (onlyPlatform(label) && systemsOf(label).isNotEmpty()) {
+                    lastLabel = label
+                    continue
+                }
                 when {
                     PATCH.containsMatchIn(label) -> role = Role.PATCH
                     EXTRA.containsMatchIn(label) -> role = Role.EXTRA
