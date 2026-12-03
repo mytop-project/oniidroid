@@ -108,4 +108,19 @@ class LaunchBoxImportTest {
             LaunchBoxImport.playSession(game.copy(playSeconds = 1), emptySet()) { Long.MIN_VALUE + 1000 },
         )
     }
+
+    @Test
+    fun `a missing closing tag cannot attach a later game to the broken row`() {
+        val games = LaunchBoxImport.parse(
+            """
+            <LaunchBox>
+              <Game><ID>broken</ID><ApplicationPath>Wrong.chd</ApplicationPath><Favorite>true</Favorite>
+              <Game><ID>complete</ID><ApplicationPath>Right.chd</ApplicationPath></Game>
+              <Game><ID>truncated</ID><ApplicationPath>AlsoWrong.chd</ApplicationPath>
+            </LaunchBox>
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf(LaunchBoxImport.Game("complete", "", "Right.chd", false, 0L, null)), games)
+    }
 }
