@@ -89,6 +89,26 @@ class WebViewProvidersTest {
     }
 
     @Test
+    fun `a completed download is refused if its request expires before or during finish`() {
+        val plugin = app()
+        for (validReads in listOf(1, 2)) {
+            var reads = 0
+            val token = WebViewProviders.register(
+                plugin.manifest.id, request(WebSessionRequest.Mode.OPEN), emptyMap(),
+                deadline = 10, elapsedRealtime = { if (reads++ < validReads) 9L else 10L },
+            ) { results += it }
+            WebViewProviders.take(plugin.manifest.id, token)
+            val reply = call(plugin, "finish", JSONObject().put("token", token).put("completed", true)
+                .put("downloads", JSONArray().put(JSONObject().put("url", "https://example.invalid/game.zip"))))
+            assertTrue(reply.ok)
+            assertFalse(reply.data.getBoolean("accepted"))
+            assertFalse(results.last().completed)
+            assertTrue(results.last().downloads.isEmpty())
+        }
+        assertEquals(2, results.size)
+    }
+
+    @Test
     fun `store browse receives no credentials and returns no session or downloads`() {
         val token = WebViewProviders.register("dev.droidtop.browser", request(WebSessionRequest.Mode.BROWSE), mapOf("mega.nz" to "secret=2")) { results += it }
         val taken = call(app(), "take_request", JSONObject().put("token", token)).data
