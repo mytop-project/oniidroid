@@ -86,4 +86,16 @@ class PegasusImportTest {
         assertEquals(listOf("/b/snes/Game.sfc", "/a/gba/Unique.gba"), match.ids)
         assertEquals(listOf("snes\\Game.sfc", "missing", "missing"), match.unmatched)
     }
+
+    @Test
+    fun `a leading Unicode signature does not hide the first collection or favourite`() {
+        assertEquals(
+            listOf(PegasusImport.Collection("Arcade", listOf("first.chd", "second.chd"))),
+            PegasusImport.parseMetadata("\uFEFFcollection: Arcade\r\nfiles:\r\n  first.chd\r\n  second.chd"),
+        )
+        assertEquals(
+            listOf("first.chd", "second.chd"),
+            PegasusImport.parseFavorites("\uFEFFfirst.chd\r\nsecond.chd"),
+        )
+    }
 }

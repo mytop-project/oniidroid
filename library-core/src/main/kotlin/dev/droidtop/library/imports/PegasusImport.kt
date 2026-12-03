@@ -17,7 +17,7 @@ object PegasusImport {
         val collections = linkedMapOf<String, MutableList<String>>()
         var current: String? = null
         var lastKey: String? = null
-        for (raw in text.lineSequence()) {
+        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             if (raw.isBlank() || raw.trimStart().startsWith("#")) continue
             if (raw.first().isWhitespace()) {
                 // A continuation: one more item of the last key's list.
@@ -43,7 +43,7 @@ object PegasusImport {
 
     /** `favorites.txt`: one game file per line. */
     fun parseFavorites(text: String): List<String> =
-        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.distinct().toList()
+        text.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.distinct().toList()
 
     /** Which library entries [files] name, and which files named none. */
     data class Match(val ids: List<String>, val unmatched: List<String>)
