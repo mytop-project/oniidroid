@@ -7,11 +7,13 @@ source tree, and the files of the ones in code droidtop writes (not the vendored
 The report itself is an artifact nobody can read from a log; this is what a sweep (mytop-project/tracker#734) reads.
 """
 import collections
+from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
 VENDORED = ("shell-default/wm_shared", "shell-default/msdllib", "shell-default/shared", "runtime-windows/src/main/java/com/winlator")
 FILES_PER_ID = 25
+REPO_PREFIX = Path(__file__).resolve().parents[1].as_posix() + "/"
 
 
 def tree(path):
@@ -19,6 +21,7 @@ def tree(path):
     for marker in VENDORED:
         if marker in path:
             return "vendored"
+    path = path.removeprefix(REPO_PREFIX)
     parts = [p for p in path.split("/") if p not in ("..", ".")]
     return "/".join(parts[:1]) or "?"
 
@@ -45,14 +48,15 @@ def main(argv):
         location = issue.find("location")
         path = location.get("file", "") if location is not None else ""
         line = location.get("line", "") if location is not None else ""
-        by_id[(ident, severity)] += 1
+        finding = (ident, severity)
+        by_id[finding] += 1
         where = tree(path)
-        by_tree[ident][where] += 1
+        by_tree[finding][where] += 1
         if where != "vendored":
             ours[ident].append(f"{path}:{line}")
     print("lint findings by id and severity:")
     for (ident, severity), n in sorted(by_id.items(), key=lambda kv: -kv[1]):
-        print(f"  {n:5d}  {ident} ({severity})  " + ", ".join(f"{t} {c}" for t, c in by_tree[ident].most_common(6)))
+        print(f"  {n:5d}  {ident} ({severity})  " + ", ".join(f"{t} {c}" for t, c in by_tree[(ident, severity)].most_common(6)))
     for ident, files in sorted(ours.items()):
         print(f"{ident} in code droidtop writes ({len(files)}), first {min(len(files), FILES_PER_ID)}:")
         for f in files[:FILES_PER_ID]:
