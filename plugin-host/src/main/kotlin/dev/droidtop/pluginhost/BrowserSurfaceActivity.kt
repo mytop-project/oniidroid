@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -28,6 +30,7 @@ import kotlinx.coroutines.*
 /** Android transfers input, IME and accessibility with the remote view's SurfacePackage. */
 @TargetApi(30)
 class BrowserSurfaceActivity : Activity() {
+    private val createdAt = SystemClock.elapsedRealtime()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var session: Session? = null
     private var provider: IWebViewSurfaceProvider? = null
@@ -193,18 +196,22 @@ class BrowserSurfaceActivity : Activity() {
                 val lease = withTimeout(5_000) { AppInterfaceConnections.acquireLease(this@BrowserSurfaceActivity, record).also { binding = it } }
                     ?: error("The browser is unavailable")
                 if (isFinishing || isDestroyed) return@launch
+                traceStartup("provider bound")
                 val runtime = lease.runtime
                 remote {
                     val manifest = java.io.File(PluginStore.payloadDirFor(this@BrowserSurfaceActivity, record), "manifest.json").readText()
                     check(runtime.loadContained(asked.pluginId, manifest, emptyArray(), emptyArray(), PluginBrokers.binderFor(this@BrowserSurfaceActivity, asked.pluginId))) { "The browser could not start" }
                     runtime.attachRelay(asked.pluginId, RELAY, host.asBinder())
                 }
-                delay(3_000)
                 val acceptsLegacyRelay = !asked.browse && !WebViewProviders.bodyIsRequired(asked.token)
-                if (acceptsLegacyRelay && !isFinishing && !isDestroyed && provider == null) {
+                if (acceptsLegacyRelay && withTimeoutOrNull(3_000) { surfaceAttached.await() } == null &&
+                    !isFinishing && !isDestroyed && provider == null
+                ) {
+                    traceStartup("trying legacy relay")
                     remote { runtime.attachRelay(asked.pluginId, LEGACY_RELAY, host.asBinder()) }
                 }
-                if (withTimeoutOrNull(10_000) { surfaceAttached.await() } == null) {
+                val attachBudgetMs = if (acceptsLegacyRelay) 10_000L else 13_000L
+                if (withTimeoutOrNull(attachBudgetMs) { surfaceAttached.await() } == null) {
                     failed()
                     return@launch
                 }
@@ -219,6 +226,13 @@ class BrowserSurfaceActivity : Activity() {
             } catch (_: TimeoutCancellationException) { failed() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { failed() }
+        }
+    }
+
+    private fun traceStartup(stage: String) {
+        val tag = "droidtop.browser.startup"
+        if (Log.isLoggable(tag, Log.DEBUG)) {
+            Log.d(tag, "$stage at ${SystemClock.elapsedRealtime() - createdAt} ms")
         }
     }
 
@@ -250,6 +264,7 @@ class BrowserSurfaceActivity : Activity() {
             bodyCapable = bodies
             bodyReservationCapable = bodies && reservations
             provider = remoteProvider
+            traceStartup("relay connected")
             val runtime = binding?.runtime?.asBinder() ?: run { failed(); return@launch }
             val asked = session ?: run { failed(); return@launch }
             val recipient = IBinder.DeathRecipient { scope.launch { failed() } }.also { death = it }
@@ -298,6 +313,7 @@ class BrowserSurfaceActivity : Activity() {
                         }
                         embeddedSurface = surface
                         receivedSurface = true
+                        traceStartup("view attached")
                         surfaceAttached.complete(Unit)
                         refreshBackButton()
                         refreshLoadingIndicator()

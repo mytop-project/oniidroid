@@ -365,19 +365,40 @@ object WebViewProviders {
         }
     }
 
-    internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean {
+    internal fun bodyOffer(context: Context, token: String, providerId: String, provider: BrowserBodyTransport, metadata: BrowserBodyMetadata): Boolean =
+        bodyOffer(token, providerId, provider,
+            createOffer = { pluginId -> BrowserBodyOffers.offer(context, pluginId, token, providerId, provider, metadata) },
+            discardOffer = { BrowserBodyOffers.discardUnused(it.headers) },
+        )
+
+    internal fun bodyOffer(
+        token: String,
+        providerId: String,
+        provider: BrowserBodyTransport,
+        createOffer: (String) -> WebSessionDownload?,
+        discardOffer: (WebSessionDownload) -> Unit,
+    ): Boolean {
         val asked = pending[token]?.takeIf { it.taken && it.request.mode == WebSessionRequest.Mode.OPEN } ?: return false
-        return synchronized(asked) {
-            if (pending[token] !== asked || asked.expired ||
-                asked.bodies.size >= asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) ||
-                asked.bodies.containsKey(providerId)
-            ) return false
+        fun canAccept(): Boolean {
             val expected = asked.bodyTransport ?: return false
-            if (expected.binder != provider.binder || expected.runtime != provider.runtime) return false
-            val download = BrowserBodyOffers.offer(context, asked.pluginId, token, providerId, provider, metadata) ?: return false
-            asked.bodies[providerId] = download
-            true
+            return pending[token] === asked && !asked.expired &&
+                asked.bodies.size < asked.request.maxDownloads.coerceIn(0, DownloadJobs.MAX_FILES) &&
+                !asked.bodies.containsKey(providerId) &&
+                expected.binder == provider.binder && expected.runtime == provider.runtime
         }
+        if (!synchronized(asked) { canAccept() }) return false
+        // Offer validation reads the installed plugin and acquires a Binder lease.
+        // Closing the page must be able to retire its token while that work runs.
+        val download = createOffer(asked.pluginId) ?: return false
+        val accepted = synchronized(asked) {
+            if (!canAccept()) false
+            else {
+                asked.bodies[providerId] = download
+                true
+            }
+        }
+        if (!accepted) discardOffer(download)
+        return accepted
     }
 
     /** Established before take_request; a body callback cannot add authority to an already-taken token. */
