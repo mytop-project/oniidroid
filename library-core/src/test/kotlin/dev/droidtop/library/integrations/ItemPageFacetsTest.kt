@@ -118,6 +118,22 @@ class ItemPageFacetsTest {
     }
 
     @Test
+    fun `the same URL does not collapse different builds, roles or official status`() {
+        val main = dev.droidtop.library.UpdateSources.Download(
+            "Windows", "MEGA", "MEGA", "", "https://mega.nz/a", listOf("windows"),
+        )
+        val steam = main.copy(build = "Steam Build")
+        val patch = main.copy(role = "patch")
+        val unofficial = main.copy(official = false, systems = listOf("linux"))
+        val duplicate = main.copy(systems = listOf("linux"))
+
+        assertEquals(
+            listOf(main.copy(systems = listOf("windows", "linux")), steam, patch, unofficial),
+            ItemPageFacets.distinctDownloads(listOf(main, steam, patch, unofficial, duplicate)),
+        )
+    }
+
+    @Test
     fun `a mirror listed twice is one download covering both systems (tracker 838)`() {
         fun d(url: String?, systems: List<String>, link: String = "", host: String = "MEGA") =
             dev.droidtop.library.UpdateSources.Download("Win/Linux", host, host, link, url, systems)
