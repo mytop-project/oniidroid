@@ -23,6 +23,18 @@ class ThreadDownloadsTest {
     private fun a(url: String, host: String) = """<a href="$url" class="link link--external" rel="nofollow">$host</a>"""
 
     @Test
+    fun `the same mirror keeps different builds and merges systems within a build`() {
+        val link = a("https://gofile.io/d/shared", "GOFILE")
+        val read = ThreadDownloads.read(page(
+            "<b>DOWNLOAD</b><br><b>Windows:</b> $link<br><b>Linux:</b> $link<br>" +
+                "<b>Steam Build</b><br><b>Windows:</b> $link",
+        ))
+        assertEquals(listOf(null, "Steam Build"), read.entries.map { it.build })
+        assertEquals(listOf("windows", "linux"), read.entries.first().systems)
+        assertEquals(listOf("windows"), read.entries.last().systems)
+    }
+
+    @Test
     fun `download headings and URLs ignore link placeholders and preview attributes`() {
         val read = ThreadDownloads.read(page(
             "<b>DOWNLOAD</b><br><b>Steam Build</b><br><b>Windows:</b><br>" +

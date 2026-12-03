@@ -169,9 +169,9 @@ object ThreadDownloads {
         return Facts(known.ifEmpty { items(platformLine) }, items(first("language", "languages")), content)
     }
 
-    /** The entries from the lines after the DOWNLOAD heading, in the thread's order, each address once. */
+    /** Entries after DOWNLOAD in thread order. An address can belong to more than one build or role. */
     private fun entries(lines: List<Line>): List<Entry> {
-        val out = LinkedHashMap<String, Entry>()
+        val out = LinkedHashMap<List<String?>, Entry>()
         var build: String? = null
         var role = Role.BUILD
         // A line of links with no label of its own carries on the line before it (hosts wrapped onto a new line).
@@ -235,7 +235,10 @@ object ThreadDownloads {
                 val itemLabel = if (lineRole == Role.BUILD) host else text.ifEmpty { host }
                 val official = !(starred || link.text.contains('*') || link.starredAfter)
                 val named = build?.takeIf { lineRole == Role.BUILD && it.isNotBlank() }
-                if (url !in out) out[url] = Entry(section, host, itemLabel, url, systems, lineRole, official, named)
+                val key = listOf(url, named, lineRole.id, official.toString())
+                val seen = out[key]
+                out[key] = if (seen == null) Entry(section, host, itemLabel, url, systems, lineRole, official, named)
+                else seen.copy(systems = (seen.systems + systems).distinct())
             }
         }
         return out.values.toList()
