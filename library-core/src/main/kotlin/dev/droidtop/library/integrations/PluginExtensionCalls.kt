@@ -703,7 +703,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
      * again ([RecordMirrors.sameIn]). Null when the record cannot be asked or no longer lists it.
      */
     private suspend fun currentLink(source: String, externalId: String, expired: String): String? =
-        currentDownload(source, externalId) { it.url == expired }?.url?.takeIf { it != expired }
+        currentDownload(source, externalId) { it.url == expired }?.url
 
     /**
      * The download [picked] names in droidtop's saved copy of [source]'s record [externalId], as the record asked again

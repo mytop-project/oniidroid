@@ -189,8 +189,10 @@ class WebSessionActivity : Activity() {
             }
             webViewClient = object : WebViewClient() {
                 private var failedPage: String? = null
+                private var navigation = 0L
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    navigation++
                     failedPage = null
                     location?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
                     retryPage.visibility = View.GONE
@@ -263,6 +265,19 @@ class WebSessionActivity : Activity() {
                         WebViewProbe.report("visible ${asked.mode.name.lowercase()}", it, view, startedAt, if (SiteCheck.isCheckTitle(view.title)) "check page" else "page")
                     }
                     if (url != null && browse) asked.onPage?.invoke(url)
+                    if (asked.mode == WebSessionRequest.Mode.OPEN && asked.expiredText.isNotEmpty() &&
+                        captured.isEmpty() && handoff == null && NetScope.isHttps(url.orEmpty()) &&
+                        NetScope.hostOf(url.orEmpty()) == NetScope.hostOf(asked.url) && !SiteCheck.isCheckTitle(view.title)
+                    ) {
+                        val shown = navigation
+                        view.evaluateJavascript("document.body ? document.body.innerText.slice(0, 16384) : ''") { quoted ->
+                            if (answered || shown != navigation || captured.isNotEmpty() || handoff != null) return@evaluateJavascript
+                            val text = runCatching { org.json.JSONArray("[$quoted]").getString(0) }.getOrDefault("")
+                            if (HiddenWebSession.expired(text, asked.expiredText)) {
+                                finishWith(completed = false, download = null, expired = true)
+                            }
+                        }
+                    }
                     // A browser check is passed once the view shows the site's own page with a pass cookie for it, and the
                     // view closes by itself (mytop-project/tracker#600). Not on a timer or the first page: a challenge's own
                     // page has a check's title, and a clearance cookie alone (`__cf_bm` is set on the challenge) is not a pass.
@@ -338,7 +353,7 @@ class WebSessionActivity : Activity() {
     }
 
     /** Reads the session the page left, takes the request's cookies out of droidtop's store, answers and closes. */
-    private fun finishWith(completed: Boolean, download: WebSessionDownload?) {
+    private fun finishWith(completed: Boolean, download: WebSessionDownload?, expired: Boolean = false) {
         if (answered) return
         answered = true
         val asked = request
@@ -351,7 +366,7 @@ class WebSessionActivity : Activity() {
         id?.let { requests.remove(it) }
         // An Open view answers with everything it took; a single capture is the first of them.
         val taken = (captured + listOfNotNull(download)).distinctBy { it.url }
-        id?.let { closers.remove(it)?.invoke(WebSessionResult(completed, session, taken.firstOrNull(), taken, handoff)) }
+        id?.let { closers.remove(it)?.invoke(WebSessionResult(completed, session, taken.firstOrNull(), taken, handoff, expired = expired)) }
         destroyWebView()
         finish()
     }

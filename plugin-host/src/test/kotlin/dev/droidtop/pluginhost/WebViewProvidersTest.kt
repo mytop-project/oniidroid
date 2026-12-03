@@ -89,6 +89,36 @@ class WebViewProvidersTest {
     }
 
     @Test
+    fun `only an enabled open page with no files or handoff may report link expiry`() {
+        val plugin = app()
+        fun finish(request: WebSessionRequest, result: JSONObject): PluginReply {
+            val token = WebViewProviders.register(plugin.manifest.id, request, emptyMap()) { results += it }
+            val page = WebViewProviders.take(plugin.manifest.id, token)
+            assertEquals(request.expiredText.isNotEmpty() && request.mode == WebSessionRequest.Mode.OPEN, page.getBoolean("canReportExpiry"))
+            return call(plugin, "finish", result.put("token", token))
+        }
+        val ordinary = request(WebSessionRequest.Mode.OPEN, max = 16)
+        val enabled = ordinary.copy(expiredText = listOf("link has expired"))
+        val reported = JSONObject().put("completed", true).put("expired", true)
+        assertTrue(finish(enabled, reported).ok)
+        assertTrue(results.last().expired)
+        assertTrue(results.last().downloads.isEmpty())
+        assertFalse(results.last().completed)
+
+        assertTrue(finish(enabled, JSONObject().put("completed", false)).ok)
+        assertFalse(results.last().expired)
+        assertFalse(finish(ordinary, reported).ok)
+        assertFalse(results.last().expired)
+        assertFalse(finish(enabled.copy(mode = WebSessionRequest.Mode.SIGN_IN), reported).ok)
+        assertFalse(finish(enabled, JSONObject().put("completed", true).put("expired", true)
+            .put("handoffUrl", "https://example.com/mirror")).ok)
+        assertFalse(finish(enabled, JSONObject().put("completed", true).put("expired", true)
+            .put("downloads", JSONArray().put(JSONObject().put("url", "https://example.com/file")))).ok)
+        assertFalse(results.last().expired)
+        assertTrue(results.last().downloads.isEmpty())
+    }
+
+    @Test
     fun `a completed download is refused if its request expires before or during finish`() {
         val plugin = app()
         for (validReads in listOf(1, 2)) {
