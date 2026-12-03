@@ -100,6 +100,7 @@ say "- installed $(basename "$app_apk") and the test APK"
 adb logcat -c
 
 instrument dev.droidtop.app.ContainedFilesRigTest || failed=1
+instrument dev.droidtop.app.settings.BackupMigrationTest || failed=1
 instrument dev.droidtop.app.PluginStartRigTest || say "  (reported only: this test's start-time budget is the rig's, not an emulator's)"
 instrument dev.droidtop.app.PythonPluginStartRigTest || say "  (reported only: it times the python start path, which the console runs, not this emulator)"
 
