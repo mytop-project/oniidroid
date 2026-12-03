@@ -21,7 +21,8 @@ class WebSessionsTest {
             it.put(
                 "permissions",
                 JSONArray()
-                    .put(JSONObject().put("id", "web.session").put("domains", JSONArray().put("forum.example")))
+                    .put(JSONObject().put("id", "web.session").put("domains", JSONArray().put("forum.example"))
+                        .put("expiredText", JSONArray().put("link has expired")))
                     .put(JSONObject().put("id", "vault.own")),
             )
         },
@@ -123,6 +124,28 @@ class WebSessionsTest {
         assertEquals("https://forum.example/t/1", taken.headers["Referer"])
         assertEquals("Game_v1.zip", taken.fileName)
         assertNull(WebSessions.take("acme.web", token, download.url, fake.now))
+    }
+
+    @Test
+    fun `multipart plugin requests forward explicit visible expiry but not cancellation`() {
+        var expired = true
+        val (_, env) = env { request ->
+            assertEquals(16, request.maxDownloads)
+            assertEquals(listOf("link has expired"), request.expiredText)
+            WebSessionResult(false, null, null, expired = expired)
+        }
+        val args = JSONObject().put("url", "https://forum.example/masked/1").put("max", 16)
+
+        val stale = call(env, "web.session", "open_in_session", args)
+        assertTrue(stale.ok)
+        assertFalse(stale.data.getBoolean("captured"))
+        assertTrue(stale.data.getBoolean("expired"))
+
+        expired = false
+        val closed = call(env, "web.session", "open_in_session", args)
+        assertTrue(closed.ok)
+        assertFalse(closed.data.getBoolean("captured"))
+        assertFalse(closed.data.has("expired"))
     }
 
     @Test

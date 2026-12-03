@@ -132,12 +132,15 @@ internal object HostWebApis {
             // The debrid accounts' host lists first, so the view hands on a mirror they serve as it navigates (#638).
             runCatching { dev.droidtop.pluginhost.debrid.DebridLinks.prime() }
             val downloads = dev.droidtop.pluginhost.hosts.HostLinks.resolve(url) ?: run {
-                val request = WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.OPEN, url, domains, inUse(env, record), null, maxDownloads = max)
+                val expiredText = PluginWebAccount.expiredText(record)
+                val request = WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.OPEN, url, domains,
+                    inUse(env, record), null, maxDownloads = max, expiredText = expiredText,
+                )
                 // Out of sight first (mytop-project/tracker#783): a served host or a started download needs no page, and an
                 // expired link is the plugin's to ask its site for again; only a page the person must act on is shown.
                 // The hidden view finishes on its first capture. Multi-file requests need the
                 // visible view from the start so it can keep collecting on the same page.
-                val hidden = if (max == 1) env.hiddenWebSession(request, PluginWebAccount.expiredText(record)) else null
+                val hidden = if (max == 1) env.hiddenWebSession(request, expiredText) else null
                 if (hidden?.end == HiddenWebSession.End.EXPIRED) {
                     keepAfterView(env, record, hidden.result.session)
                     return@HostOp JSONObject().put("captured", false).put("expired", true)
@@ -152,6 +155,7 @@ internal object HostWebApis {
                     else -> hidden.result
                 }
                 keepAfterView(env, record, result.session)
+                if (result.expired) return@HostOp JSONObject().put("captured", false).put("expired", true)
                 // The person followed the page to a host droidtop serves (a masked link, #650): its resolvers take it, and
                 // when none can, the view opens that host's page as it would have.
                 val remaining = max - result.downloads.size
@@ -162,9 +166,12 @@ internal object HostWebApis {
                     val handedOff = dev.droidtop.pluginhost.hosts.HostLinks.resolve(link) ?: run {
                         val next = show(env, record, WebSessionRequest(
                             record.manifest.label, WebSessionRequest.Mode.OPEN, link, domains, inUse(env, record), null,
-                            maxDownloads = remaining, allowHostHandoff = false,
+                            maxDownloads = remaining, allowHostHandoff = false, expiredText = expiredText,
                         ))
                         keepAfterView(env, record, next.session)
+                        if (next.expired && result.downloads.isEmpty()) {
+                            return@HostOp JSONObject().put("captured", false).put("expired", true)
+                        }
                         next.downloads
                     }
                     result.downloads + handedOff
@@ -263,6 +270,8 @@ data class WebSessionRequest(
     val signInUrl: String? = null,
     /** False when reopening a file host after its resolver declined the link. */
     val allowHostHandoff: Boolean = true,
+    /** Link-expiry messages declared by the source for this download request. */
+    val expiredText: List<String> = emptyList(),
 ) {
     /**
      * A plugin's sign-in, a site's browser check passed in the plugin's session (docs/plugin-api.md 1.3

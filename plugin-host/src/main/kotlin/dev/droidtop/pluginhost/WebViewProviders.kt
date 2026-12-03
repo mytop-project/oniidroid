@@ -211,6 +211,7 @@ object WebViewProviders {
             .put("domains", JSONArray(if (browse) emptyList<String>() else request.domains))
             .put("cookies", cookies)
             .put("maxDownloads", if (request.mode == WebSessionRequest.Mode.OPEN) request.maxDownloads else 0)
+            .put("canReportExpiry", request.mode == WebSessionRequest.Mode.OPEN && request.expiredText.isNotEmpty())
             .put("signInUrl", request.signInUrl?.takeIf { !browse && WebSurfaceEvents.safeUrl(it) } ?: JSONObject.NULL)
             // The site's "signed in" cookie: the app says in each report_page whether it is set on the request's sites.
             .put("doneCookie", request.doneCookie?.takeUnless { browse } ?: JSONObject.NULL)
@@ -277,6 +278,10 @@ object WebViewProviders {
                 cookies = request.domains.mapNotNull { domain -> cookieFor(domain)?.let { domain to it } }.toMap(),
             )
             val renewed = asked.sites.keys.mapNotNull { domain -> cookieFor(domain)?.let { domain to it } }
+            val linkExpired = args.opt("expired") == true
+            if (linkExpired && (request.mode != WebSessionRequest.Mode.OPEN || request.expiredText.isEmpty() ||
+                    (args.optJSONArray("downloads")?.length() ?: 0) != 0 || !args.isNull("handoffUrl"))
+            ) refuse("this page cannot report an expired link with downloads or a handoff")
             val downloads = if (request.mode == WebSessionRequest.Mode.OPEN) finishDownloads(asked, args.optJSONArray("downloads")).map { download ->
                 val host = NetScope.hostOf(download.url)
                 val scoped = host != null && WebSessions.covers(host, request.domains + asked.sites.keys)
@@ -291,9 +296,9 @@ object WebViewProviders {
             if (renewed.isNotEmpty() && context != null) DownloadSites.renewLater(context.applicationContext, renewed)
             reported = true
             val resolverHandoff = asked.handoff?.takeIf { url ->
-                downloads.isEmpty() && (!args.has("handoffUrl") || args.opt("handoffUrl") == url)
+                !linkExpired && downloads.isEmpty() && (!args.has("handoffUrl") || args.opt("handoffUrl") == url)
             }
-            complete(token, asked, WebSessionResult(true, session, downloads.firstOrNull(), downloads, resolverHandoff))
+            complete(token, asked, WebSessionResult(!linkExpired, session, downloads.firstOrNull(), downloads, resolverHandoff, expired = linkExpired))
             return true
         } catch (error: Exception) {
             if (!reported) {

@@ -219,17 +219,11 @@ object PluginWebAccount {
             record.manifest.label, WebSessionRequest.Mode.OPEN, url, if (inUse != null) domains else emptyList(), inUse, null,
             maxDownloads = max.coerceIn(1, 16), signInUrl = signInUrl(record),
             allowHostHandoff = !dev.droidtop.pluginhost.hosts.HostLinks.served(url),
+            expiredText = expiredText(record),
         )
         // The hidden view stops at its first capture. Keep a multi-file
         // record request in the visible view so it can collect the rest.
-        val hidden = if (request.maxDownloads == 1) HiddenWebSession.open(context, request, expiredText(record)) else null
-        if (hidden?.end == HiddenWebSession.End.EXPIRED) {
-            keepAfter(context, record, vault, stored, borrowed, hidden.result)
-            val fresh = refresh?.invoke() ?: return emptyList()
-            // A refreshed link may keep its URL after the site updates its session.
-            visited.remove(url)
-            return openForDownloads(context, record, fresh, max, null, onHandoffStopped, visited)
-        }
+        val hidden = if (request.maxDownloads == 1) HiddenWebSession.open(context, request, request.expiredText) else null
         // What the hidden view cleared on the way is kept before the person's view opens with it.
         val result = when {
             hidden == null -> showKept(context, record, request)
@@ -237,9 +231,20 @@ object PluginWebAccount {
                 keepAfter(context, record, vault, stored, borrowed, hidden.result)
                 showKept(context, record, request.copy(session = hidden.result.session ?: request.session))
             }
+            hidden.end == HiddenWebSession.End.EXPIRED -> hidden.result.copy(expired = true)
             else -> hidden.result
         }
         keepAfter(context, record, vault, stored, borrowed, result)
+        if (result.expired) {
+            val fresh = refresh?.invoke()
+            if (fresh == null) {
+                onHandoffStopped("That link expired. Open the thread and choose a current mirror.")
+                return emptyList()
+            }
+            // The source can refresh a session without changing its mirror URL.
+            if (fresh == url) visited.remove(url)
+            return openForDownloads(context, record, fresh, max, null, onHandoffStopped, visited)
+        }
         // The page led to a host droidtop serves (a masked link the person unmasked, mytop-project/tracker#650): that link
         // goes through the resolvers above, and opens its own page only if none serves it.
         // A host whose API refused the link (Mega's limit on anonymous downloads) says so in the job's line.

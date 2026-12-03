@@ -10,16 +10,17 @@
   "ops": {
     "take_request": {
       "args": ["token"],
-      "reply": ["mode", "label", "url", "domains", "cookies", "maxDownloads", "signInUrl", "doneCookie"]
+      "reply": ["mode", "label", "url", "domains", "cookies", "maxDownloads", "signInUrl", "doneCookie", "canReportExpiry"]
     },
     "report_page": {
       "args": ["token", "url", "title", "cookies", "signedIn"],
       "reply": ["finish"]
     },
     "finish": {
-      "args": ["token", "completed", "userAgent", "cookies", "downloads", "handoffUrl"],
+      "args": ["token", "completed", "userAgent", "cookies", "downloads", "handoffUrl", "expired"],
       "reply": ["accepted"],
-      "handoffUrl": "Optional for older providers. A URL confirms the exact resolver handoff offered by report_page. Null explicitly declines any handoff."
+      "handoffUrl": "Optional for older providers. A URL confirms the exact resolver handoff offered by report_page. Null explicitly declines any handoff.",
+      "expired": "Optional. True when the person reports an expired link in an enabled OPEN request with no downloads or resolver handoff."
     }
   },
   "modes": ["sign_in", "check", "open", "browse"],
