@@ -47,6 +47,21 @@ class HostRouteTest {
     }
 
     @Test
+    fun `an update from a live browser response skips host routing`() {
+        val body = WebSessionDownload.direct(
+            "https://pixeldrain.com/u/update", "update.zip", 42L,
+            headers = mapOf("X-Droidtop-Browser-Body-Token" to "test-offer"),
+        )
+        val descriptor = UpdateLinks.descriptorsFor(listOf(body)).single()
+        assertNull(descriptor.session)
+        val routed = HostRoute.route(listOf(descriptor), served = { error("A browser response is not a plain link") }) {
+            error("A browser response must not be resolved again")
+        }.single()
+        assertSame(descriptor, routed.descriptor)
+        assertNull(routed.via)
+    }
+
+    @Test
     fun `the host's own download says why a debrid account was passed over`() {
         assertEquals("direct from PixelDrain", dev.droidtop.pluginhost.hosts.HostLinks.directLine("PixelDrain", emptyList()))
         assertEquals(
