@@ -104,6 +104,12 @@ object WebSessions {
         return token
     }
 
+    internal fun takeBrowserBody(pluginId: String, token: String, url: String, nowMs: Long): Captured? {
+        val found = captured[token] ?: return null
+        if (BrowserBodyOffers.TOKEN !in found.headers) return null
+        return take(pluginId, token, url, nowMs)
+    }
+
     /** The capture [token] names, once, when it is [pluginId]'s, for [url], and not stale. */
     fun take(pluginId: String, token: String, url: String, nowMs: Long): Captured? {
         val found = captured[token] ?: return null
