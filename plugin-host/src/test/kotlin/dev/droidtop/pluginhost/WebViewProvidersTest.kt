@@ -89,6 +89,26 @@ class WebViewProvidersTest {
     }
 
     @Test
+    fun `a completed download is refused if its request expires before or during finish`() {
+        val plugin = app()
+        for (validReads in listOf(1, 2)) {
+            var reads = 0
+            val token = WebViewProviders.register(
+                plugin.manifest.id, request(WebSessionRequest.Mode.OPEN), emptyMap(),
+                deadline = 10, elapsedRealtime = { if (reads++ < validReads) 9L else 10L },
+            ) { results += it }
+            WebViewProviders.take(plugin.manifest.id, token)
+            val reply = call(plugin, "finish", JSONObject().put("token", token).put("completed", true)
+                .put("downloads", JSONArray().put(JSONObject().put("url", "https://example.invalid/game.zip"))))
+            assertTrue(reply.ok)
+            assertFalse(reply.data.getBoolean("accepted"))
+            assertFalse(results.last().completed)
+            assertTrue(results.last().downloads.isEmpty())
+        }
+        assertEquals(2, results.size)
+    }
+
+    @Test
     fun `store browse receives no credentials and returns no session or downloads`() {
         val token = WebViewProviders.register("dev.droidtop.browser", request(WebSessionRequest.Mode.BROWSE), mapOf("mega.nz" to "secret=2")) { results += it }
         val taken = call(app(), "take_request", JSONObject().put("token", token)).data
@@ -140,6 +160,34 @@ class WebViewProvidersTest {
         call(app(), "take_request", JSONObject().put("token", signIn))
         assertFalse(page(signIn, "Log in", ""))
         assertTrue(page(signIn, "F95zone", "xf_user=9", signedIn = true))
+    }
+
+    @Test
+    fun `a browser resolver handoff must be current and cannot replace a download`() {
+        val link = "https://pixeldrain.com/u/example"
+        val plugin = app()
+        val request = request(WebSessionRequest.Mode.OPEN).copy(allowHostHandoff = true)
+        fun finish(extra: JSONObject, navigateAway: Boolean = false): WebSessionResult {
+            val token = WebViewProviders.register(plugin.manifest.id, request, emptyMap()) { results += it }
+            WebViewProviders.take(plugin.manifest.id, token)
+            assertTrue(WebViewProviders.page(plugin.manifest.id, token, link, null, null, null).getBoolean("finish"))
+            if (navigateAway) {
+                assertFalse(WebViewProviders.page(plugin.manifest.id, token, request.url, null, null, null).getBoolean("finish"))
+            }
+            assertTrue(call(plugin, "finish", extra.put("token", token).put("completed", true)).ok)
+            return results.last()
+        }
+
+        assertEquals(link, finish(JSONObject().put("handoffUrl", link)).handoff)
+        assertEquals(link, finish(JSONObject()).handoff)
+        assertNull(finish(JSONObject().put("handoffUrl", JSONObject.NULL)).handoff)
+        assertNull(finish(JSONObject().put("handoffUrl", "$link-other")).handoff)
+        assertNull(finish(JSONObject().put("handoffUrl", link), navigateAway = true).handoff)
+        val downloadUrl = "https://files.example/example.zip"
+        val result = finish(JSONObject().put("handoffUrl", link)
+            .put("downloads", JSONArray().put(JSONObject().put("url", downloadUrl))))
+        assertEquals(downloadUrl, result.download?.url)
+        assertNull(result.handoff)
     }
 
     @Test

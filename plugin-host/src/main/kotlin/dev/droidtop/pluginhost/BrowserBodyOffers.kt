@@ -21,30 +21,36 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** One-use bodies stay in memory; the persisted marker forbids ever refetching their provenance URL. */
 internal object BrowserBodyOffers {
     const val TOKEN = "X-Droidtop-Browser-Body-Token"
     const val REQUIRED = "X-Droidtop-Browser-Body-Required"
-    const val RESTART_REQUIRED = "This browser download cannot resume after a restart; open the page and start it again"
+    const val RESTART_REQUIRED = "This browser download stopped when Droidtop restarted. Open the page and start the download again."
     private const val OFFER_LIFETIME_MS = 60_000L
     private const val PROGRESS_INTERVAL_MS = 250L
     private const val CANCEL_LEASE_TIMEOUT_MS = 5_000L
-    private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
+    private const val RENEWAL_RETRY_MS = 30_000L
+    private const val MIN_RENEWABLE_LEASE_MS = 60_000L
+    private const val OFFER_EXPIRED = "This browser download expired. Open the page and start the download again."
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
         val claimed = AtomicBoolean()
-        val expiresAt = SystemClock.elapsedRealtime() + OFFER_LIFETIME_MS
+        @Volatile var expiresAt = SystemClock.elapsedRealtime() + OFFER_LIFETIME_MS
+        var hasConfirmedLease = false
         val descriptor = AtomicReference<ParcelFileDescriptor?>()
         lateinit var death: IBinder.DeathRecipient
         lateinit var expiry: Runnable
+        lateinit var renewal: Runnable
     }
     private val offers = ConcurrentHashMap<String, Offer>()
-    private val active = AtomicInteger()
+    private val transferSlots = Semaphore(4)
     private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val renewalScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rpc = ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64), { task -> Thread(task, "browser-body").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
     // Cleanup must still run if both descriptor workers are waiting on the browser.
     private val cancelRpc = ThreadPoolExecutor(
@@ -64,7 +70,12 @@ internal object BrowserBodyOffers {
         val id = UUID.randomUUID().toString()
         val entry = Offer(context.applicationContext, record, token, providerId, provider, metadata, lease)
         entry.death = IBinder.DeathRecipient { revoke(id) }
-        entry.expiry = Runnable { if (entry.claimed.compareAndSet(false, true)) revoke(id) }
+        entry.expiry = Runnable { expireIfDue(id, entry) }
+        entry.renewal = Runnable {
+            renewalScope.launch {
+                if (offers[id] === entry && !entry.claimed.get()) renewLease(id, entry, retryOnTransportFailure = true)
+            }
+        }
         offers[id] = entry
         try { provider.binder.linkToDeath(entry.death, 0) }
         catch (_: Exception) { revoke(id); return null }
@@ -78,7 +89,96 @@ internal object BrowserBodyOffers {
         return WebSessionDownload.direct(metadata.sourceUrl, metadata.fileName, metadata.size.takeIf { it >= 0 }, mapOf(TOKEN to id, REQUIRED to "1")).copy(mimeType = metadata.mimeType)
     }
 
+    private fun expireIfDue(id: String, entry: Offer) {
+        val remaining = synchronized(entry) {
+            if (offers[id] !== entry || entry.claimed.get()) return
+            (entry.expiresAt - SystemClock.elapsedRealtime()).also {
+                if (it <= 0 && !entry.claimed.compareAndSet(false, true)) return
+            }
+        }
+        if (remaining <= 0) revoke(id) else {
+            main.postDelayed(entry.expiry, remaining)
+            if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.expiry)
+        }
+    }
+
+    suspend fun reserveForQueue(headers: Map<String, String>): Boolean {
+        val id = headers[TOKEN] ?: return REQUIRED !in headers
+        val entry = offers[id] ?: return false
+        if (!canQueue(headers)) return false
+        return !entry.provider.supportsReservation || renewLease(id, entry)
+    }
+
+    private suspend fun renewLease(id: String, entry: Offer, retryOnTransportFailure: Boolean = false): Boolean {
+        val previousDeadline = entry.expiresAt
+        val answer = CompletableDeferred<Long?>()
+        val requestedAt = SystemClock.elapsedRealtime()
+        val request = Runnable {
+            if (!answer.isActive || offers[id] !== entry || entry.claimed.get()) return@Runnable
+            val allowed = runCatching { permitted(entry.context, entry.record) }.getOrDefault(false)
+            if (!allowed) {
+                if (entry.claimed.compareAndSet(false, true)) revoke(id)
+                answer.complete(0L)
+                return@Runnable
+            }
+            val leaseMs = try {
+                entry.provider.reserve(entry.token, entry.providerId)
+            } catch (_: RemoteException) {
+                null
+            } catch (_: Exception) {
+                -1L
+            }
+            answer.complete(leaseMs)
+        }
+        try {
+            rpc.execute(request)
+            withTimeoutOrNull(5_000) { answer.await() }
+        } catch (_: RejectedExecutionException) {
+            null
+        } finally {
+            answer.cancel()
+            rpc.remove(request)
+        }
+        if (leaseMs == null) {
+            if (retryOnTransportFailure) synchronized(entry) {
+                val remaining = entry.expiresAt - SystemClock.elapsedRealtime()
+                if (offers[id] === entry && !entry.claimed.get() && entry.expiresAt == previousDeadline &&
+                    remaining > RENEWAL_RETRY_MS
+                ) {
+                    main.removeCallbacks(entry.renewal)
+                    main.postDelayed(entry.renewal, RENEWAL_RETRY_MS)
+                    if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
+                }
+            }
+            return false
+        }
+        if (leaseMs == 0L && retryOnTransportFailure) {
+            // An accepted reservation was withdrawn. Do not revoke a transfer
+            // that has already claimed the body while the renewal was in flight.
+            if (entry.claimed.compareAndSet(false, true)) revoke(id)
+            return false
+        }
+        if (leaseMs !in 1..600_000L) return false
+        synchronized(entry) {
+            val deadline = requestedAt + leaseMs
+            if (offers[id] !== entry || entry.claimed.get() || deadline <= SystemClock.elapsedRealtime()) return false
+            entry.expiresAt = if (entry.hasConfirmedLease) maxOf(entry.expiresAt, deadline) else deadline
+            entry.hasConfirmedLease = true
+            main.removeCallbacks(entry.renewal)
+            val remaining = entry.expiresAt - SystemClock.elapsedRealtime()
+            if (remaining >= MIN_RENEWABLE_LEASE_MS) main.postDelayed(entry.renewal, remaining / 2)
+        }
+        if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
+        return true
+    }
+
     fun revoke(headers: Map<String, String>) { headers[TOKEN]?.let(::revoke) }
+
+    fun canQueue(headers: Map<String, String>): Boolean {
+        val id = headers[TOKEN] ?: return REQUIRED !in headers
+        val entry = offers[id] ?: return false
+        return !entry.claimed.get() && SystemClock.elapsedRealtime() < entry.expiresAt
+    }
 
     fun discardUnused(headers: Map<String, String>) {
         val id = headers[TOKEN] ?: return
@@ -89,6 +189,7 @@ internal object BrowserBodyOffers {
     private fun revoke(id: String) {
         val entry = offers.remove(id) ?: return
         main.removeCallbacks(entry.expiry)
+        main.removeCallbacks(entry.renewal)
         runCatching { entry.descriptor.getAndSet(null)?.close() }
         runCatching { entry.provider.binder.unlinkToDeath(entry.death, 0) }
         if (entry.provider.binder.isBinderAlive) {
@@ -113,13 +214,18 @@ internal object BrowserBodyOffers {
         entry.lease.close()
     }
 
+    private const val BODY_REVOKED = "The browser no longer has this download. Open the page and start it again."
     private const val BROWSER_DISCONNECTED = "The browser disconnected. Reopen the page and start the download again."
 
-    private suspend fun descriptor(entry: Offer): ParcelFileDescriptor {
+    private suspend fun descriptor(id: String, entry: Offer): ParcelFileDescriptor {
         val answer = CompletableDeferred<ParcelFileDescriptor?>()
         val unclaimed = AtomicReference<ParcelFileDescriptor?>()
         val request = Runnable {
             if (!answer.isActive) return@Runnable
+            if (offers[id] !== entry) {
+                answer.completeExceptionally(IOException(BODY_REVOKED))
+                return@Runnable
+            }
             try {
                 val fd = entry.provider.download(entry.token, entry.providerId)
                 unclaimed.set(fd)
@@ -137,7 +243,7 @@ internal object BrowserBodyOffers {
         }
         return try {
             val fd = withTimeoutOrNull(5_000) {
-                answer.await() ?: error("The browser no longer has this download. Open the page and start it again.")
+                answer.await() ?: error(BODY_REVOKED)
             } ?: error("The browser did not respond. Open the page and start the download again.")
             unclaimed.set(null)
             fd
@@ -148,7 +254,7 @@ internal object BrowserBodyOffers {
         }
     }
 
-    suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit) {
+    suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit): Unit = transferSlots.withPermit {
         val permissionChanged = "Droidtop no longer has permission to receive this download. Check the browser permissions, then reopen the page and start it again."
         val id = headers[TOKEN] ?: error(RESTART_REQUIRED)
         val entry = offers[id] ?: error(OFFER_EXPIRED)
@@ -158,11 +264,7 @@ internal object BrowserBodyOffers {
             error(OFFER_EXPIRED)
         }
         main.removeCallbacks(entry.expiry)
-        if (active.incrementAndGet() > 4) {
-            active.decrementAndGet()
-            revoke(id)
-            error("Four browser downloads are already transferring. After one finishes, open the page and start this download again.")
-        }
+        main.removeCallbacks(entry.renewal)
         try {
             check(permitted(entry.context, entry.record)) { permissionChanged }
             withContext(Dispatchers.IO) {
@@ -186,7 +288,7 @@ internal object BrowserBodyOffers {
                 val coroutine = currentCoroutineContext()
                 try {
                     check(offers[id] === entry) { BROWSER_DISCONNECTED }
-                    val fd = descriptor(entry)
+                    val fd = descriptor(id, entry)
                     entry.descriptor.set(fd)
                     check(offers[id] === entry) { BROWSER_DISCONNECTED }
                     val started = SystemClock.elapsedRealtime()
@@ -269,9 +371,9 @@ internal object BrowserBodyOffers {
         } catch (failure: Exception) {
             // Closing the pipe on binder death can surface an I/O error before the next offer check.
             if (!entry.provider.binder.isBinderAlive) throw IOException(BROWSER_DISCONNECTED, failure)
+            if (offers[id] !== entry) throw IOException(BODY_REVOKED, failure)
             throw failure
         } finally {
-            active.decrementAndGet()
             runCatching { entry.descriptor.getAndSet(null)?.close() }
             revoke(id)
         }

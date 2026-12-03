@@ -84,24 +84,41 @@ object WebSessions {
         /** The headers droidtop sends for it (cookies, user agent, referrer); never shown to the plugin. */
         val headers: Map<String, String>,
         val atMs: Long,
-    )
+    ) {
+        /** Releases an unqueued browser response if acquisition cannot proceed. */
+        fun releaseBrowserResponse() = BrowserBodyOffers.revoke(headers)
+    }
 
     private val captured = ConcurrentHashMap<String, Captured>()
 
     /** Keeps [download] and returns the token the plugin hands back in its acquire reply (`download.session`). */
     fun keep(download: Captured): String {
         val now = download.atMs
-        captured.entries.removeIf { now - it.value.atMs > CAPTURE_TTL_MS }
+        captured.forEach { (token, found) ->
+            if (now - found.atMs > CAPTURE_TTL_MS && captured.remove(token, found)) {
+                found.releaseBrowserResponse()
+            }
+        }
         val token = "w-" + UUID.randomUUID().toString()
         captured[token] = download
         return token
     }
 
+    internal fun takeBrowserBody(pluginId: String, token: String, url: String, nowMs: Long): Captured? {
+        val found = captured[token] ?: return null
+        if (BrowserBodyOffers.TOKEN !in found.headers) return null
+        return take(pluginId, token, url, nowMs)
+    }
+
     /** The capture [token] names, once, when it is [pluginId]'s, for [url], and not stale. */
     fun take(pluginId: String, token: String, url: String, nowMs: Long): Captured? {
         val found = captured[token] ?: return null
-        if (found.pluginId != pluginId || found.url != url || nowMs - found.atMs > CAPTURE_TTL_MS) return null
-        return captured.remove(token)
+        if (found.pluginId != pluginId || found.url != url || !captured.remove(token, found)) return null
+        if (nowMs - found.atMs > CAPTURE_TTL_MS) {
+            found.releaseBrowserResponse()
+            return null
+        }
+        return found
     }
 
     /**

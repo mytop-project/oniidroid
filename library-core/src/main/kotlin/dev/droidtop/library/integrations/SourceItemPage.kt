@@ -213,7 +213,11 @@ object SourceItemPage {
                 val gathered = UpdateLinks.gatherParts(context, record, d.parts, onStatus, partsAgain) { link, which ->
                     onStatus("$which: asking ${record.manifest.label}")
                     val result = PluginViews.runJob(context, record, "library.sources", "acquire", acquireArgs(link), "$title ($which)", onStatus)
-                    if (result.ok) dev.droidtop.pluginhost.AcquireDownloads.parse(result.values).orEmpty() else emptyList()
+                    if (result.ok) {
+                        Result.success(dev.droidtop.pluginhost.AcquireDownloads.parse(result.values).orEmpty())
+                    } else {
+                        Result.failure(IllegalStateException(result.error))
+                    }
                 }.getOrElse { return it.message ?: "A part was not downloaded, so nothing was added" }
                 return said(AcquireDownload.run(context, record, title, hostContext, emptyMap(), gathered, onStatus))
             }

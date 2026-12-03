@@ -6,6 +6,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -25,10 +28,10 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * droidtop's own web view, the one every signed-in web page droidtop shows goes through: a plugin's session
@@ -52,6 +55,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class WebSessionActivity : Activity() {
     private var answered = false
+    private val expire = Runnable {
+        captured.clear()
+        handoff = null
+        finishWith(completed = false, download = null)
+    }
     private var webView: WebView? = null
     private var location: TextView? = null
     private var request: WebSessionRequest? = null
@@ -77,6 +85,15 @@ class WebSessionActivity : Activity() {
         val asked = id?.let { requests[it] }
         if (id == null || asked == null || closers[id] == null) {
             dev.droidtop.library.settings.Notices.flash(getString(R.string.browser_surface_disconnected), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
+            finish()
+            return
+        }
+        val deadline = intent.getLongExtra(EXTRA_DEADLINE, 0)
+        if (deadline != 0L && deadline <= SystemClock.elapsedRealtime()) {
+            answered = true
+            requests.remove(id)
+            siteCookies.remove(id)
+            closers.remove(id)?.invoke(WebSessionResult(false, null, null))
             finish()
             return
         }
@@ -300,6 +317,7 @@ class WebSessionActivity : Activity() {
         webView = view
         root.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        if (deadline != 0L) main.postDelayed(expire, (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
         view.requestFocus(View.FOCUS_DOWN)
         startedAt = System.currentTimeMillis()
         view.loadUrl(asked.url)
@@ -347,6 +365,7 @@ class WebSessionActivity : Activity() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(expire)
         // Gone without an answer (Android took the activity away): nothing is kept, and nothing stays in the store.
         if (!answered && isFinishing) finishWith(completed = false, download = null)
         destroyWebView()
@@ -364,6 +383,8 @@ class WebSessionActivity : Activity() {
         var webViewSetup: ((WebView) -> Unit)? = null
 
         private const val EXTRA_ID = "dev.droidtop.pluginhost.web.id"
+        private const val EXTRA_DEADLINE = "dev.droidtop.pluginhost.web.deadline"
+        private val main = Handler(Looper.getMainLooper())
         private const val LOG_TAG = "droidtop.WebSession"
 
         /** How long a plugin's call waits for the person ([show]); then the answer is "nothing done". */
@@ -379,27 +400,38 @@ class WebSessionActivity : Activity() {
          * Shows the web view for [request] and returns at once; [onClosed] gets the answer when the view closes, on the
          * main thread. False when the view could not be started, and then [onClosed] is never called.
          */
-        fun open(context: Context, request: WebSessionRequest, onClosed: (WebSessionResult) -> Unit): Boolean {
+        fun open(context: Context, request: WebSessionRequest, onClosed: (WebSessionResult) -> Unit): Boolean =
+            openUntil(context, request, 0, onClosed)
+
+        private fun openUntil(
+            context: Context,
+            request: WebSessionRequest,
+            deadline: Long,
+            onClosed: (WebSessionResult) -> Unit,
+        ): Boolean {
             val sites = runCatching { DownloadSites.cookies(context, except = request.domains) }.getOrNull().orEmpty()
             // An app that provides web.view (droidtop Browser) shows the page on its own engine when the person has it
             // (docs/plugin-api.md 3 G3a); droidtop keeps the session and the downloads either way.
             val app = context.applicationContext
-            val shownInApp = WebViewProviders.open(context, request, sites, onClosed) {
+            val shownInApp = WebViewProviders.open(context, request, sites, deadline, onClosed) {
                 // The app never took the page: droidtop's own view shows it, and the caller is answered from there.
-                if (!openOwn(app, request, sites, onClosed)) {
-                    dev.droidtop.library.settings.Notices.flash(
-                        "The browser page could not open. Try opening it again.",
-                        tone = dev.droidtop.library.settings.NoticeTone.Caution,
-                        context = app,
-                    )
+                if (!openOwn(app, request, sites, deadline, onClosed)) {
+                    if (SystemClock.elapsedRealtime() < deadline) {
+                        dev.droidtop.library.settings.Notices.flash(
+                            "The browser page could not open. Try opening it again.",
+                            tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                            context = app,
+                        )
+                    }
                     onClosed(WebSessionResult(false, null, null))
                 }
             }
-            return shownInApp || openOwn(context, request, sites, onClosed)
+            return shownInApp || openOwn(context, request, sites, deadline, onClosed)
         }
 
         /** droidtop's own view for [request], with droidtop's signed-in download [sites]: false when it could not be started. */
-        private fun openOwn(context: Context, request: WebSessionRequest, sites: Map<String, String>, onClosed: (WebSessionResult) -> Unit): Boolean {
+        private fun openOwn(context: Context, request: WebSessionRequest, sites: Map<String, String>, deadline: Long, onClosed: (WebSessionResult) -> Unit): Boolean {
+            if (SystemClock.elapsedRealtime() >= deadline) return false
             val id = UUID.randomUUID().toString()
             closers[id] = onClosed
             requests[id] = request
@@ -407,6 +439,7 @@ class WebSessionActivity : Activity() {
             val intent = Intent(context, WebSessionActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(EXTRA_ID, id)
+                putExtra(EXTRA_DEADLINE, deadline)
             }
             if (runCatching { context.startActivity(intent) }.isSuccess) return true
             closers.remove(id)
@@ -417,9 +450,27 @@ class WebSessionActivity : Activity() {
 
         /** Shows the web view for [request] and blocks the calling (binder) thread until it closes or ten minutes pass. */
         fun show(context: Context, request: WebSessionRequest): WebSessionResult {
-            val answer = CompletableDeferred<WebSessionResult>()
-            if (!open(context, request) { answer.complete(it) }) return WebSessionResult(false, null, null)
-            return runBlocking { withTimeoutOrNull(TIMEOUT_MS) { answer.await() } } ?: WebSessionResult(false, null, null)
+            val answer = CompletableFuture<WebSessionResult>()
+            val empty = WebSessionResult(false, null, null)
+            fun releaseUnused(result: WebSessionResult) {
+                result.downloads.forEach { BrowserBodyOffers.discardUnused(it.headers) }
+            }
+            val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS
+            if (!openUntil(context, request, deadline) { result ->
+                    if (!answer.complete(result)) releaseUnused(result)
+                }
+            ) return empty
+            return try {
+                answer.get((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                // Whichever completes the future owns the outcome. A browser
+                // result that won the race is still returned to the caller.
+                answer.complete(empty)
+                answer.join()
+            } catch (interrupted: InterruptedException) {
+                if (!answer.complete(empty)) releaseUnused(answer.join())
+                throw interrupted
+            }
         }
 
         /**

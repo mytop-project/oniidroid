@@ -1,6 +1,7 @@
 package dev.droidtop.pluginhost
 
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /** Surface control messages carry no page text, script, form data or credentials. */
 internal object WebSurfaceEvents {
@@ -12,18 +13,23 @@ internal object WebSurfaceEvents {
 
     fun parse(text: String): Event? = runCatching {
         require(text.length <= 8192)
-        val json = JSONObject(text)
-        when (val kind = json.getString("type")) {
+        val reader = JSONTokener(text)
+        val json = reader.nextValue() as? JSONObject ?: return null
+        while (reader.more()) {
+            require(reader.next() in " \t\r\n")
+        }
+        when (val kind = json.get("type") as? String ?: return null) {
             "navigation" -> {
-                val url = json.getString("url")
+                val url = json.get("url") as? String ?: return null
                 require(safeUrl(url))
-                val title = json.optString("title").take(512).replace(Regex("[\\p{Cntrl}]"), " ")
-                Event(kind, url, title, json.optBoolean("canGoBack"))
+                val title = (json.opt("title") as? String).orEmpty().take(512).replace(Regex("[\\p{Cntrl}]"), " ")
+                Event(kind, url, title, json.opt("canGoBack") as? Boolean ?: false)
             }
-            "loading" -> Event(kind, loading = json.getBoolean("loading"))
+            "loading" -> Event(kind, loading = json.get("loading") as? Boolean ?: return null)
             "error" -> {
-                require(json.has("code"))
-                Event(kind, message = json.optString("message").take(512).replace(Regex("[\\p{Cntrl}]"), " "), code = json.optString("code").take(64))
+                val code = json.get("code") as? String ?: return null
+                val message = (json.opt("message") as? String).orEmpty().take(512).replace(Regex("[\\p{Cntrl}]"), " ")
+                Event(kind, message = message, code = code.take(64))
             }
             else -> null
         }

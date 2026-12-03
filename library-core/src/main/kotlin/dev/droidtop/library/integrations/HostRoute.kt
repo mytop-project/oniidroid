@@ -26,10 +26,17 @@ object HostRoute {
         served: (String) -> Boolean,
         resolve: (String) -> List<WebSessionDownload>?,
     ): List<Routed> = descriptors.map { d ->
-        if (d.session != null || d.auth != null || d.swarm != null || !d.url.startsWith("https://") || !served(d.url)) {
+        if (d.session != null || d.hasBrowserResponse || d.auth != null || d.swarm != null ||
+            !d.url.startsWith("https://") || !served(d.url)
+        ) {
             return@map Routed(d, null)
         }
-        val file = resolve(d.url)?.singleOrNull() ?: return@map Routed(d, null)
+        val resolved = resolve(d.url).orEmpty()
+        val file = resolved.singleOrNull()
+        if (file == null) {
+            resolved.forEach(WebSessionDownload::releaseBrowserResponse)
+            return@map Routed(d, null)
+        }
         val headers = buildMap {
             fun add(name: String, value: String?) {
                 value?.trim()?.takeIf { it.isNotEmpty() && '\n' !in it && '\r' !in it }?.let { put(name, it) }

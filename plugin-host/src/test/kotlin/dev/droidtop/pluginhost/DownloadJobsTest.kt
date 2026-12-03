@@ -62,6 +62,42 @@ class DownloadJobsTest {
     }
 
     @Test
+    fun acquireDescriptorsCannotSupplyPrivateBrowserHeaders() {
+        for (header in listOf(BrowserBodyOffers.TOKEN, BrowserBodyOffers.REQUIRED.lowercase())) {
+            assertNull(AcquireDownloadDescriptor.parse(
+                """{"url":"https://example.invalid/game.zip","fileName":"game.zip","headers":{"$header":"1"}}""",
+            ))
+        }
+    }
+
+    @Test
+    fun persistedBrowserMarkerIsDetectedOnALaterDownloadPart() {
+        val first = mapOf("url" to "https://example.invalid/first.zip", "name" to "first.zip")
+        val plainPart = """{"url":"https://example.invalid/second.zip","name":"second.zip"}"""
+        val browserPart = """{"url":"https://example.invalid/second.zip","name":"second.zip","headers":{"${BrowserBodyOffers.REQUIRED}":"1"}}"""
+
+        assertFalse(DownloadJobs.hasBrowserBody(first + ("more" to "[$plainPart]")))
+        assertTrue(DownloadJobs.hasBrowserBody(first + ("more" to "[$browserPart]")))
+    }
+
+    @Test
+    fun restartRequiresTheBrowserOnlyWhenItsFileIsStillNeeded() {
+        val parts = listOf(
+            emptyMap(),
+            mapOf("headers" to """{"${BrowserBodyOffers.REQUIRED}":"1"}"""),
+        )
+        val files = listOf(File(dir, "http.zip"), File(dir, "browser.zip"))
+        val browserFirst = listOf(1, 0)
+        val legacyOrder = listOf(0, 1)
+
+        assertTrue(DownloadJobs.requiresBrowserRestart(parts, files, browserFirst, done = 1))
+        files[1].writeText("downloaded")
+        assertFalse(DownloadJobs.requiresBrowserRestart(parts, files, browserFirst, done = 1))
+        assertTrue(DownloadJobs.requiresBrowserRestart(parts, files, legacyOrder, done = 1))
+        assertFalse(DownloadJobs.requiresBrowserRestart(parts, files, legacyOrder, done = 2))
+    }
+
+    @Test
     fun theDigestsOfAnEmptyFileMatchTheKnownValues() {
         val file = File(dir, "empty.bin").also { it.writeBytes(ByteArray(0)) }
         assertEquals("d41d8cd98f00b204e9800998ecf8427e", DownloadJobs.digestHex(file, "MD5"))
@@ -105,9 +141,14 @@ class DownloadJobsTest {
 
     @Test
     fun theFileInDroidtopsDownloadsAreaIsNamedSafelyWhateverTheDisplayName() {
-        assertEquals("acquire_5.zip", AcquireFileName.areaName(5, "Pro Race (USA).zip"))
-        assertEquals("acquire_5", AcquireFileName.areaName(5, "Readme"))
-        assertEquals("acquire_5", AcquireFileName.areaName(5, "weird.ext ension"))
+        val stagingName = Regex("acquire_[0-9a-f-]{36}")
+        val first = AcquireFileName.areaName("Pro Race (USA).zip")
+        val second = AcquireFileName.areaName("Pro Race (USA).zip")
+        assertTrue(stagingName.matches(first.removeSuffix(".zip")) && first.endsWith(".zip"))
+        assertTrue(stagingName.matches(second.removeSuffix(".zip")) && second.endsWith(".zip"))
+        assertTrue(first != second)
+        assertTrue(stagingName.matches(AcquireFileName.areaName("Readme")))
+        assertTrue(stagingName.matches(AcquireFileName.areaName("weird.ext ension")))
     }
 
     private fun zipOf(file: File, vararg entries: Pair<String, String>): File {
