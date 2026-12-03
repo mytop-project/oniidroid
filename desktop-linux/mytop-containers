@@ -73,6 +73,7 @@ resume_available=false
 bulk_status_available=false
 live_viewer=false
 live_serial_viewer=false
+viewer_unavailable=
 viewer_route=
 case ":${XDG_CURRENT_DESKTOP:-}:" in
     *:Mytop-Plasma:*) viewer_route=--through-compositor ;;
@@ -86,7 +87,12 @@ esac
 viewer=/usr/bin/mytop-view-compartment
 if [ -x "$viewer" ] &&
     printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-capabilities [SOCKET] ID INSTANCE [--execution EXECUTION]'; then
-    if "$viewer" --available ${viewer_route:+"$viewer_route"} 2>/dev/null; then live_viewer=true; fi
+    if viewer_check=$("$viewer" --available ${viewer_route:+"$viewer_route"} 2>&1); then
+        live_viewer=true
+    elif [ -n "$viewer_route" ]; then
+        viewer_unavailable=$(printf '%.256s' "$viewer_check" | LC_ALL=C tr '[:cntrl:]<>' ' ')
+        viewer_unavailable=${viewer_unavailable:-Live VM display is unavailable. Check that the matching VM viewer package is installed.}
+    fi
     if "$viewer" --serial --available ${viewer_route:+"$viewer_route"} 2>/dev/null; then live_serial_viewer=true; fi
 fi
 if printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-statuses [SOCKET]'; then
@@ -772,6 +778,11 @@ show_compartment() {
             if "$display_available" && { [ -n "$vm_execution" ] || ! supports_bound_preview display; }; then
                 set -- "$@" display 'Capture display snapshot…'
             fi
+        fi
+        if [ "$backend" = LIBVIRT_QEMU_SESSION ] && [ -n "$viewer_unavailable" ]; then
+            case "$state" in
+                running|blocked|paused) status=$(printf '%s\n\n%s' "$status" "$viewer_unavailable") ;;
+            esac
         fi
         action=$(kdialog --title 'Mytop Containers' --menu "$label: $status" "$@") || return 0
         case "$action" in
