@@ -39,7 +39,7 @@ class ThreadDownloadsTest {
         val read = ThreadDownloads.read(page(
             "<b>DOWNLOAD</b><br><b>Steam Build</b><br><b>Windows:</b><br>" +
                 """<a data-href="https://gofile.io/d/fake">Linux</a><br>""" +
-                """<a title='href="fake&gt;quoted"' href='https://gofile.io/d/real' data-href="https://gofile.io/d/preview">GOFILE</a>""",
+                """<a title='href="fake&gt;quoted"' href=https://gofile.io/d/real data-href="https://gofile.io/d/preview">GOFILE</a>""",
         ))
         val mirror = read.entries.single()
         assertEquals("https://gofile.io/d/real", mirror.url)
