@@ -62,6 +62,15 @@ class DownloadJobsTest {
     }
 
     @Test
+    fun acquireDescriptorsCannotSupplyPrivateBrowserHeaders() {
+        for (header in listOf(BrowserBodyOffers.TOKEN, BrowserBodyOffers.REQUIRED.lowercase())) {
+            assertNull(AcquireDownloadDescriptor.parse(
+                """{"url":"https://example.invalid/game.zip","fileName":"game.zip","headers":{"$header":"1"}}""",
+            ))
+        }
+    }
+
+    @Test
     fun persistedBrowserMarkerIsDetectedOnALaterDownloadPart() {
         val first = mapOf("url" to "https://example.invalid/first.zip", "name" to "first.zip")
         val plainPart = """{"url":"https://example.invalid/second.zip","name":"second.zip"}"""
