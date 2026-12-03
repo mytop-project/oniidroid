@@ -33,12 +33,14 @@ internal object BrowserBodyOffers {
     private const val OFFER_LIFETIME_MS = 60_000L
     private const val PROGRESS_INTERVAL_MS = 250L
     private const val CANCEL_LEASE_TIMEOUT_MS = 5_000L
+    private const val RENEWAL_RETRY_MS = 30_000L
     private const val MIN_RENEWABLE_LEASE_MS = 60_000L
     private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
         val claimed = AtomicBoolean()
         @Volatile var expiresAt = SystemClock.elapsedRealtime() + OFFER_LIFETIME_MS
+        var hasConfirmedLease = false
         val descriptor = AtomicReference<ParcelFileDescriptor?>()
         lateinit var death: IBinder.DeathRecipient
         lateinit var expiry: Runnable
@@ -70,7 +72,7 @@ internal object BrowserBodyOffers {
         entry.expiry = Runnable { expireIfDue(id, entry) }
         entry.renewal = Runnable {
             renewalScope.launch {
-                if (offers[id] === entry && !entry.claimed.get()) renewLease(id, entry)
+                if (offers[id] === entry && !entry.claimed.get()) renewLease(id, entry, retryOnTransportFailure = true)
             }
         }
         offers[id] = entry
@@ -106,8 +108,9 @@ internal object BrowserBodyOffers {
         return !entry.provider.supportsReservation || renewLease(id, entry)
     }
 
-    private suspend fun renewLease(id: String, entry: Offer): Boolean {
-        val answer = CompletableDeferred<Long>()
+    private suspend fun renewLease(id: String, entry: Offer, retryOnTransportFailure: Boolean = false): Boolean {
+        val previousDeadline = entry.expiresAt
+        val answer = CompletableDeferred<Long?>()
         val requestedAt = SystemClock.elapsedRealtime()
         val request = Runnable {
             if (!answer.isActive || offers[id] !== entry || entry.claimed.get()) return@Runnable
@@ -117,27 +120,45 @@ internal object BrowserBodyOffers {
                 answer.complete(0L)
                 return@Runnable
             }
-            val leaseMs = runCatching { entry.provider.reserve(entry.token, entry.providerId) }.getOrDefault(0L)
+            val leaseMs = try {
+                entry.provider.reserve(entry.token, entry.providerId)
+            } catch (_: RemoteException) {
+                null
+            } catch (_: Exception) {
+                0L
+            }
             answer.complete(leaseMs)
         }
         try {
             rpc.execute(request)
+            withTimeoutOrNull(5_000) { answer.await() }
         } catch (_: RejectedExecutionException) {
-            return false
-        }
-        val leaseMs = try {
-            withTimeoutOrNull(5_000) { answer.await() } ?: return false
+            null
         } finally {
             answer.cancel()
             rpc.remove(request)
+        }
+        if (leaseMs == null) {
+            if (retryOnTransportFailure) synchronized(entry) {
+                val remaining = entry.expiresAt - SystemClock.elapsedRealtime()
+                if (offers[id] === entry && !entry.claimed.get() && entry.expiresAt == previousDeadline &&
+                    remaining > RENEWAL_RETRY_MS
+                ) {
+                    main.removeCallbacks(entry.renewal)
+                    main.postDelayed(entry.renewal, RENEWAL_RETRY_MS)
+                    if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
+                }
+            }
+            return false
         }
         if (leaseMs !in 1..600_000L) return false
         synchronized(entry) {
             val deadline = requestedAt + leaseMs
             if (offers[id] !== entry || entry.claimed.get() || deadline <= SystemClock.elapsedRealtime()) return false
-            entry.expiresAt = deadline
+            entry.expiresAt = if (entry.hasConfirmedLease) maxOf(entry.expiresAt, deadline) else deadline
+            entry.hasConfirmedLease = true
             main.removeCallbacks(entry.renewal)
-            val remaining = deadline - SystemClock.elapsedRealtime()
+            val remaining = entry.expiresAt - SystemClock.elapsedRealtime()
             if (remaining >= MIN_RENEWABLE_LEASE_MS) main.postDelayed(entry.renewal, remaining / 2)
         }
         if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
