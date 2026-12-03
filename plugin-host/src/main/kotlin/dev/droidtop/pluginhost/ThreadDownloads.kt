@@ -337,7 +337,7 @@ object ThreadDownloads {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
     // A quoted attribute value is consumed as a unit before we look for the next attribute.
-    private val LINK_ATTRIBUTE = Regex(""""[^"]*"|'[^']*'|\shref\s*=\s*(?:"([^"]+)"|'([^']+)')""", RegexOption.IGNORE_CASE)
+    private val LINK_ATTRIBUTE = Regex(""""[^"]*"|'[^']*'|\shref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+)(?=\s|$))""", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^>]+>")
     private val SPACES = Regex("\\s+")
 
@@ -348,7 +348,7 @@ object ThreadDownloads {
         for (m in ANCHOR.findAll(chunk)) {
             val lead = SPACES.replace(plain(chunk.substring(at, m.range.first)), " ").trim()
             val href = LINK_ATTRIBUTE.findAll(m.groupValues[1]).firstNotNullOfOrNull { attribute ->
-                attribute.groups[1]?.value ?: attribute.groups[2]?.value
+                attribute.groups[1]?.value ?: attribute.groups[2]?.value ?: attribute.groups[3]?.value
             }?.let(::unescape)
             val after = plain(chunk.substring(m.range.last + 1).take(40)).trimStart()
             if (href != null) links += Link(href, SPACES.replace(plain(m.groupValues[2]), " ").trim(), lead, after.startsWith("*"))
