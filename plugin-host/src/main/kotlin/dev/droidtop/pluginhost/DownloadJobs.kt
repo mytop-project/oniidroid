@@ -175,6 +175,7 @@ object DownloadJobs {
     private const val ARG_MAX_BYTES = "maxBytes"
     private const val ARG_HEADERS = "headers"
     private const val ARG_SECRET_REF = "secretRef"
+    private const val ARG_LIVE_FIRST = "liveFirst"
 
     private val posts = ConcurrentHashMap<String, DownloadPost>().apply { put(POST_KEEP, DownloadPost { _, _, _ -> "Downloaded" }) }
 
@@ -687,6 +688,8 @@ object DownloadJobs {
         val morePlain = more.map { holdSecrets(it.headers) }
         val args = buildMap {
             putAll(extra)
+            remove(ARG_LIVE_FIRST)
+            if (more.isNotEmpty() && browserTokens.isNotEmpty()) put(ARG_LIVE_FIRST, "1")
             put(ARG_URL, url)
             put(ARG_NAME, name)
             put(ARG_TITLE, title)
@@ -855,10 +858,11 @@ object DownloadJobs {
     }
 
     internal fun hasBrowserBody(args: Map<String, String>): Boolean = runCatching {
-        partsOf(args).any { part ->
-            part[ARG_HEADERS]?.let { JSONObject(it).has(BrowserBodyOffers.REQUIRED) } == true
-        }
+        partsOf(args).any(::isBrowserPart)
     }.getOrDefault(false)
+
+    private fun isBrowserPart(part: Map<String, String>): Boolean =
+        part[ARG_HEADERS]?.let { JSONObject(it).has(BrowserBodyOffers.REQUIRED) } == true
 
     private fun headersOf(context: Context, part: Map<String, String>): Map<String, String> {
         val given = buildMap {
@@ -1161,8 +1165,14 @@ object DownloadJobs {
         placedManyBeforeTheProcessEnded(files, parts, postName, done) { LibraryPaths.report(context, PathChange(added = it.map(File::getAbsolutePath))) }?.let { return it }
         val job = JobHandle.current()
         var before = 0L
-        for ((index, part) in parts.withIndex()) {
-            val file = files[index]
+        // Only jobs written with the marker use this order, including after a
+        // restore. Keep the source's part order for the final placement step.
+        val fetchOrder = parts.indices.let { indices ->
+            if (parts.first()[ARG_LIVE_FIRST] == "1") indices.sortedBy { !isBrowserPart(parts[it]) } else indices.toList()
+        }
+        for ((index, partIndex) in fetchOrder.withIndex()) {
+            val part = parts[partIndex]
+            val file = files[partIndex]
             if (index < done && file.isFile) {
                 before += withContext(Dispatchers.IO) { file.length() }
                 TransferNumbers(job, before, index + 1, parts.size).bytes(0, -1, 0)
