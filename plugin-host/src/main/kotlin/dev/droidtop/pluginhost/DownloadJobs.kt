@@ -1179,12 +1179,7 @@ object DownloadJobs {
         }
         // A legacy checkpoint may list HTTP files before the browser part.
         // Fail before fetching any of them if the live body cannot be recovered.
-        if (fetchOrder.withIndex().any { (index, partIndex) ->
-                val part = parts[partIndex]
-                isBrowserPart(part) && (index >= done || !files[partIndex].isFile) &&
-                    part[ARG_SECRET_REF]?.let(secretHeaders::get)?.containsKey(BrowserBodyOffers.TOKEN) != true
-            }
-        ) error(BrowserBodyOffers.RESTART_REQUIRED)
+        if (requiresBrowserRestart(parts, files, fetchOrder, done)) error(BrowserBodyOffers.RESTART_REQUIRED)
         for ((index, partIndex) in fetchOrder.withIndex()) {
             val part = parts[partIndex]
             val file = files[partIndex]
@@ -1215,6 +1210,17 @@ object DownloadJobs {
             }
         }
         return summary
+    }
+
+    internal fun requiresBrowserRestart(
+        parts: List<Map<String, String>>,
+        files: List<File>,
+        fetchOrder: List<Int>,
+        done: Int,
+    ): Boolean = fetchOrder.withIndex().any { (index, partIndex) ->
+        val part = parts[partIndex]
+        isBrowserPart(part) && (index >= done || !files[partIndex].isFile) &&
+            part[ARG_SECRET_REF]?.let(secretHeaders::get)?.containsKey(BrowserBodyOffers.TOKEN) != true
     }
 
     /** The several-file counterpart of [placedBeforeTheProcessEnded]: every file is whole, none is in the downloads area, every target is in the game folder. */

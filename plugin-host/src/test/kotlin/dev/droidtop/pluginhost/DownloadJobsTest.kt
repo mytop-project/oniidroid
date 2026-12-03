@@ -72,6 +72,23 @@ class DownloadJobsTest {
     }
 
     @Test
+    fun restartRequiresTheBrowserOnlyWhenItsFileIsStillNeeded() {
+        val parts = listOf(
+            emptyMap(),
+            mapOf("headers" to """{"${BrowserBodyOffers.REQUIRED}":"1"}"""),
+        )
+        val files = listOf(File(dir, "http.zip"), File(dir, "browser.zip"))
+        val browserFirst = listOf(1, 0)
+        val legacyOrder = listOf(0, 1)
+
+        assertTrue(DownloadJobs.requiresBrowserRestart(parts, files, browserFirst, done = 1))
+        files[1].writeText("downloaded")
+        assertFalse(DownloadJobs.requiresBrowserRestart(parts, files, browserFirst, done = 1))
+        assertTrue(DownloadJobs.requiresBrowserRestart(parts, files, legacyOrder, done = 1))
+        assertFalse(DownloadJobs.requiresBrowserRestart(parts, files, legacyOrder, done = 2))
+    }
+
+    @Test
     fun theDigestsOfAnEmptyFileMatchTheKnownValues() {
         val file = File(dir, "empty.bin").also { it.writeBytes(ByteArray(0)) }
         assertEquals("d41d8cd98f00b204e9800998ecf8427e", DownloadJobs.digestHex(file, "MD5"))
