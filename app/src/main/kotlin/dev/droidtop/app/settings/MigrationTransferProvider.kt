@@ -47,29 +47,28 @@ internal object MigrationPeer {
         val ownSigners = signers(own)
         check(ownSigners.isNotEmpty() && ownSigners == signers(peer)) { "Migration signer differs" }
         val provider = pm.resolveContentProvider(authority(peer), 0)
-        check(provider?.packageName == peer && provider.name == MigrationTransferProvider::class.java.name) {
+        check(provider != null && provider.packageName == peer && provider.name == MigrationTransferProvider::class.java.name) {
             "Migration provider unavailable"
         }
     }
 }
 
-internal object MigrationApproval {
+internal class MigrationApprovalStore(private val now: () -> Long) {
     data class Request(val id: String, val uid: Int, val peer: String, val credentials: Boolean, val expiresAt: Long)
 
     private var pending: Request? = null
     private var approved = false
-    private const val TTL = 120_000L
 
     @Synchronized
     fun begin(uid: Int, peer: String, credentials: Boolean): Request {
-        val request = Request(UUID.randomUUID().toString(), uid, peer, credentials, SystemClock.elapsedRealtime() + TTL)
+        val request = Request(UUID.randomUUID().toString(), uid, peer, credentials, now() + 120_000L)
         pending = request
         approved = false
         return request
     }
 
     @Synchronized
-    fun find(id: String): Request? = pending?.takeIf { it.id == id && SystemClock.elapsedRealtime() < it.expiresAt }
+    fun find(id: String): Request? = pending?.takeIf { it.id == id && now() < it.expiresAt }
 
     @Synchronized
     fun decide(id: String, allow: Boolean): Boolean {
@@ -88,6 +87,8 @@ internal object MigrationApproval {
     }
 }
 
+internal val migrationApproval = MigrationApprovalStore(SystemClock::elapsedRealtime)
+
 class MigrationTransferProvider : ContentProvider() {
     override fun onCreate() = true
 
@@ -105,7 +106,7 @@ class MigrationTransferProvider : ContentProvider() {
         val (uid, peer) = caller()
         require(method == "request") { "Unknown migration operation" }
         val app = requireNotNull(context)
-        val request = MigrationApproval.begin(uid, peer, extras?.getBoolean("credentials") == true)
+        val request = migrationApproval.begin(uid, peer, extras?.getBoolean("credentials") == true)
         val target = Intent(app, MigrationApprovalActivity::class.java)
             .setData(Uri.parse("migration-approval:${request.id}"))
         val consent = PendingIntent.getActivity(app, 0, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
@@ -121,7 +122,7 @@ class MigrationTransferProvider : ContentProvider() {
         if (mode != "r" || id == null) throw FileNotFoundException("Invalid migration stream")
         val slot = streamSlot.tryAcquire()
         if (!slot) throw FileNotFoundException("A migration is already streaming")
-        val request = MigrationApproval.consume(id, uid, peer)
+        val request = migrationApproval.consume(id, uid, peer)
         if (request == null) {
             streamSlot.release()
             throw FileNotFoundException("Migration approval is missing, expired, or already used")

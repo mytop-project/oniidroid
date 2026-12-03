@@ -801,6 +801,7 @@ object DroidtopWideSettings {
         context: Context,
         mayCarryCredentials: Boolean = true,
         includeCredentials: Boolean = mayCarryCredentials && CatalogPrefs.prefs(context).getBoolean(KEY_BACKUP_CREDENTIALS, false),
+        allowDeviceSignIn: Boolean = true,
     ): JSONObject {
         val json = JSONObject()
         val credentials = JSONObject()
@@ -820,7 +821,9 @@ object DroidtopWideSettings {
         json.put(PcScraperSourcePrefs.KEY_SOURCE, PcScraperSourcePrefs.key(context))
         if (includeCredentials) {
             // The user's own keys live in the encrypted store, not the preferences file.
-            CredentialStore.snapshot(context).forEach { (key, value) -> credentials.put(key, value) }
+            CredentialStore.snapshot(context).forEach { (key, value) ->
+                if (allowDeviceSignIn || key != CredentialStore.REALDEBRID_SIGNIN) credentials.put(key, value)
+            }
             json.put(BACKUP_CREDENTIALS_FIELD, Base64.encodeToString(credentials.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
         }
         return json
@@ -932,7 +935,7 @@ object DroidtopWideSettings {
 
     /** Writes a backup's settings into the settings file; credentials only from the backup's encoded section. */
     internal fun exportMigration(context: Context, output: java.io.OutputStream, credentials: Boolean) {
-        DroidtopBackup.write(context, output, settingsJson(context, includeCredentials = credentials))
+        DroidtopBackup.write(context, output, settingsJson(context, includeCredentials = credentials, allowDeviceSignIn = false))
     }
 
     internal fun restoreMigration(
@@ -942,10 +945,15 @@ object DroidtopWideSettings {
         verifyComplete: () -> Unit,
     ) {
         val staged = DroidtopBackup.stage(context, input, verifyComplete = verifyComplete)
-        staged.settings?.let { applySettings(context, it, allowCredentials = credentials) }
+        staged.settings?.let { applySettings(context, it, allowCredentials = credentials, allowDeviceSignIn = false) }
     }
 
-    private fun applySettings(context: Context, json: JSONObject, allowCredentials: Boolean = true) {
+    private fun applySettings(
+        context: Context,
+        json: JSONObject,
+        allowCredentials: Boolean = true,
+        allowDeviceSignIn: Boolean = true,
+    ) {
         val editor = CatalogPrefs.prefs(context).edit()
         for (key in json.keys()) {
             if (key == BACKUP_CREDENTIALS_FIELD || key == KEY_BACKUP_CREDENTIALS || isCredentialKey(key)) continue
@@ -965,6 +973,7 @@ object DroidtopWideSettings {
         json.optString(BACKUP_CREDENTIALS_FIELD).takeIf { allowCredentials && it.isNotEmpty() }?.let { encoded ->
             val credentials = JSONObject(String(Base64.decode(encoded, Base64.NO_WRAP), Charsets.UTF_8))
             for (key in credentials.keys()) {
+                if (!allowDeviceSignIn && key == CredentialStore.REALDEBRID_SIGNIN) continue
                 if (key in CredentialStore.KEYS) {
                     CredentialStore.put(context, key, credentials.getString(key))
                 } else if (key in CREDENTIAL_KEYS) {

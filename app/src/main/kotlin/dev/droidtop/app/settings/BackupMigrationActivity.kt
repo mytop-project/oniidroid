@@ -19,7 +19,7 @@ class MigrationApprovalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val id = intent.data?.schemeSpecificPart
-        val request = id?.let(MigrationApproval::find)
+        val request = id?.let(migrationApproval::find)
         if (request == null) {
             finish()
             return
@@ -29,7 +29,7 @@ class MigrationApprovalActivity : Activity() {
         val contents = if (request.credentials) "Includes exportable credentials." else "Excludes credentials."
         fun finishRequest(allow: Boolean) {
             val approved = allow && runCatching { MigrationPeer.verify(this, request.peer) }.isSuccess
-            if (MigrationApproval.decide(request.id, approved)) setResult(RESULT_OK)
+            if (migrationApproval.decide(request.id, approved)) setResult(RESULT_OK)
             finish()
         }
         AlertDialog.Builder(this)
