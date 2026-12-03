@@ -558,7 +558,11 @@ EOF
                 unset MYTOP_PLASMA_EXT_WORKSPACE MYTOP_PLASMA_WLR_TASKS
             fi
             set -- "$@" "$plasma_session_flag" "$desktop_session"
-            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--exit-shortcut on]'; then
+            if printf '%s\n' "$compositor_help" | grep -Fq -- '[--confirm-exit PATH]'; then
+                if confirmation=$(command -v kdialog); then
+                    set -- "$@" --confirm-exit "$confirmation"
+                fi
+            elif printf '%s\n' "$compositor_help" | grep -Fq -- '[--exit-shortcut on]'; then
                 set -- "$@" --exit-shortcut on
             fi
         elif [ "${MYTOP_NATIVE_PANEL:-1}" != 0 ] && panel=$(command -v waybar); then
