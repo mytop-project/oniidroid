@@ -846,7 +846,11 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
             onStatus("$which: asking $label")
             val args = JSONObject().put("source", source).put("id", externalId).put("link", link).apply { version?.let { put("version", it) } }
             val result = PluginViews.runJob(app, record, POINT, "download", args, "Download $name ($which)", onStatus)
-            if (result.ok) dev.droidtop.pluginhost.AcquireDownloads.parse(result.values).orEmpty() else emptyList()
+            if (result.ok) {
+                Result.success(dev.droidtop.pluginhost.AcquireDownloads.parse(result.values).orEmpty())
+            } else {
+                Result.failure(IllegalStateException(result.error))
+            }
         }.getOrElse {
             Log.w(TAG, "update $source/$externalId: ${it.message}")
             return it.message ?: "A part was not downloaded, so nothing was added"
