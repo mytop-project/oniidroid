@@ -171,7 +171,12 @@ class PluginViewNoticeTest {
         val n = PluginViewCall.errorNotice(PluginReply.error(PluginErrorCode.FAILED, SiteChecks.refusal("f95zone.to")), emptySet(), "Couldn't finish")
         assertEquals(SourceFailures.NEEDS_BROWSER_CHECK, n.subtitle)
         assertEquals(PluginWebAccount.Need.BROWSER_CHECK, n.opensAccount)
-        val coded = PluginViewCall.errorNotice(PluginReply.error(PluginErrorCode.BROWSER_CHECK_REQUIRED, "x"), emptySet(), "Couldn't finish")
+        val coded = PluginViewCall.errorNotice(
+            PluginReply.error(PluginErrorCode.BROWSER_CHECK_REQUIRED, title = "Couldn't finish", subtitle = "It could not do that"),
+            emptySet(),
+            "Couldn't finish",
+        )
+        assertEquals(SourceFailures.NEEDS_BROWSER_CHECK, coded.subtitle)
         assertEquals(PluginWebAccount.Need.BROWSER_CHECK, coded.opensAccount)
     }
 }
