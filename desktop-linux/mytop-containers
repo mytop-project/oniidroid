@@ -339,10 +339,11 @@ reload_service_inventory() (
     instance=${4:-}
     requirement=${5:-}
     if ! response=$("$agent" reload-inventory 2>/dev/null); then
-        message='Could not reload the user service inventory. Its previous inventory remains available if the service rejected the reload.'
-        if [ "$edit" = set-requirements ]; then
-            message='The rule was saved. Reload the inventory before starting or resuming this VM.'
-        fi
+        case "$edit" in
+            set-requirements) message='The rule was saved. Choose Reload service inventory before starting or resuming this VM.' ;;
+            enroll|unenroll) message='The change was saved on disk. Choose Reload service inventory to apply it.' ;;
+            *) message='Could not reload the user service inventory.' ;;
+        esac
         if reason=$(reply_reason "$response"); then
             message=$(printf '%s\n\n%s' "$message" "$reason")
         fi
