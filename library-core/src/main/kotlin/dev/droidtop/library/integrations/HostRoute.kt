@@ -31,7 +31,12 @@ object HostRoute {
         ) {
             return@map Routed(d, null)
         }
-        val file = resolve(d.url)?.singleOrNull() ?: return@map Routed(d, null)
+        val resolved = resolve(d.url).orEmpty()
+        val file = resolved.singleOrNull()
+        if (file == null) {
+            resolved.forEach(WebSessionDownload::releaseBrowserResponse)
+            return@map Routed(d, null)
+        }
         val headers = buildMap {
             fun add(name: String, value: String?) {
                 value?.trim()?.takeIf { it.isNotEmpty() && '\n' !in it && '\r' !in it }?.let { put(name, it) }
