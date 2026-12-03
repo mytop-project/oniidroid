@@ -416,11 +416,13 @@ class WebSessionActivity : Activity() {
             val shownInApp = WebViewProviders.open(context, request, sites, deadline, onClosed) {
                 // The app never took the page: droidtop's own view shows it, and the caller is answered from there.
                 if (!openOwn(app, request, sites, deadline, onClosed)) {
-                    dev.droidtop.library.settings.Notices.flash(
-                        "The browser page could not open. Try opening it again.",
-                        tone = dev.droidtop.library.settings.NoticeTone.Caution,
-                        context = app,
-                    )
+                    if (SystemClock.elapsedRealtime() < deadline) {
+                        dev.droidtop.library.settings.Notices.flash(
+                            "The browser page could not open. Try opening it again.",
+                            tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                            context = app,
+                        )
+                    }
                     onClosed(WebSessionResult(false, null, null))
                 }
             }
@@ -429,6 +431,7 @@ class WebSessionActivity : Activity() {
 
         /** droidtop's own view for [request], with droidtop's signed-in download [sites]: false when it could not be started. */
         private fun openOwn(context: Context, request: WebSessionRequest, sites: Map<String, String>, deadline: Long, onClosed: (WebSessionResult) -> Unit): Boolean {
+            if (SystemClock.elapsedRealtime() >= deadline) return false
             val id = UUID.randomUUID().toString()
             closers[id] = onClosed
             requests[id] = request
