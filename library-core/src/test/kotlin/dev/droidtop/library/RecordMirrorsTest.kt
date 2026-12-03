@@ -13,6 +13,17 @@ class RecordMirrorsTest {
     private fun d(section: String, host: String, link: String, url: String? = null) = UpdateSources.Download(section, host, host, link, url)
 
     @Test
+    fun `a refresh never substitutes another build or an unofficial port`() {
+        val picked = d("Windows", "MEGA", "", "https://mega.nz/shared").copy(build = "Steam Build")
+        val otherBuild = picked.copy(build = "Main Build", url = "https://mega.nz/main")
+        val unofficial = picked.copy(official = false, url = "https://mega.nz/unofficial")
+        val refreshed = picked.copy(url = "https://mega.nz/steam")
+
+        assertNull(RecordMirrors.sameIn(picked, listOf(picked), listOf(otherBuild, unofficial)))
+        assertEquals(refreshed, RecordMirrors.sameIn(picked, listOf(picked), listOf(otherBuild, unofficial, refreshed)))
+    }
+
+    @Test
     fun `the picked mirror is found where the new version moved it, with its address`() {
         val saved = listOf(d("Win", "MEGA", "0:MEGA"), d("Win", "PIXELDRAIN", "1:PIXELDRAIN"))
         val fresh = listOf(
