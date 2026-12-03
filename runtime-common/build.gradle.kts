@@ -44,6 +44,7 @@ android {
             kotlin.srcDir("../vendor/mytop-runners/launch/src/main/kotlin")
         }
         getByName("test") {
+            kotlin.srcDir("../vendor/mytop-naming/version/src/test/kotlin")
             resources.srcDirs("src/main/assets")
         }
     }
