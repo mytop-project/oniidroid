@@ -7,33 +7,34 @@ import org.xmlpull.v1.XmlPullParser
 internal object GamelistXmlReader {
     fun read(parser: XmlPullParser): List<GamelistXml.Entry> {
         val entries = mutableListOf<GamelistXml.Entry>()
-        var inGame = false
+        var gameDepth: Int? = null
         var tag: String? = null
         val fields = mutableMapOf<String, String>()
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
+            val depth = parser.depth
             when (event) {
                 XmlPullParser.START_TAG -> {
-                    if (parser.name == "game") {
-                        inGame = true
+                    if (gameDepth == null && depth <= 2 && parser.name == "game") {
+                        gameDepth = depth
                         fields.clear()
-                    } else if (inGame) {
+                    } else if (gameDepth?.plus(1) == depth) {
                         tag = parser.name
                     }
                 }
                 XmlPullParser.TEXT -> {
-                    if (inGame && tag != null) {
-                        val text = parser.text
-                        if (!text.isNullOrBlank()) fields[tag!!] = (fields[tag] ?: "") + text
+                    val field = tag
+                    if (field != null && gameDepth?.plus(1) == depth) {
+                        fields[field] = fields[field].orEmpty() + parser.text.orEmpty()
                     }
                 }
                 XmlPullParser.END_TAG -> {
                     when {
-                        parser.name == "game" -> {
-                            inGame = false
-                            fields["path"]?.let { entries += toEntry(it, fields) }
+                        depth == gameDepth -> {
+                            fields["path"]?.takeIf { it.isNotBlank() }?.let { entries += toEntry(it, fields) }
+                            gameDepth = null
                         }
-                        inGame -> tag = null
+                        gameDepth?.plus(1) == depth -> tag = null
                     }
                 }
             }

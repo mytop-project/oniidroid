@@ -101,4 +101,23 @@ class GamelistXmlTest {
 
         assertEquals(listOf(null, null, null, 0.75f), GamelistXml.parse(gamelist).map { it.rating })
     }
+
+    @Test
+    fun `nested extension fields cannot supply a path or replace game metadata`() {
+        val gamelist = folder.newFile("extensions.xml")
+        gamelist.writeText(
+            """
+            <gameList>
+              <game><name>No ROM</name><extension><path>Wrong.chd</path></extension></game>
+              <game>
+                <path>Right.chd</path><name>Right game</name>
+                <extension><path>Wrong.chd</path><name>Wrong game</name><game><path>Nested.chd</path></game></extension>
+              </game>
+              <folder><game><path>Nested folder game.chd</path></game></folder>
+            </gameList>
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf("Right.chd" to "Right game"), GamelistXml.parse(gamelist).map { it.path to it.name })
+    }
 }
