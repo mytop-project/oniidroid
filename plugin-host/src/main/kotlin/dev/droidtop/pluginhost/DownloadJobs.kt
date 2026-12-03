@@ -1641,6 +1641,8 @@ data class AcquireDownloadDescriptor(
     /** The `.torrent` the reply gave as data (`torrent`, base64); [url] is then empty. */
     val torrent: ByteArray? = null,
 ) {
+    val hasBrowserResponse: Boolean get() = BrowserBodyOffers.TOKEN in headers
+
     /** Releases an unqueued browser response when the enclosing download cannot proceed. */
     fun releaseBrowserResponse() = BrowserBodyOffers.revoke(headers)
 

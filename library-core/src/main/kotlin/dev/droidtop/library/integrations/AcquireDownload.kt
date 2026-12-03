@@ -110,8 +110,12 @@ internal object AcquireDownload {
         // host and debrid accounts first, as a link opened in droidtop's view does (mytop-project/tracker#638; the owner,
         // 2026-11-04: "torbox integration doesn't seem to be working, it downloads everything directly").
         val routed = withContext(Dispatchers.IO) {
-            runCatching { dev.droidtop.pluginhost.debrid.DebridLinks.prime() }
-            HostRoute.route(descriptors, served = { dev.droidtop.pluginhost.hosts.HostLinks.served(it) }) { url ->
+            val served: (String) -> Boolean by lazy {
+                runCatching { dev.droidtop.pluginhost.debrid.DebridLinks.prime() }
+                val knownHost: (String) -> Boolean = { dev.droidtop.pluginhost.hosts.HostLinks.served(it) }
+                knownHost
+            }
+            HostRoute.route(descriptors, served = { url -> served(url) }) { url ->
                 dev.droidtop.pluginhost.hosts.HostLinks.resolve(url, refused = { why -> onStatus(why) })
             }
         }
