@@ -21,12 +21,19 @@ import sys
 import zipfile
 
 
-SHIPPED = {"arm64-v8a", "x86_64"}
-
-
-def libs(names, abi):
-    prefix = f"lib/{abi}/"
-    return {n[len(prefix):] for n in names if n.startswith(prefix) and n.endswith(".so")}
+def inventory(names):
+    shipped = {"arm64-v8a": set(), "x86_64": set()}
+    others = set()
+    for name in names:
+        prefix, _, rest = name.partition("/")
+        abi, separator, filename = rest.partition("/")
+        if prefix != "lib" or not separator:
+            continue
+        if abi not in shipped:
+            others.add(abi)
+        elif filename.endswith(".so"):
+            shipped[abi].add(filename)
+    return shipped, others
 
 
 def main():
@@ -41,13 +48,12 @@ def main():
         print(f"abi_sets: no APK at {apks[0]} -- nothing to check.")
         return 0
     with zipfile.ZipFile(apks[0]) as apk:
-        names = apk.namelist()
-    others = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2} - SHIPPED)
+        shipped, others = inventory(apk.namelist())
     if others:
-        print(f"::error::the APK carries libraries for ABIs droidtop does not ship: {' '.join(others)}")
+        print(f"::error::the APK carries libraries for ABIs droidtop does not ship: {' '.join(sorted(others))}")
         return 1
-    arm64 = libs(names, "arm64-v8a")
-    x86_64 = libs(names, "x86_64")
+    arm64 = shipped["arm64-v8a"]
+    x86_64 = shipped["x86_64"]
     missing = sorted(arm64 - x86_64)
     print(f"arm64-v8a: {len(arm64)} libraries, x86_64: {len(x86_64)}")
     if not missing:
