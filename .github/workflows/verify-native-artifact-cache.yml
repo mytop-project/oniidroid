@@ -72,10 +72,24 @@ jobs:
           printf 'digest=%s\ncache_key=%s\n' "$DIGEST" "$CACHE_KEY" >> "$GITHUB_OUTPUT"
 
       - name: Save verification cache
+        id: save
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           key: ${{ env.CACHE_KEY }}
           path: ${{ env.ARTIFACT_PATHS }}
+
+      - name: Summarize cold staging
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          SAVE_OUTCOME: ${{ steps.save.outcome }}
+        run: |
+          {
+            printf '### Cold staging\n\n'
+            printf -- '- Revision `%s`\n' "$GITHUB_SHA"
+            printf -- '- Cache key `%s`\n' "$CACHE_KEY"
+            printf -- '- Save step outcome `%s`\n' "$SAVE_OUTCOME"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   warm:
     needs: cold
@@ -108,6 +122,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Verify the exact hit and restored files
+        id: verify
         shell: bash
         env:
           CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
@@ -129,3 +144,18 @@ jobs:
             fi
           done
           printf 'Exact cache hit for %s with staged file digest %s\n' "$GITHUB_SHA" "$ACTUAL"
+
+      - name: Summarize warm verification
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          {
+            printf '### Warm verification\n\n'
+            printf -- '- Revision `%s`\n' "$GITHUB_SHA"
+            printf -- '- Cache key `%s`\n' "$CACHE_KEY"
+            printf -- '- Exact hit `%s`\n' "${CACHE_HIT:-unreported}"
+            printf -- '- Fingerprint verification outcome `%s`\n' "$VERIFY_OUTCOME"
+          } >> "$GITHUB_STEP_SUMMARY"
