@@ -101,7 +101,7 @@ internal data class CompanionTab(val id: String, val label: String, val glyph: Q
          * tab of its own ([CompanionPrefs.pageId]). System, Network and Apps, tabs until S3, are Device's pages.
          */
         val DEVICE = of(ControlPanel.DEVICE, "Device", QuickGlyph.SETTINGS)
-        val DROIDTOP = of(ControlPanel.DROIDTOP, "droidtop", QuickGlyph.DISPLAY)
+        val DROIDTOP = of(ControlPanel.DROIDTOP, "OniiDroid", QuickGlyph.DISPLAY)
         val SYSTEM = CompanionTab(CompanionPrefs.DEVICE_SYSTEM, "System", QuickGlyph.POWER)
         val APPS = CompanionTab(CompanionPrefs.DEVICE_APPS, "Apps", QuickGlyph.APPS)
         // Device's areas as pages of their own (plan 4.2), each one of the System tab's cards until its slice rebuilds it.

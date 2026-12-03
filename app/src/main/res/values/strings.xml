@@ -9,7 +9,7 @@
          the app's display label - confirmed on a real published APK via
          `aapt dump badging`. A distinct name avoids the resource-name
          collision entirely rather than fighting it. -->
-    <string name="droidtop_app_name">droidtop</string>
+    <string name="droidtop_app_name">OniiDroid</string>
     <!-- The app shortcut on droidtop's icon that opens the games grid (res/xml/shortcuts.xml). -->
     <string name="shortcut_games">Games</string>
     <string name="shortcut_social">Social</string>
@@ -33,7 +33,7 @@
     <string name="widget_downloads_title">Downloads</string>
     <string name="widget_desktop_title">Desktop</string>
     <string name="widget_companion_title">Companion and screens</string>
-    <string name="widget_page_title">droidtop page</string>
+    <string name="widget_page_title">OniiDroid page</string>
     <string name="widget_shelf_title">Shelf</string>
     <string name="widget_shelf_empty">No games on this shelf yet</string>
     <string name="widget_downloads_empty">Nothing downloading, and no updates</string>
@@ -41,10 +41,10 @@
     <string name="widget_quick_launch_gone">This game left your library</string>
     <!-- TypingAccessibilityService (docs/SPEC.md 4c, "Typing on the add-on display"): its name and what it does,
          shown in Android's accessibility settings. -->
-    <string name="typing_accessibility_label">droidtop: HOME button combos, keyboard and pointer over other apps</string>
+    <string name="typing_accessibility_label">OniiDroid: HOME button combos, keyboard and pointer over other apps</string>
     <!-- The companion Game page's heading over Quit, Restart and Kill (mytop-project/tracker#835). -->
     <string name="companion_game_stop">Stop</string>
-    <string name="typing_accessibility_description">Lets HOME held with R2, L2 or Start open droidtop\'s menus over the game or app you are using, while droidtop is your home screen. Every other key goes on to the app untouched. Its accessibility button opens the same menus by touch. Also shows droidtop\'s keyboard when you tap a text field in another app on a screen Android shows no keyboard on, and types what you press into that field. When you use the companion screen\'s trackpad on another app, it draws a pointer on the main screen and plays the taps, long presses, drags and swipes you make there. It reads only the text of the field you are typing in, to edit it, and stores nothing.</string>
+    <string name="typing_accessibility_description">Lets HOME held with R2, L2 or Start open OniiDroid\'s menus over the game or app you are using, while OniiDroid is your home screen. Every other key goes on to the app untouched. Its accessibility button opens the same menus by touch. Also shows droidtop\'s keyboard when you tap a text field in another app on a screen Android shows no keyboard on, and types what you press into that field. When you use the companion screen\'s trackpad on another app, it draws a pointer on the main screen and plays the taps, long presses, drags and swipes you make there. It reads only the text of the field you are typing in, to edit it, and stores nothing.</string>
     <string name="companion_performance_collecting_readings">Collecting readings...</string>
     <string name="companion_game_playing">Playing · %1$s</string>
     <string name="companion_retro_arch_setup_save_and_load_from_here">Save and load from here</string>
@@ -63,8 +63,8 @@
     <string name="pair_computer_getting_a_code">Getting a code…</string>
     <string name="pair_computer_keep_this_screen_open_until">Keep this screen open until pairing finishes. Connect both devices to the same network.</string>
     <string name="pair_computer_on_the_computer_open_droidtop">On the computer, open Devices in Pythia or Pair a handheld in droidtop-agent, then enter this code.</string>
-    <string name="pair_computer_show_handheld_instructions">On the other Droidtop device, open Settings → Network → Computers and handhelds → Pair a handheld. In “Use a code from the other handheld,” enter the address and code below.</string>
-    <string name="pair_computer_use_handheld_instructions">Open Pair a handheld on the other Droidtop device. Copy its address and six-digit code into the fields below.</string>
+    <string name="pair_computer_show_handheld_instructions">On the other OniiDroid device, open Settings → Network → Computers and handhelds → Pair a handheld. In “Use a code from the other handheld,” enter the address and code below.</string>
+    <string name="pair_computer_use_handheld_instructions">Open Pair a handheld on the other OniiDroid device. Copy its address and six-digit code into the fields below.</string>
     <string name="pair_computer_reverse_instructions">In Pythia, open Devices and select Show a code for a handheld. In droidtop-agent, open Pair a handheld and select Show a code. Enter the address and code from your computer below.</string>
     <string name="qr_code_description">QR code</string>
     <string name="qr_code_unavailable">QR code unavailable</string>
@@ -120,7 +120,7 @@
     <string name="store_sign_in_code">Code</string>
     <string name="store_sign_in_submit">Submit</string>
     <string name="companion_privacy_last_24_hours">Last 24 hours</string>
-    <string name="companion_privacy_what_droidtop_can_access">What droidtop can access</string>
+    <string name="companion_privacy_what_droidtop_can_access">What OniiDroid can access</string>
     <string name="companion_pins_more_controls_need_a_one">More controls need a one-time setup.</string>
     <string name="companion_pins_more_controls">More controls</string>
     <string name="companion_pins_everything_else_works_without_it">Everything else works without it.</string>
@@ -170,7 +170,7 @@
     <string name="device_setup_not_now">Not now</string>
     <!-- The storage-full screen, shown instead of droidtop when too little space is free to start (docs/SPEC.md 10c, "Storage full", mytop-project/tracker#849) -->
     <string name="storage_full_title">Storage is full</string>
-    <string name="storage_full_body">droidtop needs about %1$s free to start.</string>
+    <string name="storage_full_body">OniiDroid needs about %1$s free to start.</string>
     <string name="storage_full_open_settings">Open storage settings</string>
     <string name="storage_full_try_again">Try again</string>
     <string name="storage_full_still">Still only %1$s free.</string>
@@ -192,7 +192,7 @@
     <string name="terminal_hint_close">Close</string>
     <string name="terminal_clip_label">Terminal text</string>
     <string name="language_title">Language</string>
-    <string name="language_subtitle">For droidtop\'s own screens</string>
+    <string name="language_subtitle">For OniiDroid\'s own screens</string>
     <string name="language_follow_android">Follow Android</string>
     <plurals name="update_check_catalog_failures">
         <item quantity="one">%d plugin catalog needs attention. See Plugins in Updates.</item>

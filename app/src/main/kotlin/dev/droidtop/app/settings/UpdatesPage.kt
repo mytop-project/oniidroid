@@ -143,7 +143,7 @@ object UpdatesPage {
     }
 
     /** The kinds the page's strip names after All, in this order. */
-    internal enum class Kind(val label: String) { DROIDTOP("droidtop"), PLUGINS("Plugins"), APPS("Apps"), GAMES("Games") }
+    internal enum class Kind(val label: String) { DROIDTOP("OniiDroid"), PLUGINS("Plugins"), APPS("Apps"), GAMES("Games") }
 
     /** Where one update stands, the value its row shows: one model for every kind. */
     internal enum class State(val label: String) {
@@ -500,9 +500,9 @@ object UpdatesPage {
             Update(
                 kind = Kind.DROIDTOP,
                 id = id,
-                title = "droidtop",
+                title = "OniiDroid",
                 step = GameUpdates.step(AppSelfUpdate.installedVersionName(context), newer),
-                from = "droidtop's releases",
+                from = "OniiDroid releases",
                 install = pressing(id, null) { ctx, onStatus -> UpdateNow.startAndAwait(ctx, onStatus) },
                 job = { dev.droidtop.app.update.UpdateDownload.liveJob() },
                 // A pass droidtop started itself (an automatic update) is this row's too.
@@ -518,11 +518,11 @@ object UpdatesPage {
      */
     private fun droidtopStatusRow(context: Context, failure: String?): CatalogItem = AsyncActionItem(
         id = "updates_droidtop_status",
-        title = "droidtop",
+        title = "OniiDroid",
         subtitle = if (failure != null) {
             "v${AppSelfUpdate.installedVersionName(context)} · The last check failed: $failure"
         } else {
-            "v${AppSelfUpdate.installedVersionName(context)} · Up to date as far as droidtop knows"
+            "v${AppSelfUpdate.installedVersionName(context)} · Up to date as far as OniiDroid knows"
         },
         value = if (failure != null) "Try again" else "Check",
         run = { ctx, onStatus ->

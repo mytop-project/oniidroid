@@ -162,13 +162,13 @@ internal fun HomeStep(
             onClick = { onSelect(HomeImplementation.NONE, false, null) },
         )
         SelectableRow(
-            title = "droidtop",
+            title = "OniiDroid",
             supporting = "Home opens $mode. Android asks you to confirm.",
             selected = choice == HomeImplementation.DROIDTOP && !showsHomeScreen,
             onClick = { onSelect(HomeImplementation.DROIDTOP, false, null) },
         )
         SelectableRow(
-            title = "droidtop's home screen",
+            title = "OniiDroid's home screen",
             supporting = "Its own app drawer and widgets",
             selected = choice == HomeImplementation.DROIDTOP && showsHomeScreen,
             onClick = { onSelect(HomeImplementation.DROIDTOP, true, null) },

@@ -134,7 +134,7 @@ internal fun ModeStep(
 ) {
     val other = if (opensInto == Mode.GAMING) Mode.DESKTOP else Mode.GAMING
     OnboardingScaffold(
-        title = if (isReEntry) "What droidtop opens into" else "Welcome to droidtop",
+        title = if (isReEntry) "What OniiDroid opens into" else "Welcome to OniiDroid",
         // Two lines, so the "also" row below the two answers is on screen
         // on a 1080p landscape handheld: a three-line body put it under the
         // action area (emulator-5560, d01-welcome.png).

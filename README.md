@@ -1,4 +1,4 @@
-<h1 align="center">droidtop</h1>
+<h1 align="center">OniiDroid</h1>
 
 <p align="center">
   <b>One library, three ways to use your Android handheld.</b><br>
@@ -30,14 +30,14 @@
   <a href="#credits-and-licence">Licence</a>
 </p>
 
-droidtop is a launcher and frontend for Android handhelds, developed and tested on the Retroid Pocket 5. It is one app with three modes, and each mode can be switched off. Every mode reads the same library: Android apps, console ROMs, PC games from the stores and from loose folders, and engine games such as Ren'Py, RPG Maker and KiriKiri.
+OniiDroid is the Android launcher and frontend in Onii Rainbow from Onii Mediaworks. Formerly called Droidtop, it is designed for Android handhelds, developed and tested on the Retroid Pocket 5. It is one app with three modes, and each mode can be switched off. Every mode reads the same library: Android apps, console ROMs, PC games from the stores and from loose folders, and engine games such as Ren'Py, RPG Maker and KiriKiri.
 
 ## Features
 
 | | |
 |---|---|
-| **Gaming** | A gamepad-driven shell that renders real ES-DE themes with droidtop's own theme engine. Start opens the menu, R2 opens the Quick Menu, L1 and R1 switch tabs. Two themes ship with it: DEcaffe for landscape and Slate for portrait. |
-| **Launcher** | A standard Android home screen, shown as "Android" in the mode switcher. It is a fork of Murine Launcher, itself a fork of AOSP Launcher3, and is on when droidtop holds the HOME role. |
+| **Gaming** | A gamepad-driven shell that renders real ES-DE themes with OniiDroid's own theme engine. Start opens the menu, R2 opens the Quick Menu, L1 and R1 switch tabs. Two themes ship with it: DEcaffe for landscape and Slate for portrait. |
+| **Launcher** | A standard Android home screen, shown as "Android" in the mode switcher. It is a fork of Murine Launcher, itself a fork of AOSP Launcher3, and is on when OniiDroid holds the HOME role. |
 | **Desktop** | A taskbar and start menu around a Linux container's desktop, with container management. See [Status](#status) for how much works today. |
 | **One library** | Apps, ROMs, PC games and engine games in one list, with ES-DE style artwork and metadata, filters, search and recently played. |
 | **Second screen** | A companion screen for a second display that follows the mode you are in. |
@@ -52,13 +52,13 @@ You need a handheld or phone on Android 8.0 or newer with an arm64-v8a or x86_64
 1. Open [Releases](https://github.com/mytop-project/droidtop/releases) on the device and pick the newest build.
 2. Download `droidtop.apk`.
 3. Open the file. Android asks you to allow installs from your browser or file manager; allow it for this install.
-4. Start droidtop and follow the first-run steps.
+4. Start OniiDroid and follow the first-run steps.
 
 Later builds install over the first, by hand or through **Settings > Software updates**, because every APK is signed with the same key.
 
 `droidtop-debug.apk` is the same code built debuggable, for inspecting with adb. It is several times slower to start and to navigate, so most people want `droidtop.apk`. `release-info.json` carries the version code, the file names, their SHA-256 digests and the commit.
 
-Engine games run in [Enginehost](https://github.com/mytop-project/enginehost), a separate app that droidtop launches for you. Install it if you play Ren'Py, RPG Maker or similar games.
+Engine games run in [Enginehost](https://github.com/mytop-project/enginehost), a separate app that OniiDroid launches for you. Install it if you play Ren'Py, RPG Maker or similar games.
 
 ### Updates
 
@@ -108,11 +108,11 @@ All sources feed one library model:
 
 Metadata and artwork follow ES-DE's media layout. Scrapers for ScreenScraper, TheGamesDB, IGDB, Lutris and libretro thumbnails are in the code, but the spec still lists scraping as a gap.
 
-droidtop reads your game files where they are. It does not copy or move them.
+OniiDroid reads your game files where they are. It does not copy or move them.
 
 ## Plugins
 
-Plugins add sources and tools: app catalogs, a RetroArch manager, Shizuku for elevated access without root, and more. They are signed bundles, and each one declares what it can do. droidtop shows that in plain words and asks you to approve it before anything runs.
+Plugins add sources and tools: app catalogs, a RetroArch manager, Shizuku for elevated access without root, and more. They are signed bundles, and each one declares what it can do. OniiDroid shows that in plain words and asks you to approve it before anything runs.
 
 - The official catalog is always on. Browse it at [droidtop.github.io](https://droidtop.github.io/).
 - Links add catalogs and start installs: `droidtop://add-catalog?address=<https address>` and `droidtop://install-plugin?catalog=<https address>&id=<plugin id>`. Both only open a review inside the app. Nothing is added or installed until you accept.
@@ -134,20 +134,20 @@ build. Testing and Stable publish after their Android checks pass.
 
 ## Status
 
-droidtop is in early development. Builds are named `0.2.0-dev.<number>`, where the number counts commits.
+OniiDroid is in early development. Builds are named `0.2.0-dev.<number>`, where the number counts commits.
 
 - **Working today:** the Gaming shell, the Launcher, the library and its providers, engine launching, plugins and the updater.
 - **Partly built:** Desktop mode. The rooted DroidSpaces container backend runs. The non-root proot backend is a stub. The native Wayland bridge builds but has not been run against a live compositor.
 - **Not complete:** scraping of artwork and metadata.
 - **Root:** nothing in the handheld or launcher features needs it. Only the rooted desktop container stack does.
 
-Remote streaming of a desktop is not part of droidtop. It is a separate project, [windowcast](https://github.com/mytop-project/windowcast).
+Remote streaming of a desktop is not part of OniiDroid. It is a separate project, [windowcast](https://github.com/mytop-project/windowcast).
 
 The design and the decisions behind it are in [docs/SPEC.md](docs/SPEC.md). It is long, so use its headings.
 
 ## FAQ
 
-**Does droidtop come with emulators?**
+**Does OniiDroid come with emulators?**
 No. It launches the emulators you have installed.
 
 **Do I need root?**
@@ -156,7 +156,7 @@ No. Only the rooted desktop container stack uses it.
 **Which devices work?**
 It is developed on the Retroid Pocket 5. Other Android 8.0+ devices with an arm64-v8a or x86_64 processor should install it, but they are not tested.
 
-**Can I use droidtop as a home screen only?**
+**Can I use OniiDroid as a home screen only?**
 Yes. Switch Gaming and Desktop off and keep Launcher.
 
 **Can I trigger an update check from a computer?**
@@ -179,8 +179,8 @@ Third-party sources live under `vendor/` as Git submodules, including DroidSpace
 
 ## Credits and licence
 
-droidtop is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the full attributions.
+OniiDroid is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the full attributions.
 
 - Built on [GameNative](https://github.com/utkarshdalal/GameNative), [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS), Murine Launcher and AOSP Launcher3 (Apache-2.0), Hacker's Keyboard (Apache-2.0), Lemuroid's ROM database, sway, wlroots, wayland and libffi (MIT) and go-containerregistry (Apache-2.0).
 - The bundled ES-DE themes, DEcaffe and Slate, are **CC BY-NC-SA 4.0** and ship unmodified with their own licence and credits. That licence forbids commercial distribution.
-- droidtop borrows ideas from ES-DE, Daijisho, Playnite and other projects. It is not affiliated with or endorsed by any of them.
+- OniiDroid borrows ideas from ES-DE, Daijisho, Playnite and other projects. It is not affiliated with or endorsed by any of them.

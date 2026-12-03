@@ -87,7 +87,7 @@ object DroidtopWideSettings {
                         // screen, the only place that choice is made.
                         ToggleItem(
                             id = "pref_global_home_role",
-                            title = "droidtop is your home screen",
+                            title = "OniiDroid is your home screen",
                             subtitle = homeRoleSubtitle(context),
                             current = HomeRolePrefs.activeHomeImplementation(context) ==
                                 HomeRolePrefs.HomeImplementation.DROIDTOP && HomeRolePrefs.isDroidtopHome(context),
@@ -221,14 +221,14 @@ object DroidtopWideSettings {
                         // One archive of what a person did in droidtop (docs/SPEC.md "Data", mytop-project/tracker#625).
                         DocumentPickItem(
                             id = "pref_global_backup",
-                            title = "Back up droidtop",
+                            title = "Back up OniiDroid",
                             mimeType = "application/zip",
                             createName = "droidtop-backup.zip",
                             onPicked = { ctx, uri -> writeBackup(ctx, uri) },
                         ),
                         DocumentPickItem(
                             id = "pref_global_backup_with_plugin_data",
-                            title = "Back up droidtop with plugin data",
+                            title = "Back up OniiDroid with plugin data",
                             subtitle = "Includes saved files from supported signed plugins. These files may contain credentials.",
                             mimeType = "application/zip",
                             createName = "droidtop-backup-with-plugin-data.zip",
@@ -236,7 +236,7 @@ object DroidtopWideSettings {
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore",
-                            title = "Restore droidtop",
+                            title = "Restore OniiDroid",
                             subtitle = "The rest applies on next start",
                             mimeType = "*/*",
                             confirmTitle = "Replace this device's library data with the backup's?",
@@ -244,7 +244,7 @@ object DroidtopWideSettings {
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore_with_plugin_data",
-                            title = "Restore droidtop with plugin data",
+                            title = "Restore OniiDroid with plugin data",
                             subtitle = "Keeps plugin files for reinstalling the matching signed plugins",
                             mimeType = "*/*",
                             confirmTitle = "Restore library and plugin data from a backup you trust?",
@@ -257,7 +257,7 @@ object DroidtopWideSettings {
                 // Which droidtop this is; seven taps on it turn on the Developer menu, where it then opens from.
                 CatalogGroup(
                     id = "global_about",
-                    title = "About droidtop",
+                    title = "About OniiDroid",
                     category = "System",
                     items = listOfNotNull(
                         // The one Updates screen, in About where people look for it (mytop-project/tracker#792: "There's no plugin,
@@ -270,7 +270,7 @@ object DroidtopWideSettings {
                             icon = dev.droidtop.library.settings.CatalogIcon.SYSTEM_UPDATES,
                             // Read here, as the screen is built off the main thread; the label is drawn in composition.
                             valueLabel = (
-                                dev.droidtop.app.update.AppSelfUpdate.newerSeenVersionName(context)?.let { "droidtop $it is out" }
+                                dev.droidtop.app.update.AppSelfUpdate.newerSeenVersionName(context)?.let { "OniiDroid $it is out" }
                                     ?: "Check for updates"
                                 ).let { label -> { _: android.content.Context -> label } },
                         ),
