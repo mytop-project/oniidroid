@@ -715,6 +715,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="dev.droidtop.app.settings.BackupMigrationActivity"
+            android:exported="true"
+            android:excludeFromRecents="true" />
+
         <!--
           Every link droidtop answers goes to one router (docs/SPEC.md 12a "Links", mytop-project/tracker#459):
           droidtop's own action links (droidtop://call?v=2&..., and the older add-catalog and

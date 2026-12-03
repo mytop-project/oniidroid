@@ -920,7 +920,16 @@ object DroidtopWideSettings {
         }
 
     /** Writes a backup's settings into the settings file; credentials only from the backup's encoded section. */
-    private fun applySettings(context: Context, json: JSONObject) {
+    internal fun exportMigration(context: Context, uri: Uri) {
+        DroidtopBackup.write(context, uri, settingsJson(context, mayCarryCredentials = false))
+    }
+
+    internal fun restoreMigration(context: Context, uri: Uri) {
+        val staged = DroidtopBackup.stage(context, uri)
+        staged.settings?.let { applySettings(context, it, allowCredentials = false) }
+    }
+
+    private fun applySettings(context: Context, json: JSONObject, allowCredentials: Boolean = true) {
         val editor = CatalogPrefs.prefs(context).edit()
         for (key in json.keys()) {
             if (key == BACKUP_CREDENTIALS_FIELD || key == KEY_BACKUP_CREDENTIALS || isCredentialKey(key)) continue
@@ -937,7 +946,7 @@ object DroidtopWideSettings {
                 is JSONArray -> editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
             }
         }
-        json.optString(BACKUP_CREDENTIALS_FIELD).takeIf { it.isNotEmpty() }?.let { encoded ->
+        json.optString(BACKUP_CREDENTIALS_FIELD).takeIf { allowCredentials && it.isNotEmpty() }?.let { encoded ->
             val credentials = JSONObject(String(Base64.decode(encoded, Base64.NO_WRAP), Charsets.UTF_8))
             for (key in credentials.keys()) {
                 if (key in CredentialStore.KEYS) {
