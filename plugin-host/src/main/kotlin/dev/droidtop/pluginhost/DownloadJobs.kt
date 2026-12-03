@@ -1729,6 +1729,9 @@ data class AcquireDownloadDescriptor(
                 headersJson?.keys()?.forEach { key ->
                     val headerValue = headersJson.getString(key)
                     require(key.isNotBlank() && headerValue.isNotBlank())
+                    // Only a claimed, source-scoped session may add Browser response headers.
+                    require(!key.equals(BrowserBodyOffers.TOKEN, ignoreCase = true) &&
+                        !key.equals(BrowserBodyOffers.REQUIRED, ignoreCase = true))
                     put(key, headerValue)
                 }
             }
