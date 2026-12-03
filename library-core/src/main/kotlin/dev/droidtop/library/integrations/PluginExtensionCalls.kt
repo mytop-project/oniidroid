@@ -825,8 +825,12 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         newest: dev.droidtop.library.LibraryEntry,
         onStatus: (String) -> Unit,
     ): String {
-        val page = (savedRecord(source, externalId)?.record ?: record(source, externalId).record)?.url?.takeIf { it.startsWith("https://") }
-            ?: return "The source gives no page for this game"
+        val savedPage = savedRecord(source, externalId)?.record?.url?.takeIf { it.startsWith("https://") }
+        val page = savedPage ?: run {
+            val answer = record(source, externalId)
+            answer.record?.url?.takeIf { it.startsWith("https://") }
+                ?: return answer.failure ?: "The source gives no page for this game"
+        }
         return openDownload(source, externalId, page, null, version, gameName, newest, onStatus)
     }
 
