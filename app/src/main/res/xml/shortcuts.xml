@@ -15,7 +15,7 @@
         android:shortcutShortLabel="@string/shortcut_games">
         <intent
             android:action="dev.droidtop.app.action.SHOW_GAMES"
-            android:targetPackage="dev.droidtop.app"
+            android:targetPackage="com.oniimediaworks.oniidroid"
             android:targetClass="dev.droidtop.app.LauncherGamesActivity" />
     </shortcut>
     <shortcut
@@ -25,7 +25,7 @@
         android:shortcutShortLabel="@string/shortcut_social">
         <intent
             android:action="dev.droidtop.app.action.OPEN_SCREEN"
-            android:targetPackage="dev.droidtop.app"
+            android:targetPackage="com.oniimediaworks.oniidroid"
             android:targetClass="dev.droidtop.app.CatalogScreenActivity">
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="social" />
         </intent>
@@ -37,7 +37,7 @@
         android:shortcutShortLabel="@string/shortcut_downloads">
         <intent
             android:action="dev.droidtop.app.action.OPEN_SCREEN"
-            android:targetPackage="dev.droidtop.app"
+            android:targetPackage="com.oniimediaworks.oniidroid"
             android:targetClass="dev.droidtop.app.CatalogScreenActivity">
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="plugin_jobs" />
         </intent>
@@ -49,7 +49,7 @@
         android:shortcutShortLabel="@string/shortcut_updates">
         <intent
             android:action="dev.droidtop.app.action.OPEN_SCREEN"
-            android:targetPackage="dev.droidtop.app"
+            android:targetPackage="com.oniimediaworks.oniidroid"
             android:targetClass="dev.droidtop.app.CatalogScreenActivity">
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="updates" />
         </intent>

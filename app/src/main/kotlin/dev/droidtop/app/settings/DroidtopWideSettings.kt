@@ -237,7 +237,7 @@ object DroidtopWideSettings {
                         DocumentPickItem(
                             id = "pref_global_restore",
                             title = "Restore OniiDroid",
-                            subtitle = "The rest applies on next start",
+                            subtitle = "Choose a backup from OniiDroid or Droidtop, then restart OniiDroid",
                             mimeType = "*/*",
                             confirmTitle = "Replace this device's library data with the backup's?",
                             onPicked = ::readBackup,

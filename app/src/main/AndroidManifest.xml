@@ -463,7 +463,7 @@
         <activity
             android:name="dev.droidtop.app.LauncherGamesActivity"
             android:exported="true"
-            android:taskAffinity="dev.droidtop.app.games"
+            android:taskAffinity="${applicationId}.games"
             android:excludeFromRecents="true"
             android:label="@string/droidtop_app_name"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|navigation">
@@ -708,7 +708,7 @@
         <activity
             android:name="dev.droidtop.app.CatalogScreenActivity"
             android:exported="false"
-            android:taskAffinity="dev.droidtop.app.screen">
+            android:taskAffinity="${applicationId}.screen">
             <intent-filter>
                 <action android:name="dev.droidtop.app.action.OPEN_SCREEN" />
                 <category android:name="android.intent.category.DEFAULT" />

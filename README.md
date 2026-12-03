@@ -54,6 +54,8 @@ You need a handheld or phone on Android 8.0 or newer with an arm64-v8a or x86_64
 3. Open the file. Android asks you to allow installs from your browser or file manager; allow it for this install.
 4. Start OniiDroid and follow the first-run steps.
 
+Moving from the legacy Droidtop installation? In Droidtop, open **Settings → Data** and export a backup to a location you can access in both apps. Open **Settings → Data → Restore OniiDroid**, select the ZIP, and restart OniiDroid. Check your library and settings and grant folder access again. Keep the legacy installation and its backup while you verify the move.
+
 Later builds install over the first, by hand or through **Settings > Software updates**, because every APK is signed with the same key.
 
 `droidtop-debug.apk` is the same code built debuggable, for inspecting with adb. It is several times slower to start and to navigate, so most people want `droidtop.apk`. `release-info.json` carries the version code, the file names, their SHA-256 digests and the commit.
@@ -161,7 +163,7 @@ Yes. Switch Gaming and Desktop off and keep Launcher.
 
 **Can I trigger an update check from a computer?**
 
-    adb shell am broadcast -a dev.droidtop.UPDATE_NOW -n dev.droidtop.app/.UpdateNowReceiver
+    adb shell am broadcast -a dev.droidtop.UPDATE_NOW -n com.oniimediaworks.oniidroid/dev.droidtop.app.UpdateNowReceiver
 
 The result is logged under `DroidtopUpdateNow`. The same pass is the **Check now** row in Settings > Software updates.
 

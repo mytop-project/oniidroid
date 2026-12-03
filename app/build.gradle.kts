@@ -47,7 +47,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.droidtop.app"
+        applicationId = "com.oniimediaworks.oniidroid"
         minSdk = 26
         targetSdk = 34
         // The commit's revision number (VERSION_REVISION): a plain monotonic integer,

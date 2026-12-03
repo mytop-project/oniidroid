@@ -15,7 +15,7 @@ set -u
 
 apks="${1:?usage: $0 <apk dir> <results dir>}"
 out="${2:?usage: $0 <apk dir> <results dir>}"
-app_id="dev.droidtop.app"
+app_id="com.oniimediaworks.oniidroid"
 runner="$app_id.test/androidx.test.runner.AndroidJUnitRunner"
 mkdir -p "$out"
 failed=0

@@ -28,7 +28,7 @@ class ProviderHostService : PluginProcessService() {
 
     companion object {
         /** droidtop's package: the only app that drives the host. */
-        const val DROIDTOP = "dev.droidtop.app"
+        private val driverPackages = setOf("dev.droidtop.app", "com.oniimediaworks.oniidroid")
 
         /** No user id is this: a host droidtop did not install answers nobody. */
         private const val NO_UID = -1
@@ -47,9 +47,9 @@ class ProviderHostService : PluginProcessService() {
                     pm.getInstallerPackageName(context.packageName)
                 }
             }.getOrNull()
-            if (installer != DROIDTOP) return null
+            if (installer == null || installer !in driverPackages) return null
             @Suppress("DEPRECATION")
-            return runCatching { pm.getApplicationInfo(DROIDTOP, 0).uid }.getOrNull()
+            return runCatching { pm.getApplicationInfo(installer, 0).uid }.getOrNull()
         }
     }
 }
