@@ -89,4 +89,16 @@ class GamelistXmlTest {
         )
         assertEquals(File(folder.root, "First.chd"), GamelistXml.resolve(folder.root, entries.first().path))
     }
+
+    @Test
+    fun `non-finite ratings are ignored and a valid rating still imports`() {
+        val gamelist = folder.newFile("ratings.xml")
+        gamelist.writeText(
+            "<gameList>" + listOf("Infinity", "1e999", "NaN", "0.75").mapIndexed { index, rating ->
+                "<game><path>Game$index.chd</path><rating>$rating</rating></game>"
+            }.joinToString("") + "</gameList>",
+        )
+
+        assertEquals(listOf(null, null, null, 0.75f), GamelistXml.parse(gamelist).map { it.rating })
+    }
 }

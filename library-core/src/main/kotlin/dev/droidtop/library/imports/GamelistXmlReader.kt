@@ -44,7 +44,7 @@ internal object GamelistXmlReader {
 
     private fun toEntry(path: String, fields: Map<String, String>): GamelistXml.Entry {
         fun value(key: String): String? = fields[key]?.trim()?.takeIf { it.isNotBlank() && it != "unknown" }
-        val rating = value("rating")?.toFloatOrNull()?.takeIf { it > 0f }
+        val rating = value("rating")?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
         val releaseDate = value("releasedate")?.takeIf { !it.startsWith("19700101") }
         return GamelistXml.Entry(
             path = path.trim(),
