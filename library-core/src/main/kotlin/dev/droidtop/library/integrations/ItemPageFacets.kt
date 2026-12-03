@@ -91,17 +91,18 @@ object ItemPageFacets {
     /**
      * [downloads] with each mirror once (mytop-project/tracker#838; the owner: "links are duplicated. Links that are marked
      * 'windows/linux' are presented twice under that title"). A download is one link however many systems it covers:
-     * entries with the same address, or with no address and the same section, host and token, are one, holding every
-     * system any of them named. The first keeps its place. Pure.
+     * entries with the same address, or the same host and token, are one within the same build, role and official
+     * status. The first keeps its place and gets every system named by its duplicates. Pure.
      */
     fun distinctDownloads(downloads: List<UpdateSources.Download>): List<UpdateSources.Download> {
-        val merged = LinkedHashMap<String, UpdateSources.Download>()
+        val merged = LinkedHashMap<List<String?>, UpdateSources.Download>()
         for (d in downloads) {
-            val key = when {
+            val address = when {
                 d.url != null -> "url:${d.url}"
                 d.link.isNotBlank() -> "link:${d.section}\u0000${d.host.lowercase()}\u0000${d.link}"
                 else -> "parts:" + d.parts.joinToString("\u0000") { it.url ?: it.link.orEmpty() }
             }
+            val key = listOf(address, d.build, d.role, d.official.toString())
             val seen = merged[key]
             merged[key] = if (seen == null) d else seen.copy(systems = (seen.systems + d.systems).distinct())
         }
