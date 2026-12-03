@@ -13,6 +13,7 @@ import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.PlayLogStore
 import dev.droidtop.library.settings.SettingsScreenRegistry
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,17 +30,28 @@ class FrontendImportCatalogTest {
         return screen.groups(context).flatMap { it.items }.filterIsInstance<DocumentPickItem>().associateBy { it.id }
     }
 
-    private suspend fun pick(row: DocumentPickItem, text: String): String {
+    private suspend fun pick(row: DocumentPickItem, text: String, charset: java.nio.charset.Charset = Charsets.UTF_8): String {
+        val bytes = text.toByteArray(charset)
         val file = File.createTempFile("frontend-import", ".fixture", context.cacheDir)
         try {
-            file.writeText(text)
+            file.writeBytes(bytes)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val result = row.onPicked(context, uri)
-            assertEquals(text, file.readText())
+            assertArrayEquals(bytes, file.readBytes())
             return result
         } finally {
             file.delete()
         }
+    }
+
+
+    @Test
+    fun utf16LaunchBoxDocumentsReachTheRegisteredImporter() = runBlocking {
+        val row = importRows().getValue("frontend_import_launchbox_platform")
+        val missing = "Café-${UUID.randomUUID()}.chd"
+        val document = "<LaunchBox><Game><ApplicationPath>$missing</ApplicationPath></Game></LaunchBox>"
+
+        assertEquals("LaunchBox: 0 of 1 games found; 1 not in your library", pick(row, document, Charsets.UTF_16))
     }
 
     @Test

@@ -85,7 +85,20 @@ object FrontendImportCatalog {
     )
 
     private suspend fun readText(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
-        runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+                input.mark(2)
+                val first = input.read()
+                val second = input.read()
+                input.reset()
+                val charset = when {
+                    first == 0xFE && second == 0xFF -> Charsets.UTF_16
+                    first == 0xFF && second == 0xFE -> Charsets.UTF_16
+                    else -> Charsets.UTF_8
+                }
+                input.reader(charset).readText()
+            }
+        }.getOrNull()
     }
 
     private suspend fun roms(context: Context): List<LibraryEntry> =
