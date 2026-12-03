@@ -44,6 +44,7 @@ object LaunchBoxImport {
     }
 
     private const val CDATA = """<!\[CDATA\[.*?]]>"""
+    private val CDATA_SECTION = Regex(CDATA, RegexOption.DOT_MATCHES_ALL)
     private val COMMENT_OR_CDATA = Regex("<!--.*?-->|$CDATA", RegexOption.DOT_MATCHES_ALL)
     private val GAME_BOUNDARY = Regex("$CDATA|</?Game>", RegexOption.DOT_MATCHES_ALL)
 
@@ -66,8 +67,23 @@ object LaunchBoxImport {
     }
 
     fun parse(xml: String): List<Game> = gameBodies(xml).mapNotNull { body ->
-        fun tag(name: String): String? =
-            Regex("<$name>(.*?)</$name>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1)?.let(::unescape)?.trim()
+        fun tag(name: String): String? {
+            // Scan past standalone CDATA, and consume CDATA inside a field as a single token.
+            val pattern = Regex(
+                """$CDATA|<$name>((?:$CDATA|[^<]++|<(?!/$name>|!\[CDATA\[))*+)</$name>""",
+                RegexOption.DOT_MATCHES_ALL,
+            )
+            val raw = pattern.findAll(body).firstNotNullOfOrNull { it.groups[1]?.value } ?: return null
+            return buildString {
+                var offset = 0
+                for (literal in CDATA_SECTION.findAll(raw)) {
+                    append(unescape(raw.substring(offset, literal.range.first)))
+                    append(literal.value.removePrefix("<![CDATA[").removeSuffix("]]>"))
+                    offset = literal.range.last + 1
+                }
+                append(unescape(raw.substring(offset)))
+            }.trim()
+        }
         val path = tag("ApplicationPath")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         Game(
             id = tag("ID").orEmpty(),

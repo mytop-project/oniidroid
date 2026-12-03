@@ -155,4 +155,16 @@ class LaunchBoxImportTest {
 
         assertEquals(listOf("Current.chd"), games.map { it.path })
     }
+
+    @Test
+    fun `CDATA notes cannot replace the path and CDATA fields retain literal text`() {
+        val game = LaunchBoxImport.parse(
+            "<Game><Notes><![CDATA[<ApplicationPath>Wrong.chd</ApplicationPath>]]></Notes>" +
+                "<ApplicationPath><![CDATA[Rock & Roll.chd]]></ApplicationPath>" +
+                "<Title>Rock &amp; <![CDATA[Roll &amp; </Title>]]></Title></Game>",
+        ).single()
+
+        assertEquals("Rock & Roll.chd", game.path)
+        assertEquals("Rock & Roll &amp; </Title>", game.title)
+    }
 }
