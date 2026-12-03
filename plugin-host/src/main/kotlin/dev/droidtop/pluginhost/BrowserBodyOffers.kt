@@ -125,7 +125,7 @@ internal object BrowserBodyOffers {
             } catch (_: RemoteException) {
                 null
             } catch (_: Exception) {
-                0L
+                -1L
             }
             answer.complete(leaseMs)
         }
@@ -149,6 +149,12 @@ internal object BrowserBodyOffers {
                     if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
                 }
             }
+            return false
+        }
+        if (leaseMs == 0L && retryOnTransportFailure) {
+            // An accepted reservation was withdrawn. Do not revoke a transfer
+            // that has already claimed the body while the renewal was in flight.
+            if (entry.claimed.compareAndSet(false, true)) revoke(id)
             return false
         }
         if (leaseMs !in 1..600_000L) return false
