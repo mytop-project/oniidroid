@@ -5,6 +5,7 @@ import android.net.Uri
 import dev.droidtop.app.LibraryCore
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
+import dev.droidtop.library.consoles.RomDatabase
 import dev.droidtop.library.imports.ImportPathIndex
 import dev.droidtop.library.imports.LaunchBoxImport
 import dev.droidtop.library.imports.PegasusImport
@@ -121,7 +122,7 @@ object FrontendImportCatalog {
         val text = readText(context, uri) ?: return "That file could not be read"
         val games = LaunchBoxImport.parse(text)
         if (games.isEmpty()) return "No LaunchBox game in that file"
-        val library = LibraryCore.library(context)
+        val dao = RomDatabase.get(context).romDao()
         val entries = roms(context)
         val byId = entries.associateBy { it.id }
         val pathIndex = ImportPathIndex(entries.map { it.id })
@@ -130,13 +131,11 @@ object FrontendImportCatalog {
         var found = 0
         var timed = 0
         var historyFailures = 0
-        val favoritedDuringImport = mutableSetOf<String>()
+        val favoritesApplied = mutableSetOf<String>()
         for ((game, path) in LaunchBoxImport.match(games, pathIndex)) {
             val entry = byId[path] ?: continue
             found++
-            if (game.favorite && !entry.favorite && path !in favoritedDuringImport) {
-                if (library.toggleFavorite(entry) == true) favoritedDuringImport += path
-            }
+            if (game.favorite && favoritesApplied.add(path)) dao.setFavorite(path, favorite = true)
             val session = LaunchBoxImport.playSession(game, done, System::currentTimeMillis) ?: continue
             try {
                 val recorded = withContext(Dispatchers.IO) {
@@ -162,14 +161,10 @@ object FrontendImportCatalog {
         val text = readText(context, uri) ?: return "That file could not be read"
         val files = PegasusImport.parseFavorites(text)
         if (files.isEmpty()) return "No favourite in that file"
-        val library = LibraryCore.library(context)
+        val dao = RomDatabase.get(context).romDao()
         val entries = roms(context)
-        val byId = entries.associateBy { it.id }
         val match = PegasusImport.match(files, entries.map { it.id })
-        for (id in match.ids) {
-            val entry = byId[id] ?: continue
-            if (!entry.favorite) library.toggleFavorite(entry)
-        }
+        for (id in match.ids) dao.setFavorite(id, favorite = true)
         return PegasusImport.reportLine(match.ids.size, files.size, "Favourites")
     }
 }

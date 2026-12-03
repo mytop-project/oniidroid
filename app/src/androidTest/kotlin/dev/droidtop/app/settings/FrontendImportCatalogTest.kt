@@ -4,6 +4,10 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.droidtop.app.GamesRootPrefs
+import dev.droidtop.app.LibraryCore
+import dev.droidtop.library.LibraryEntryKind
+import dev.droidtop.library.consoles.RomDatabase
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.SettingsScreenRegistry
 import kotlinx.coroutines.runBlocking
@@ -71,5 +75,41 @@ class FrontendImportCatalogTest {
             "Favourites: 0 of 1 games found; 1 not in your library",
             pick(rows.getValue("frontend_import_pegasus_favorites"), "$absentRom\n$absentRom\n"),
         )
+    }
+
+    @Test
+    fun repeatedFavouritesKeepTheStoredMarkWithAnOlderLibraryIndex() = runBlocking {
+        val rows = importRows()
+        val root = File(context.cacheDir, "import-" + UUID.randomUUID()).apply { check(mkdir()) }
+        val nes = File(root, "nes").apply { check(mkdir()) }
+        val rom = File(nes, "ImportFixture.nes").apply {
+            writeBytes(byteArrayOf(0x4e, 0x45, 0x53, 0x1a, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) + ByteArray(16_384))
+        }
+        val library = LibraryCore.library(context)
+        val dao = RomDatabase.get(context).romDao()
+        GamesRootPrefs.addGamesRoot(context, root)
+        try {
+            library.indexPaths(added = listOf(rom))
+            val indexed = library.currentEntriesOf(setOf(LibraryEntryKind.CONSOLE_ROM)).single { it.id == rom.absolutePath }
+            assertTrue(!indexed.favorite)
+            dao.setFavorite(rom.absolutePath, favorite = true)
+
+            val pegasus = rows.getValue("frontend_import_pegasus_favorites")
+            assertEquals("Favourites: 1 of 1 games found", pick(pegasus, rom.absolutePath))
+            assertTrue(dao.getGameMetadataSingle(rom.absolutePath)?.favorite == true)
+
+            val launchBox = rows.getValue("frontend_import_launchbox_platform")
+            val game = "<Game><ApplicationPath>${rom.absolutePath}</ApplicationPath><Favorite>true</Favorite></Game>"
+            val document = "<LaunchBox>$game$game</LaunchBox>"
+            repeat(2) {
+                assertEquals("LaunchBox: 2 of 2 games found", pick(launchBox, document))
+                assertTrue(dao.getGameMetadataSingle(rom.absolutePath)?.favorite == true)
+            }
+        } finally {
+            root.deleteRecursively()
+            library.indexPaths(removed = listOf(rom))
+            dao.deleteGameMetadata(listOf(rom.absolutePath))
+            GamesRootPrefs.removeGamesRoot(context, root.absolutePath)
+        }
     }
 }

@@ -14847,7 +14847,8 @@ that fits several is not guessed. The shared `ImportPathIndex` implements that o
 collections (each becomes a collection of that name, with the games found) and its `favorites.txt` (the games found
 become favourites). Slice 2 reads LaunchBox's platform files (`Data/Platforms/<platform>.xml`, one at a time): each game's
 favourite mark, and its play time as one session of "Your play" ending at its last play (`LaunchBoxImport`), once per
-game however often the file is imported. Daijisho playlists are still to build.
+game however often the file is imported. Importing a favourite again keeps it set, even when the indexed game
+still has its earlier favourite state. Daijisho playlists are still to build.
 
 **Your rating and status (mytop-project/tracker#722).** A game's own marks, the person's and nobody else's: **My rating**
 (0, not rated, to 5 stars) and **Status** (Playing, Completed, Backlog, Dropped, or not set), kept apart from the
