@@ -50,9 +50,10 @@ object WebViewProviders {
         /** droidtop's own signed-in download sites put into the page, by domain (docs/SPEC.md 12a "Download sites"). */
         val sites: Map<String, String>,
         val deadline: Long,
+        private val elapsedRealtime: () -> Long,
         val onClosed: (WebSessionResult) -> Unit,
     ) {
-        val expired: Boolean get() = deadline != 0L && SystemClock.elapsedRealtime() >= deadline
+        val expired: Boolean get() = deadline != 0L && elapsedRealtime() >= deadline
 
         @Volatile var taken = false
         @Volatile var handoff: String? = null
@@ -102,7 +103,7 @@ object WebViewProviders {
         val record = runCatching { provider(context) }.onFailure { Log.w(TAG, "web.view provider could not be read", it) }.getOrNull() ?: return false
         if (Build.VERSION.SDK_INT < 30) return request.mode != WebSessionRequest.Mode.BROWSE && openLegacy(context, record, request, sites, deadline, onClosed, fallback)
         if (record.manifest.app?.packageName == null) return false
-        val token = register(record.manifest.id, request, sites, deadline, onClosed)
+        val token = register(record.manifest.id, request, sites, deadline, onClosed = onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         val surfaceFallback = {
@@ -130,7 +131,7 @@ object WebViewProviders {
     private fun openLegacy(context: Context, record: PluginRecord, request: WebSessionRequest, sites: Map<String, String>, deadline: Long, onClosed: (WebSessionResult) -> Unit, fallback: () -> Unit): Boolean {
         if (request.mode == WebSessionRequest.Mode.BROWSE) return false
         val pkg = record.manifest.app?.packageName ?: return false
-        val token = register(record.manifest.id, request, sites, deadline, onClosed)
+        val token = register(record.manifest.id, request, sites, deadline, onClosed = onClosed)
         if (request.mode == WebSessionRequest.Mode.OPEN) requireBodyBeforeTake(token)
         val app = context.applicationContext
         fun start(): Boolean = runCatching {
@@ -179,10 +180,11 @@ object WebViewProviders {
         request: WebSessionRequest,
         sites: Map<String, String>,
         deadline: Long = 0,
+        elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
         onClosed: (WebSessionResult) -> Unit,
     ): String {
         val token = UUID.randomUUID().toString()
-        pending[token] = Pending(pluginId, request, sites, deadline, onClosed)
+        pending[token] = Pending(pluginId, request, sites, deadline, elapsedRealtime, onClosed)
         return token
     }
 
