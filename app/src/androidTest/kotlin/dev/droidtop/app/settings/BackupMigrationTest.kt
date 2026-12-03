@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -48,6 +49,13 @@ class BackupMigrationTest {
             val staged = DroidtopBackup.stage(restoreContext, archive.toByteArray().inputStream())
             assertEquals(2, staged.files)
             assertEquals(true, staged.settings?.getBoolean("example_enabled"))
+            val brokenTransfer = runCatching {
+                DroidtopBackup.stage(restoreContext, archive.toByteArray().inputStream(), verifyComplete = {
+                    throw IOException("Synthetic reliable pipe failure")
+                })
+            }
+            assertEquals("Synthetic reliable pipe failure", brokenTransfer.exceptionOrNull()?.message)
+
             val imported = File(newInstall, "library/games/sample.json")
             assertFalse(imported.exists())
             DroidtopBackup.finishPendingRestore(restoreContext)
