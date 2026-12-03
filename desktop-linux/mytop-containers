@@ -73,11 +73,21 @@ resume_available=false
 bulk_status_available=false
 live_viewer=false
 live_serial_viewer=false
+viewer_route=
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:Mytop-Plasma:*) viewer_route=--through-compositor ;;
+    *)
+        if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ] &&
+            [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.compartments" ]; then
+            viewer_route=--through-compositor
+        fi
+        ;;
+esac
 viewer=/usr/bin/mytop-view-compartment
 if [ -x "$viewer" ] &&
     printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-capabilities [SOCKET] ID INSTANCE [--execution EXECUTION]'; then
-    if "$viewer" --available; then live_viewer=true; fi
-    if "$viewer" --serial --available; then live_serial_viewer=true; fi
+    if "$viewer" --available ${viewer_route:+"$viewer_route"} 2>/dev/null; then live_viewer=true; fi
+    if "$viewer" --serial --available ${viewer_route:+"$viewer_route"} 2>/dev/null; then live_serial_viewer=true; fi
 fi
 if printf '%s\n' "$agent_help" | grep -Fq -- 'compartment-statuses [SOCKET]'; then
     bulk_status_available=true
@@ -781,15 +791,7 @@ show_compartment() {
                 (
                     set -- "$workload_id" "$instance" "$vm_execution"
                     if [ "$action" = live_serial ]; then set -- --serial "$@"; fi
-                    case ":${XDG_CURRENT_DESKTOP:-}:" in
-                        *:Mytop-Plasma:*) set -- --through-compositor "$@" ;;
-                        *)
-                            if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ] &&
-                                [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.compartments" ]; then
-                                set -- --through-compositor "$@"
-                            fi
-                            ;;
-                    esac
+                    if [ -n "$viewer_route" ]; then set -- "$viewer_route" "$@"; fi
                     if ! viewer_error=$("$viewer" "$@" 2>&1); then
                         details=$(printf '%.512s' "$viewer_error" | LC_ALL=C tr '[:cntrl:]<>' ' ')
                         kdialog --title 'Live VM viewer' --error "${details:-Could not open the live view. Refresh the workload and try again.}" || :
