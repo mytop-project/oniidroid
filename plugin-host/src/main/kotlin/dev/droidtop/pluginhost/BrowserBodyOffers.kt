@@ -33,6 +33,7 @@ internal object BrowserBodyOffers {
     private const val OFFER_LIFETIME_MS = 60_000L
     private const val PROGRESS_INTERVAL_MS = 250L
     private const val CANCEL_LEASE_TIMEOUT_MS = 5_000L
+    private const val MIN_RENEWABLE_LEASE_MS = 60_000L
     private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
@@ -41,10 +42,12 @@ internal object BrowserBodyOffers {
         val descriptor = AtomicReference<ParcelFileDescriptor?>()
         lateinit var death: IBinder.DeathRecipient
         lateinit var expiry: Runnable
+        lateinit var renewal: Runnable
     }
     private val offers = ConcurrentHashMap<String, Offer>()
     private val active = AtomicInteger()
     private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val renewalScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rpc = ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64), { task -> Thread(task, "browser-body").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
     // Cleanup must still run if both descriptor workers are waiting on the browser.
     private val cancelRpc = ThreadPoolExecutor(
@@ -65,6 +68,11 @@ internal object BrowserBodyOffers {
         val entry = Offer(context.applicationContext, record, token, providerId, provider, metadata, lease)
         entry.death = IBinder.DeathRecipient { revoke(id) }
         entry.expiry = Runnable { expireIfDue(id, entry) }
+        entry.renewal = Runnable {
+            renewalScope.launch {
+                if (offers[id] === entry && !entry.claimed.get()) renewLease(id, entry)
+            }
+        }
         offers[id] = entry
         try { provider.binder.linkToDeath(entry.death, 0) }
         catch (_: Exception) { revoke(id); return null }
@@ -95,11 +103,20 @@ internal object BrowserBodyOffers {
         val id = headers[TOKEN] ?: return REQUIRED !in headers
         val entry = offers[id] ?: return false
         if (!canQueue(headers)) return false
-        if (!entry.provider.supportsReservation) return true
+        return !entry.provider.supportsReservation || renewLease(id, entry)
+    }
+
+    private suspend fun renewLease(id: String, entry: Offer): Boolean {
         val answer = CompletableDeferred<Long>()
         val requestedAt = SystemClock.elapsedRealtime()
         val request = Runnable {
             if (!answer.isActive || offers[id] !== entry || entry.claimed.get()) return@Runnable
+            val allowed = runCatching { permitted(entry.context, entry.record) }.getOrDefault(false)
+            if (!allowed) {
+                if (entry.claimed.compareAndSet(false, true)) revoke(id)
+                answer.complete(0L)
+                return@Runnable
+            }
             val leaseMs = runCatching { entry.provider.reserve(entry.token, entry.providerId) }.getOrDefault(0L)
             answer.complete(leaseMs)
         }
@@ -119,7 +136,11 @@ internal object BrowserBodyOffers {
             val deadline = requestedAt + leaseMs
             if (offers[id] !== entry || entry.claimed.get() || deadline <= SystemClock.elapsedRealtime()) return false
             entry.expiresAt = deadline
+            main.removeCallbacks(entry.renewal)
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining >= MIN_RENEWABLE_LEASE_MS) main.postDelayed(entry.renewal, remaining / 2)
         }
+        if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.renewal)
         return true
     }
 
@@ -140,6 +161,7 @@ internal object BrowserBodyOffers {
     private fun revoke(id: String) {
         val entry = offers.remove(id) ?: return
         main.removeCallbacks(entry.expiry)
+        main.removeCallbacks(entry.renewal)
         runCatching { entry.descriptor.getAndSet(null)?.close() }
         runCatching { entry.provider.binder.unlinkToDeath(entry.death, 0) }
         if (entry.provider.binder.isBinderAlive) {
@@ -214,6 +236,7 @@ internal object BrowserBodyOffers {
             error(OFFER_EXPIRED)
         }
         main.removeCallbacks(entry.expiry)
+        main.removeCallbacks(entry.renewal)
         if (active.incrementAndGet() > 4) {
             active.decrementAndGet()
             revoke(id)
