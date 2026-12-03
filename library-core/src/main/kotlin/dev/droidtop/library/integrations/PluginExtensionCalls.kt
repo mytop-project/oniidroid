@@ -716,8 +716,8 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         picked: (dev.droidtop.library.UpdateSources.Download) -> Boolean,
     ): dev.droidtop.library.UpdateSources.Download? {
         val before = savedRecord(source, externalId)?.record?.downloads.orEmpty()
-        val was = before.firstOrNull(picked) ?: run {
-            Log.w(TAG, "update $source/$externalId: the expired link is in no saved record, so it cannot be asked for again")
+        val was = before.singleOrNull(picked) ?: run {
+            Log.w(TAG, "update $source/$externalId: the saved record does not identify a unique mirror to refresh")
             return null
         }
         val fresh = record(source, externalId).takeIf { it.failure == null }?.record ?: return null

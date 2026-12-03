@@ -8,12 +8,14 @@ package dev.droidtop.library
  */
 object RecordMirrors {
     /**
-     * [picked], one of [pickedFrom], in [fresh]: the mirror with the same section, host and label. When several share
+     * [picked], one of [pickedFrom], in [fresh]: the mirror with the same build, role, official status, section, host and label. When several share
      * them, the one with [picked]'s link if it is still there, else the one at the same place among them. Null when the
      * fresh record no longer lists it.
      */
     fun sameIn(picked: UpdateSources.Download, pickedFrom: List<UpdateSources.Download>, fresh: List<UpdateSources.Download>): UpdateSources.Download? {
-        fun alike(d: UpdateSources.Download) = d.section == picked.section && d.host == picked.host && d.label == picked.label
+        fun alike(d: UpdateSources.Download) =
+            d.build == picked.build && d.role == picked.role && d.official == picked.official &&
+                d.section == picked.section && d.host == picked.host && d.label == picked.label
         val candidates = fresh.filter(::alike)
         if (candidates.size <= 1) return candidates.firstOrNull()
         candidates.firstOrNull { it.link.isNotEmpty() && it.link == picked.link }?.let { return it }
