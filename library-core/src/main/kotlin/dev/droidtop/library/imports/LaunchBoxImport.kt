@@ -73,8 +73,27 @@ object LaunchBoxImport {
         )
     }.toList()
 
-    private fun unescape(text: String): String = text
-        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    private val XML_REFERENCE = Regex("&(lt|gt|quot|apos|amp|#[0-9]+|#x[0-9a-fA-F]+);")
+
+    private fun unescape(text: String): String = XML_REFERENCE.replace(text) { reference ->
+        when (val name = reference.groupValues[1]) {
+            "lt" -> "<"
+            "gt" -> ">"
+            "quot" -> "\""
+            "apos" -> "'"
+            "amp" -> "&"
+            else -> {
+                val codePoint = if (name.startsWith("#x")) name.substring(2).toIntOrNull(16)
+                    else name.substring(1).toIntOrNull()
+                if (codePoint == null) return@replace reference.value
+                when (codePoint) {
+                    9, 10, 13, in 0x20..0xD7FF, in 0xE000..0xFFFD, in 0x10000..0x10FFFF ->
+                        String(Character.toChars(codePoint))
+                    else -> reference.value
+                }
+            }
+        }
+    }
 
     /** [Game.lastPlayed] as epoch ms, or null when it is missing or not ISO 8601. Pure. */
     fun lastPlayedMs(game: Game): Long? = game.lastPlayed?.let { text ->

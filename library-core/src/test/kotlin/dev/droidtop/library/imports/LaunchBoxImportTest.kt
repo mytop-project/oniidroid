@@ -123,4 +123,18 @@ class LaunchBoxImportTest {
 
         assertEquals(listOf(LaunchBoxImport.Game("complete", "", "Right.chd", false, 0L, null)), games)
     }
+
+    @Test
+    fun `numeric XML references decode once and preserve invalid references`() {
+        val game = LaunchBoxImport.parse(
+            "<Game><ApplicationPath>Roms/&#67;af&#xE9;.chd</ApplicationPath>" +
+                "<Title>&#x1F680; &amp;#65; &#0; &#xD800; &#x110000;</Title></Game>",
+        ).single()
+
+        assertEquals("🚀 &#65; &#0; &#xD800; &#x110000;", game.title)
+        assertEquals(
+            "/library/Roms/Café.chd",
+            ImportPathIndex(listOf("/library/Roms/Café.chd")).find(game.matchPath),
+        )
+    }
 }
