@@ -9,6 +9,7 @@ internal object GamelistXmlReader {
         val entries = mutableListOf<GamelistXml.Entry>()
         var gameDepth: Int? = null
         var tag: String? = null
+        val fieldText = StringBuilder()
         val fields = mutableMapOf<String, String>()
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -20,13 +21,11 @@ internal object GamelistXmlReader {
                         fields.clear()
                     } else if (gameDepth?.plus(1) == depth) {
                         tag = parser.name
+                        fieldText.clear()
                     }
                 }
                 XmlPullParser.TEXT -> {
-                    val field = tag
-                    if (field != null && gameDepth?.plus(1) == depth) {
-                        fields[field] = fields[field].orEmpty() + parser.text.orEmpty()
-                    }
+                    if (tag != null && gameDepth?.plus(1) == depth) fieldText.append(parser.text.orEmpty())
                 }
                 XmlPullParser.END_TAG -> {
                     when {
@@ -34,7 +33,13 @@ internal object GamelistXmlReader {
                             fields["path"]?.takeIf { it.isNotBlank() }?.let { entries += toEntry(it, fields) }
                             gameDepth = null
                         }
-                        gameDepth?.plus(1) == depth -> tag = null
+                        gameDepth?.plus(1) == depth -> {
+                            // Keep the first usable value rather than joining separate elements.
+                            tag?.let { field ->
+                                if (field !in fields && fieldText.isNotBlank()) fields[field] = fieldText.toString()
+                            }
+                            tag = null
+                        }
                     }
                 }
             }

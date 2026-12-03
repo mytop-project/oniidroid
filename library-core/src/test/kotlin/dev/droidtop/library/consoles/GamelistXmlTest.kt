@@ -136,4 +136,17 @@ class GamelistXmlTest {
         assertEquals("./Café.chd", game.path)
         assertEquals("Café", game.name)
     }
+
+    @Test
+    fun `repeated fields keep the first nonblank value and retain text within it`() {
+        val gamelist = folder.newFile("repeated.xml")
+        gamelist.writeText(
+            "<gameList><game><path> </path><path>Rock &amp; Roll.chd</path><path>Other.chd</path>" +
+                "<name>Rock <![CDATA[& Roll]]></name><name>Other</name></game></gameList>",
+        )
+
+        val game = GamelistXml.parse(gamelist).single()
+        assertEquals("Rock & Roll.chd", game.path)
+        assertEquals("Rock & Roll", game.name)
+    }
 }
