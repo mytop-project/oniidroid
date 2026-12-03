@@ -199,12 +199,14 @@ class BrowserSurfaceActivity : Activity() {
                     check(runtime.loadContained(asked.pluginId, manifest, emptyArray(), emptyArray(), PluginBrokers.binderFor(this@BrowserSurfaceActivity, asked.pluginId))) { "The browser could not start" }
                     runtime.attachRelay(asked.pluginId, RELAY, host.asBinder())
                 }
-                delay(3_000)
                 val acceptsLegacyRelay = !asked.browse && !WebViewProviders.bodyIsRequired(asked.token)
-                if (acceptsLegacyRelay && !isFinishing && !isDestroyed && provider == null) {
+                if (acceptsLegacyRelay && withTimeoutOrNull(3_000) { surfaceAttached.await() } == null &&
+                    !isFinishing && !isDestroyed && provider == null
+                ) {
                     remote { runtime.attachRelay(asked.pluginId, LEGACY_RELAY, host.asBinder()) }
                 }
-                if (withTimeoutOrNull(10_000) { surfaceAttached.await() } == null) {
+                val attachBudgetMs = if (acceptsLegacyRelay) 10_000L else 13_000L
+                if (withTimeoutOrNull(attachBudgetMs) { surfaceAttached.await() } == null) {
                     failed()
                     return@launch
                 }
