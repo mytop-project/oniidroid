@@ -1019,10 +1019,11 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
-        <!-- Pairing a computer running droidtop-agent, opened from Accounts and sources, Computers (docs/SPEC.md 7o). -->
+        <!-- Keep the same pairing session when rotating the screen or changing its size. -->
         <activity
             android:name=".PairComputerActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" />
 
         <!-- Signing in to a store (docs/SPEC.md 7g "Stores"): a store's own
              sign-in page, or Steam's steps on droidtop's own screen. Not
