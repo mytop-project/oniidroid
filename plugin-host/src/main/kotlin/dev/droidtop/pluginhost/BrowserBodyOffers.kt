@@ -21,9 +21,10 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** One-use bodies stay in memory; the persisted marker forbids ever refetching their provenance URL. */
 internal object BrowserBodyOffers {
@@ -47,7 +48,7 @@ internal object BrowserBodyOffers {
         lateinit var renewal: Runnable
     }
     private val offers = ConcurrentHashMap<String, Offer>()
-    private val active = AtomicInteger()
+    private val transferSlots = Semaphore(4)
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val renewalScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rpc = ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64), { task -> Thread(task, "browser-body").apply { isDaemon = true } }, ThreadPoolExecutor.AbortPolicy())
@@ -253,7 +254,7 @@ internal object BrowserBodyOffers {
         }
     }
 
-    suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit) {
+    suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit): Unit = transferSlots.withPermit {
         val permissionChanged = "Droidtop no longer has permission to receive this download. Check the browser permissions, then reopen the page and start it again."
         val id = headers[TOKEN] ?: error(RESTART_REQUIRED)
         val entry = offers[id] ?: error(OFFER_EXPIRED)
@@ -264,11 +265,6 @@ internal object BrowserBodyOffers {
         }
         main.removeCallbacks(entry.expiry)
         main.removeCallbacks(entry.renewal)
-        if (active.incrementAndGet() > 4) {
-            active.decrementAndGet()
-            revoke(id)
-            error("Four browser downloads are already transferring. After one finishes, open the page and start this download again.")
-        }
         try {
             check(permitted(entry.context, entry.record)) { permissionChanged }
             withContext(Dispatchers.IO) {
@@ -378,7 +374,6 @@ internal object BrowserBodyOffers {
             if (offers[id] !== entry) throw IOException(BODY_REVOKED, failure)
             throw failure
         } finally {
-            active.decrementAndGet()
             runCatching { entry.descriptor.getAndSet(null)?.close() }
             revoke(id)
         }
