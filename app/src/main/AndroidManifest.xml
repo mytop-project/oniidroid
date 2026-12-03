@@ -2,6 +2,14 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <permission android:name="${applicationId}.migration" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.droidtop.app.migration" />
+    <uses-permission android:name="com.oniimediaworks.oniidroid.migration" />
+    <queries>
+        <package android:name="dev.droidtop.app" />
+        <package android:name="com.oniimediaworks.oniidroid" />
+    </queries>
+
     <!-- Secondary-display presentation (second screen / external lapdock monitor) -->
     <uses-feature android:name="android.software.presentation" android:required="false" />
 
@@ -717,8 +725,20 @@
 
         <activity
             android:name="dev.droidtop.app.settings.BackupMigrationActivity"
-            android:exported="true"
+            android:exported="false"
             android:excludeFromRecents="true" />
+
+        <activity
+            android:name="dev.droidtop.app.settings.MigrationApprovalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+
+        <provider
+            android:name="dev.droidtop.app.settings.MigrationTransferProvider"
+            android:authorities="${applicationId}.migration"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:permission="${applicationId}.migration" />
 
         <!--
           Every link droidtop answers goes to one router (docs/SPEC.md 12a "Links", mytop-project/tracker#459):

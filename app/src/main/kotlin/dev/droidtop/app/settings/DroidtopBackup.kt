@@ -149,7 +149,12 @@ object DroidtopBackup {
 
     /** [stage] from [input] (a picked file, or one fetched from a share). Disk work. */
     @Synchronized
-    fun stage(context: Context, input: InputStream, includePluginData: Boolean = false): Staged {
+    fun stage(
+        context: Context,
+        input: InputStream,
+        includePluginData: Boolean = false,
+        verifyComplete: () -> Unit = {},
+    ): Staged {
         val pending = File(context.filesDir, PENDING)
         val previous = File(context.filesDir, PREVIOUS_PENDING)
         recoverPendingRestore(pending, previous)
@@ -157,6 +162,7 @@ object DroidtopBackup {
         try {
             val incoming = File(work, "incoming").apply { mkdir() }
             val staged = readArchive(input, incoming, includePluginData)
+            verifyComplete()
             val hadPending = pending.exists()
             if (hadPending) moveRestoreDirectory(pending, previous)
             try {
