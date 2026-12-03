@@ -332,8 +332,12 @@ object ThreadDownloads {
     }
 
     private val BREAK = Regex("""<br\s*/?>|</(div|p|li|h[1-6]|blockquote|tr)\s*>|<hr\b[^>]*>""", RegexOption.IGNORE_CASE)
-    private val ANCHOR = Regex("""<a(?=\s|>)((?:[^<>"']|"[^"]*"|'[^']*')*)>(.*?)</a\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val HREF = Regex("""^(?:[^"']|"[^"]*"|'[^']*')*?\shref\s*=\s*(?:"([^"]+)"|'([^']+)')""", RegexOption.IGNORE_CASE)
+    private val ANCHOR = Regex(
+        """<a(?=\s|>)((?:[^<>"']++|"[^"]*"|'[^']*')*+)>(.*?)</a\s*>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    // A quoted attribute value is consumed as a unit before we look for the next attribute.
+    private val LINK_ATTRIBUTE = Regex(""""[^"]*"|'[^']*'|\shref\s*=\s*(?:"([^"]+)"|'([^']+)')""", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^>]+>")
     private val SPACES = Regex("\\s+")
 
@@ -343,8 +347,9 @@ object ThreadDownloads {
         var at = 0
         for (m in ANCHOR.findAll(chunk)) {
             val lead = SPACES.replace(plain(chunk.substring(at, m.range.first)), " ").trim()
-            val attribute = HREF.find(m.groupValues[1])
-            val href = (attribute?.groups?.get(1)?.value ?: attribute?.groups?.get(2)?.value)?.let(::unescape)
+            val href = LINK_ATTRIBUTE.findAll(m.groupValues[1]).firstNotNullOfOrNull { attribute ->
+                attribute.groups[1]?.value ?: attribute.groups[2]?.value
+            }?.let(::unescape)
             val after = plain(chunk.substring(m.range.last + 1).take(40)).trimStart()
             if (href != null) links += Link(href, SPACES.replace(plain(m.groupValues[2]), " ").trim(), lead, after.startsWith("*"))
             at = m.range.last + 1
