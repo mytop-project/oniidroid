@@ -130,7 +130,7 @@ internal object BrowserBodyOffers {
             }
             answer.complete(leaseMs)
         }
-        try {
+        val leaseMs = try {
             rpc.execute(request)
             withTimeoutOrNull(5_000) { answer.await() }
         } catch (_: RejectedExecutionException) {
