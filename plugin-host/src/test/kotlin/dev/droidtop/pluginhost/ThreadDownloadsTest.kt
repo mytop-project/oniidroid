@@ -23,6 +23,18 @@ class ThreadDownloadsTest {
     private fun a(url: String, host: String) = """<a href="$url" class="link link--external" rel="nofollow">$host</a>"""
 
     @Test
+    fun `download headings and URLs ignore link placeholders and preview attributes`() {
+        val read = ThreadDownloads.read(page(
+            "<b>DOWNLOAD</b><br><b>Windows:</b><br>" +
+                """<a data-href="https://gofile.io/d/fake">Linux</a><br>""" +
+                """<a title='href="fake&gt;quoted"' href='https://gofile.io/d/real' data-href="https://gofile.io/d/preview">GOFILE</a>""",
+        ))
+        val mirror = read.entries.single()
+        assertEquals("https://gofile.io/d/real", mirror.url)
+        assertEquals(listOf("windows"), mirror.systems)
+    }
+
+    @Test
     fun `one build for several platforms, hosts in the thread's order, a combined label is one download`() {
         val read = ThreadDownloads.read(
             page(

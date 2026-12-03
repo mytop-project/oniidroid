@@ -325,8 +325,8 @@ object ThreadDownloads {
     }
 
     private val BREAK = Regex("""<br\s*/?>|</(div|p|li|h[1-6]|blockquote|tr)\s*>|<hr\b[^>]*>""", RegexOption.IGNORE_CASE)
-    private val ANCHOR = Regex("""<a\b([^>]*)>(.*?)</a\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val HREF = Regex("""\bhref\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val ANCHOR = Regex("""<a(?=\s|>)((?:[^<>"']|"[^"]*"|'[^']*')*)>(.*?)</a\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val HREF = Regex("""^(?:[^"']|"[^"]*"|'[^']*')*?\shref\s*=\s*(?:"([^"]+)"|'([^']+)')""", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^>]+>")
     private val SPACES = Regex("\\s+")
 
@@ -336,12 +336,13 @@ object ThreadDownloads {
         var at = 0
         for (m in ANCHOR.findAll(chunk)) {
             val lead = SPACES.replace(plain(chunk.substring(at, m.range.first)), " ").trim()
-            val href = HREF.find(m.groupValues[1])?.groupValues?.get(1)?.let(::unescape)
+            val attribute = HREF.find(m.groupValues[1])
+            val href = (attribute?.groups?.get(1)?.value ?: attribute?.groups?.get(2)?.value)?.let(::unescape)
             val after = plain(chunk.substring(m.range.last + 1).take(40)).trimStart()
             if (href != null) links += Link(href, SPACES.replace(plain(m.groupValues[2]), " ").trim(), lead, after.startsWith("*"))
             at = m.range.last + 1
         }
-        val text = if (links.isEmpty()) plain(chunk) else links.first().lead
+        val text = if (links.isEmpty()) plain(ANCHOR.replace(chunk, "")) else links.first().lead
         Line(SPACES.replace(text, " ").trim(), links)
     }
 
