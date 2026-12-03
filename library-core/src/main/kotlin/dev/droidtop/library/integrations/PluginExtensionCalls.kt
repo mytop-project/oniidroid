@@ -779,7 +779,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
      * Open thread on [jobId], a source's download job that got no file (mytop-project/tracker#862; the owner: "If it can't
      * find it, it should still let the user load the thread manually to override it"): the record's page opens in
      * droidtop's web view with the source's session ([openThread]), and whatever the person starts there is placed as
-     * this game's update. Nothing when droidtop holds no page for the record.
+     * this game's update. A missing cached record can be requested again when the action is used.
      */
     private fun offerThread(
         jobId: String,
@@ -790,7 +790,8 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         gameName: String,
         newest: dev.droidtop.library.LibraryEntry,
     ) {
-        if (savedRecord(source, externalId)?.record?.url?.startsWith("https://") != true) return
+        val saved = savedRecord(source, externalId)?.record
+        if (saved != null && saved.url?.startsWith("https://") != true) return
         dev.droidtop.pluginhost.PluginJobsCenter.offerInstead(
             jobId,
             dev.droidtop.pluginhost.PluginJobsCenter.Instead(
@@ -800,6 +801,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
                 threadScope.launch {
                     val said = openThread(source, externalId, version, gameName, newest) { line -> Log.i(TAG, "open thread $source/$externalId: $line") }
                     Log.i(TAG, "open thread $source/$externalId: $said")
+                    dev.droidtop.library.settings.Notices.flash(said.take(512), context = app)
                 }
             },
         )
