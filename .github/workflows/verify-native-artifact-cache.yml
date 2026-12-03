@@ -62,14 +62,10 @@ jobs:
       - name: Fingerprint staged files
         id: fingerprint
         shell: bash
-        env:
-          DIGEST: ${{ hashFiles('input-japanese/mozc/**', 'input-chinese/rime/**', 'runtime-windows/lsfg/**', 'net-core/aria2-engine/**', 'app/windowcast-lib/**') }}
         run: |
-          if [[ -z "$DIGEST" ]]; then
-            echo "::error::No staged files were available to fingerprint"
-            exit 1
-          fi
-          printf 'digest=%s\ncache_key=%s\n' "$DIGEST" "$CACHE_KEY" >> "$GITHUB_OUTPUT"
+          readarray -t paths <<< "${ARTIFACT_PATHS%$'\n'}"
+          digest=$(bash build-scripts/fingerprint-native-artifacts.sh "${paths[@]}")
+          printf 'digest=%s\ncache_key=%s\n' "$digest" "$CACHE_KEY" >> "$GITHUB_OUTPUT"
 
       - name: Save verification cache
         id: save
@@ -127,12 +123,13 @@ jobs:
         env:
           CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
           EXPECTED: ${{ needs.cold.outputs.digest }}
-          ACTUAL: ${{ hashFiles('input-japanese/mozc/**', 'input-chinese/rime/**', 'runtime-windows/lsfg/**', 'net-core/aria2-engine/**', 'app/windowcast-lib/**') }}
         run: |
           if [[ "$CACHE_HIT" != true ]]; then
             echo "::error::Restore did not report an exact hit for $CACHE_KEY"
             exit 1
           fi
+          readarray -t paths <<< "${ARTIFACT_PATHS%$'\n'}"
+          ACTUAL=$(bash build-scripts/fingerprint-native-artifacts.sh "${paths[@]}")
           if [[ -z "$EXPECTED" || "$ACTUAL" != "$EXPECTED" ]]; then
             echo "::error::Restored fingerprint mismatch (expected ${EXPECTED:-missing}, got ${ACTUAL:-missing})"
             exit 1
