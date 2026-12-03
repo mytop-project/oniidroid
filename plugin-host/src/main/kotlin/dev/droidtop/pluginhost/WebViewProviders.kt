@@ -259,11 +259,13 @@ object WebViewProviders {
         var reported = false
         try {
             val request = asked.request
+            val completionRequested = args.optBoolean("completed", false)
+            val expired = asked.expired
             // Closing the page cancels any resolver handoff or response offers still held by this request.
-            if (asked.expired || request.mode == WebSessionRequest.Mode.BROWSE || !args.optBoolean("completed", false)) {
+            if (expired || request.mode == WebSessionRequest.Mode.BROWSE || !completionRequested) {
                 reported = true
                 complete(token, asked, WebSessionResult(false, null, null))
-                return true
+                return !expired || !completionRequested
             }
             val left = args.optJSONObject("cookies") ?: JSONObject()
             fun cookieFor(domain: String) = header(left.optString(domain), MAX_TEXT * 4)
@@ -282,7 +284,7 @@ object WebViewProviders {
             if (asked.expired) {
                 reported = true
                 complete(token, asked, WebSessionResult(false, null, null))
-                return true
+                return false
             }
             if (renewed.isNotEmpty() && context != null) DownloadSites.renewLater(context.applicationContext, renewed)
             reported = true
