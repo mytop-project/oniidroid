@@ -62,6 +62,16 @@ class DownloadJobsTest {
     }
 
     @Test
+    fun persistedBrowserMarkerIsDetectedOnALaterDownloadPart() {
+        val first = mapOf("url" to "https://example.invalid/first.zip", "name" to "first.zip")
+        val plainPart = """{"url":"https://example.invalid/second.zip","name":"second.zip"}"""
+        val browserPart = """{"url":"https://example.invalid/second.zip","name":"second.zip","headers":{"${BrowserBodyOffers.REQUIRED}":"1"}}"""
+
+        assertFalse(DownloadJobs.hasBrowserBody(first + ("more" to "[$plainPart]")))
+        assertTrue(DownloadJobs.hasBrowserBody(first + ("more" to "[$browserPart]")))
+    }
+
+    @Test
     fun theDigestsOfAnEmptyFileMatchTheKnownValues() {
         val file = File(dir, "empty.bin").also { it.writeBytes(ByteArray(0)) }
         assertEquals("d41d8cd98f00b204e9800998ecf8427e", DownloadJobs.digestHex(file, "MD5"))
