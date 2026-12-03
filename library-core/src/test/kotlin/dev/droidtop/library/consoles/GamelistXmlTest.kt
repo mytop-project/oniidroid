@@ -120,4 +120,20 @@ class GamelistXmlTest {
 
         assertEquals(listOf("Right.chd" to "Right game"), GamelistXml.parse(gamelist).map { it.path to it.name })
     }
+
+    @Test
+    fun `UTF-16 gamelists preserve non-ASCII ROM paths`() {
+        val gamelist = folder.newFile("utf16.xml")
+        gamelist.writeText(
+            """
+            <?xml version="1.0" encoding="UTF-16"?>
+            <gameList><game><path>./Café.chd</path><name>Café</name></game></gameList>
+            """.trimIndent(),
+            Charsets.UTF_16,
+        )
+
+        val game = GamelistXml.parse(gamelist).single()
+        assertEquals("./Café.chd", game.path)
+        assertEquals("Café", game.name)
+    }
 }

@@ -42,10 +42,10 @@ object GamelistXml {
 
     fun fileFor(systemFolder: File): File = File(systemFolder, "gamelist.xml")
 
-    fun parse(gamelist: File): List<Entry> = gamelist.bufferedReader().use { reader ->
+    fun parse(gamelist: File): List<Entry> = gamelist.inputStream().buffered().use { input ->
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(reader)
+            setInput(input, null)
         }
         GamelistXmlReader.read(parser)
     }
