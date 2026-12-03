@@ -100,7 +100,7 @@ internal object BodyDownloadRelay {
                         failConnection()
                         return
                     }
-                    val endpoint = DownloadBodyTransport(provider, runtime)
+                    val endpoint = DownloadBodyTransport(provider, runtime, BODY_RESERVATION_CAPABILITY in capabilities)
                     try {
                         endpoint.binder.linkToDeath({ connections.remove(record.manifest.id, this@Connection) }, 0)
                         transport = endpoint

@@ -674,7 +674,13 @@ object DownloadJobs {
             partHeaders.forEach(BrowserBodyOffers::discardUnused)
             return PluginResult.failure("The browser sent the same download for more than one file. Open the page and select the files again.")
         }
-        if (partHeaders.any { !BrowserBodyOffers.canQueue(it) }) {
+        val offersReady = try {
+            partHeaders.all { BrowserBodyOffers.reserveForQueue(it) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            partHeaders.forEach(BrowserBodyOffers::discardUnused)
+            throw cancelled
+        }
+        if (!offersReady) {
             partHeaders.forEach(BrowserBodyOffers::discardUnused)
             return PluginResult.failure("A browser download expired before it could be queued. Open the page and select the files again.")
         }

@@ -37,7 +37,7 @@ internal object BrowserBodyOffers {
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
         val pluginId: String get() = record.manifest.id
         val claimed = AtomicBoolean()
-        val expiresAt = SystemClock.elapsedRealtime() + OFFER_LIFETIME_MS
+        @Volatile var expiresAt = SystemClock.elapsedRealtime() + OFFER_LIFETIME_MS
         val descriptor = AtomicReference<ParcelFileDescriptor?>()
         lateinit var death: IBinder.DeathRecipient
         lateinit var expiry: Runnable
@@ -64,7 +64,7 @@ internal object BrowserBodyOffers {
         val id = UUID.randomUUID().toString()
         val entry = Offer(context.applicationContext, record, token, providerId, provider, metadata, lease)
         entry.death = IBinder.DeathRecipient { revoke(id) }
-        entry.expiry = Runnable { if (entry.claimed.compareAndSet(false, true)) revoke(id) }
+        entry.expiry = Runnable { expireIfDue(id, entry) }
         offers[id] = entry
         try { provider.binder.linkToDeath(entry.death, 0) }
         catch (_: Exception) { revoke(id); return null }
@@ -76,6 +76,51 @@ internal object BrowserBodyOffers {
             return null
         }
         return WebSessionDownload.direct(metadata.sourceUrl, metadata.fileName, metadata.size.takeIf { it >= 0 }, mapOf(TOKEN to id, REQUIRED to "1")).copy(mimeType = metadata.mimeType)
+    }
+
+    private fun expireIfDue(id: String, entry: Offer) {
+        val remaining = synchronized(entry) {
+            if (offers[id] !== entry || entry.claimed.get()) return
+            (entry.expiresAt - SystemClock.elapsedRealtime()).also {
+                if (it <= 0 && !entry.claimed.compareAndSet(false, true)) return
+            }
+        }
+        if (remaining <= 0) revoke(id) else {
+            main.postDelayed(entry.expiry, remaining)
+            if (offers[id] !== entry || entry.claimed.get()) main.removeCallbacks(entry.expiry)
+        }
+    }
+
+    suspend fun reserveForQueue(headers: Map<String, String>): Boolean {
+        val id = headers[TOKEN] ?: return REQUIRED !in headers
+        val entry = offers[id] ?: return false
+        if (!canQueue(headers)) return false
+        if (!entry.provider.supportsReservation) return true
+        val answer = CompletableDeferred<Long>()
+        val requestedAt = SystemClock.elapsedRealtime()
+        val request = Runnable {
+            if (!answer.isActive || offers[id] !== entry || entry.claimed.get()) return@Runnable
+            val leaseMs = runCatching { entry.provider.reserve(entry.token, entry.providerId) }.getOrDefault(0L)
+            answer.complete(leaseMs)
+        }
+        try {
+            rpc.execute(request)
+        } catch (_: RejectedExecutionException) {
+            return false
+        }
+        val leaseMs = try {
+            withTimeoutOrNull(5_000) { answer.await() } ?: return false
+        } finally {
+            answer.cancel()
+            rpc.remove(request)
+        }
+        if (leaseMs !in 1..600_000L) return false
+        synchronized(entry) {
+            val deadline = requestedAt + leaseMs
+            if (offers[id] !== entry || entry.claimed.get() || deadline <= SystemClock.elapsedRealtime()) return false
+            entry.expiresAt = deadline
+        }
+        return true
     }
 
     fun revoke(headers: Map<String, String>) { headers[TOKEN]?.let(::revoke) }
