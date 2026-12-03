@@ -1449,7 +1449,7 @@ object DownloadJobs {
                 DownloadSites.sentTo(context, url, headers)?.let { site ->
                     DownloadSites.markExpired(context, site)
                     JobHandle.current()?.open(OpenTarget.SiteSignIn(site.domain))
-                    throw EngineFailure(e.code, "Your ${site.name} sign-in has expired. Open signs in again, then Retry")
+                    throw EngineFailure(e.code, "Your ${site.name} sign-in has expired. Open the sign-in page, sign in again, then choose Retry")
                 }
             }
             throw failure
