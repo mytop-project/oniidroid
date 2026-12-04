@@ -3,7 +3,7 @@ package dev.droidtop.pluginhost
 import android.content.Context
 import java.io.File
 import java.net.URI
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.settings.LibraryPaths
 import dev.droidtop.library.settings.PathChange
 import dev.droidtop.runtime.util.ArchiveExtractor

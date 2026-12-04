@@ -11,6 +11,8 @@
     <string name="browser_surface_error_recovery">Reopen the page to try again. %1$s</string>
     <string name="browser_page_load_failed">Page could not load. Reopen it to try again.</string>
     <string name="browser_download_offer_rejected">Droidtop could not accept this download. Try the download again or choose another link.</string>
+    <string name="browser_download_body_unavailable">This link did not provide a download Droidtop can receive. Try another link.</string>
+    <string name="browser_download_update_required">Update Droidtop and Droidtop Browser, then try the download again.</string>
     <string name="browser_download_offer_accepted">Droidtop accepted the download request.</string>
     <string name="browser_download_offer_pending">Checking the download request…</string>
     <string name="browser_page_retry">Retry</string>

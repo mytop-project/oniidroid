@@ -1,0 +1,65 @@
+package dev.droidtop.library.imports
+
+import dev.droidtop.library.consoles.GamelistXml
+import org.xmlpull.v1.XmlPullParser
+
+/** Reads gamelist fields from a configured XML pull parser, independent of file and parser setup. */
+internal object GamelistXmlReader {
+    fun read(parser: XmlPullParser): List<GamelistXml.Entry> {
+        val entries = mutableListOf<GamelistXml.Entry>()
+        var inGame = false
+        var tag: String? = null
+        val fields = mutableMapOf<String, String>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    if (parser.name == "game") {
+                        inGame = true
+                        fields.clear()
+                    } else if (inGame) {
+                        tag = parser.name
+                    }
+                }
+                XmlPullParser.TEXT -> {
+                    if (inGame && tag != null) {
+                        val text = parser.text
+                        if (!text.isNullOrBlank()) fields[tag!!] = (fields[tag] ?: "") + text
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    when {
+                        parser.name == "game" -> {
+                            inGame = false
+                            fields["path"]?.let { entries += toEntry(it, fields) }
+                        }
+                        inGame -> tag = null
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        return entries
+    }
+
+    private fun toEntry(path: String, fields: Map<String, String>): GamelistXml.Entry {
+        fun value(key: String): String? = fields[key]?.trim()?.takeIf { it.isNotBlank() && it != "unknown" }
+        val rating = value("rating")?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+        val releaseDate = value("releasedate")?.takeIf { !it.startsWith("19700101") }
+        return GamelistXml.Entry(
+            path = path.trim(),
+            name = value("name"),
+            description = value("desc"),
+            rating = rating,
+            releaseDate = releaseDate,
+            developer = value("developer"),
+            publisher = value("publisher"),
+            genre = value("genre"),
+            players = value("players"),
+            favorite = value("favorite")?.equals("true", ignoreCase = true) == true,
+            completed = value("completed")?.equals("true", ignoreCase = true) == true,
+            imagePath = value("image"),
+            videoPath = value("video"),
+        )
+    }
+}

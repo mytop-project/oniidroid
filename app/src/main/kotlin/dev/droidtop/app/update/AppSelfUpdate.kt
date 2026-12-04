@@ -5,9 +5,12 @@ import android.content.Intent
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import dev.droidtop.net.DownloadPolicy
 import dev.droidtop.net.Http
 import dev.droidtop.shared.trust.Sha256
+import dev.droidtop.shared.version.ReleaseSelection
 import dev.droidtop.app.apps.ApkInstaller
 
 /**
@@ -37,14 +40,21 @@ import dev.droidtop.app.apps.ApkInstaller
  * checks are silent.
  */
 object AppSelfUpdate {
-    private const val DOWNLOADS = "https://github.com/mytop-project/droidtop/releases/download"
-    private const val API_RELEASES = "https://api.github.com/repos/mytop-project/droidtop/releases"
+    internal const val LEGACY_PACKAGE = "dev.droidtop.app"
+    internal const val NEW_PACKAGE = "com.oniimediaworks.oniidroid"
+
+    internal data class FeedEndpoints(val downloads: String, val releases: String)
+
+    private val legacyFeed = FeedEndpoints(
+        "https://github.com/mytop-project/droidtop/releases/download",
+        "https://api.github.com/repos/mytop-project/droidtop/releases",
+    )
 
     // Every per-build history release's tag (build-scripts/release_channel.py
     // BASE_VERSION/BUILD_TAG_RE): "v" + versionName. testing/stable never
     // match this, so they are never picked up as an Unstable build by
     // accident.
-    private val BUILD_TAG = Regex("""^v0\.2\.0-dev\.\d+$""")
+    private const val BUILD_TAG_PREFIX = "v0.2.0-dev."
 
     private const val PREFS = "app_update_check"
     private const val KEY_CHECK_DAILY = "updates_check_daily"
@@ -174,7 +184,8 @@ object AppSelfUpdate {
 
     /** The newest build a check has seen, when newer than what is running. */
     fun newerSeenVersionName(context: Context): String? {
-        if (prefs(context).getLong(KEY_SEEN_CODE, 0L) <= installedVersionCode(context)) return null
+        val seenCode = prefs(context).getLong(KEY_SEEN_CODE, 0L)
+        if (!ReleaseSelection.isNewerBuild(installedVersionCode(context), seenCode)) return null
         return prefs(context).getString(KEY_SEEN_NAME, null)
     }
 
@@ -243,7 +254,11 @@ object AppSelfUpdate {
         return try {
             val info = fetch(context)
             recordSeen(context, info)
-            if (info.versionCode > installedVersionCode(context)) "droidtop ${info.versionName} is available" else "droidtop is up to date"
+            if (ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode)) {
+                "droidtop ${info.versionName} is available"
+            } else {
+                "droidtop is up to date"
+            }
         } catch (error: Exception) {
             recordFailure(context, error)
             "droidtop could not check: " + (error.message ?: error.javaClass.simpleName)
@@ -260,17 +275,29 @@ object AppSelfUpdate {
      * failure, including a channel that has never been published (its
      * release-info.json is simply not there).
      */
-    fun fetch(context: Context): Info {
-        val channel = channel(context)
-        val wantDebug = debugBuilds(context)
-        return if (channel == Channel.UNSTABLE) {
-            fetchNewestBuild(wantDebug)
-        } else {
-            parseReleaseInfo(
-                channel,
-                wantDebug,
-                openJson("$DOWNLOADS/${channel.tag}/release-info.json"),
-            ) { name -> "$DOWNLOADS/${channel.tag}/$name" }
+    fun fetch(context: Context): Info =
+        fetch(channel(context), debugBuilds(context), context.packageName, read = ::fetchText)
+
+    internal fun fetch(
+        channel: Channel,
+        wantDebug: Boolean,
+        packageName: String = LEGACY_PACKAGE,
+        newIdentityFeed: FeedEndpoints? = null,
+        read: (String, Map<String, String>) -> String,
+    ): Info {
+        val endpoints = when (packageName) {
+            LEGACY_PACKAGE -> legacyFeed
+            NEW_PACKAGE -> checkNotNull(newIdentityFeed) { "Updates are not configured for $packageName" }.also {
+                require(it.downloads != legacyFeed.downloads && it.releases != legacyFeed.releases) {
+                    "The new app requires a separate update feed"
+                }
+            }
+            else -> error("Updates are not configured for $packageName")
+        }
+        if (channel == Channel.UNSTABLE) return fetchNewestBuild(wantDebug, packageName, endpoints, read)
+        val releaseUrl = "${endpoints.downloads}/${channel.tag}"
+        return parseReleaseInfo(channel, wantDebug, packageName, JSONObject(read("$releaseUrl/release-info.json", emptyMap()))) { name ->
+            "$releaseUrl/$name"
         }
     }
 
@@ -284,29 +311,54 @@ object AppSelfUpdate {
      * build; testing/stable never match it. release-info.json and the APK
      * both come from that one release's own assets, never a fixed URL.
      */
-    private fun fetchNewestBuild(wantDebug: Boolean): Info {
-        val releases = JSONArrayCompat(openJsonArray("$API_RELEASES?per_page=100"))
-        val release = releases.firstOrNull { BUILD_TAG.matches(it.getString("tag_name")) }
-            ?: throw IllegalStateException("No per-build release found on the Unstable channel")
-        val assets = release.getJSONArray("assets")
-        val urls = HashMap<String, String>()
-        for (i in 0 until assets.length()) {
-            val asset = assets.getJSONObject(i)
-            urls[asset.getString("name")] = asset.getString("browser_download_url")
-        }
-        val infoUrl = urls["release-info.json"]
-            ?: throw IllegalStateException("Release ${release.getString("tag_name")} carries no release-info.json")
-        return parseReleaseInfo(Channel.UNSTABLE, wantDebug, openJson(infoUrl)) { name ->
-            urls[name] ?: throw IllegalStateException("Release ${release.getString("tag_name")} carries no asset named $name")
+    private fun fetchNewestBuild(
+        wantDebug: Boolean,
+        packageName: String,
+        endpoints: FeedEndpoints,
+        read: (String, Map<String, String>) -> String,
+    ): Info {
+        val feed = read("${endpoints.releases}?per_page=100", mapOf("Accept" to "application/vnd.github+json"))
+        val releases = JSONArrayCompat(org.json.JSONArray(feed))
+        val release = ReleaseSelection.discoverNumberedBuild(
+            releases,
+            BUILD_TAG_PREFIX,
+            tagOf = { it.getString("tag_name") },
+            assetsOf = ::releaseAssets,
+        ) ?: throw IllegalStateException("No per-build release found on the Unstable channel")
+        val infoUrl = release.assetUrls["release-info.json"]
+            ?: throw IllegalStateException("Release ${release.tag} carries no release-info.json")
+        return parseReleaseInfo(Channel.UNSTABLE, wantDebug, packageName, JSONObject(read(infoUrl, emptyMap()))) { name ->
+            release.assetUrls[name] ?: throw IllegalStateException("Release ${release.tag} carries no asset named $name")
         }
     }
 
-    private fun parseReleaseInfo(channel: Channel, wantDebug: Boolean, json: JSONObject, urlFor: (String) -> String): Info {
+    private fun releaseAssets(release: JSONObject): Sequence<Pair<String, String>> = sequence {
+        val assets = release.getJSONArray("assets")
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            yield(asset.getString("name") to asset.getString("browser_download_url"))
+        }
+    }
+
+    private fun parseReleaseInfo(
+        channel: Channel,
+        wantDebug: Boolean,
+        packageName: String,
+        json: JSONObject,
+        urlFor: (String) -> String,
+    ): Info {
         require(json.getInt("formatVersion") == 1) { "Unsupported release info" }
+        // Existing bridge releases predate the optional applicationId field. New-ID releases must declare it.
+        if (packageName != LEGACY_PACKAGE || json.has("applicationId")) {
+            require(json.opt("applicationId") == packageName) {
+                "This update feed does not identify $packageName"
+            }
+        }
         // The debug APK is an added key, not a new format: a build from
         // before it existed reads the same document and sees the release
         // APK it always did.
-        val debug = wantDebug && json.optString("debugApkName").isNotBlank()
+        val variant = ReleaseSelection.preferredVariant(wantDebug) { json.optString("debugApkName") }
+        val debug = variant == ReleaseSelection.Variant.ALTERNATE
         val name = if (debug) json.getString("debugApkName") else json.getString("apkName")
         val digest = (if (debug) json.getString("debugApkSha256") else json.getString("apkSha256")).uppercase()
         require(digest.matches(Regex("[A-F0-9]{64}"))) { "Release info carries no valid APK digest" }
@@ -322,11 +374,6 @@ object AppSelfUpdate {
             urlFor(name),
         )
     }
-
-    private fun openJson(url: String): JSONObject = JSONObject(fetchText(url, emptyMap()))
-
-    private fun openJsonArray(url: String): org.json.JSONArray =
-        org.json.JSONArray(fetchText(url, mapOf("Accept" to "application/vnd.github+json")))
 
     private fun fetchText(url: String, headers: Map<String, String>): String {
         val answer = Http.request(url, headers = headers)
@@ -406,14 +453,41 @@ object AppSelfUpdate {
      * one, or its confirmation UI. The APK itself comes from droidtop's own
      * download runner ([UpdateDownload]).
      */
-    fun install(context: Context, apk: File, versionCode: Long, versionName: String, digest: String): Int {
+    suspend fun install(context: Context, apk: File, versionCode: Long, versionName: String, digest: String): Int {
         requireInstallAllowed(context)
-        require(apk.isFile) { "the downloaded APK is missing" }
-        require(sha256(apk) == digest.uppercase()) { "the downloaded APK does not match the published digest" }
+        verifyDownloadedApk(apk, digest, context.packageName) { path ->
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageArchiveInfo(path, 0)?.packageName
+        }
         // Installing ends this process. Every running job is written down first with its last checkpoint, so the new
         // version runs it again from there instead of losing up to a second of it (mytop-project/tracker#842).
-        runCatching { kotlinx.coroutines.runBlocking { dev.droidtop.pluginhost.PluginJobsCenter.flushNow() } }
-        return commitSession(context, apk, "$versionName (build $versionCode)")
+        try {
+            dev.droidtop.pluginhost.PluginJobsCenter.flushNow()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Checkpoint flushing is best effort.
+        }
+        return submitVerifiedUpdate(versionCode, { installedVersionCode(context) }) {
+            commitSession(context, apk, "$versionName (build $versionCode)")
+        }
+    }
+
+    internal suspend fun submitVerifiedUpdate(build: Long, installedCode: () -> Long, submit: () -> Int): Int {
+        currentCoroutineContext().ensureActive()
+        require(ReleaseSelection.isNewerBuild(installedCode(), build)) {
+            "This update is no longer newer than the installed app."
+        }
+        currentCoroutineContext().ensureActive()
+        return submit()
+    }
+
+    internal fun verifyDownloadedApk(apk: File, digest: String, packageName: String, archivePackage: (String) -> String?) {
+        require(apk.isFile) { "the downloaded APK is missing" }
+        require(sha256(apk) == digest.uppercase()) { "the downloaded APK does not match the published digest" }
+        require(archivePackage(apk.absolutePath) == packageName) {
+            "This update is for a different Android app. Choose a build for the app you have installed."
+        }
     }
 
     /** What the person reads when Android has not allowed droidtop to install its own updates. */

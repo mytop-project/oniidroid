@@ -11,7 +11,7 @@ import dev.droidtop.app.update.UpdateNow
 import dev.droidtop.library.GameUpdates
 import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.LibraryKinds
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.integrations.AppCatalogs
 import dev.droidtop.library.integrations.GetGamesEntry
 import dev.droidtop.library.integrations.PluginCatalog

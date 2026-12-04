@@ -156,7 +156,7 @@ internal fun CompanionDisplayCards() {
                 }
             }
         }
-        CompanionPill("Identify screens") { identifying.show(context, list) }
+        CompanionPill("Identify screens") { identifying.show(context, list.map { it.id to it.name }) }
     }
 }
 
@@ -247,29 +247,29 @@ private fun readCards(context: Context): List<DisplayCard> {
  * a message says it), so the person can tell which is which; TalkBack hears the list. One set shows at a time: pressing
  * again replaces it, and [close] takes it down when the page goes.
  */
-private class IdentifyingScreens {
+internal class IdentifyingScreens {
     private var shown: List<Presentation> = emptyList()
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val timeout = Runnable { close() }
 
-    fun show(context: Context, cards: List<DisplayCard>) {
+    fun show(context: Context, screens: List<Pair<Int, String>>) {
         close()
         val manager = context.getSystemService(DisplayManager::class.java) ?: return
-        shown = cards.mapIndexedNotNull { index, card ->
+        shown = screens.mapIndexedNotNull { index, (id, name) ->
             val number = index + 1
-            if (card.id == Display.DEFAULT_DISPLAY) {
-                dev.droidtop.library.settings.Notices.flash("Screen $number: ${card.name}", context = context.applicationContext)
+            if (id == Display.DEFAULT_DISPLAY) {
+                dev.droidtop.library.settings.Notices.flash("Screen $number: $name", context = context.applicationContext)
                 null
             } else {
-                manager.getDisplay(card.id)?.let { display ->
-                    runCatching { NumberPresentation(context, display, number, card.name).apply { show() } }.getOrNull()
+                manager.getDisplay(id)?.let { display ->
+                    runCatching { NumberPresentation(context, display, number, name).apply { show() } }.getOrNull()
                 }
             }
         }
         handler.postDelayed(timeout, IDENTIFY_MS)
         // TalkBack hears every screen's number and name.
         if (context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isEnabled == true) {
-            dev.droidtop.library.settings.Notices.flash(cards.mapIndexed { i, c -> "Screen ${i + 1}: ${c.name}" }.joinToString(". "), context = context.applicationContext)
+            dev.droidtop.library.settings.Notices.flash(screens.mapIndexed { i, (_, name) -> "Screen ${i + 1}: $name" }.joinToString(". "), context = context.applicationContext)
         }
     }
 

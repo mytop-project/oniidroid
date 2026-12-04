@@ -13,7 +13,7 @@ import android.os.StatFs
  */
 object StorageGuard {
     /**
-     * The least free space droidtop starts with: 64 MB (decimal, as [dev.droidtop.library.format.ValueFormat.size]
+     * The least free space droidtop starts with: 64 MB (decimal, as [dev.droidtop.lib.ui.format.ValueFormat.size]
      * and Android's own Settings count it). The bundled ES-DE themes are extracted into the cache on first use, and
      * the larger one alone takes about 29 MB on disk, with the scan log, the library database and preferences
      * writing beside it. Android's own storage-low warning starts at 5 to 10% of the volume, far above this, so a

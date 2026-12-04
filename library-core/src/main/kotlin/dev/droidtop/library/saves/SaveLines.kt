@@ -1,6 +1,6 @@
 package dev.droidtop.library.saves
 
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 
 /**
  * The words a person reads about a game's saves (docs/SPEC.md 7o "Saves"): the value column, the line under it, and

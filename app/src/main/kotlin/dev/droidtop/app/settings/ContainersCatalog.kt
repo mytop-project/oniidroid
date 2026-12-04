@@ -220,7 +220,7 @@ object ContainersCatalog {
      */
     private suspend fun imageCacheItems(context: Context, bytes: Long?): List<CatalogItem> {
         val policy = withContext(Dispatchers.IO) { DesktopSetupPrefs.imageCachePolicy(context) }
-        val size = bytes?.let { dev.droidtop.library.format.ValueFormat.size(it) }
+        val size = bytes?.let { dev.droidtop.lib.ui.format.ValueFormat.size(it) }
         return listOf(
             ToggleItem(
                 id = "containers_image_cache_keep",
@@ -262,7 +262,7 @@ object ContainersCatalog {
 
     /** The images stored on this device, with how many ([count]) and what they take on disk ([bytes]). */
     private fun imagesItem(count: Int?, bytes: Long?): CatalogItem {
-        val value = listOfNotNull(count?.toString(), bytes?.let { dev.droidtop.library.format.ValueFormat.size(it) }).joinToString(" · ")
+        val value = listOfNotNull(count?.toString(), bytes?.let { dev.droidtop.lib.ui.format.ValueFormat.size(it) }).joinToString(" · ")
         return NestedScreenItem(
             id = "containers_images",
             title = "Images",
@@ -285,7 +285,7 @@ object ContainersCatalog {
                             title = row.name,
                             subtitle = usedByLine(row),
                             inline = imageScreen(row.entry.digest, row.name),
-                            valueLabel = { dev.droidtop.library.format.ValueFormat.size(row.entry.sizeBytes) },
+                            valueLabel = { dev.droidtop.lib.ui.format.ValueFormat.size(row.entry.sizeBytes) },
                         )
                     }.ifEmpty {
                         listOf(ActionItem(id = "images_none", title = "No images", subtitle = "Creating a container downloads its image"))
@@ -321,7 +321,7 @@ object ContainersCatalog {
             )
         val about = listOfNotNull(
             row.entry.createdMs?.let { ActionItem(id = "image_built", title = "Built", value = java.text.DateFormat.getDateInstance().format(java.util.Date(it))) },
-            ActionItem(id = "image_size", title = "Size", value = dev.droidtop.library.format.ValueFormat.size(row.entry.sizeBytes)),
+            ActionItem(id = "image_size", title = "Size", value = dev.droidtop.lib.ui.format.ValueFormat.size(row.entry.sizeBytes)),
             ActionItem(id = "image_used", title = "Containers", value = row.usedBy.joinToString(", ").ifEmpty { "None" }),
             ActionItem(id = "image_reference", title = "Reference", value = row.entry.reference),
         )
@@ -348,7 +348,7 @@ object ContainersCatalog {
             id = "image_remove",
             title = "Remove",
             subtitle = if (row.usedBy.isEmpty()) {
-                "Frees ${dev.droidtop.library.format.ValueFormat.size(row.entry.sizeBytes)}, less any part another image shares"
+                "Frees ${dev.droidtop.lib.ui.format.ValueFormat.size(row.entry.sizeBytes)}, less any part another image shares"
             } else {
                 "${row.usedBy.joinToString(", ")} keep working; making one again from it downloads it again"
             },
@@ -722,7 +722,7 @@ object ContainersCatalog {
 
     /** "512 MB · 12% of the processor", or null with no reading. Pure. */
     internal fun usageLine(usage: ContainerUsage?): String? = usage?.let {
-        "${dev.droidtop.library.format.ValueFormat.size(it.memoryBytes)} · ${usageShare(it.cpuPercent)} of the processor"
+        "${dev.droidtop.lib.ui.format.ValueFormat.size(it.memoryBytes)} · ${usageShare(it.cpuPercent)} of the processor"
     }
 
     /** A processor share as a person reads it: "under 1%" for a trace, else whole percents. Pure. */

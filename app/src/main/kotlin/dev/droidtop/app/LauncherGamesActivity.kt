@@ -160,6 +160,7 @@ class LauncherGamesActivity : AppCompatActivity() {
                                 )
                             },
                             openPageId = intent?.getStringExtra(EXTRA_PAGE_ID),
+                            requestInitialFocus = !recoveryActive,
                         )
                     }
                 }

@@ -20,6 +20,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.droidtop.shell.gamepad.requestFocusWhenAttached
 
 @Composable
 internal fun ThemeRecoveryNotice(modifier: Modifier = Modifier) {
@@ -56,7 +57,7 @@ internal fun ThemeRecoveryNotice(modifier: Modifier = Modifier) {
                 },
         )
         LaunchedEffect(Unit) {
-            bannerFocus.requestFocus()
+            requestFocusWhenAttached(bannerFocus, "Safe mode notice")
         }
     }
 }

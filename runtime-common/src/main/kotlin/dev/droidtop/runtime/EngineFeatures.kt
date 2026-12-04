@@ -68,7 +68,8 @@ object EngineOptions {
 object EngineFeatureProbe {
     private const val TAG = "droidtop.EngineFeatures"
     private const val PREFS = "engine_features"
-    private const val KEY = "features"
+    private const val KEY = "features_current_cgroup"
+    private const val SYSTEM_CONTROLLERS = "/sys/fs/cgroup/cgroup.controllers"
 
     private val namespaceProbeFlags = mapOf(
         EngineFeature.USER_NAMESPACES to listOf("-U"),
@@ -151,10 +152,19 @@ object EngineFeatureProbe {
     }
 
     private suspend fun cgroupControllers(rootHelper: Boolean): List<String> {
-        val path = "/sys/fs/cgroup/cgroup.controllers"
-        val text = runCatching { File(path).readText() }.getOrNull()
-            ?: if (rootHelper) RootProcess.run("cat", path).takeIf { it.succeeded }?.stdout else null
-        return LinuxKernelFacts.parseControllers(text.orEmpty())
+        val membership = runCatching { File("/proc/self/cgroup").readText() }.getOrNull() ?: return emptyList()
+        val mounts = runCatching { File("/proc/self/mountinfo").readText() }.getOrNull() ?: return emptyList()
+        val paths = LinuxKernelFacts.cgroup2ControllerPaths(membership, mounts)
+        for (path in paths) {
+            val text = runCatching { File(path).readText() }.getOrNull()
+                ?: if (rootHelper && path == SYSTEM_CONTROLLERS) {
+                    RootProcess.run("cat", SYSTEM_CONTROLLERS).takeIf { it.succeeded }?.stdout
+                } else {
+                    null
+                }
+            if (text != null) return LinuxKernelFacts.parseControllers(text)
+        }
+        return emptyList()
     }
 
     /**

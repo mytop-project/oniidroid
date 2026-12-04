@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.winlator.xserver.ScreenInfo
 import com.winlator.xserver.XServer
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

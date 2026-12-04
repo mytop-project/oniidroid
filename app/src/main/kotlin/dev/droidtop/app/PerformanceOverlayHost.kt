@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.hardware.input.InputManager
 import android.os.Build
 import android.util.Log
 import android.util.TypedValue
@@ -13,6 +14,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import dev.droidtop.runtime.systemstatus.OverlayCorner
 import dev.droidtop.runtime.systemstatus.OverlayLevel
+import dev.droidtop.runtime.systemstatus.OverlayReadings
 import dev.droidtop.runtime.systemstatus.OverlaySize
 import dev.droidtop.runtime.systemstatus.PerformanceOverlay
 import dev.droidtop.runtime.systemstatus.PerformanceOverlayModel
@@ -21,7 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,36 +49,26 @@ object PerformanceOverlayHost {
         PerformanceOverlay.drawCheck = { ctx -> GameOverlay.canDraw(ctx.applicationContext, LaunchLedger.last?.displayId ?: android.view.Display.DEFAULT_DISPLAY) }
         scope.launch {
             withContext(Dispatchers.IO) { PerformanceOverlay.load(app) }
-            PerformanceOverlay.level.collectLatest { level ->
-                if (level == OverlayLevel.OFF) {
+            combine(PerformanceOverlay.level, LaunchLedger.lastChanges, ::Pair).collectLatest { (level, game) ->
+                if (level == OverlayLevel.OFF || game == null) return@collectLatest
+                try {
+                    showWhile(level, game)
+                } finally {
                     window.hide()
-                } else {
-                    try {
-                        showWhile(level)
-                    } finally {
-                        window.hide()
-                    }
                 }
             }
         }
     }
 
-    private suspend fun showWhile(level: OverlayLevel): Nothing = coroutineScope {
-        launch(Dispatchers.Default) { PerformanceOverlay.watch(app, level) { LaunchLedger.last?.packageName } }
-        PerformanceOverlay.readings.collect { readings ->
-            val game = LaunchLedger.last
-            if (game == null) {
-                window.hide()
-            } else {
-                window.show(
-                    app,
-                    game.displayId,
-                    PerformanceOverlayModel.lines(level, readings).joinToString("\n"),
-                    PerformanceOverlay.corner.value,
-                    PerformanceOverlay.size.value,
-                )
-            }
+    private suspend fun showWhile(level: OverlayLevel, game: LaunchLedger.Launched) = coroutineScope {
+        val readings = MutableStateFlow(OverlayReadings())
+        launch(Dispatchers.Default) {
+            PerformanceOverlay.watch(app, level, game.packageName) { readings.value = it }
         }
+        combine(readings, PerformanceOverlay.corner, PerformanceOverlay.size, ::Triple)
+            .collect { (sample, corner, size) ->
+                window.show(app, game.displayId, PerformanceOverlayModel.lines(level, sample).joinToString("\n"), corner, size)
+            }
     }
 }
 
@@ -87,7 +81,7 @@ private class OverlayWindow {
 
     fun show(app: Context, displayId: Int, text: String, corner: OverlayCorner, size: OverlaySize) {
         val existing = view
-        // A new corner or size is a new window; the next refresh (a second at most) brings it.
+        // A new corner or size is a new window.
         if (existing != null && shownOn == displayId && shownAt == (corner to size)) {
             if (existing.text.toString() != text) existing.text = text
             return
@@ -114,6 +108,11 @@ private class OverlayWindow {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
+                // Input dispatch checks the window's alpha, independent of the label's background.
+                val input = app.getSystemService(InputManager::class.java) ?: return
+                alpha = input.maximumObscuringOpacityForTouch
+            }
             gravity = when (corner) {
                 OverlayCorner.TOP_START -> Gravity.TOP or Gravity.START
                 OverlayCorner.TOP_END -> Gravity.TOP or Gravity.END

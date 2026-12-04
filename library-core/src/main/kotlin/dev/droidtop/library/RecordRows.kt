@@ -213,7 +213,7 @@ private fun addressHost(url: String?): String? =
 fun partsLine(d: UpdateSources.Download): String? {
     if (d.parts.isEmpty()) return null
     val sizes = d.parts.map { it.size }
-    val total = if (sizes.all { it != null && it > 0 }) dev.droidtop.library.format.ValueFormat.size(sizes.sumOf { it!! }) else null
+    val total = if (sizes.all { it != null && it > 0 }) dev.droidtop.lib.ui.format.ValueFormat.size(sizes.sumOf { it!! }) else null
     val count = if (d.parts.size == 1) "1 part" else "${d.parts.size} parts"
     return listOfNotNull(count, total).joinToString(", ")
 }

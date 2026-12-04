@@ -2,7 +2,7 @@ package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.shell.gamepad.labelCase
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll

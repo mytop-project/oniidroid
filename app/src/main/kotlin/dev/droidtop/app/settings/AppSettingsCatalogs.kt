@@ -874,7 +874,7 @@ object AppSettingsCatalogs {
                 val shared = dev.droidtop.runtime.windows.PcContainers.isShared(container)
                 val name = if (shared) "Shared" else container.name?.takeIf { it.isNotBlank() } ?: container.id
                 val users = usage[container.id].orEmpty()
-                val size = dev.droidtop.library.format.ValueFormat.size(dev.droidtop.runtime.windows.PcContainers.sizeOf(container))
+                val size = dev.droidtop.lib.ui.format.ValueFormat.size(dev.droidtop.runtime.windows.PcContainers.sizeOf(container))
                 val who = when {
                     users.isNotEmpty() -> "Used by ${users.joinToString(", ")}"
                     shared -> "Games with no prefix of their own run here"

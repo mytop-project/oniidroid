@@ -527,5 +527,5 @@ object AppCatalogScreen {
     internal fun grouped(hex: String): String = hex.lowercase().chunked(4).joinToString(" ").take(80)
 
     private fun relative(time: Long): String =
-        dev.droidtop.library.format.ValueFormat.ago(System.currentTimeMillis(), time).replaceFirstChar { it.lowercase() }
+        dev.droidtop.lib.ui.format.ValueFormat.ago(System.currentTimeMillis(), time).replaceFirstChar { it.lowercase() }
 }

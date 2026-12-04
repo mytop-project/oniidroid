@@ -215,8 +215,8 @@ object DualScreenOrchestration {
      * own name) and says which one the person is looking at: "(this one)"
      * for the shell's screen and, with exactly two, "(the other one)" for
      * the other ("This screen (add-on)" read as a riddle to a newcomer,
-     * console build 1386; section 4c, mytop-project/tracker#162). The default
-     * display's candidate has a null id, the launch's "default display".
+     * console build 1386; section 4c, mytop-project/tracker#162). If the
+     * shell display has left the snapshot, neither row claims a relation.
      * Only the default display and [secondDisplayId] can be remembered:
      * the remembered choice is a role (built-in or second), not a display.
      */
@@ -236,7 +236,7 @@ object DualScreenOrchestration {
             val name = names[id] ?: if (id == DEFAULT_DISPLAY_ID) ScreenNames.BUILT_IN else ScreenNames.EXTERNAL
             val relation = when {
                 id == shellDisplayId -> " (this one)"
-                ordered.size == 2 -> " (the other one)"
+                ordered.size == 2 && shellDisplayId in present -> " (the other one)"
                 else -> ""
             }
             ChooserCandidate(

@@ -123,7 +123,7 @@ internal fun StoreInstallOfferSheet(
     // The folder the install would go to now: the remembered one when it
     // is still one of the person's game folders, otherwise the first.
     val current = places.indexOfFirst { it.path == rememberedPath }.takeIf { it >= 0 } ?: 0
-    val formatSize: (Long) -> String = dev.droidtop.library.format.ValueFormat::size
+    val formatSize: (Long) -> String = dev.droidtop.lib.ui.format.ValueFormat::size
     val window = LocalShellWindow.current
     var selected by remember(offer) { mutableIntStateOf(0) }
     // A folder row each (Steam: one "Open the store's screen" row; no game

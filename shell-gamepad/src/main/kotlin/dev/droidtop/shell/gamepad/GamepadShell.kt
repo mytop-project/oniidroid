@@ -17,13 +17,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -1069,10 +1074,17 @@ internal fun GamepadShellBody(
         LocalHelpRowSlotReport provides { slot -> helpRowSlotReport = currentScreenKey to slot },
         LocalRunningGameHost provides runningGameHost,
     ) {
+    val bottomNavigationInset = if (section == GamingSection.HOME || section == GamingSection.PC_GAMES) {
+        // The handle can overlay immersive content when swiped in without changing the visible inset.
+        Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
+    } else {
+        Modifier
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .groundBackground()
+            .then(bottomNavigationInset)
             // Shoulder-button section switching -- a standard console-UI
             // pattern (Daijishō and most console launchers use L1/R1 to
             // cycle top-level tabs) that works regardless of what currently

@@ -1,6 +1,6 @@
 package dev.droidtop.library.integrations
 
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.pluginhost.JobState
 import dev.droidtop.pluginhost.PluginJobsCenter
 import java.util.concurrent.ConcurrentHashMap

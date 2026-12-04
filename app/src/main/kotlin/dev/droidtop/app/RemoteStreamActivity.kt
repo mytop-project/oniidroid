@@ -2,6 +2,7 @@ package dev.droidtop.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.DialogInterface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -55,7 +56,7 @@ import java.util.concurrent.Executors
  * It is asked for by [ComputerLaunch.openWindowcast] (a game the computer started
  * with `stream: windowcast`) and by opening a computer's application in the library. The request is the computer's
  * device id, its windowcast address and, optionally, part of a window's title. A computer this device has not
- * paired with windowcast asks for the PIN its windowcast shows.
+ * paired with Windowcast can enter the PIN the computer shows.
  *
  * Opened for a library entry, it is that entry's running game (mytop-project/tracker#428), registered as droidtop's own game
  * screen ([OwnGameScreens]) the way a Windows game's screen is: the companion's Game and Input tabs show while it runs,
@@ -86,6 +87,7 @@ class RemoteStreamActivity : Activity() {
     private val gamepads = Gamepads { send(it) }
     private val heldRemoteKeys = mutableSetOf<Int>()
     private var remoteTouchCancels = emptyList<Input>()
+    private var resumedForInput = false
 
     private lateinit var stage: FrameLayout
     private lateinit var surface: SurfaceView
@@ -96,6 +98,10 @@ class RemoteStreamActivity : Activity() {
     private var wanted: WantedWindow? = null
     private var watching: WindowInfo? = null
     private var renderer: WindowRenderer? = null
+    private var activeStream: Event.StreamStarted? = null
+    private var rendererToken: Any? = null
+    private var rendererStopping = false
+    private var surfaceReady = false
     private var audio: AudioPlayer? = null
     private var dialog: AlertDialog? = null
 
@@ -129,6 +135,19 @@ class RemoteStreamActivity : Activity() {
         surface = SurfaceView(this).apply {
             visibility = View.GONE
             setOnTouchListener { v, event -> touch(v, event) }
+            holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    surfaceReady = true
+                    startRenderer()
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    surfaceReady = false
+                    detachRenderer()
+                }
+            })
         }
         status = TextView(this).apply {
             setTextColor(android.graphics.Color.WHITE)
@@ -153,6 +172,10 @@ class RemoteStreamActivity : Activity() {
         }
         connect(null)
     }
+
+    private class DifferentHost : IOException(
+        "Another computer answered at the saved address. Check the paired computer’s address and try again.",
+    )
 
     /** Connects to the computer, with the PIN it showed when this device is not paired with it yet. */
     private fun connect(pin: String?) {
@@ -179,37 +202,61 @@ class RemoteStreamActivity : Activity() {
                     }
                     if (s.hostId != asked.hostId) {
                         s.close()
-                        throw IOException("it answered as another computer, not the one asked for")
+                        throw DifferentHost()
                     }
                     s
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "connect failed", e)
-                main.post { connectFailed(pin != null, e.message) }
+                main.post {
+                    if (e is DifferentHost) {
+                        end(e.message.orEmpty())
+                    } else {
+                        connectFailed(e.message)
+                    }
+                }
             }
         }
     }
 
-    /** The first try has no PIN and works for a computer already paired; a failure then asks for the PIN. */
-    private fun connectFailed(hadPin: Boolean, reason: String?) {
+    private fun connectFailed(reason: String?) {
         if (streamEnded || isFinishing || isDestroyed) return
         main.removeCallbacks(windowListTimeout)
-        if (hadPin) {
-            end("Could not connect: $reason")
-            return
-        }
+        val detail = reason?.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty()
+        say("Could not connect")
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Could not connect")
+            .setMessage("Check that Windowcast is running on the paired computer and try again. If it shows a pairing PIN, you can enter it here.$detail")
+            .setPositiveButton("Retry") { _, _ -> connect(null) }
+            .setNeutralButton("Enter PIN") { _, _ -> requestPairingPin(reason) }
+            .setNegativeButton("Cancel") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    private fun requestPairingPin(reason: String?) {
         val field = EditText(this).apply {
             hint = "PIN"
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        dialog = AlertDialog.Builder(this)
+        val pairing = AlertDialog.Builder(this)
             .setTitle("Pair with this computer")
-            .setMessage("Could not connect ($reason). If this device has not been paired with that computer's windowcast, enter the PIN it shows.")
+            .setMessage("Enter the PIN shown by Windowcast on the paired computer.")
             .setView(field)
-            .setPositiveButton("Pair") { _, _ -> connect(field.text.toString().trim().ifEmpty { null }) }
-            .setNegativeButton("Cancel") { _, _ -> finish() }
-            .setCancelable(false)
+            .setPositiveButton("Pair", null)
+            .setNegativeButton("Back") { _, _ -> connectFailed(reason) }
+            .setOnCancelListener { connectFailed(reason) }
             .show()
+        dialog = pairing
+        pairing.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val pin = field.text.toString().trim()
+            if (pin.isEmpty()) {
+                field.error = "Enter the PIN shown on the computer"
+            } else {
+                pairing.dismiss()
+                connect(pin)
+            }
+        }
     }
 
     /** What this screen does with each event of the session, on the main thread. */
@@ -228,6 +275,15 @@ class RemoteStreamActivity : Activity() {
 
         override fun onStreamStopped(event: Event.StreamStopped) {
             main.post { if (event.window == watching?.id) end("The stream ended") }
+        }
+
+        override fun onWindowResized(event: Event.WindowResized) {
+            main.post {
+                val window = watching ?: return@post
+                if (streamEnded || event.window != window.id || event.width <= 0 || event.height <= 0) return@post
+                watching = window.copy(width = event.width, height = event.height)
+                fitSurface()
+            }
         }
 
         override fun onClosed() {
@@ -264,9 +320,10 @@ class RemoteStreamActivity : Activity() {
     /** No window was asked for, or none appeared: the person picks one of the computer's. */
     private fun choose(list: List<WindowInfo>) {
         val capturable = list.filter { it.width > 0 && it.height > 0 }
+        val requestedTitle = request?.window
         dialog?.dismiss()
-        when (capturable.size) {
-            0 -> {
+        when {
+            capturable.isEmpty() -> {
                 say("This computer has no window to show.")
                 dialog = AlertDialog.Builder(this)
                     .setMessage("Open a window on the computer, then refresh the list.")
@@ -279,9 +336,9 @@ class RemoteStreamActivity : Activity() {
                     .setOnCancelListener { finish() }
                     .show()
             }
-            1 -> watch(capturable.single())
+            capturable.size == 1 && requestedTitle == null -> watch(capturable.single())
             else -> dialog = AlertDialog.Builder(this)
-                .setTitle("Show which window?")
+                .setTitle(if (requestedTitle == null) "Show which window?" else "Choose another window")
                 .setItems(capturable.map { it.title.ifEmpty { it.appId } }.toTypedArray()) { _, which -> watch(capturable[which]) }
                 .setNegativeButton("Cancel") { _, _ -> finish() }
                 .setCancelable(false)
@@ -331,32 +388,45 @@ class RemoteStreamActivity : Activity() {
         }
     }
 
-    /** The stream is on its way: draw it on the surface as soon as there is one. */
     private fun render(event: Event.StreamStarted) {
-        val window = watching ?: return
-        val s = sessions.session ?: return
+        if (sessions.session == null || streamEnded || isFinishing || isDestroyed || activeStream != null) return
+        activeStream = event
         surface.visibility = View.VISIBLE
         fitSurface()
-        fun begin() {
-            if (streamEnded || isFinishing || isDestroyed || sessions.session !== s || renderer != null) return
-            renderer = WindowRenderers.create(s, window, event.backend, event.codec, surface.holder) { p ->
-                if (p.ended) main.post { end("The stream ended" + (p.error?.let { ": $it" } ?: "")) }
-            }.also { it.start() }
-            audio = AudioPlayer(s, event.window).also { it.start() }
-            main.removeCallbacks(startTimeout)
-            status.visibility = View.GONE
-        }
-        if (surface.holder.surface?.isValid == true) {
-            begin()
-        } else {
-            surface.holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(holder: SurfaceHolder) {
-                    holder.removeCallback(this)
-                    begin()
-                }
-                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-                override fun surfaceDestroyed(holder: SurfaceHolder) {}
-            })
+        startRenderer()
+    }
+
+    private fun startRenderer() {
+        val event = activeStream ?: return
+        val session = sessions.session ?: return
+        val window = watching?.takeIf { it.id == event.window } ?: return
+        if (streamEnded || isFinishing || isDestroyed || renderer != null || rendererStopping ||
+            !surfaceReady || surface.holder.surface?.isValid != true
+        ) return
+        val token = Any()
+        rendererToken = token
+        renderer = WindowRenderers.create(session, window, event.backend, event.codec, surface.holder) { progress ->
+            if (progress.ended) main.post {
+                if (rendererToken === token) end("The stream ended" + (progress.error?.let { ": $it" } ?: ""))
+            }
+        }.also { it.start() }
+        if (audio == null) audio = AudioPlayer(session, event.window).also { it.start() }
+        main.removeCallbacks(startTimeout)
+        status.visibility = View.GONE
+    }
+
+    private fun detachRenderer() {
+        val detached = renderer ?: return
+        rendererToken = null
+        renderer = null
+        rendererStopping = true
+        releaseRemoteInputs()
+        worker.execute {
+            runCatching { detached.stop() }.onFailure { Log.w(TAG, "Could not stop the detached stream renderer", it) }
+            main.post {
+                rendererStopping = false
+                startRenderer()
+            }
         }
     }
 
@@ -377,7 +447,7 @@ class RemoteStreamActivity : Activity() {
     /** Says why the screen is over, and leaves when the person has read it. */
     private fun end(message: String) {
         if (streamEnded || isFinishing || isDestroyed) return
-        streamEnded = true
+        stopStreaming()
         main.removeCallbacks(startTimeout)
         main.removeCallbacks(windowListTimeout)
         main.removeCallbacks(windowSearchRetry)
@@ -400,8 +470,11 @@ class RemoteStreamActivity : Activity() {
         }
     }
 
+    private fun canSendRemoteInput(): Boolean =
+        resumedForInput && hasWindowFocus() && !streamEnded && renderer != null
+
     private fun touch(view: View, event: MotionEvent): Boolean {
-        if (streamEnded || renderer == null) return false
+        if (!canSendRemoteInput()) return false
         val window = watching ?: return false
         val action = event.actionMasked
         if (action != MotionEvent.ACTION_DOWN && remoteTouchCancels.isEmpty()) return false
@@ -422,7 +495,7 @@ class RemoteStreamActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (streamEnded || renderer == null || event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+        if (!canSendRemoteInput() || event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         if (gamepads.onKey(event)) return true
         val (input, handled) = InputAdapter.key(event)
         if (input != null) {
@@ -436,8 +509,19 @@ class RemoteStreamActivity : Activity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!streamEnded && renderer != null && gamepads.onMotion(event)) return true
+        if (canSendRemoteInput() && gamepads.onMotion(event)) return true
         return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumedForInput = true
+    }
+
+    override fun onPause() {
+        resumedForInput = false
+        releaseRemoteInputs()
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -454,19 +538,28 @@ class RemoteStreamActivity : Activity() {
     }
 
     override fun onDestroy() {
-        streamEnded = true
+        stopStreaming()
         OwnGameScreens.unregister(ownScreen)
         // Leaving the stream ends its running game; a rotation does not (configChanges keeps this screen).
         if (isFinishing && entryId != null && LaunchDisplay.runningGame?.gameId == entryId) LaunchDisplay.clearRunning()
         dialog?.dismiss()
         main.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private fun stopStreaming() {
+        if (streamEnded) return
+        streamEnded = true
         val shown = renderer
         val sound = audio
         val window = watching
-        val session = sessions.session
         val c = client
+        watching = null
+        activeStream = null
+        rendererToken = null
         renderer = null
         audio = null
+        client = null
         // The host is told every pad is gone, then the input queue drains before the session closes.
         releaseRemoteInputs()
         inputWorker.shutdown()
@@ -475,7 +568,7 @@ class RemoteStreamActivity : Activity() {
             runCatching { shown?.stop() }.onFailure { Log.w(TAG, "Could not stop the stream renderer", it) }
             runCatching { sound?.stop() }.onFailure { Log.w(TAG, "Could not stop stream audio", it) }
             runCatching { inputWorker.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) }
-            runCatching { window?.let { session?.stopWindow(it.id) } }
+            runCatching { window?.let { sessions.session?.stopWindow(it.id) } }
             try {
                 sessions.end()
             } finally {
@@ -483,7 +576,6 @@ class RemoteStreamActivity : Activity() {
             }
         }
         worker.shutdown()
-        super.onDestroy()
     }
 
     private companion object {

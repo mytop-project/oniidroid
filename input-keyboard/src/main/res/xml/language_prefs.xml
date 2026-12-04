@@ -16,4 +16,8 @@
 
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
         android:title="@string/language_selection_title">
+    <Preference
+        android:key="input_language_selection_status"
+        android:selectable="false"
+        android:persistent="false" />
 </PreferenceScreen>

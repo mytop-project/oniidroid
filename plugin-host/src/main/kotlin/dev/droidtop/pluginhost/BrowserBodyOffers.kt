@@ -31,6 +31,7 @@ internal object BrowserBodyOffers {
     const val REQUIRED = "X-Droidtop-Browser-Body-Required"
     const val RESTART_REQUIRED = "This browser download cannot resume after a restart; open the page and start it again"
     private const val OFFER_LIFETIME_MS = 60_000L
+    private const val PROGRESS_INTERVAL_MS = 250L
     private const val CANCEL_LEASE_TIMEOUT_MS = 5_000L
     private const val OFFER_EXPIRED = "This browser download expired; open the page and start it again"
     private class Offer(val context: Context, val record: PluginRecord, val token: String, val providerId: String, val provider: BrowserBodyTransport, val metadata: BrowserBodyMetadata, val lease: AppInterfaceConnections.Lease) {
@@ -190,6 +191,7 @@ internal object BrowserBodyOffers {
                     check(offers[id] === entry) { BROWSER_DISCONNECTED }
                     val started = SystemClock.elapsedRealtime()
                     var lastRead = started
+                    var lastProgress = started - PROGRESS_INTERVAL_MS
                     var lastPolicy = 0L
                     val receivedBytes = ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
                         val destinationStream = try {
@@ -223,8 +225,13 @@ internal object BrowserBodyOffers {
                                 beforeWrite = { count -> requireSpace(count.toLong()) },
                                 progress = { done ->
                                     lastRead = SystemClock.elapsedRealtime()
-                                    numbers.bytes(done, entry.metadata.size, if (lastRead > started) done * 1000 / (lastRead - started) else 0)
-                                    report(if (entry.metadata.size > 0) (done * 100 / entry.metadata.size).toInt().coerceAtMost(99) else -1, "Receiving from the browser…", null)
+                                    if (lastRead - lastProgress >= PROGRESS_INTERVAL_MS) {
+                                        lastProgress = lastRead
+                                        val elapsed = lastRead - started
+                                        numbers.bytes(done, entry.metadata.size, if (elapsed > 0) done * 1000 / elapsed else 0)
+                                        val percent = DownloadJobs.percentOf(-1, done, entry.metadata.size)
+                                        report(percent, "Receiving from the browser…", null)
+                                    }
                                 },
                             )
                             try {

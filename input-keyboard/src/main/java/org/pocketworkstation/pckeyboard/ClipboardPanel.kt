@@ -51,6 +51,7 @@ internal class ClipboardPanel(
 
     /** The open menu or question over the list, with its buttons; null while none is. */
     private var sheet: View? = null
+    private var sheetClip: String? = null
     private val sheetTools = ArrayList<View>()
 
     private val listener: () -> Unit = { post { refresh() } }
@@ -130,6 +131,7 @@ internal class ClipboardPanel(
         val incognito = ToolsPrefs.incognito(context)
         val now = System.currentTimeMillis()
         val entries = visibleEntries(context)
+        if (sheetClip?.let { text -> entries.none { it.text == text } } == true) closeSheet(immediate = true)
         clearUnpinned.visibility = if (entries.any { !it.pinned }) VISIBLE else GONE
         val keep = ToolsPrefs.clipboardKeep(context)
         status.text = when {
@@ -183,7 +185,7 @@ internal class ClipboardPanel(
             isClickable = true
             isLongClickable = true
             isFocusable = false
-            setOnClickListener { onPaste(entry.text) }
+            setOnClickListener { if (clipIsVisible(context, entry.text)) onPaste(entry.text) }
             setOnLongClickListener {
                 openMenu(entry)
                 true
@@ -222,6 +224,7 @@ internal class ClipboardPanel(
 
     /** The clip's menu over the dimmed list: the whole clip, its age, then Paste, Pin or Unpin, Delete and Cancel. */
     private fun openMenu(entry: ClipboardHistory.Entry) {
+        if (!clipIsVisible(context, entry.text)) return
         closeSheet()
         val card = card()
         card.addView(
@@ -249,20 +252,21 @@ internal class ClipboardPanel(
             actions(
                 context.getString(R.string.clip_paste) to {
                     closeSheet()
-                    onPaste(entry.text)
+                    if (clipIsVisible(context, entry.text)) onPaste(entry.text)
                 },
                 context.getString(if (entry.pinned) R.string.tool_unpin else R.string.tool_pin) to {
                     closeSheet()
-                    ClipboardHistoryStore.setPinned(entry.text, !entry.pinned)
+                    if (clipIsVisible(context, entry.text)) ClipboardHistoryStore.setPinned(entry.text, !entry.pinned)
                 },
                 context.getString(R.string.tool_delete) to {
                     closeSheet()
-                    ClipboardHistoryStore.delete(entry.text)
+                    if (clipIsVisible(context, entry.text)) ClipboardHistoryStore.delete(entry.text)
                 },
                 context.getString(R.string.clip_cancel) to { closeSheet() },
             ),
         )
         openSheet(card)
+        sheetClip = entry.text
     }
 
     /** Clear unpinned asks first; with nothing unpinned there is nothing to ask. */
@@ -337,15 +341,16 @@ internal class ClipboardPanel(
         PanelMotion.enter(card, dp(SHEET_RISE_DP).toFloat())
     }
 
-    private fun closeSheet() {
+    private fun closeSheet(immediate: Boolean = false) {
         val open = sheet ?: return
         sheet = null
+        sheetClip = null
         sheetTools.clear()
         open.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         status.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         scroll.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        PanelMotion.exit(body, open, dp(SHEET_RISE_DP).toFloat())
+        if (immediate) body.removeView(open) else PanelMotion.exit(body, open, dp(SHEET_RISE_DP).toFloat())
         PanelMotion.dim(scroll, 1f)
     }
 
@@ -372,6 +377,9 @@ internal class ClipboardPanel(
             val incognito = ToolsPrefs.incognito(context)
             return ClipboardHistoryStore.snapshot().filter { !incognito || it.pinned }
         }
+
+        fun clipIsVisible(context: Context, text: String): Boolean =
+            visibleEntries(context).any { it.text == text }
 
         /** "now", "2 min", "yesterday" and the like ([ClipAge]). */
         fun ageLabel(context: Context, at: Long, now: Long): String {
@@ -506,9 +514,15 @@ internal class ClipSearchBar(
             val mark = if (entry.pinned) context.getString(R.string.clip_pin_mark) + " " else ""
             cell.text = mark + entry.text.replace('\n', ' ')
             cell.visibility = View.VISIBLE
-            cell.setOnClickListener { onPick(entry.text) }
+            cell.setOnClickListener { if (ClipboardPanel.clipIsVisible(context, entry.text)) onPick(entry.text) }
         }
-        for (i in found.size until cells.size) cells[i].visibility = View.GONE
+        for (i in found.size until cells.size) {
+            cells[i].apply {
+                visibility = View.GONE
+                text = ""
+                setOnClickListener(null)
+            }
+        }
         none.visibility = if (found.isEmpty()) View.VISIBLE else View.GONE
     }
 

@@ -11,7 +11,7 @@ import dev.droidtop.library.AppCategoryRules
 import dev.droidtop.library.AppUsageAccess
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.appSourceLabel
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.integrations.AppCatalogs
 import dev.droidtop.shell.gamepad.pc.PageFact
 import dev.droidtop.shell.gamepad.pc.PageTab

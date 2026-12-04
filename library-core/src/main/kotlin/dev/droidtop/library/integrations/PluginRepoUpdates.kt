@@ -358,19 +358,19 @@ object PluginRepoUpdates {
      * Checks every trusted repository. With auto-update on it installs what is newer; off, it only reads the release, so
      * Updates lists what is newer and the person installs it from there (it never ran at all before, and a repository's
      * update showed nowhere: mytop-project/tracker#837). [metered] defers bundle downloads (the release listing is one small
-     * request and still runs). [onResult] hears each notable result, for the notification. Skips quietly when a pass is
-     * already running.
+     * request and still runs). [onResult] receives each repository result. Returns false if another pass is running.
      */
-    fun runDue(context: Context, metered: Boolean, onResult: (repo: String, RepoCheckResult) -> Unit = { _, _ -> }) {
-        if (!running.compareAndSet(false, true)) return
+    fun runDue(context: Context, metered: Boolean, onResult: (repo: String, RepoCheckResult) -> Unit = { _, _ -> }): Boolean {
+        if (!running.compareAndSet(false, true)) return false
         try {
             val install = autoUpdate(context)
             val keys = UserOriginKeys.load(UserOriginKeys.storeFile(context))
             for (entry in PluginRepos.trustedRepos(keys)) {
                 val repo = entry.repo ?: continue
                 val result = check(context, entry, metered, install = install)
-                if (isNotable(result)) onResult(repo, result)
+                onResult(repo, result)
             }
+            return true
         } finally {
             running.set(false)
         }

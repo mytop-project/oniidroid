@@ -287,7 +287,7 @@ internal fun PcGamePage(
     val originText by produceState<String?>(null, entry.id) {
         value = withContext(Dispatchers.IO) { dev.droidtop.library.originLabel(entry, 1, roots = pcRootsOf(context)).full }
     }
-    val sizeLine = (folderSize ?: entry.pcInfo?.sizeBytes)?.takeIf { it > 0 }?.let { dev.droidtop.library.format.ValueFormat.size(it) }
+    val sizeLine = (folderSize ?: entry.pcInfo?.sizeBytes)?.takeIf { it > 0 }?.let { dev.droidtop.lib.ui.format.ValueFormat.size(it) }
     // Whether it plays with no network (mytop-project/tracker#422): the art the game draws from the internet is looked up in
     // the image cache once, off the main thread, as the page opens; the rest is the entry's own facts.
     val artNotSaved by produceState(0, entry.id, entry.artworkUri, entry.heroUri, entry.logoUri) {
@@ -907,7 +907,7 @@ internal fun cloudSavesLine(
     now: Long,
 ): Pair<String, String?> {
     if (!hasCloudSaves) return "Not supported" to "$store cloud saves are not supported"
-    val since = last?.okAt?.let { dev.droidtop.library.format.ValueFormat.daysAgo(now, it) }
+    val since = last?.okAt?.let { dev.droidtop.lib.ui.format.ValueFormat.daysAgo(now, it) }
     return when {
         !online -> "Offline" to (since?.let { "Not synced since $it" } ?: "Not synced yet")
         last?.failedAt != null -> "Last sync failed" to "Select to retry"
@@ -1000,7 +1000,7 @@ internal fun oldVersionRows(
     onRemove: (dev.droidtop.library.integrations.OldVersions.Old) -> Unit,
 ): List<PageFact> {
     fun sizeWords(size: dev.droidtop.library.FolderSizes.Size) =
-        dev.droidtop.library.FolderSizes.words(size, dev.droidtop.library.format.ValueFormat::size)
+        dev.droidtop.library.FolderSizes.words(size, dev.droidtop.lib.ui.format.ValueFormat::size)
     val heading = when {
         removing -> PageFact(OLD_VERSIONS_ROW, "Removing\u2026", tab = PageTab.VERSIONS)
         status != null -> PageFact(OLD_VERSIONS_ROW, subtitle = status, tab = PageTab.VERSIONS)
@@ -1359,7 +1359,7 @@ internal data class StripFact(val label: String, val value: String, val note: St
  * device (or to download), and what runs it with the one-line reason it won
  * ([dev.droidtop.library.ResolvedRunner.reason]). When it was last played and
  * for how long are Activity's ([activityRows]). Pure; sizes read through the
- * one formatter ([dev.droidtop.library.format.ValueFormat]).
+ * one formatter ([dev.droidtop.lib.ui.format.ValueFormat]).
  */
 internal fun factsStrip(
     entry: LibraryEntry,
@@ -1369,7 +1369,7 @@ internal fun factsStrip(
     runsWithReason: String? = null,
 ): List<StripFact> = listOfNotNull(
     versionFact(installedVersion, entry.availableUpdate)?.let { StripFact("Version", it) },
-    (folderSizeBytes ?: entry.pcInfo?.sizeBytes)?.takeIf { it > 0 }?.let { StripFact("Size", dev.droidtop.library.format.ValueFormat.size(it)) },
+    (folderSizeBytes ?: entry.pcInfo?.sizeBytes)?.takeIf { it > 0 }?.let { StripFact("Size", dev.droidtop.lib.ui.format.ValueFormat.size(it)) },
     runsWith?.takeIf { it.isNotBlank() }?.let { StripFact("Runs with", it, runsWithReason?.takeIf { r -> r.isNotBlank() }) },
 )
 
@@ -1381,7 +1381,7 @@ internal fun playTimeFact(hereSeconds: Long, elsewhere: List<dev.droidtop.librar
     val others = elsewhere.filter { it.seconds > 0 }
     val total = hereSeconds.coerceAtLeast(0) + others.sumOf { it.seconds }
     if (total <= 0) return null
-    fun duration(seconds: Long) = dev.droidtop.library.format.ValueFormat.duration(seconds)
+    fun duration(seconds: Long) = dev.droidtop.lib.ui.format.ValueFormat.duration(seconds)
     if (others.isEmpty()) return StripFact("Play time", duration(total))
     val parts = listOfNotNull(hereSeconds.takeIf { it > 0 }?.let { "Here ${duration(it)}" }) + others.map { "${it.device} ${duration(it.seconds)}" }
     return StripFact("Play time", duration(total), parts.joinToString(" · "))
@@ -1412,7 +1412,7 @@ internal fun keptSaveRows(
             value = if (busy) {
                 words(R.string.gamepad_bringing_back)
             } else {
-                dev.droidtop.library.format.ValueFormat.daysAgo(now, copy.newestMs).replaceFirstChar { it.uppercase() }
+                dev.droidtop.lib.ui.format.ValueFormat.daysAgo(now, copy.newestMs).replaceFirstChar { it.uppercase() }
             },
             subtitle = if (counts.getValue(copy.device) > 1) {
                 words(R.string.gamepad_kept_copy_files_x, copy.files) + " · " + words(R.string.gamepad_kept_copy_archive_x, copy.computer.name)
@@ -1427,8 +1427,8 @@ internal fun keptSaveRows(
 
 /** The one quiet line under the home's hero card: "Played yesterday · 2 h 5 min". */
 internal fun heroCaption(entry: LibraryEntry, now: Long): String {
-    val last = entry.lastPlayedEpochMs?.let { "Played ${dev.droidtop.library.format.ValueFormat.daysAgo(now, it)}" }
-    val time = dev.droidtop.library.format.ValueFormat.duration(entry.playtimeSeconds).takeIf { entry.playtimeSeconds > 0 }
+    val last = entry.lastPlayedEpochMs?.let { "Played ${dev.droidtop.lib.ui.format.ValueFormat.daysAgo(now, it)}" }
+    val time = dev.droidtop.lib.ui.format.ValueFormat.duration(entry.playtimeSeconds).takeIf { entry.playtimeSeconds > 0 }
     return listOfNotNull(last, time).joinToString(" · ").ifEmpty { "Not played yet" }
 }
 
@@ -1448,7 +1448,7 @@ internal fun activityRows(
     val kind = PageKind.of(entry)
     return listOfNotNull(
         listOfNotNull(entry.lastPlayedEpochMs, usedElsewhere).maxOrNull()?.let {
-            PageFact("Last ${kind.done}", dev.droidtop.library.format.ValueFormat.daysAgo(now, it).replaceFirstChar { c -> c.uppercase() }, tab = PageTab.ACTIVITY)
+            PageFact("Last ${kind.done}", dev.droidtop.lib.ui.format.ValueFormat.daysAgo(now, it).replaceFirstChar { c -> c.uppercase() }, tab = PageTab.ACTIVITY)
         },
         // Play time is time; how many times is "Times played", said once (mytop-project/tracker#662). Over every device, with
         // where it was played under it when another device played it (mytop-project/tracker#469).

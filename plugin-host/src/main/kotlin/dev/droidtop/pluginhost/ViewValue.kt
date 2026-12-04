@@ -1,6 +1,6 @@
 package dev.droidtop.pluginhost
 
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import org.json.JSONObject
 import java.util.Locale
 

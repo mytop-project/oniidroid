@@ -118,3 +118,21 @@
 	url = https://github.com/Droid-Deck/DroidDeck
 	shallow = true
 	update = none
+[submodule "vendor/mytop-naming"]
+	path = vendor/mytop-naming
+	url = https://github.com/mytop-project/mytop-naming.git
+[submodule "vendor/mytop-archives"]
+	path = vendor/mytop-archives
+	url = https://github.com/mytop-project/mytop-archives.git
+[submodule "vendor/mytop-downloads"]
+	path = vendor/mytop-downloads
+	url = https://github.com/mytop-project/mytop-downloads.git
+[submodule "vendor/mytop-library"]
+	path = vendor/mytop-library
+	url = https://github.com/mytop-project/mytop-library
+[submodule "vendor/mytop-http"]
+	path = vendor/mytop-http
+	url = https://github.com/mytop-project/mytop-http.git
+[submodule "vendor/mytop-trust"]
+	path = vendor/mytop-trust
+	url = https://github.com/mytop-project/mytop-trust.git

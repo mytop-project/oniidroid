@@ -1,5 +1,7 @@
 package dev.droidtop.library.settings
 
+import dev.droidtop.lib.plugins.ui.ConfirmAnswer
+import dev.droidtop.lib.plugins.ui.NoticeDialogs
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

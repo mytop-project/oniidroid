@@ -40,10 +40,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.droidtop.lib.plugins.ui.spokenName
 import dev.droidtop.library.integrations.PluginJobsScreen
 import dev.droidtop.library.message
 import dev.droidtop.pluginhost.JobsSummary
@@ -785,11 +787,17 @@ private fun NotificationsTab(onDismiss: () -> Unit) {
                 }
                 itemsIndexed(recent, key = { index, entry -> "recent_${entry.atMillis}_$index" }) { index, entry ->
                     val focused = index == focusIndex
+                    val time = recentTime(entry.atMillis)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .selectionFrame(focused, MenuTokens.RowShape, row = true)
+                            .clearAndSetSemantics {
+                                // A tap only moves the cursor. The notice itself has no action to announce.
+                                contentDescription = listOfNotNull(entry.tone.spokenName, entry.text, entry.source, time)
+                                    .joinToString(", ")
+                            }
                             .padRow { focusIndex = index }
                             .padding(10.dp),
                     ) {
@@ -801,7 +809,7 @@ private fun NotificationsTab(onDismiss: () -> Unit) {
                         )
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(
-                                listOfNotNull(entry.source, recentTime(entry.atMillis)).joinToString(" · "),
+                                listOfNotNull(entry.source, time).joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MenuTokens.OnSurfaceMuted,
                             )

@@ -74,6 +74,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalLayoutDirection
 import dev.droidtop.app.ui.PadButton
 import dev.droidtop.app.ui.SelectableRow
@@ -145,34 +146,43 @@ internal fun ScreensStep(
     onContinue: () -> Unit,
 ) {
     val context = LocalContext.current
-    val screens by produceState<List<Pair<dev.droidtop.runtime.ScreenFacts, String>>>(emptyList()) {
-        value = withContext(Dispatchers.IO) {
-            val outputs = dev.droidtop.runtime.DisplayOutputRepository(context).currentOutputsSnapshot()
-            val names = dev.droidtop.runtime.ScreenNaming.names(context, outputs)
-            outputs.map { output ->
-                val facts = dev.droidtop.runtime.ScreenNaming.facts(output)
-                val kind = if (facts.screenClass == dev.droidtop.runtime.ScreenClass.BUILT_IN) "built-in" else "external"
-                facts to "${names[facts.displayId] ?: output.name}, $kind, ${facts.nativeWidthPx}x${facts.nativeHeightPx}"
+    val appContext = context.applicationContext
+    val currentDisplay = LocalView.current.display?.displayId
+    val repository = remember(appContext) { dev.droidtop.runtime.DisplayOutputRepository(appContext) }
+    val screens by produceState<List<Pair<dev.droidtop.runtime.ScreenFacts, String>>>(emptyList(), repository) {
+        repository.observe().collect { outputs ->
+            value = withContext(Dispatchers.IO) {
+                val names = dev.droidtop.runtime.ScreenNaming.names(appContext, outputs)
+                outputs.map { output ->
+                    dev.droidtop.runtime.ScreenNaming.facts(output) to (names[output.androidDisplayId] ?: output.name)
+                }
             }
         }
     }
-    var picked by remember { mutableStateOf<Int?>(null) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    val identifying = remember { IdentifyingScreens() }
+    DisposableEffect(identifying, screens.map { it.first.displayId to it.first.uniqueId }) {
+        onDispose { identifying.close() }
+    }
     OnboardingScaffold(
         title = "Your screens",
-        body = "Which screen should droidtop's menus be on? The other one gets the companion.",
+        body = "Which screen should droidtop's menus be on?",
         progress = progress,
         onBack = onBack,
         primary = StepAction(if (isReEntry) "Done" else "Next") {
-            val choice = picked
-            val all = screens.map { it.first }
+            val choice = picked?.takeIf { key -> screens.any { it.first.uniqueId == key } }
             if (choice != null) {
-                // A preferences write that outlives this step, which closes as Next is pressed.
+                // Revalidate the stable ID on the same worker that saves the choice.
                 dev.droidtop.runtime.util.AppScopes.io.launch {
+                    val all = repository.currentOutputsSnapshot().map(dev.droidtop.runtime.ScreenNaming::facts)
+                    val selected = all.firstOrNull { it.uniqueId == choice } ?: return@launch
+                    if (all.size < 2) return@launch
                     val home = android.view.Display.DEFAULT_DISPLAY
-                    if (choice != home) {
-                        all.firstOrNull { it.displayId == choice }?.let { dev.droidtop.runtime.ScreenRoles.set(context, it.uniqueId, dev.droidtop.runtime.ScreenRole.MAIN) }
+                    val companion = if (selected.displayId == home) all.singleOrNull { it.displayId != home } else null
+                    if (companion != null) {
+                        dev.droidtop.runtime.ScreenRoles.set(appContext, companion.uniqueId, dev.droidtop.runtime.ScreenRole.COMPANION)
                     } else {
-                        all.firstOrNull { it.displayId != home }?.let { dev.droidtop.runtime.ScreenRoles.set(context, it.uniqueId, dev.droidtop.runtime.ScreenRole.COMPANION) }
+                        dev.droidtop.runtime.ScreenRoles.set(appContext, selected.uniqueId, dev.droidtop.runtime.ScreenRole.MAIN)
                     }
                 }
             }
@@ -180,13 +190,20 @@ internal fun ScreensStep(
         },
         focusContentFirst = true,
     ) {
-        screens.forEach { (facts, label) ->
+        screens.forEachIndexed { index, (facts, name) ->
+            val kind = if (facts.screenClass == dev.droidtop.runtime.ScreenClass.BUILT_IN) "Built-in" else "External"
+            val here = if (facts.displayId == currentDisplay) " · Where droidtop is now" else ""
             SelectableRow(
-                title = label,
-                supporting = if (facts.displayId == android.view.Display.DEFAULT_DISPLAY) "Where droidtop is now" else "Plugged in or the second panel",
-                selected = picked == facts.displayId,
-                onClick = { picked = facts.displayId },
+                title = "Screen ${index + 1}: $name",
+                supporting = "$kind · ${facts.nativeWidthPx}x${facts.nativeHeightPx}$here",
+                selected = picked == facts.uniqueId,
+                onClick = { picked = facts.uniqueId },
             )
+        }
+        if (screens.size > 1) {
+            TextButton(onClick = { identifying.show(context, screens.map { (facts, name) -> facts.displayId to name }) }) {
+                Text(stringResource(R.string.onboarding_identify_screens))
+            }
         }
         StepNote("Settings > Displays changes it later, and the Quick Menu can swap them.")
     }

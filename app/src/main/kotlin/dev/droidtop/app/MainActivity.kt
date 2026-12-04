@@ -575,11 +575,11 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             // The mode just switched to attaches its dialog host once it composes, and Desktop has none, so asking
             // at once came back Cancel unseen, stopped the desktop and was stored as the person's answer (rig 2398,
             // mytop-project/tracker#389). Wait for the host; with none, stop as before and keep the question for next time.
-            if (!dev.droidtop.library.settings.NoticeDialogs.awaitHost(KEEP_RUNNING_HOST_WAIT_MS)) {
+            if (!dev.droidtop.lib.plugins.ui.NoticeDialogs.awaitHost(KEEP_RUNNING_HOST_WAIT_MS)) {
                 if (mode != Mode.DESKTOP) DesktopSessionService.stop(this@MainActivity)
                 return@launch
             }
-            val answer = dev.droidtop.library.settings.NoticeDialogs.confirm(
+            val answer = dev.droidtop.lib.plugins.ui.NoticeDialogs.confirm(
                 dev.droidtop.library.settings.Notice(
                     tone = dev.droidtop.library.settings.NoticeTone.Info,
                     title = "Keep the desktop running?",
@@ -589,7 +589,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                 cancelLabel = "Stop it",
                 proceedLabel = "Keep it running",
             )
-            val keep = answer == dev.droidtop.library.settings.ConfirmAnswer.Proceed
+            val keep = answer == dev.droidtop.lib.plugins.ui.ConfirmAnswer.Proceed
             DesktopSetupPrefs.setKeepRunning(this@MainActivity, keep)
             if (!keep && mode != Mode.DESKTOP) DesktopSessionService.stop(this@MainActivity)
         }

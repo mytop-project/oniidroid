@@ -144,7 +144,7 @@ internal fun storePlayState(stage: StoreStage, entry: LibraryEntry, download: Pl
     val own = store != null
     return when (stage) {
         StoreStage.INSTALL -> {
-            val size = (entry.pcInfo?.sizeBytes ?: 0L).takeIf { it > 0 }?.let { "Downloads ${dev.droidtop.library.format.ValueFormat.size(it)}" }
+            val size = (entry.pcInfo?.sizeBytes ?: 0L).takeIf { it > 0 }?.let { "Downloads ${dev.droidtop.lib.ui.format.ValueFormat.size(it)}" }
             PcPlayState(
                 "Install",
                 when {

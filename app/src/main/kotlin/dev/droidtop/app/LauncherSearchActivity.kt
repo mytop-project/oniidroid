@@ -1,7 +1,6 @@
 package dev.droidtop.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -77,7 +76,7 @@ class LauncherSearchActivity : ComponentActivity() {
                                 icon = hit.icon,
                                 open = {
                                     if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
-                                        Toast.makeText(applicationContext, R.string.launcher_search_app_unavailable, Toast.LENGTH_SHORT).show()
+                                        dev.droidtop.library.settings.Notices.flash(getString(R.string.launcher_search_app_unavailable), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
                                     }
                                 },
                             )
@@ -96,7 +95,7 @@ class LauncherSearchActivity : ComponentActivity() {
                                     icon = hit.icon,
                                     open = {
                                         if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
-                                            Toast.makeText(applicationContext, R.string.launcher_search_shortcut_unavailable, Toast.LENGTH_SHORT).show()
+                                            dev.droidtop.library.settings.Notices.flash(getString(R.string.launcher_search_shortcut_unavailable), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
                                         }
                                     },
                                     detail = "Shortcut · ${hit.appTitle}",

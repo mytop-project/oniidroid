@@ -242,8 +242,8 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
     override fun confirm(notice: dev.droidtop.library.settings.Notice, proceed: String, cancel: String): Boolean =
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(CONFIRM_TIMEOUT_MS) {
-                dev.droidtop.library.settings.NoticeDialogs.confirm(notice, cancelLabel = cancel, proceedLabel = proceed)
-            } == dev.droidtop.library.settings.ConfirmAnswer.Proceed
+                dev.droidtop.lib.plugins.ui.NoticeDialogs.confirm(notice, cancelLabel = cancel, proceedLabel = proceed)
+            } == dev.droidtop.lib.plugins.ui.ConfirmAnswer.Proceed
         }
 
     override fun librarySystems(): JSONObject = PluginBrokers.librarySystemsProvider()

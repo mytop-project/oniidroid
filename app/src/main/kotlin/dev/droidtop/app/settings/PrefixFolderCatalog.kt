@@ -59,7 +59,7 @@ object PrefixFolderCatalog {
                 when {
                     entry.link -> ActionItem(id = id, title = entry.name, subtitle = "Link to ${entry.target ?: "somewhere"}; not opened here", value = "Link")
                     entry.directory -> NestedScreenItem(id = id, title = entry.name, inline = screenOf(root, File(folder, entry.name)))
-                    else -> ActionItem(id = id, title = entry.name, value = dev.droidtop.library.format.ValueFormat.size(entry.size))
+                    else -> ActionItem(id = id, title = entry.name, value = dev.droidtop.lib.ui.format.ValueFormat.size(entry.size))
                 }
             } + if (listing.more > 0) {
                 listOf(ActionItem(id = "wine_prefix_folder_more", title = "${listing.more} more not shown"))

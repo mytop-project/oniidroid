@@ -7,6 +7,7 @@ import dev.droidtop.runtime.SafeDelete
 import dev.droidtop.runtime.windows.utils.ManifestComponentHelper
 import dev.droidtop.runtime.windows.utils.ManifestContentTypes
 import dev.droidtop.runtime.windows.utils.X86_64GuestLibs
+import dev.droidtop.shared.runners.wine.WineOptionPlan
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files

@@ -1,7 +1,7 @@
 package dev.droidtop.library.integrations
 
 import android.content.Context
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -535,12 +535,25 @@ object PluginJobsScreen {
     fun compactValue(entry: PluginJobsCenter.Entry): String? {
         val numbers = entry.numbers
         return when {
-            numbers != null && numbers.itemsTotal > 1 && numbers.itemsDone >= 0 -> ValueFormat.countFraction(numbers.itemsDone, numbers.itemsTotal)
-            numbers != null && numbers.bytesDone >= 0 -> ValueFormat.fraction(numbers.bytesDone, numbers.bytesTotal)
-            numbers != null && numbers.itemsTotal > 0 && numbers.itemsDone >= 0 -> ValueFormat.countFraction(numbers.itemsDone, numbers.itemsTotal)
+            numbers != null && numbers.itemsTotal > 1 && numbers.itemsDone >= 0 -> "${numbers.itemsDone}/${numbers.itemsTotal}"
+            numbers != null && numbers.bytesDone >= 0 -> compactTransfer(numbers.bytesDone, numbers.bytesTotal)
+            numbers != null && numbers.itemsTotal > 0 && numbers.itemsDone >= 0 -> "${numbers.itemsDone}/${numbers.itemsTotal}"
             entry.shownPercent >= 0 -> "${entry.shownPercent}%"
             else -> null
         }
+    }
+
+    private fun compactTransfer(done: Long, total: Long): String {
+        val doneLabel = ValueFormat.size(done)
+        if (total <= 0L) return doneLabel
+        val totalLabel = ValueFormat.size(total)
+        if (done == 0L) return "0/$totalLabel"
+        val shownDone = if (doneLabel.substringAfter(' ') == totalLabel.substringAfter(' ')) {
+            doneLabel.substringBefore(' ')
+        } else {
+            doneLabel
+        }
+        return "$shownDone/$totalLabel"
     }
 
     /**

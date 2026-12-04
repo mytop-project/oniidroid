@@ -930,14 +930,15 @@ internal fun PcGamesSection(
     // Sort By (docs/SPEC.md 7j), L2 the focused thing's menu and Select the
     // list's options: only what dispatches, re-read as the cursor moves.
     val verb = focusedPlay?.first?.verb
-    val canClearEmptyView = state.view == PcView.GRID && grid.isEmpty() && !hasFreeRow && state.query != state.query.cleared
+    val libraryReady = games != null
+    val canClearEmptyView = libraryReady && state.view == PcView.GRID && grid.isEmpty() && !hasFreeRow && state.query != state.query.cleared
     val onClearEmptyView = canClearEmptyView && !state.stripFocused
     val clearFiltersLabel = stringResource(R.string.pc_clear_view_filters)
     fun clearViewFilters() {
         state.query = state.query.cleared
         state.itemIndex = 0
     }
-    val hints = remember(verb, playsNow, state.stripFocused, focusedEntry?.id, state.view, onDest, onFreeRow, focusedTile, state.headingFocused, onHomeStrip, homeTab?.cards?.size, onClearEmptyView, clearFiltersLabel) {
+    val hints = remember(verb, playsNow, state.stripFocused, focusedEntry?.id, state.view, onDest, onFreeRow, focusedTile, state.headingFocused, onHomeStrip, homeTab?.cards?.size, onClearEmptyView, clearFiltersLabel, libraryReady) {
         // Steam's order: the list's own actions, then A and B. Start (Menu)
         // is the shell's, drawn at the row's left; L1/R1 are the glyphs at
         // the strip's ends, not hints.
@@ -949,7 +950,7 @@ internal fun PcGamesSection(
                 HintBinding(GamepadAction.L2, "Options") { focusedEntry != null },
                 HintBinding(GamepadAction.X, "Play now") { playsNow && !onDest && !onHomeStrip },
                 HintBinding(GamepadAction.A, if (onClearEmptyView) clearFiltersLabel else if (onDest || onHomeStrip || focusedEntry != null) "Open" else verb ?: "Play") {
-                    onDest || focusedEntry != null || (onHomeStrip && homeTab?.cards?.isNotEmpty() == true)
+                    libraryReady && (onDest || focusedEntry != null || (onHomeStrip && homeTab?.cards?.isNotEmpty() == true))
                 },
             )
         } else listOf(
@@ -961,7 +962,7 @@ internal fun PcGamesSection(
             },
             HintBinding(GamepadAction.SELECT, "List options"),
             HintBinding(GamepadAction.A, if (onClearEmptyView) clearFiltersLabel else if (onDest || focusedTile != null || (state.onShelves && state.headingFocused) || focusedEntry != null) "Open" else if (state.stripFocused || onFreeRow) "Select" else verb ?: "Play") {
-                onClearEmptyView || onDest || state.stripFocused || onFreeRow || focusedTile != null || focusedEntry != null
+                state.stripFocused || (libraryReady && (onClearEmptyView || onDest || onFreeRow || focusedTile != null || focusedEntry != null))
             },
             HintBinding(GamepadAction.B, "Back") { state.view != PcView.HOME },
         )
@@ -1166,7 +1167,9 @@ internal fun PcGamesSection(
                             }
                         }
                         GamepadAction.A -> {
-                            if (onHomeStrip) homeTab?.cards?.getOrNull(state.homeCard)?.let(::openCard)
+                            if (!libraryReady) {
+                                if (!state.home && state.stripFocused) activateChip(state.stripIndex)
+                            } else if (onHomeStrip) homeTab?.cards?.getOrNull(state.homeCard)?.let(::openCard)
                             else if (state.onShelves && state.headingFocused) currentShelf?.let(::openShelf)
                             else if (onDest) openDestination(state.destIndex)
                             else if (state.stripFocused) activateChip(state.stripIndex)
@@ -1233,7 +1236,13 @@ internal fun PcGamesSection(
             )
             when {
                 games == null -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ShellLoading()
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Space.Sm),
+                    ) {
+                        ShellLoading()
+                        Text(stringResource(R.string.pc_library_loading), color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+                    }
                 }
                 onTiles -> PcCollectionsView(
                     groups = collectionGroupList,

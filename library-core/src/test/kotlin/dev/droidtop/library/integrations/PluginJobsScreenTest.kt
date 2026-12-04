@@ -201,6 +201,10 @@ class PluginJobsScreenTest {
         val later = PluginJobsScreen.jobRow(bytes.copy(numbers = bytes.numbers!!.copy(bytesDone = 2 * gb), statusLine = "Downloading… 2.0 GB of 3.4 GB"), nowMs = 0L)
         assertEquals(row.subtitle, later.subtitle)
         assertEquals("12/40", PluginJobsScreen.compactValue(job("i").copy(numbers = dev.droidtop.pluginhost.JobNumbers(itemsDone = 12, itemsTotal = 40))))
+        val transfer = bytes.numbers!!
+        assertEquals("640 MB/3.4 GB", PluginJobsScreen.compactValue(bytes.copy(numbers = transfer.copy(bytesDone = 640_000_000L))))
+        assertEquals("0/3.4 GB", PluginJobsScreen.compactValue(bytes.copy(numbers = transfer.copy(bytesDone = 0L))))
+        assertEquals("640 MB", PluginJobsScreen.compactValue(bytes.copy(numbers = transfer.copy(bytesDone = 640_000_000L, bytesTotal = -1L))))
         assertEquals("42%", PluginJobsScreen.compactValue(job("p", 42)))
         assertNull(PluginJobsScreen.compactValue(job("n")))
         // Standing still says why; a job with nothing to count keeps its own line.

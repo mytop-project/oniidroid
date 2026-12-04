@@ -20,6 +20,7 @@ import dev.droidtop.library.integrations.AppPackages
 import dev.droidtop.library.integrations.PluginCatalog
 import dev.droidtop.library.integrations.PluginCatalogSources
 import dev.droidtop.library.integrations.PluginRepoUpdates
+import dev.droidtop.library.integrations.RepoCheckResult
 import dev.droidtop.library.settings.Place
 import dev.droidtop.library.stores.StoreAutoUpdates
 import dev.droidtop.net.DownloadPolicy
@@ -134,8 +135,18 @@ object UpdateChecks {
                 android.util.Log.w("droidtop.Updates", "Could not refresh a plugin catalog", error)
             }
         }
-        runCatching {
-            PluginRepoUpdates.runDue(app, metered) { repo, result -> PluginRepoUpdateNotification.show(app, repo, result) }
+        onStatus("Checking trusted plugin repositories...")
+        var repoFailures = 0
+        val repoPass = runCatching {
+            PluginRepoUpdates.runDue(app, metered) { repo, result ->
+                val needsAttention = when (result) {
+                    RepoCheckResult.SignInAgain, is RepoCheckResult.NotFound, is RepoCheckResult.RateLimited, is RepoCheckResult.Failed -> true
+                    is RepoCheckResult.Processed -> result.failures.isNotEmpty()
+                    else -> false
+                }
+                if (needsAttention) repoFailures++
+                if (PluginRepoUpdates.isNotable(result)) PluginRepoUpdateNotification.show(app, repo, result)
+            }
         }
         val providers = AppCatalogs.providers(app)
         if (providers.isNotEmpty()) onStatus("Checking the app catalogs...")
@@ -144,12 +155,21 @@ object UpdateChecks {
         StoreAutoUpdates.request(app)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         val catalogFailures = PluginCatalog.refreshProblems(app).size
-        if (catalogFailures == 0) line else {
-            val warning = app.resources.getQuantityString(
-                dev.droidtop.app.R.plurals.update_check_catalog_failures, catalogFailures, catalogFailures,
-            )
-            listOf(line, warning).filter { it.isNotBlank() }.joinToString("\n")
-        }
+        buildList {
+            if (line.isNotBlank()) add(line)
+            if (catalogFailures > 0) {
+                add(app.resources.getQuantityString(
+                    dev.droidtop.app.R.plurals.update_check_catalog_failures, catalogFailures, catalogFailures,
+                ))
+            }
+            when {
+                repoPass.isFailure -> add(app.getString(dev.droidtop.app.R.string.update_check_repo_failed))
+                repoPass.getOrNull() == false -> add(app.getString(dev.droidtop.app.R.string.update_check_repo_running))
+                repoFailures > 0 -> add(app.resources.getQuantityString(
+                    dev.droidtop.app.R.plurals.update_check_repo_failures, repoFailures, repoFailures,
+                ))
+            }
+        }.joinToString("\n")
     }
 
     /**

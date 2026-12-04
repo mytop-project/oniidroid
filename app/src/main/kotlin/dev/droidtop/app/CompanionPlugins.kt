@@ -250,19 +250,27 @@ internal fun CompanionGamePluginRows(entry: LibraryEntry) {
 /** How many shown panels declare `keep_on`: while above 0 the companion's idle timer does not run (slice C14). */
 internal val CompanionKeepOn = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-/** Keeps the companion's window on while [on] (a panel declaring `keep_on`); released when it leaves. */
+private class ScreenOnRequest(val previous: Boolean, var count: Int = 0)
+private val screenOnRequests = mutableMapOf<android.view.View, ScreenOnRequest>()
+
+/** Keeps the companion window awake while requested. Only panel callers contribute to the idle exemption. */
 @Composable
-internal fun KeepScreenOn(on: Boolean) {
+internal fun KeepScreenOn(on: Boolean, panel: Boolean = true) {
     val view = LocalView.current
-    DisposableEffect(view, on) {
-        if (on) {
+    DisposableEffect(view, on, panel) {
+        val request = if (on) screenOnRequests.getOrPut(view) { ScreenOnRequest(view.keepScreenOn) } else null
+        if (request != null) {
+            request.count++
             view.keepScreenOn = true
-            CompanionKeepOn.value++
+            if (panel) CompanionKeepOn.value++
         }
         onDispose {
-            if (on) {
-                view.keepScreenOn = false
-                CompanionKeepOn.value--
+            if (request != null) {
+                if (panel) CompanionKeepOn.value--
+                if (--request.count == 0) {
+                    view.keepScreenOn = request.previous
+                    screenOnRequests.remove(view)
+                }
             }
         }
     }

@@ -50,7 +50,7 @@ class ImageCacheEvictionTest {
         assertEquals(listOf("2 GB", "5 GB", "10 GB", "No limit"), ImageCachePolicy.LIMITS.map(ImageCachePolicy::limitLabel))
         assertTrue(ImageCachePolicy.DEFAULT.maxCacheBytes in ImageCachePolicy.LIMITS)
         // The same units as the size beside it: a cache at its 2 GB limit reads 2.0 GB, not 2.1.
-        assertEquals("2.0 GB", dev.droidtop.library.format.ValueFormat.size(ImageCachePolicy.LIMITS.first()!!))
+        assertEquals("2.0 GB", dev.droidtop.lib.ui.format.ValueFormat.size(ImageCachePolicy.LIMITS.first()!!))
         // Never set, or a value no step has: the default's 2 GB.
         assertEquals(ImageCachePolicy.DEFAULT.maxCacheBytes, ImageCachePolicy.limitFromId(null))
         assertEquals(ImageCachePolicy.DEFAULT.maxCacheBytes, ImageCachePolicy.limitFromId("12345"))

@@ -1,6 +1,6 @@
 package dev.droidtop.pluginhost
 
-import dev.droidtop.library.settings.DangerConfirm
+import dev.droidtop.lib.plugins.ui.DangerConfirm
 import dev.droidtop.library.settings.NoticeTone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

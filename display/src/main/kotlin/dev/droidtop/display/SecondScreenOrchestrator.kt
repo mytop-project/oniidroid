@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.view.Display
+import android.view.WindowManager
 import android.util.Log
 import dev.droidtop.library.settings.Mode
 import dev.droidtop.runtime.CompanionScreenGuard
@@ -382,7 +383,7 @@ class SecondScreenOrchestrator(
                 val shellOnSecond = shellOnSecondNow || move == DualScreenOrchestration.ShellMove.TO_SECOND
 
                 publishLaunchTargeting(
-                    outputs, currentDisplay, second?.androidDisplayId, gaming, shellOnSecondNow,
+                    outputs, second?.androidDisplayId, gaming,
                     mainId = arrangement.mainId, companionId = arrangement.companionId,
                 )
 
@@ -442,18 +443,19 @@ class SecondScreenOrchestrator(
      */
     private suspend fun publishLaunchTargeting(
         outputs: List<dev.droidtop.runtime.DisplayOutput>,
-        currentDisplay: Int,
         secondId: Int?,
         gaming: Boolean,
-        shellOnSecond: Boolean,
         mainId: Int,
         companionId: Int?,
     ) {
         val launchTarget = if (gaming && secondId != null) DisplayRolePrefs.gameLaunchTarget(context) else null
-        val targetDisplayId = SecondScreenPlan.gameLaunchDisplay(launchTarget, shellOnSecond, secondId)
         // Every screen's name (docs/SPEC.md 4c, "Screen names"), kept for the rows that name a screen.
         val screenNames = withContext(Dispatchers.IO) { dev.droidtop.runtime.ScreenNaming.names(context, outputs) }
         dev.droidtop.runtime.ScreenNaming.current = screenNames
+        // The shell can move while the display names are loading.
+        val currentDisplay = host.currentDisplayId()
+        val shellOnSecond = DualScreenOrchestration.shellIsOnSecond(currentDisplay, secondId)
+        val targetDisplayId = SecondScreenPlan.gameLaunchDisplay(launchTarget, shellOnSecond, secondId)
         val askOptions = if (launchTarget == DisplayRolePrefs.GameLaunchTarget.ASK) {
             DualScreenOrchestration.chooserCandidates(
                 outputs.map { it.androidDisplayId },
@@ -471,14 +473,20 @@ class SecondScreenOrchestrator(
 
     /** Shows the companion as a Presentation on [displayId], moving it there if it is elsewhere; null takes it down. */
     private fun showCompanionPresentation(displayId: Int?) {
-        if (displayId == null) {
-            secondScreenPresentation?.dismiss()
-            secondScreenPresentation = null
-            return
+        val current = secondScreenPresentation
+        if (displayId != null && current?.isShowing == true && current.display.displayId == displayId) return
+
+        // Android can dismiss the window after a display configuration change without changing its display ID.
+        secondScreenPresentation = null
+        current?.dismiss()
+        val display = displayId?.let(displayManager::getDisplay) ?: return
+        try {
+            val presentation = SecondScreenPresentation(context, display)
+            presentation.show()
+            secondScreenPresentation = presentation
+        } catch (error: WindowManager.InvalidDisplayException) {
+            Log.w(TAG, "Display $displayId became unavailable while showing the companion", error)
         }
-        if (secondScreenPresentation?.display?.displayId == displayId) return
-        secondScreenPresentation?.dismiss()
-        secondScreenPresentation = displayManager.getDisplay(displayId)?.let { SecondScreenPresentation(context, it).also { p -> p.show() } }
     }
 
     /** Takes [step] ([SecondScreenPlan.relocation]) at [now]; a refused move to the second screen stops further tries. */

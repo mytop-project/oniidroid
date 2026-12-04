@@ -117,7 +117,7 @@ folder of separate emulator-style apps:
 ### Mytop as a native Linux desktop environment (mytop-project/tracker#919)
 
 The owner, 2026-11-30: "The linux DE will NOT use our Compose UI itself".
-The first session in [desktop-linux](../desktop-linux/README.md) runs a native Wayland
+The first session in [mytop-session](https://github.com/mytop-project/mytop-session) runs a native Wayland
 panel, launcher, terminal and notification daemon over Sway while the Mytop compositor
 is extracted. Its first milestone is a Linux login session for everyday development.
 
@@ -130,6 +130,61 @@ is extracted. Its first milestone is a Linux login session for everyday developm
   the LXQt panel by default when supported. With MYTOP_NATIVE_PANEL=0, LXQt
   manages panel startup using its own autostart settings. The LXQt application
   menu is available without Fuzzel. Installing Fuzzel enables Super+D.
+
+- **Plasma preview.** The owner asked for Plasma as the shell base and
+  directed the compositor work to "start with our current compositor" and
+  use KWin as a "compositor reference for classical implementation".
+  `mytop-session --native-plasma` starts the installed Plasma shell through
+  Mytop's compositor. Nested previews use a private D-Bus session. The
+  preview should “automatically enable private shell/task/workspace
+  integration when matching packages installed” (coordinator). The launcher
+  checks for the selected shell's versioned adapter marker and compositor
+  support before enabling the private Wayland connection. Use
+  `MYTOP_PLASMA_ADAPTERS=0` to disable it or `1` for an older patched shell.
+  The preview retains familiar Plasma shortcuts where the installed
+  compositor supports them. Alt+Space opens KRunner when installed.
+  Super+L locks using the compositor's locker, and the hardware volume and
+  mute keys control the default WirePlumber audio output while unlocked.
+  With the matching patched Workspace package, the application menu's
+  Lock action sends a lock-only request over the private shell connection.
+  Stock Plasma keeps its normal session-management path.
+  Native automatic lock before suspend is opt-in with
+  `MYTOP_NATIVE_LOCK_BEFORE_SLEEP=1` and requires the compositor's direct
+  logind coordinator. The preview defaults to manual lock before sleep.
+
+- **Native X11 compatibility (mytop-project/tracker#910).** Native sessions
+  are Wayland-first. Direct Mytop Env logins request best-effort XWayland
+  when the binary and compositor option are available. The environment
+  overrides are `MYTOP_NATIVE_XWAYLAND=0` to disable it and
+  `MYTOP_NATIVE_XWAYLAND=1` to require it. The compositor supplies its own
+  `DISPLAY` to the apps it launches. Nested Plasma includes that display
+  in its private D-Bus activation environment when present.
+
+- **Workload lifecycle (mytop-project/tracker#985).** The owner's requirement,
+  relayed from Dot, is that the daemon "must manage multiple containers and
+  multiple VMs concurrently". The native Mytop Containers menu uses the agent's
+  same-user socket through its CLI. It selects workloads by durable compartment
+  ID and checks lifecycle replies against the selected runtime. Lifecycle
+  mutations also carry the selected runtime instance ID in the request. A
+  client that cannot send it may inspect workloads but cannot start or stop
+  them from the menu. If both a user-local and packaged client are present,
+  the menu prefers a client that can send the instance ID. Podman and
+  libvirt guests remain individually selectable when other workloads are
+  running. The menu shows a graceful VM shutdown as pending until inspection
+  reports that it has stopped. The list uses a single status snapshot from
+  compatible agents, with states obtained by provider. Opening a workload
+  rechecks its state before offering lifecycle actions. A failed provider
+  lookup leaves its rows selectable with status unavailable. The menu
+  offers Pause for running workloads and Resume for paused containers
+  and paused or suspended VMs with a compatible agent. Both actions
+  require the selected runtime ID, and Resume checks the workload's
+  isolation requirements before the provider acts. The menu can apply saved
+  inventory changes through the agent's live reload when supported. A failed
+  reload preserves the previous inventory, and accepted runtime operations
+  retain their provider ownership while the inventory changes. With a
+  compatible agent, each VM display or serial preview first verifies the
+  selected running execution and asks the daemon to check it again during
+  capture. A missing or changed execution suppresses the preview.
 
 The earlier mobile Linux design notes below describe integration goals for follow-up work.
 
@@ -3038,8 +3093,14 @@ option from the table below.
 | Feature | Kernel has it | droidtop can use it as itself | ... with root |
 |---|---|---|---|
 | user, mount, PID, network and hostname namespaces | the entry in `/proc/self/ns` | a trial `unshare -U` (the others inside a new user namespace mapped to root: `unshare -U -r -m`, ...) | a trial `unshare -m` (and so on) through the root helper |
-| cgroups (v2) | `cgroup2` in `/proc/filesystems`; the controllers from `/sys/fs/cgroup/cgroup.controllers` | never: an app is given no cgroup | yes, when the root helper runs |
+| cgroups (v2) | `cgroup2` in `/proc/filesystems`; controllers reported by this process's unified cgroup | never: an app is given no cgroup | yes, when the root helper runs |
 | overlayfs | `overlay` in `/proc/filesystems` | a trial overlay mount inside `unshare -U -r -m` | a trial mount inside `unshare -m` |
+
+The Android engine and native Linux agent use the shared `LinuxKernelFacts`
+resolver to locate the process's `cgroup.controllers` from its procfs
+membership and mounts. Controller reporting is unavailable if the process
+cannot resolve or read its cgroup. The Android probe can use the root helper
+for the fixed system controller file when it is a resolved candidate.
 
 Every trial is an argv, never a shell line. The overlay trial mounts inside a mount namespace of its own, so nothing
 stays mounted, and its four folders in droidtop's cache are removed one by one, empty, never recursively. Without a
@@ -4846,7 +4907,9 @@ the `ContainerRuntime` interface that already exists (§3):
   draws and samples nothing. The window (`PerformanceOverlayHost`, `:app`) is a never-focused, never-touchable
   text view in the top-left corner of the display the game was launched on (`LaunchLedger.last`); it exists
   while the level is not Off and droidtop believes a game it launched is still running, and it is removed
-  with the level or when the ledger forgets the game. It rides droidtop's accessibility overlay when that
+  when the level turns Off or the ledger forgets the game, even when the readings have stayed the same.
+  Sampling stops with the window and starts fresh for the next tracked game. Setting corner or size
+  applies to the window as soon as the setting changes. It rides droidtop's accessibility overlay when that
   service is on (no grant, as the keyboard overlay does, "Typing on the add-on display") and otherwise an application overlay, which
   needs "Display over other apps": with neither, the Overlay row's value reads "Needs display over apps"
   and A opens that grant's screen (the permission table under "Permissions", mytop-project/tracker#830, lists it).
@@ -6116,6 +6179,11 @@ fallback:
   read as a riddle to a newcomer, console build 1386). The "Always" rows are offered only for the
   default display and the second display, because the remembered answer is a role (built-in or
   second), not a display.
+- **Screens in onboarding (mytop-project/tracker#598).** When two or more screens
+  are available, onboarding lists their names and lets the person identify
+  them with the same numbers shown in the picker. It remembers the choice
+  by stable screen ID and rechecks that the screen is connected before
+  saving. Continuing without a connected selection keeps the current setup.
 - **Screen names** (decided 2026-10-09, owner, mytop-project/tracker#162: "That dichotomy only makes
   sense on the current device configuration. It doesn't make sense on multi-display devices. We
   need better than just going all or nothing"; and "Some devices have multiple internal displays
@@ -7557,8 +7625,9 @@ broker sheets open on the companion's screen and return to the row; where Androi
 - **Idle** ("Dim the companion screen"): with no input it dims after Never, 1, 2 (default), 5 or 10 minutes and goes off 3
   minutes later, stretched to what accessibility asks, with a spoken warning ten seconds before. It wakes on a touch,
   input in droidtop's own windows on the main screen, a game ending, a launch alert, a new message (to dimmed; not in Kid
-  or Kiosk) and the Quick Menu's Companion screen row. It stays on while Social shows, a keep-on panel shows, a job runs,
-  the keyboard is open, or a stream runs. A tap on a dimmed screen brightens it and does what was tapped. **Wake**: a
+  or Kiosk) and the Quick Menu's Companion screen row. It stays on while Social shows, a keep-on panel shows, a running
+  job is visible on Home or Downloads, the keyboard is open, or a stream runs. These exemptions also keep Android from
+  timing out the companion window while it is on (mytop-project/tracker#526). A tap on a dimmed screen brightens it and does what was tapped. **Wake**: a
   double tap (default), a single tap, or only the Quick Menu's row.
 
 ### Kid, Kiosk and Guest
@@ -7737,7 +7806,9 @@ source (now `:runtime-windows`, §9):
     gamenative's `Container`; a prefix's own values are written through
     `ContainerUtils.applyToContainer`, the save path gamenative's own
     dialog uses. `WineOptions` (`:runtime-windows`) reads and writes them;
-    `WineOptionPlan` holds which apply to which Wine build on which CPU and
+    `WineOptionPlan` (in mytop-project/mytop-runners `:wine`, pinned as
+    `vendor/mytop-runners`, with `WineBuildRules`; mytop-project/tracker#960 step 1.10)
+    holds which apply to which Wine build on which CPU and
     how they couple, copied from the fork (`ContainerConfigDialog`'s
     emulator/Wine coupling, `buildDxvkContext`'s DXVK 2.1 floor for VKD3D),
     and is unit-tested. An x86_64 device is never offered an arm64ec build;
@@ -9222,6 +9293,8 @@ compositor only ever sees one logical pointer and keyboard.
 
 **Setup entry surface (2026-11-27 static usability review, owner: "go through all the user-facing surfaces to see if they're usable", including Hacker Keyboard Reborn).** The shared `Main` setup screen scrolls vertically and places actions in one column so small widths and large text do not push actions outside the screen. Its test field starts empty beneath a persistent label. The setup activity requests a resized viewport when the keyboard opens so the controls remain scrollable. Dictionaries opens `LatinIMESettings`' existing dictionary manager and import/result handling, replacing the old publisher market search. These changes live in `input-keyboard`; the standalone app consumes them by its documented mirror sync after they land, never by editing its `keyboard/` copy.
 
+**Input languages** (mytop-project/tracker#903). The shared language picker says when the keyboard uses the device language. As layouts are checked, it shows how many are selected and explains how to switch when more than one is selected. Unchecking all layouts restores the device default.
+
 **Pad ownership while a tool panel is open (2026-11-27 static typing review, owner: "go through all the user-facing surfaces to see if they're usable", including Hacker Keyboard Reborn).** Tool panels replace the key grid and make that grid invisible. The pad continues to belong to the keyboard while the panel's ToolsDeck is shown, rather than testing the invisible grid alone. Once the whole IME/deck is hidden, pad input belongs to the app again. This is shared `input-keyboard` behavior; the standalone mirror consumes it after the shared fix lands.
 
 **Embedded and standalone (owner, 2026-10-14, mytop-project/tracker#344: "yes, yes, and yes. It's embedded, but some people will want to just use a rebirth of HK").** The Hacker's Keyboard fork is both embedded in droidtop and a standalone app in its own repo, mytop-project/hacker-keyboard-reborn, for people who just want a rebirth of Hacker's Keyboard. The keyboard series (mytop-project/tracker#336-#343) builds one keyboard that serves both. **Licence: GPL-3.0** (owner's rule, relayed by the coordinator 2026-11-04 for #344's open question 2: "all our code is GPL"; HeliBoard's layouts, which #342 takes, are GPL-3.0). Both droidtop and Hacker Keyboard Reborn are GPL-3.0; the fork keeps Hacker's Keyboard's and AOSP LatinIME's Apache-2.0 notices for the code that came from them (NOTICE.md), and GPL-3.0 code (HeliBoard's layouts, OpenBoard's) may be taken in. A closed library never is (glide below).
@@ -9789,7 +9862,8 @@ there is no second store. The rules are pure and JVM tested (`ClipboardRules.kt`
   ("now", "2 min", "3 h" earlier today, "yesterday", "4 days", "2 wk"; days on the local calendar, `ClipAge`) and a pin
   mark when pinned. A tap pastes, as before. The menu and the clear question open as a card over the list, which dims
   to 12% under it (FlorisBoard's), rising in as panels do; a tap outside the card closes it. While incognito only the
-  pinned clips show, as before.
+  pinned clips show. If a clip is cleared or hidden, an open detail for
+  it closes immediately and stale row actions cannot paste it.
 - **Search** (`ClipSearchBar`, like the emoji search): Search in the panel's header closes the panel and opens a line
   above the keys whose query is typed on the keyboard itself (`KeyboardCapture`), with the matching clips in a row
   (every word of the query, in any order, ignoring case and accents: `ClipSearch`). A tap pastes; Enter or Done
@@ -11322,7 +11396,12 @@ calls as the viewer, through the library's types: `SessionHolder` (start,
 replace and end the session), `WantedWindow` (wait for the window a launch
 named), `WatchSet`, `WindowRenderers` (RDP pictures or decoded video),
 `InputAdapter` and `Gamepads` (touch, keys and pads as the host's input) and
-`Letterbox`. It is asked for by `ComputerLaunch` (action
+`Letterbox`. When the host reports new dimensions for the watched window,
+the screen refits the surface so the picture and touch coordinates follow
+its current shape. The screen forwards input only while resumed and
+focused. Pause, focus loss, and stream end release held keys, active
+touches, and controllers. A terminal failure starts stream cleanup while
+its explanation is still visible. It is asked for by `ComputerLaunch` (action
 `dev.droidtop.app.action.REMOTE_STREAM`, extras: the computer's device id, its
 windowcast address and optionally part of a window's title). droidtop has its
 own windowcast identity (`filesDir/windowcast`): a computer it has not paired
@@ -13511,7 +13590,11 @@ ROM's favourite is ES-DE metadata (`GameMetadataEntity`, the field ES-DE's
 `gamelist.xml` carries; droidtop reads gamelists and never writes one —
 the record and the metadata store are the truth, and a gamelist is
 written only by the explicit export of §7b's library sync, so a person's
-own ES-DE gamelists are never edited behind their back). Every other kind — an engine game, a PC game, an
+own ES-DE gamelists are never edited behind their back). `GamelistXmlReader` reads entries from the standard
+XML pull interface. `GamelistXml` configures
+the Android parser and supplies the file-based entry point and path resolution. The import layer applies entries in
+document order, including repeat rows, and counts a missing ROM once for each row that names it. The Android importer
+resolves media to existing files and merges metadata through Room. Every other kind — an engine game, a PC game, an
 app — has no gamelist, so its favourite lives in the library's own
 `FavoritesStore` (a `favorites` table beside play history, keyed by entry
 id) and is merged into the scanned entries the way play history is.
@@ -14759,11 +14842,13 @@ another frontend kept into droidtop's own favourites and collections, matched ag
 it only reads (no ROM is touched, moved or copied, and the other frontend's files are never written) and each import
 says how many of its games were found ("12 of 15 games found; 3 not in your library"). A game is found by its file:
 the same absolute path, the same relative path inside a games folder, or the one game with that file name; a name
-that fits several is not guessed (`PegasusImport.match`). Slice 1 reads Pegasus: `metadata.pegasus.txt`'s
+that fits several is not guessed. The shared `ImportPathIndex` implements that order for frontend paths, and
+`PegasusImport.match` keeps the first occurrence of each matched library path. Slice 1 reads Pegasus: `metadata.pegasus.txt`'s
 collections (each becomes a collection of that name, with the games found) and its `favorites.txt` (the games found
 become favourites). Slice 2 reads LaunchBox's platform files (`Data/Platforms/<platform>.xml`, one at a time): each game's
 favourite mark, and its play time as one session of "Your play" ending at its last play (`LaunchBoxImport`), once per
-game however often the file is imported. Daijisho playlists are still to build.
+game however often the file is imported. Importing a favourite again keeps it set, even when the indexed game
+still has its earlier favourite state. Daijisho playlists are still to build.
 
 **Your rating and status (mytop-project/tracker#722).** A game's own marks, the person's and nobody else's: **My rating**
 (0, not rated, to 5 stars) and **Status** (Playing, Completed, Backlog, Dropped, or not set), kept apart from the
@@ -21073,6 +21158,12 @@ outside it, draws through `HintRow`; `TouchHintBar` is only the drawing
 primitive under it. A hint's tap dispatches the real key press, so the
 sheets' and tiles' hints are their touch routes.
 
+**Home and PC Games keep the hint bar above Android navigation**
+(mytop-project/tracker#954, item 1). Reserve Android's bottom navigation
+inset even while the system bars are hidden, since a swipe can make the
+gesture handle overlay the immersive window. The shell's background extends
+into that inset.
+
 **A layer owns the bar while it is open (mytop-project/tracker#279).** A sheet,
 menu or chooser is a `Dialog`, its own window, so the focus of the screen
 under it does not move and focus alone would keep that screen's hints on the
@@ -21340,7 +21431,7 @@ percent (held under 100 until the file is whole) and a total. A plugin's own dow
 job's handle, so its bytes reach its row. **A job's status is an icon and a value on its bar** (owner, 2026-11-05, mytop-project/tracker#886, the rule in
 DESIGN-LANGUAGE.md "Status is an icon and a value, not a sentence"): a running row reads `↓ ▬▬▬▭ 1.2/3.4 GB`, the
 icon `PluginJobsScreen.iconOf` (`JobIcon`: download, upload, install for a store's install, update, check, sync, scan,
-work; its word is the description), the value `compactValue` (`ValueFormat.fraction`, `countFraction`, else the
+work; its word is the description), the value `compactValue` (transfer sizes from the shared `ValueFormat`, item counts, or the
 percent) in `CompactValue`, a box as wide as the widest value of its shape in tabular figures. The words under the
 title do not change while it counts (`standingLine`: the reason it stands still, else nothing, then who runs it);
 time left, speed and the percent are on the job's page. A text-only place (a game's button and menu row, Home's
@@ -21665,6 +21756,9 @@ icons described, with two defects since fixed: the side panels' dimmed page (`Si
 the Quick Menu's and the left menu's) was an unlabelled clickable view and TalkBack's first stop. It is now a "Close"
 button read after the panel. The mode switcher's current mode had no state (fixed with #91, "Accessibility of the
 custom dialogs"). What TalkBack speaks is still unheard: that needs a device.
+
+Quick Menu's Recent notices expose a single description with the tone, message, source
+when available and time (mytop-project/tracker#87). Reading one does not offer an action.
 
 **Colour vision and text size (mytop-project/tracker#87, owner: "if it's simple. build it").** Two
 choice rows in an **Accessibility** group of Global settings (a catalog, so Gaming's rows and
@@ -22080,6 +22174,7 @@ menu still list every `listed` place.
     before, and only what it could not install is left listed. A release only read is read once; it is installed by
     the first pass that installs. The release list's ETag is kept only once its newest release is dealt with, so a
     release deferred on a metered network is fetched by the next unmetered pass instead of hiding behind GitHub's 304.
+    Check now reports trusted repository checks that did not finish, with details on the Plugin repositories page.
     **What is out but held back is said, never silently dropped (mytop-project/tracker#882).** On BlueStacks (dev.2898)
     F95zone sat at 0.4.0-22 with 0.7.3-54 released. Check now listed no plugin row and gave no reason, though the
     gamegrab catalog itself was fine: its index (2026-10-30) lists up to 0.7.2-52 and its signature verifies under
@@ -22401,7 +22496,7 @@ is lost.
 
 A condition the person should know about (an unofficial plugin, a feature that is off for safety, a source that did not answer) is one **notice**, drawn the same way on every surface. It replaces grey paragraphs, "(high risk)" suffixes, red banners and per-screen hint lines. The design went through the society review on mytop-project/tracker#485 (final design, comment 6178078991).
 
-**Model** (`runtime-common`, `dev.droidtop.library.settings.Notice`): a tone (`Info`, `Caution`, `Danger`; Danger is droidtop's own and only appears in the danger dialog), a title (at most 40 characters, the condition, no period), a body (at most 90, the outcome), a recommendation (danger only), details (the exact terms, copyable, shown in Info), one action (a label of three words or fewer), and the plugin it is from (`source`, from the approval record; null for droidtop). `NoticeItem` puts a notice in a catalog screen as a row, a group notice (under the group's label) or the page banner (under the header, at most one per page). A notice cannot be dismissed: it is state from code and goes away with its condition.
+**Model** (`mytop-plugins:ui-data`, mytop-project/tracker#867 and #960). Android binds the shared notice and its actions to `Context` in `runtime-common` and uses the shared status glyph values. The Android catalog still supplies the row and any destination screen. A notice has a tone (`Info`, `Caution`, `Danger`; Danger is droidtop's own and only appears in the danger dialog), a title (at most 40 characters, the condition, no period), a body (at most 90, the outcome), a recommendation (danger only), details (the exact terms, copyable, shown in Info), one action (a label of three words or fewer), and the plugin it is from (`source`, from the approval record; null for droidtop). `NoticeItem` puts a notice in a catalog screen as a row, a group notice (under the group's label) or the page banner (under the header, at most one per page). A notice cannot be dismissed: it is state from code and goes away with its condition.
 
 **Colours** (`NoticeColors`, in the shared library `vendor/mytop-ui` (its `notices` module, mytop-project/mytop-ui, GPL-3.0, pinned as a submodule like the sandbox library, at v0.5.2, where the module is Kotlin Multiplatform and its common Kotlin under `notices/src/commonMain/kotlin` is what droidtop compiles as sources (a native app can use the same module, mytop-project/tracker#958); Enginehost adopts it too; it moved there from Droidtop/notices with its history, and Droidtop/notices was deleted on 2026-11-06), derived once per palette from the theme's own `GamingThemeColors`, never in a composition): per tone an ink (glyph, title, edge bar), an opaque plate mixed from the ground toward the ink (0.14 info, 0.20 caution, 0.24 danger) and a body colour, plus the danger fill and its label for the risky button and the Full access chip. Info is the theme accent, unless the accent is within 20 L* and 30 degrees of hue of caution under normal vision or simulated deuteranopia, protanopia or tritanopia; then it is the neutral text colour and the glyph tells the tones apart. Caution is a fixed amber (`#FFC56B` on a dark ground, `#8A5A00` on a light one); danger is the palette's danger. Both keep their hue and move only in lightness: to reach 4.5:1 (7:1 while Android's high-contrast text is on) and, for danger, to stay 20 L* from caution under the three simulations; contrast wins when both cannot hold (on some grounds no readable pair of lightnesses is 20 L* apart, as on Slate's dark scheme; the glyphs then tell caution from danger). Material's error roles are set from these. `:ui-shared` (`NoticePalette`, `LocalNoticePalette`) turns them into Compose colours; the Gaming palette provides the active theme's, and a View surface derives its own from its theme's background, text and accent.
 
@@ -22559,6 +22654,7 @@ A condition the person should know about (an unofficial plugin, a feature that i
 - **droidtop Browser shows droidtop's pages when it is installed (2026-11-21).** The owner, on F95zone's sign-in and download pages that loop on the console: "Yeah, go ahead and build the geckoview. We already wanted an extension-able browser, this just solves several issues at once. Can we maybe fork an existing browser and hack our API into it as a quick start?" The Retroid Pocket 5's ROM allows only its own `com.android.webview` 109.0.5414.123, which cannot be updated, and Cloudflare answers that engine's check with 400 and starts over.
   - **The browser** is Iceraven (Firefox for Android on GeckoView) under droidtop's package `dev.droidtop.browser`, in mytop-project/droidtop-browser, signed with an APK key derived from the droidtop root (mytop-project/tracker#605). It carries an application-interface plugin that provides `web.view` (docs/plugin-api.md 3 G3a).
   - **droidtop stays the vault and the judge; the browser only shows the page.** A plugin's sign-in, browser check and download page, and a download site's sign-in, open in the browser when its plugin is approved, running, has `web.view` allowed and still passes its signing check; otherwise in droidtop's own view, as before. droidtop hands it the cookies of the request's sites and of the signed-in download sites only, decides when the page is done (the same rules as its own view), keeps only the request's sites' cookies afterwards and runs the downloads in its own engine. On Android 30 and later the approved browser supplies its actual Gecko view through `web.view.surface.v1`, embedded by `SurfaceControlViewHost.SurfacePackage` inside droidtop. Android routes its real input, IME and accessibility; no page script or screenshot relay is used. Shared offer types reference only a PFD transport; the surface adapter, activity and generated surface interface are reachable only after WebViewProviders checks API30. The class-load gate records those two guarded outer classes explicitly, including their generated nested classes. The host checks the provider UID, current certificate and grants, bounds structured HTTPS navigation/load/error events, times out its wait for Binder answers, and revokes the token on death or cancellation. Blocking Binder transactions cannot be interrupted: two worker threads bound their resource use; after both are stuck the browser route fails until the host process restarts. Before take only, failure withdraws the token and tries the browser's existing Activity with a fresh token; Android 26–29 uses that Activity directly. After take, failure ends incomplete and never replays credentials in another engine. Store browse uses a fresh Gecko context identity, imports no cookies and returns no cookie, user agent or download; droidtop receives only HTTPS page addresses. The provider clears the unique context after close. A provider without this surface cannot receive store browse; the existing host view remains the fallback. This implements the owner's 2026-11-27 request to review user-facing surfaces with an embedded browser (root coordination). Nonreplayable browser responses (including POST and blob downloads) use the explicitly negotiated `web.view.surface.v2` relay with `web.download.body.v1`; v1 keeps its transaction prefix and never assumes body support. The provider offers bounded metadata and retains its response and Gecko session until the host finishes or cancels. Host acceptance reserves an in-memory one-use offer and a provider binding, acknowledged back before it counts as captured. Only a known `streamOfferId` can enter the result. DownloadJobs pulls a reliable pipe for that same response, never repeats a GET at the provenance URL, writes only its own destination and uses its existing FETCHED/digest/post-processing pipeline. Limits are 16 offers per page, 32 globally, four active streams, 64 GiB further restricted by the job and free space, 60 seconds to claim or without progress and 60 minutes total. EOF must match a declared size and reliable-pipe errors fail the job. Cancellation/death closes both sides; replacing a provider relay explicitly fails its old streams. No file descriptor, body, cookie or private offer token is persisted; a persisted required marker makes restart before FETCHED fail with instructions to reopen the page. After FETCHED, normal job completion can resume without Browser. A refused finish is terminal for that token; droidtop shows the bounded failure reason through its usual Notices caution before closing and the browser must reopen a fresh page rather than retry the same result. The body-only `web.download.body.v1` relay (canonical API0.3.3) works independently of surfaces on Android26 and later. For an OPEN Activity, the host loads and verifies Browser, awaits its explicit body capability and records that exact PFD-only transport on the pending one-use token before starting the Activity or allowing take_request. A reusable endpoint is cached per verified runtime and manifest; each live page and accepted offer holds its own binding. Every page, offer and app-interface runner owns an idempotent lease to the exact service connection and runtime generation. A stale release, disconnect, null-binding or idle callback cannot decrement or erase a replacement connection with the same plugin id. Failed or cancelled acquisition releases its own connection; no release-by-id path remains. The same BrowserBodyOffers/DownloadJobs path handles surface and Activity responses, with no surface interface in shared transport types. Revoked grants, changed package/manifest or provider death stop active transfers, checked at least once per second while receiving. Missing capability before take withdraws the token, explains that Browser needs an update and follows the existing fallback policy; it never replays an accepted response. This closes the owner-requested browser boundary coverage on older Android (2026-11-27, root coordination). This implements the owner's requested download handoff across the browser boundary (2026-11-27, root coordination).
+  - **Embedded download errors** (mytop-project/tracker#605). The host shows the browser's known download failure codes in the download status row, with a recovery action in Droidtop's words. The page, loading indicator and Back action stay independent of download failures.
   - **Turning it off** is the browser plugin's `web.view` point on its Permissions screen; with it off, every page opens in droidtop's view.
   - **droidtop installs and updates it (2026-11-22).** The owner: "we probably also want to add a browser installer into droidtop". Accounts and sources, under Plugins and integrations, has a "droidtop Browser" row whose value is the installed version, or Install. Pressing it fetches the newest release of mytop-project/droidtop-browser and the APK for the device's processor, and runs it through Downloads and the same install step as an app catalog: installed only if it is `dev.droidtop.browser` signed by the certificate droidtop pins for it (the APK leaf derived from the droidtop root, `AppInterfaceTrust.OFFICIAL`); an installed release that is the newest says it is up to date. Being Official, the browser's plugin is then offered under App integrations like Enginehost's.
   - **Its plugin's origin is `droidtop-browser`**, not `droidtop`: an app may not claim droidtop's own origin, and the console refused the first build for it.
@@ -22598,7 +22694,10 @@ Not in this step, and why: a success tone (it needs its colours in mytop-ui's no
 
 ### Values: one formatter (decided 2026-10-14, mytop-project/tracker#485 F2a)
 
-Every value a person reads that is a size, a time or a state goes through one formatter, `ValueFormat` (`runtime-common`, `dev.droidtop.library.format`). It is in `runtime-common`, not `:ui-shared`, because `:library-core` formats too (store sizes, free space) and cannot depend on a Compose module. The rules:
+Every value a person reads that is a size, a time or a state goes through one formatter,
+`ValueFormat` (`mytop-ui:format`, `dev.droidtop.lib.ui.format`). Droidtop and Pythia share
+this platform-neutral implementation (mytop-project/tracker#867 and #960). Droidtop compiles
+the pinned source in `runtime-common` so `library-core` can format values without Compose.
 
 - **Sizes** are decimal, as storage is sold and as Android's Settings counts it: whole KB and MB (never "0 MB" for something that exists), one decimal for GB and TB ("12 KB", "420 MB", "1.5 GB"). Free space reads "12.3 GB free of 128.0 GB".
 - **Durations** leave out what is zero: "2 h 5 min", "2 h", "45 min", "Under a minute". The caller says what absence means ("Not played yet", or nothing); a duration never reads "0 min". A screen reader hears whole words ("2 hours 5 minutes").
@@ -22611,7 +22710,7 @@ Digits use the root locale, so a decimal point never becomes a comma inside Engl
 
 ### Asking before a change, and the flash (decided 2026-10-14, mytop-project/tracker#485)
 
-**The danger dialog** (`NoticeDialogs.confirmDanger`, drawn by `:ui-shared`'s `ConfirmDialogCard`): Steam's shape. A centred dark card, min(480 dp, 90% of the window) wide, on a 0.6 scrim; the octagon and the title at 22/28 bold; the outcome; the recommendation ("We recommend Cancel.") in the danger ink; the plugins it is about; a Details row; and two 48 dp buttons side by side, **Cancel** on the left with the focus, the risky button on the right in the danger fill. There is no second-press arm and no delay: Cancel has the focus, so a mashed A cancels, and reaching the risky button is a deliberate move and a press. B, a tap on the scrim and Cancel all answer Cancel; Left/Right move between the buttons, Up reaches Details, Y opens Details. A danger dialog appears only when something changes (an install, an update, a different maker, protection failing to start); afterwards the page says it quietly. `NoticeDialogs.confirm` is the same card for an Info or Caution question with no fill on the proceed button. Code anywhere asks and suspends; the surface on top (the last to attach as a host) draws the question in its own window, one question at a time, and with no surface attached the answer is Cancel, so nothing risky happens unseen. Gaming draws the card; Mobile's settings ask with a platform dialog whose default button is Cancel.
+**The danger dialog** (`NoticeDialogs.confirmDanger` in the pinned `mytop-plugins:ui-data` library, mytop-project/tracker#867 and #960, drawn by `:ui-shared`'s `ConfirmDialogCard`): Steam's shape. A centred dark card, min(480 dp, 90% of the window) wide, on a 0.6 scrim; the octagon and the title at 22/28 bold; the outcome; the recommendation ("We recommend Cancel.") in the danger ink; the plugins it is about; a Details row; and two 48 dp buttons side by side, **Cancel** on the left with the focus, the risky button on the right in the danger fill. There is no second-press arm and no delay: Cancel has the focus, so a mashed A cancels, and reaching the risky button is a deliberate move and a press. B, a tap on the scrim and Cancel all answer Cancel; Left/Right move between the buttons, Up reaches Details, Y opens Details. A danger dialog appears only when something changes (an install, an update, a different maker, protection failing to start); afterwards the page says it quietly. `NoticeDialogs.confirm` is the same card for an Info or Caution question with no fill on the proceed button. Code anywhere asks and suspends; the surface on top (the last to attach as a host) draws the question in its own window, one question at a time, and with no surface attached the answer is Cancel, so nothing risky happens unseen. Gaming draws the card; Mobile's settings ask with a platform dialog whose default button is Cancel.
 
 **The flash** (`Notices.flash`): a corner card at the bottom right above the hint row, at most 320 dp wide, the tone's glyph and up to two lines (four at font scale 1.3 and above) of 14 sp text, led by the plugin's name for a plugin's flash. It is drawn in a window that never takes focus, so the page's focus and hints are untouched; it stays for the longer of 4 s and Android's recommended accessibility timeout and never less than 1.5 s, and is announced politely. Nothing in a flash needs action; acknowledgements are past tense with no period ("Saved", "Copied"). It slides in from the edge on the panel roles and out again (mytop-project/tracker#643, "Motion and visual status"); a flash of a group (`Notices.merged`) that arrives while one of its group waits counts that card up instead of queueing, and a flash that has details is one target that shows them in place.
 
@@ -24337,9 +24436,13 @@ docs/DESIGN.md section 17, "Games the host starts").
   answer gave (`address`, `HOST:PORT`, which a host that knows where its
   windowcast listens should send), else the computer's most recent address
   with windowcast's default port 47100, since the port in the computer's
-  addresses is the agent's. The screen asks for the PIN windowcast shows when
-  this device has not paired with that computer's windowcast. A computer with
-  no address to name cannot be opened, and the line says so. Pythia answers
+  addresses is the agent's. A failed connection offers Retry and lets the
+  person open PIN entry if Windowcast shows a PIN on that computer. If an
+  established session answers with a different computer's identity, the
+  screen closes that session and reports the address problem without a PIN
+  prompt. When the requested window never appears, the viewer asks before
+  showing another window even if only one is available. A computer with no
+  address to name cannot be opened, and the line says so. Pythia answers
   `windowcast` only while a windowcast host runs on the computer. Without a
   stream, the line says the game shows on the computer's own screen and
   nothing here streams it.
@@ -26406,7 +26509,8 @@ Gaming and Desktop) or the Standard Games grid sends a start to Global settings 
 three and backs the counter off to two, so the next start can open a recovery surface. Safe mode is
 `ThemeSafeMode`: `ThemeAssets` resolves no active theme while it is on, which
 is the state the shell already draws its unthemed surface for. The "Use theme" recovery notice starts focused in Gaming and the Standard Games grid
-(mytop-project/tracker#131). Its action accepts gamepad confirm, Enter and touch.
+(mytop-project/tracker#131). Its action accepts gamepad confirm, Enter and touch. While recovery is visible, loading the
+Standard Games grid leaves the notice focused. The grid requests startup focus after recovery ends.
 Home opens unthemed Gaming during crash recovery when Gaming is enabled. With
 Gaming disabled, Home opens the Games grid, which also shows the notice and
 honors the third-crash redirect to Global settings. Recovery keeps the saved
@@ -27862,20 +27966,19 @@ the secondary path for sources that publish no key.
   there and never can.
 
 **Shared trust code (owner, 2026-10-23, mytop-project/tracker#188; built under
-mytop-project/tracker#191 and #192).** The verifier, the bundle reader, the version
-ordering and the parsing of a source's published key are not droidtop's own code:
-droidtop and Enginehost each vendor the same small library,
-`mytop-project/mytop-net` (droidtop-shared until 2026-11-05, when it moved there with its history as one of the
-shared libraries of mytop-project/tracker#867), and neither depends on the other. droidtop pins it as
-the submodule `vendor/mytop-net` and compiles its `version` and `trust`
-sources into `:runtime-common` the way it compiles `vendor/mytop-ui/notices`
-(`runtime-common/build.gradle.kts`), so no composite build or Kotlin plugin
-version is shared. The package is `dev.droidtop.shared.*`: `ChainSignature` and
-`Sha256` (the format and the hash), `BundleTar` (the tar.xz reader that
-PluginBundleInstaller streams entries through), `PublishedKeys` and `KeyRotation`
-(finding and reading the key a source publishes), and `Versions`. The library
-pins no key: droidtop's signing root, the revocation lists, the catalog signature
-and the stores of keys people confirmed stay in `:runtime-common` and
+mytop-project/tracker#191 and #192).** Droidtop and Enginehost share the
+verifier, bundle reader and published-key parser in `mytop-project/mytop-net`
+(droidtop-shared until 2026-11-05). Droidtop compiles the `trust` sources
+from its `vendor/mytop-net` submodule into `:runtime-common`. As part of
+the owner's library split in mytop-project/tracker#960, Droidtop now
+compiles `Version` and `Versions` from `vendor/mytop-naming` into the same
+module. Both use pinned sources, as with `vendor/mytop-ui/notices`, so no
+composite build or Kotlin plugin version is shared. The public packages
+remain `dev.droidtop.shared.*`. `ChainSignature` and `Sha256` handle the
+signature format and hash, `BundleTar` reads bundle entries, and
+`PublishedKeys` and `KeyRotation` handle source keys. The trust library
+pins no key. Droidtop's signing root, revocation lists, catalog signature and
+the stores of keys people confirmed stay in `:runtime-common` and
 `:plugin-host`, and hand the verifier an anchor. Its tests run in that repository
 (`./gradlew test` there); droidtop keeps only the tests of what it wraps
 (`SignatureWrappersTest`, `BundleSignatureTest`, `PluginSourceKeysTest`,
@@ -30370,8 +30473,10 @@ without its runtime said "Running". Decisions:
 - **Permissions never contradict their own summary.** Once a plugin is
   approved its page no longer repeats the approval-time "Asks for" list (its
   "Asks first" tags read as the current state next to "7 allowed, 0 ask");
-  the Permissions screen is the one place that shows each permission's real
-  state, and its tier group for the middle tier is titled "Sensitive"
+  the Permissions row shows a short total that fits the portrait Quick Menu
+  (mytop-project/tracker#954, item 4). Its Info text gives the counts by state.
+  The Permissions screen shows each permission's real state, and its tier
+  group for the middle tier is titled "Sensitive"
   instead of "Asks first" because an allowed permission is not one that
   asks. The lists themselves (Adds, Can, Asks for, Offers, Uses) are
   one page of their own, reached from one row under the header ("What

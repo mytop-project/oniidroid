@@ -40,8 +40,10 @@ internal data class HowItRuns(
             val storeOptions = store?.let {
                 runCatching { it.playOptions(context, (entry.pcInfo?.storeId ?: entry.id).substringAfter(':')) }.getOrNull()
             }.orEmpty()
+            val savedName = LaunchStrategyOverridePrefs.get(context, entry.id)
+            val savedOverride = GameLaunchStrategy.entries.firstOrNull { it.name == savedName }
             return HowItRuns(
-                runners, resolved?.option?.strategy, LaunchStrategyOverridePrefs.get(context, entry.id),
+                runners, resolved?.option?.strategy, savedOverride,
                 streamSources(context, entry), storeOptions,
             )
         }

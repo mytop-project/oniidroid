@@ -1,5 +1,8 @@
 package dev.droidtop.library.settings
 
+import dev.droidtop.lib.plugins.ui.ConfirmAnswer
+import dev.droidtop.lib.plugins.ui.DangerConfirm
+import dev.droidtop.lib.plugins.ui.NoticeDialogs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout

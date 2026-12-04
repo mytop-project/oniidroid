@@ -154,11 +154,26 @@ class BrowserSurfaceActivity : Activity() {
                         refreshLoadingIndicator()
                     }
                     "error" -> {
+                        val downloadError = when (event.code) {
+                            "download_not_replayable", "download_body_unavailable" -> R.string.browser_download_body_unavailable
+                            "download_capability_required" -> R.string.browser_download_update_required
+                            "download_refused" -> R.string.browser_download_offer_rejected
+                            else -> null
+                        }
+                        if (downloadError != null) {
+                            if (!asked.browse) {
+                                downloadStatus.setText(downloadError)
+                                downloadStatus.visibility = View.VISIBLE
+                            }
+                            continue
+                        }
+
                         backNavigation?.complete(Unit)
                         pageLoading = false
                         refreshLoadingIndicator()
                         refreshBackButton()
-                        val reason = event.message?.takeIf { it.isNotBlank() }
+                        // The provider's diagnostic can include the full private page URL.
+                        val reason = event.message?.takeIf { asked.browse && it.isNotBlank() }
                         pageError.text = if (reason == null) {
                             getString(R.string.browser_page_load_failed)
                         } else {

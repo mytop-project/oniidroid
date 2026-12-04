@@ -59,6 +59,15 @@ android {
             // lsfg-layer.pin (build-scripts/fetch-lsfg-layer.sh).
             jniLibs.srcDir("lsfg/jniLibs")
             assets.srcDir("components/assets")
+            // What makes a Wine or Proton build usable here (its installed name, the ELF facts, the refusal texts) and
+            // which Wine options apply to which build on which CPU: mytop-project/mytop-runners :wine, pinned as
+            // vendor/mytop-runners (docs/SPEC.md 5a, mytop-project/tracker#960 step 1.10).
+            kotlin.srcDir("../vendor/mytop-runners/wine/src/main/kotlin")
+        }
+        // The library's own tests run here too, against the code as droidtop compiles it, so a change to the pin is
+        // checked by the cases that held before the move.
+        getByName("test") {
+            kotlin.srcDir("../vendor/mytop-runners/wine/src/test/kotlin")
         }
     }
 

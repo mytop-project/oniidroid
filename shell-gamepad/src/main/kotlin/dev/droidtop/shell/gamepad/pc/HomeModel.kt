@@ -2,7 +2,7 @@ package dev.droidtop.shell.gamepad.pc
 
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.shell.gamepad.query.addedEpochMs
 
 /*

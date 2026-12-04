@@ -100,6 +100,8 @@ fun LauncherGamesScreen(
     onOpenDownloads: () -> Unit = {},
     /** A game whose page opens at once (a widget's tap on a store game that is not installed: Install is there). */
     openPageId: String? = null,
+    /** False when the host's recovery notice should retain startup focus. */
+    requestInitialFocus: Boolean = true,
 ) {
     val shellWindow = currentShellWindow()
     CompositionLocalProvider(LocalShellWindow provides shellWindow) {
@@ -143,6 +145,7 @@ fun LauncherGamesScreen(
                     library = library,
                     onOpenDownloads = onOpenDownloads,
                     openPageId = openPageId,
+                    requestInitialFocus = requestInitialFocus,
                 )
             }
         }
@@ -158,6 +161,7 @@ private fun GamesGrid(
     library: dev.droidtop.library.Library?,
     onOpenDownloads: () -> Unit,
     openPageId: String?,
+    requestInitialFocus: Boolean,
 ) {
     val window = LocalShellWindow.current
     val pad = rememberGridPad()
@@ -255,7 +259,9 @@ private fun GamesGrid(
                             modifier = Modifier.focusRequester(emptyAction),
                             onClick = { query = query.cleared },
                         )
-                        LaunchedEffect(Unit) { requestFocusWhenAttached(emptyAction, "Launcher games filtered empty") }
+                        LaunchedEffect(requestInitialFocus) {
+                            if (requestInitialFocus) requestFocusWhenAttached(emptyAction, "Launcher games filtered empty")
+                        }
                     }
                 }
                 games.isEmpty() -> {
@@ -273,13 +279,17 @@ private fun GamesGrid(
                                 modifier = Modifier.focusRequester(emptyAction),
                                 onClick = onOpenFolders,
                             )
-                            LaunchedEffect(Unit) { requestFocusWhenAttached(emptyAction, "Launcher games empty") }
+                            LaunchedEffect(requestInitialFocus) {
+                                if (requestInitialFocus) requestFocusWhenAttached(emptyAction, "Launcher games empty")
+                            }
                         }
                         GetGamesChip()
                     }
                 }
                 else -> {
-                    LaunchedEffect(Unit) { requestFocusWhenAttached(pad.requester(0), "Launcher games") }
+                    LaunchedEffect(requestInitialFocus) {
+                        if (requestInitialFocus) requestFocusWhenAttached(pad.requester(0), "Launcher games")
+                    }
                     LazyVerticalGrid(
                         state = pad.state,
                         columns = GridCells.Adaptive(minSize = window.gridItemMinWidth),

@@ -1,6 +1,7 @@
 package dev.droidtop.runtime.util
 
 import dev.droidtop.runtime.SafeDelete
+import dev.droidtop.shared.archives.ArchivePathGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.libarchive.Archive
@@ -49,8 +50,6 @@ object ArchiveExtractor {
     // (GameNative's ModImportSafetyLimits).
     private const val MAX_ENTRIES = 50_000
     private const val MAX_EXPANDED_BYTES = 20L * 1024L * 1024L * 1024L
-    private const val MAX_RELATIVE_PATH_LENGTH = 1_024
-    private const val MAX_PATH_SEGMENTS = 64 + 1 // Directory levels plus a file name.
     private const val ARCHIVE_READ_BLOCK_SIZE = 1024 * 1024
     private val supportedArchiveExtensions = setOf("zip", "7z", "rar", "exe")
 
@@ -415,48 +414,11 @@ object ArchiveExtractor {
         }
     }
 
-    private fun safeDestination(destination: File, rawName: String): File {
-        if (
-            rawName.length > MAX_RELATIVE_PATH_LENGTH ||
-            isUnsafeArchivePath(rawName)
-        ) {
-            throw IOException("Unsafe archive path: $rawName")
-        }
-        val normalized = normalizeArchivePath(rawName)
-        val segments = normalized.split('/')
-        if (
-            normalized.isBlank() ||
-            normalized.length > MAX_RELATIVE_PATH_LENGTH ||
-            segments.size > MAX_PATH_SEGMENTS ||
-            segments.any { it == ".." }
-        ) {
-            throw IOException("Unsafe archive path: $rawName")
-        }
-        val outFile = File(destination, normalized).canonicalFile
-        val destCanonical = destination.canonicalFile
-        if (!outFile.path.startsWith(destCanonical.path + File.separator) && outFile != destCanonical) {
-            throw IOException("Archive entry escapes extraction directory: $rawName")
-        }
-        return outFile
-    }
+    // The entry-name rules are the shared guard (mytop-archives, vendor/mytop-archives, mytop-project/tracker#960 step 1.7):
+    // these three stay as the names this file's callers already use.
+    private fun safeDestination(destination: File, rawName: String): File = ArchivePathGuard.resolve(destination, rawName)
 
-    internal fun isUnsafeArchivePath(path: String): Boolean {
-        val trimmed = path.trim()
-        return trimmed.startsWith("/") ||
-            trimmed.startsWith("\\") ||
-            Regex("^[A-Za-z]:.*").containsMatchIn(trimmed)
-    }
+    private fun normalizeArchivePath(path: String): String = ArchivePathGuard.normalize(path)
 
-    private fun normalizeArchivePath(path: String): String =
-        path.replace('\\', '/')
-            .split('/')
-            .filter { it.isNotBlank() && it != "." }
-            .joinToString("/")
-
-    private fun sanitizePreservedFileName(name: String?): String? =
-        name
-            ?.replace('\\', '/')
-            ?.substringAfterLast('/')
-            ?.takeIf { it.isNotBlank() && !isUnsafeArchivePath(it) }
-
+    private fun sanitizePreservedFileName(name: String?): String? = ArchivePathGuard.sanitizeFileName(name)
 }

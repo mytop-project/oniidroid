@@ -192,6 +192,8 @@ public class InputLanguageSelection extends PreferenceActivity {
         }
 
         PreferenceGroup parent = getPreferenceScreen();
+        Preference selectionStatus = findPreference("input_language_selection_status");
+        updateLanguageSelectionStatus(selectionStatus, languageSelections.size());
         for (int i = 0; i < mAvailableLanguages.size(); i++) {
             CheckBoxPreference pref = new CheckBoxPreference(this);
             Locale locale = mAvailableLanguages.get(i).locale;
@@ -203,6 +205,18 @@ public class InputLanguageSelection extends PreferenceActivity {
             String language = locale.getLanguage();
             boolean checked = languageSelections.contains(fivecode);
             pref.setChecked(checked);
+            pref.setOnPreferenceChangeListener((preference, value) -> {
+                boolean willBeChecked = Boolean.TRUE.equals(value);
+                if (willBeChecked != pref.isChecked()) {
+                    if (willBeChecked) {
+                        languageSelections.add(fivecode);
+                    } else {
+                        languageSelections.remove(fivecode);
+                    }
+                    updateLanguageSelectionStatus(selectionStatus, languageSelections.size());
+                }
+                return true;
+            });
             boolean has4Row = arrayContains(KBD_4_ROW, fivecode) || arrayContains(KBD_4_ROW, language);
             boolean has5Row = arrayContains(KBD_5_ROW, fivecode) || arrayContains(KBD_5_ROW, language);
             List<String> summaries = new ArrayList<String>(3);
@@ -237,6 +251,18 @@ public class InputLanguageSelection extends PreferenceActivity {
     protected void onDestroy() {
         dictionaryChecks.shutdownNow();
         super.onDestroy();
+    }
+
+    private void updateLanguageSelectionStatus(Preference status, int selectedCount) {
+        if (selectedCount == 0) {
+            status.setTitle(R.string.input_languages_device_title);
+            status.setSummary(R.string.input_languages_device_summary);
+        } else {
+            status.setTitle(getResources().getQuantityString(
+                    R.plurals.input_languages_selected, selectedCount, selectedCount));
+            status.setSummary(selectedCount == 1
+                    ? R.string.input_languages_one_summary : R.string.language_selection_summary);
+        }
     }
 
     private boolean hasDictionary(Locale locale) {

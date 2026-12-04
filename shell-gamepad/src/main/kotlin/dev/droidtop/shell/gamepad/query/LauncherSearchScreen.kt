@@ -25,10 +25,6 @@ import dev.droidtop.shell.gamepad.pc.kindBadgeOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The row's second line; null reads "App". An app shortcut names its app ("Shortcut · Maps"). */
-    val detail: String? = null,
-)
-
 /**
  * The launcher's search: the drawer's search field and the app search of
  * Standard mode open this, and it is the shared [LibrarySearchDialog] (the

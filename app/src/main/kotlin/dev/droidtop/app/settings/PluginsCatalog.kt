@@ -891,11 +891,11 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
         null
     } else {
         val rows = permissionRows(record, grantSnapshot)
-        // Only the states some permission is in: "3 allowed, 0 ask first, 2 blocked" counted a zero and took two lines.
+        // The breakdown is available as row info. The value stays short in the portrait Quick Menu (tracker#954).
         val summary = listOf(GrantState.GRANTED to "allowed", GrantState.ASK to "ask first", GrantState.DENIED to "blocked")
             .mapNotNull { (state, word) -> rows.count { it.state == state }.takeIf { it > 0 }?.let { "$it $word" } }
             .joinToString(", ")
-            .ifEmpty { "None" }
+            .takeIf { it.isNotEmpty() }
         CatalogGroup(
             id = "plugin_${m.id}_permissions_group",
             title = "Permissions",
@@ -903,9 +903,9 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
                 NestedScreenItem(
                     id = "plugin_${m.id}_permissions",
                     title = "Permissions",
-                    subtitle = null,
+                    subtitle = summary,
                     inline = pluginPermissionsScreen(m.id),
-                    valueLabel = { summary },
+                    valueLabel = { if (rows.isEmpty()) "None" else "${rows.size} total" },
                 ),
                 // What droidtop had to change to draw its pages (docs/SPEC.md 7, "Developer menu", "Notices"), for the plugin's maker.
                 // A Developer menu row (docs/SPEC.md 7, "Developer menu").
@@ -1208,7 +1208,7 @@ internal suspend fun pluginStorageGroup(context: Context): CatalogGroup =
                 id = "plugin_storage_overview_${manifest.id}",
                 title = manifest.label,
                 inline = pluginStorageScreen(manifest.id),
-                valueLabel = { bytes?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure" },
+                valueLabel = { bytes?.let(dev.droidtop.lib.ui.format.ValueFormat::size) ?: "Couldn’t measure" },
             )
         }
         val retainedBytes = try {
@@ -1222,7 +1222,7 @@ internal suspend fun pluginStorageGroup(context: Context): CatalogGroup =
                 id = "plugin_storage_retained",
                 title = "Clear retained plugin data",
                 subtitle = "Saved files held for matching signed reinstalls",
-                value = dev.droidtop.library.format.ValueFormat.size(retainedBytes),
+                value = dev.droidtop.lib.ui.format.ValueFormat.size(retainedBytes),
                 confirmTitle = "Delete all retained plugin files? This removes saved files held for reinstall.",
                 run = { ctx, _ ->
                     withContext(Dispatchers.IO) { PluginStore.clearRetainedData(ctx) }
@@ -1266,12 +1266,12 @@ private fun pluginStorageScreen(pluginId: String) = CatalogScreen(
                         ActionItem(
                             id = "plugin_storage_data_$pluginId",
                             title = "Saved data",
-                            value = usage?.savedBytes?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure",
+                            value = usage?.savedBytes?.let(dev.droidtop.lib.ui.format.ValueFormat::size) ?: "Couldn’t measure",
                         ),
                         ActionItem(
                             id = "plugin_storage_cache_$pluginId",
                             title = "Cache",
-                            value = usage?.cacheBytes?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure",
+                            value = usage?.cacheBytes?.let(dev.droidtop.lib.ui.format.ValueFormat::size) ?: "Couldn’t measure",
                         ),
                         ActionItem(
                             id = "plugin_storage_limit_$pluginId",
@@ -1280,7 +1280,7 @@ private fun pluginStorageScreen(pluginId: String) = CatalogScreen(
                                 remaining == null -> "Saved data and cache share this limit"
                                 remaining <= 0 -> "Storage is full. Raise the limit or clear space to allow new files."
                                 remaining <= limitBytes / 10 ->
-                                    "${dev.droidtop.library.format.ValueFormat.size(remaining)} left. Raise the limit or clear space if needed."
+                                    "${dev.droidtop.lib.ui.format.ValueFormat.size(remaining)} left. Raise the limit or clear space if needed."
                                 else -> "Saved data and cache share this limit"
                             },
                             progress = usage?.let {
@@ -1288,8 +1288,8 @@ private fun pluginStorageScreen(pluginId: String) = CatalogScreen(
                             },
                             progressLook = usage?.let { dev.droidtop.library.settings.JobLook.LEVEL },
                             value = usage?.let {
-                                val used = dev.droidtop.library.format.ValueFormat.size(it.totalBytes)
-                                val limit = dev.droidtop.library.format.ValueFormat.size(limitBytes)
+                                val used = dev.droidtop.lib.ui.format.ValueFormat.size(it.totalBytes)
+                                val limit = dev.droidtop.lib.ui.format.ValueFormat.size(limitBytes)
                                 "$used of $limit"
                             } ?: "Couldn’t measure",
                         ),
@@ -1298,7 +1298,7 @@ private fun pluginStorageScreen(pluginId: String) = CatalogScreen(
                             title = "Storage limit",
                             subtitle = "A lower limit blocks new writes when storage is full",
                             options = PluginStore.storageLimits.map { bytes ->
-                                ChoiceOption(bytes.toString(), dev.droidtop.library.format.ValueFormat.size(bytes))
+                                ChoiceOption(bytes.toString(), dev.droidtop.lib.ui.format.ValueFormat.size(bytes))
                             },
                             current = limitBytes.toString(),
                             onSelect = { ctx, value ->
@@ -1319,7 +1319,7 @@ private fun pluginStorageScreen(pluginId: String) = CatalogScreen(
                             id = "plugin_storage_staging_$pluginId",
                             title = "Staged downloads",
                             subtitle = "Temporary files waiting to move into plugin storage",
-                            value = staging?.let(dev.droidtop.library.format.ValueFormat::size) ?: "Couldn’t measure",
+                            value = staging?.let(dev.droidtop.lib.ui.format.ValueFormat::size) ?: "Couldn’t measure",
                         ),
                         clearPluginStorageItem(
                             pluginId, "cache",

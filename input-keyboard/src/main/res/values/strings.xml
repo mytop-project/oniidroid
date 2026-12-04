@@ -318,6 +318,13 @@
     <string name="language_selection_title">Input languages</string>
     <!-- Title summary for input language selection screen -->
     <string name="language_selection_summary">Slide finger on spacebar to change language</string>
+    <string name="input_languages_device_title">Using device language</string>
+    <string name="input_languages_device_summary">Choose a layout below to override the default.</string>
+    <plurals name="input_languages_selected">
+        <item quantity="one">%d layout selected</item>
+        <item quantity="other">%d layouts selected</item>
+    </plurals>
+    <string name="input_languages_one_summary">Choose more layouts to switch between them from the spacebar.</string>
     
     <!-- Add to dictionary hint -->
     <string name="hint_add_to_dictionary">\u2190 Touch again to save</string>

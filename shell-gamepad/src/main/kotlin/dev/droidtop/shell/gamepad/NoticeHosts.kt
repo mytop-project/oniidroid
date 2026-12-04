@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
-import dev.droidtop.library.settings.ConfirmAnswer
-import dev.droidtop.library.settings.NoticeDialogs
+import dev.droidtop.lib.plugins.ui.ConfirmAnswer
+import dev.droidtop.lib.plugins.ui.NoticeDialogs
 import dev.droidtop.library.settings.Notices
 import dev.droidtop.ui.shared.Motion
 import dev.droidtop.shell.gamepad.input.DeclareLayerHints

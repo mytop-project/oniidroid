@@ -20,6 +20,12 @@ class UpdateNowTest {
     }
 
     @Test
+    fun `large codes keep full width when deciding whether to install`() {
+        assertEquals(UpdateNow.Verdict.INSTALL, UpdateNow.verdict(Long.MAX_VALUE - 1, Long.MAX_VALUE))
+        assertEquals(UpdateNow.Verdict.ALREADY_CURRENT, UpdateNow.verdict(Long.MAX_VALUE, Long.MAX_VALUE))
+    }
+
+    @Test
     fun `the forced pass ignores every gate that stops the scheduled one`() {
         // Updates switched off entirely, checked seconds ago, and on a
         // metered connection with the unmetered-only option set: every

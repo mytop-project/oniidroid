@@ -77,6 +77,8 @@ internal fun CompanionIdleLayer(exempt: Boolean, input: Boolean, wakeRequest: Bo
     val recommended = remember { recommendedTimeout(context) }
     val keepOnPanels by CompanionKeepOn.collectAsState()
     val keepOn = exempt || keepOnPanels > 0
+    // Idle exemption also needs to reach Android's window timeout (tracker #526).
+    KeepScreenOn(exempt && state != CompanionIdle.State.OFF, panel = false)
     fun touched() {
         lastTouch = SystemClock.uptimeMillis()
         if (state != CompanionIdle.State.ON) state = CompanionIdle.State.ON

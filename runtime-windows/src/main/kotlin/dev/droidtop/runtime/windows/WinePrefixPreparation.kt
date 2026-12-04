@@ -19,6 +19,8 @@ import com.winlator.core.WineInfo
 import com.winlator.core.envvars.EnvVars
 import com.winlator.xenvironment.ImageFs
 import com.winlator.xserver.ScreenInfo
+import dev.droidtop.shared.runners.wine.WineIcu
+import dev.droidtop.shared.runners.wine.WineXAudioRegistry
 import java.io.File
 import timber.log.Timber
 

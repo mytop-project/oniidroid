@@ -875,7 +875,7 @@ private fun PcGameMenuSheet(
                         ActionRow(
                             if (updateSources.size > 1) "Check ${source.label} now" else "Check for an update now",
                             it.answer?.takeIf { a -> a.checkedAtEpochMs > 0 }
-                                ?.let { a -> "Last check attempt " + dev.droidtop.library.format.ValueFormat.ago(System.currentTimeMillis(), a.checkedAtEpochMs).replaceFirstChar { c -> c.lowercase() } }
+                                ?.let { a -> "Last check attempt " + dev.droidtop.lib.ui.format.ValueFormat.ago(System.currentTimeMillis(), a.checkedAtEpochMs).replaceFirstChar { c -> c.lowercase() } }
                                 ?: "Not checked yet",
                             onSelect = {
                                 scope.launch {
@@ -1405,7 +1405,7 @@ private fun LibraryEntry.identityLine(update: String?): String = if (missing) "b
     val size = pcInfo?.sizeBytes ?: 0L
     if (size > 0) {
         append(" · ")
-        append(dev.droidtop.library.format.ValueFormat.size(size))
+        append(dev.droidtop.lib.ui.format.ValueFormat.size(size))
         append(if (pcInfo?.installed == true) " installed" else " to download")
     } else if (pcInfo?.installed == false) {
         append(" · not installed")

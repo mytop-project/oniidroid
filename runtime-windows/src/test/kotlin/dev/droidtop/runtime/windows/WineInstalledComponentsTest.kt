@@ -1,5 +1,6 @@
 package dev.droidtop.runtime.windows
 
+import dev.droidtop.shared.runners.wine.WineOptionPlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
