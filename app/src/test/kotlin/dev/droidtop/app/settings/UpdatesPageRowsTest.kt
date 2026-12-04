@@ -1,5 +1,6 @@
 package dev.droidtop.app.settings
 
+import dev.droidtop.app.update.AppSelfUpdate
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.pluginhost.JobState
@@ -77,6 +78,28 @@ class UpdatesPageRowsTest {
         assertEquals("v1 · Not checked yet", UpdatesPage.selfUpdateStatusLine("1", false, null))
         assertEquals("v1 · No newer version found", UpdatesPage.selfUpdateStatusLine("1", true, null))
         assertEquals("v1 · The last check failed: Offline", UpdatesPage.selfUpdateStatusLine("1", true, "Offline"))
+    }
+
+    @Test
+    fun `the shared Downloads check outcome describes availability current version or failure`() {
+        assertEquals("OniiDroid 4669 is available", AppSelfUpdate.checkOutcome(availableVersion = "4669"))
+        assertEquals("OniiDroid is up to date", AppSelfUpdate.checkOutcome())
+        assertEquals("OniiDroid could not check: Offline", AppSelfUpdate.checkOutcome(failure = "Offline"))
+    }
+
+    @Test
+    fun `Updates hides only the availability line for the matching actionable offer`() {
+        val available = AppSelfUpdate.checkOutcome(availableVersion = "4669")
+        val current = AppSelfUpdate.checkOutcome()
+        val failed = AppSelfUpdate.checkOutcome(failure = "Offline")
+        val warning = "Could not refresh one plugin catalog"
+
+        assertNull(UpdatesPage.updatesCheckSummary(available, actionableVersion = "4669"))
+        assertEquals(warning, UpdatesPage.updatesCheckSummary("$available\n$warning", actionableVersion = "4669"))
+        assertEquals(available, UpdatesPage.updatesCheckSummary(available, actionableVersion = null))
+        assertEquals(available, UpdatesPage.updatesCheckSummary(available, actionableVersion = "4670"))
+        assertEquals(current, UpdatesPage.updatesCheckSummary(current, actionableVersion = "4669"))
+        assertEquals(failed, UpdatesPage.updatesCheckSummary(failed, actionableVersion = "4669"))
     }
 
     @Test

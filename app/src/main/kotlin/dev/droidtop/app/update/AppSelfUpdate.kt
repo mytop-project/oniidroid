@@ -249,22 +249,24 @@ object AppSelfUpdate {
      * Checks now and only records: no download, no install (the Updates page's Check now; Update on droidtop's row
      * installs). Blocking: call off the main thread. Returns the line to show.
      */
-    fun check(context: Context, announceVersion: Boolean = true): String {
+    fun check(context: Context): String {
         noteAttempt(context)
         return try {
             val info = fetch(context)
             recordSeen(context, info)
-            if (!announceVersion) {
-                ""
-            } else if (ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode)) {
-                "OniiDroid ${info.versionName} is available"
-            } else {
-                "OniiDroid is up to date"
-            }
+            checkOutcome(
+                info.versionName.takeIf { ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode) },
+            )
         } catch (error: Exception) {
             recordFailure(context, error)
-            "OniiDroid could not check: " + (error.message ?: error.javaClass.simpleName)
+            checkOutcome(failure = error.message ?: error.javaClass.simpleName)
         }
+    }
+
+    internal fun checkOutcome(availableVersion: String? = null, failure: String? = null): String = when {
+        failure != null -> "OniiDroid could not check: $failure"
+        availableVersion != null -> "OniiDroid $availableVersion is available"
+        else -> "OniiDroid is up to date"
     }
 
     /** Records that a check ran now; the manual check calls this so "last checked" stays truthful. */

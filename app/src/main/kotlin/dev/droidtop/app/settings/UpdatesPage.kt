@@ -222,6 +222,7 @@ object UpdatesPage {
         val own: CatalogItem? = null,
         val job: (Map<String, PluginJobsCenter.Entry>) -> PluginJobsCenter.Entry? = { null },
         val running: () -> Boolean = { false },
+        val selfUpdateVersion: String? = null,
     )
 
     /**
@@ -374,8 +375,14 @@ object UpdatesPage {
         val heldBack = heldBackRows(context, updates.map { it.id }.toSet())
         val upToDate = !checkRunning && !checkFailed && checked != null && failure == null && updates.isEmpty() &&
             unread.isEmpty() && readFailedAt.isEmpty() && heldBack.isEmpty()
-        val selfUpdateRow = updates.firstOrNull { it.kind == Kind.DROIDTOP }
-            ?.let { rowOf(it, jobs) } ?: droidtopStatusRow(context, failure)
+        val selfUpdate = updates.firstOrNull { it.kind == Kind.DROIDTOP }
+        val selfUpdateRow = selfUpdate?.let { rowOf(it, jobs) } ?: droidtopStatusRow(context, failure)
+        val checkInProgress = checkRunning
+        val displayedCheckLine = checkLine?.let { summary ->
+            if (checkInProgress) summary else updatesCheckSummary(
+                summary, selfUpdate?.selfUpdateVersion.takeIf { selfUpdateRow is AsyncActionItem },
+            )
+        }
         val counts = updates.groupingBy { it.kind }.eachCount()
         val withStatus = buildSet {
             addAll(checkingRows.keys)
@@ -390,9 +397,9 @@ object UpdatesPage {
                 items = buildList {
                     if (kind == null) {
                         add(selfUpdateRow)
-                        checkLine?.let { line ->
+                        displayedCheckLine?.let { line ->
                             add(
-                                if (checkRunning) {
+                                if (checkInProgress) {
                                     ActionItem(id = "updates_check_now", title = line, progress = -1f)
                                 } else {
                                     TextBlockItem(id = "updates_check_now", text = line)
@@ -506,6 +513,7 @@ object UpdatesPage {
                 job = { dev.droidtop.app.update.UpdateDownload.liveJob() },
                 // A pass droidtop started itself (an automatic update) is this row's too.
                 running = { UpdateNow.pass.value.running },
+                selfUpdateVersion = newer,
             ),
         )
     }
@@ -525,11 +533,24 @@ object UpdatesPage {
         run = { ctx, onStatus ->
             onStatus("Checking")
             // A network call: never on the main thread.
-            val said = withContext(Dispatchers.IO) { AppSelfUpdate.check(ctx, announceVersion = false) }
+            val result = withContext(Dispatchers.IO) {
+                val summary = AppSelfUpdate.check(ctx)
+                val offer = droidtop(ctx).firstOrNull()
+                val actionableVersion = offer?.let { update ->
+                    update.selfUpdateVersion.takeIf { rowOf(update, DownloadJobs.updateJobs()) is AsyncActionItem }
+                }
+                updatesCheckSummary(summary, actionableVersion).orEmpty()
+            }
             changes.value++
-            said
+            result
         },
     )
+
+    internal fun updatesCheckSummary(summary: String, actionableVersion: String?): String? {
+        if (actionableVersion == null) return summary
+        val duplicate = AppSelfUpdate.checkOutcome(availableVersion = actionableVersion)
+        return summary.lineSequence().filterNot { it == duplicate }.joinToString("\n").ifBlank { null }
+    }
 
     internal fun selfUpdateStatusLine(version: String, attempted: Boolean, failure: String?): String =
         "v$version · " + when {
