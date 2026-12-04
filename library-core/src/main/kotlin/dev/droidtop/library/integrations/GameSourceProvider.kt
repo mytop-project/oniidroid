@@ -1,6 +1,7 @@
 package dev.droidtop.library.integrations
 
 import android.content.Context
+import dev.droidtop.library.SourceKey
 import dev.droidtop.library.settings.CatalogScreen
 import java.io.File
 
@@ -42,6 +43,9 @@ import java.io.File
 interface GameSourceProvider {
     val id: String
     val label: String
+
+    /** An exact library source link for this record, if this provider shares that record namespace. */
+    fun recordKey(result: AcquireContentResult): SourceKey? = null
 
     /** Full text search, scoped to [platform] when given (a system id, or null/blank for "any"). */
     suspend fun search(context: Context, query: String, platform: String?): Result<List<AcquireContentResult>>
@@ -125,6 +129,19 @@ interface GameSourceProvider {
 class PluginGameSource(val source: AcquireContentSource.Plugin) : GameSourceProvider {
     override val id get() = source.id
     override val label get() = source.label
+
+    private val sharedRecordNamespace = source.record.manifest.v2.provides.let { points ->
+        val searchIds = points.filter { it.point == "library.sources" }.mapNotNull { it.id }.toSet()
+        val updateIds = points.filter { it.point == "library.updates" }.mapNotNull { it.id }.toSet()
+        searchIds.singleOrNull()?.takeIf { it.isNotBlank() && it in updateIds }
+    }
+
+    override fun recordKey(result: AcquireContentResult): SourceKey? {
+        val namespace = sharedRecordNamespace ?: return null
+        // A missing result id can be replaced by a display-only id by the source protocol.
+        val refId = runCatching { org.json.JSONObject(result.raw).optString("id") }.getOrNull()
+        return result.id.takeIf { it.isNotBlank() && it == refId }?.let { SourceKey(namespace, it) }
+    }
 
     override suspend fun search(context: Context, query: String, platform: String?): Result<List<AcquireContentResult>> =
         searchWithValues(context, query, platform, emptyMap(), null, platform.orEmpty(), limit = UnifiedSearch.MAX_ROWS_PER_SOURCE)

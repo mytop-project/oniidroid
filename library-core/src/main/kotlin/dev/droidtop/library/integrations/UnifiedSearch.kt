@@ -2,6 +2,10 @@ package dev.droidtop.library.integrations
 
 import android.content.Context
 import android.graphics.Bitmap
+import dev.droidtop.library.GameNaming
+import dev.droidtop.library.LibraryEntry
+import dev.droidtop.library.LibraryEntryKind
+import dev.droidtop.library.SourceKey
 import dev.droidtop.pluginhost.RuntimeNeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -33,14 +37,29 @@ enum class SearchRowKind { CALC, APP, GAME, SOURCE, WEB }
  * Local rows are matched by the caller over lists it already holds in memory
  * (no disk lookups while typing); [UnifiedSearch] only ranks them.
  */
-class LocalSearchRow(
+class LocalSearchRow private constructor(
     val key: String,
     val kind: SearchRowKind,
     val title: String,
-    val detail: String? = null,
-    val icon: Bitmap? = null,
+    val detail: String?,
+    val icon: Bitmap?,
     val open: () -> Unit,
-)
+    internal val game: LibraryEntry?,
+) {
+    constructor(
+        key: String,
+        kind: SearchRowKind,
+        title: String,
+        detail: String? = null,
+        icon: Bitmap? = null,
+        open: () -> Unit,
+    ) : this(key, kind, title, detail, icon, open, null)
+
+    companion object {
+        fun game(entry: LibraryEntry, detail: String?, open: () -> Unit): LocalSearchRow =
+            LocalSearchRow(entry.id, SearchRowKind.GAME, GameNaming.displayName(entry.title), detail, null, open, entry)
+    }
+}
 
 /** One row of the one result list, whatever it is and wherever it came from. */
 class SearchRow(
@@ -59,8 +78,8 @@ class SearchRow(
     val hit: SourceHit?,
     /**
      * The same game from elsewhere (owner, 2026-10-16: "Clicking on the game entry should give the game's page, or
-     * options if it's available from multiple sources"): the library's row and every source's row for one title are
-     * one row, and this holds every one of them as found, the front one first. Picking a row with others asks which.
+     * options if it's available from multiple sources"): this holds the original rows for verified places,
+     * best-ranked first. Picking a row with others asks which.
      */
     val others: List<SearchRow> = emptyList(),
 ) {
@@ -148,7 +167,7 @@ class UnifiedState(
     val featured: Boolean = false,
 ) {
     /** Every source hit in [rows]: what the next query carries over while its sources answer. */
-    val sourceHits: List<SourceHit> get() = rows.mapNotNull { it.hit }
+    val sourceHits: List<SourceHit> get() = rows.flatMap { row -> row.choices.mapNotNull { it.hit } }
 
     companion object {
         fun empty(query: String = "", off: List<GameSourceProvider> = emptyList()) =
@@ -431,44 +450,58 @@ object UnifiedSearch {
         }
         outcomes.forEach { outcome -> outcome.hits.take(MAX_ROWS_PER_SOURCE).forEachIndexed { i, hit -> sourceRow(hit, i) } }
         carried.groupBy { it.source.id }.values.forEach { group -> group.take(MAX_ROWS_PER_SOURCE).forEachIndexed { i, hit -> sourceRow(hit, i) } }
-        return merge(rows.sortedWith(compareBy<SearchRow>({ it.score }, { it.kind.ordinal }, { it.order })))
+        val games = local.mapNotNull { it.game }.associateBy { it.id }
+        return merge(rows.sortedWith(compareBy<SearchRow>({ it.score }, { it.kind.ordinal }, { it.order })), games)
     }
 
-    /**
-     * One row per game: a library game's row and the sources' rows whose titles fold to the same key
-     * (StoreIdentity.titleKey, the fold search matching and store matching use) are one row, the best-ranked in front
-     * and its detail naming every place it is from ("Game · F95zone · Nyaa"). Apps and the web row are never merged.
-     */
-    internal fun merge(ranked: List<SearchRow>): List<SearchRow> {
-        val groups = LinkedHashMap<String, MutableList<SearchRow>>()
-        val out = ArrayList<Any>()
-        ranked.forEach { row ->
-            val key = if (row.kind == SearchRowKind.GAME || row.kind == SearchRowKind.SOURCE) {
-                dev.droidtop.library.StoreIdentity.titleKey(row.title).takeIf { it.isNotEmpty() }
-            } else {
-                null
-            }
-            if (key == null) {
-                out.add(row)
-            } else {
-                val group = groups[key]
-                if (group == null) {
-                    val created = mutableListOf(row)
-                    groups[key] = created
-                    out.add(created)
-                } else {
-                    group += row
+    /** Put each explicitly linked provider choice on its library row, at the best member's rank. */
+    internal fun merge(ranked: List<SearchRow>, games: Map<String, LibraryEntry>): List<SearchRow> {
+        val linkedGames = mutableMapOf<SourceKey, MutableSet<String>>()
+        for (game in games.values) {
+            for (key in game.sourceKeys) linkedGames.getOrPut(key) { mutableSetOf() }.add(game.id)
+        }
+        if (linkedGames.isEmpty()) return ranked
+        val localRows = ranked.filter { it.kind == SearchRowKind.GAME && it.key in games }.associateBy { it.key }
+        val hitsByKey = ranked.mapNotNull { row ->
+            val hit = row.hit?.takeIf { row.kind == SearchRowKind.SOURCE } ?: return@mapNotNull null
+            hit.source.recordKey(hit.result)?.let { it to row }
+        }.groupBy({ it.first }, { it.second })
+        val anchors = mutableMapOf<SearchRow, SearchRow>()
+        for ((key, hits) in hitsByKey) {
+            // An ambiguous link or record namespace gives no evidence about which row to join.
+            val gameId = linkedGames[key]?.singleOrNull() ?: continue
+            val local = localRows[gameId] ?: continue
+            if (hits.map { it.hit!!.source.id }.distinct().size != 1) continue
+            val game = games.getValue(gameId)
+            val platform = platformKey(game.systemId)
+                ?: when (game.kind) {
+                    LibraryEntryKind.WINE_PROFILE -> "windows"
+                    LibraryEntryKind.NATIVE_ANDROID_APP -> "android"
+                    else -> null
                 }
+            for (row in hits) {
+                val offered = platformKey(row.hit!!.result.platform)
+                if (platform == null || offered == null || offered == platform) anchors[row] = local
             }
         }
-        return out.map { item ->
-            @Suppress("UNCHECKED_CAST")
-            val group = item as? MutableList<SearchRow> ?: return@map item as SearchRow
-            val front = group.first()
-            if (group.size == 1) return@map front
-            val places = group.map { placeOf(it) }.distinct().joinToString(" · ")
-            SearchRow(front.key, front.kind, front.title, places, front.icon, front.score, front.order, front.open, front.hit, group.toList())
+        if (anchors.isEmpty()) return ranked
+        // A missing local platform must never bridge two conflicting known platforms.
+        val conflicts = anchors.entries.groupBy({ it.value }, { platformKey(it.key.hit!!.result.platform) })
+            .filterValues { it.filterNotNull().distinct().size > 1 }.keys
+        val groups = ranked.groupBy { row -> anchors[row]?.takeUnless { it in conflicts } ?: row }
+        return groups.map { (anchor, choices) ->
+            if (choices.size == 1) return@map anchor
+            val front = choices.first()
+            val places = choices.map(::placeOf).distinct().joinToString(" · ")
+            SearchRow(anchor.key, anchor.kind, front.title, places, front.icon, front.score, front.order,
+                anchor.open, front.hit, choices)
         }
+    }
+
+    private fun platformKey(platform: String?): String? = when (val key = platform?.trim()?.lowercase()) {
+        null, "" -> null
+        "pc", "win" -> "windows"
+        else -> key
     }
 
     /** Where a row is from, for a merged row's detail and the choice list: the source's name, else the row's own detail. */

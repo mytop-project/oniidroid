@@ -926,10 +926,8 @@ internal fun GamepadShellBody(
                 localKey = systemGames,
                 local = { text ->
                     systemGames.filter { dev.droidtop.shell.gamepad.query.matchesSearchText(it, text) }.take(20).map { game ->
-                        dev.droidtop.library.integrations.LocalSearchRow(
-                            game.id,
-                            dev.droidtop.library.integrations.SearchRowKind.GAME,
-                            dev.droidtop.library.GameNaming.displayName(game.title),
+                        dev.droidtop.library.integrations.LocalSearchRow.game(
+                            game,
                             listOf(systemName, if (game.needsInstall()) "Not installed" else "Installed").joinToString(" · "),
                         ) {
                             overlays.systemSearch = null

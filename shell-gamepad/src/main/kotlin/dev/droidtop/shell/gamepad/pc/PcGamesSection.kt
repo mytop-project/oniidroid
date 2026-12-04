@@ -109,7 +109,6 @@ import dev.droidtop.shell.gamepad.query.LibraryQueryScope
 import dev.droidtop.shell.gamepad.query.LibrarySearchDialog
 import dev.droidtop.shell.gamepad.query.matchesSearchText
 import dev.droidtop.shell.gamepad.query.searchablePool
-import dev.droidtop.library.GameNaming
 import dev.droidtop.library.integrations.LocalSearchRow
 import dev.droidtop.library.integrations.SearchRowKind
 import dev.droidtop.shell.gamepad.query.LibrarySortKey
@@ -1496,7 +1495,7 @@ internal fun PcGamesSection(
                             onOpenSection(GamingSection.GAMES)
                         }
                     } + homePool.filter { matchesSearchText(it, q) }.take(SEARCH_GAME_ROWS).map { game ->
-                        LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), searchLine(game)) {
+                        LocalSearchRow.game(game, searchLine(game)) {
                             state.searchOpen = false
                             openPage(game)
                         }
@@ -1522,7 +1521,7 @@ internal fun PcGamesSection(
             localKey = all to consoleNames,
             local = { text ->
                 all.filter { matchesSearchText(it, text) }.take(SEARCH_GAME_ROWS).map { game ->
-                    LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), searchLine(game)) { openPage(game) }
+                    LocalSearchRow.game(game, searchLine(game)) { openPage(game) }
                 }
             },
             sourceFilter = { result ->

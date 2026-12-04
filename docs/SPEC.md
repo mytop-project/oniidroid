@@ -29801,10 +29801,11 @@ match" for games Gaming listed (console, 2026-10-17).
     (the owner, 2026-10-16, asked whether Mobile should get a page for them: "we can create a mini-popup"): a small
     card over the search with Play and the game's few key actions and facts, not a full page. Until it is built,
     Mobile starts such a game as before.
-  - **One game is one row.** The library's row and every source's row whose titles fold to one key
-    (`StoreIdentity.titleKey`, the fold matching uses: case, accents, "&" as "and", a leading "The" and edition labels)
-    are one row (`UnifiedSearch.merge`), the best-ranked in front, its detail naming every place ("Steam · Installed ·
-    F95zone"), its value "N places". Apps and the web row never merge.
+  - **One verified game is one row** (mytop-project/tracker#988). The review brief says
+    “do not merge uncertain matches by normalized title alone.” Search groups a library game with the exact
+    source records linked to it in the library. Choices with conflicting known platforms stay separate. An
+    ambiguous link, a source without a verified link, and utility rows keep their own results. The group
+    occupies its best match's position and keeps the library row's selection key as providers answer.
   - **Picking a merged row asks where from**: a short list under "<title>: where from", one row per place with its
     state (a library game says Installed or Not installed), the source's own columns (version, size) and Get where it
     can be fetched from there; picking one opens that one's page or gets it. B or Back returns to the results.

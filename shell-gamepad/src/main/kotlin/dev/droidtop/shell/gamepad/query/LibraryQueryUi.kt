@@ -619,6 +619,13 @@ internal fun LibrarySearchDialog(
         }.value
     }
 
+    fun resultKey(row: SearchRow) = "row:${row.kind}:${row.key}"
+
+    fun closeChooser() {
+        focusKey = choosing
+        choosing = null
+    }
+
     // Typing puts the cursor back in the field.
     LaunchedEffect(text) {
         focusKey = null
@@ -768,7 +775,7 @@ internal fun LibrarySearchDialog(
         // One result as one line. A source's row says what pressing it does: Get when it can be fetched from here, else
         // it opens; a game from several places asks where from.
         fun rowLine(row: SearchRow): SearchLine = SearchLine.Entry(
-            "row:${row.kind}:${row.key}",
+            resultKey(row),
             row.title,
             // One game from several sources names them all (mytop-project/tracker#825: "from F95zone · LewdCorner").
             subtitle = sourcesLine(row.choices.map { UnifiedSearch.placeOf(it) }) ?: row.detail,
@@ -779,9 +786,9 @@ internal fun LibrarySearchDialog(
             },
             icon = row.icon,
         ) {
-            if (row.others.isNotEmpty()) choosing = row.key else pick(row)
+            if (row.others.isNotEmpty()) choosing = resultKey(row) else pick(row)
         }
-        val choosingRow = choosing?.let { picked -> state.rows.firstOrNull { it.key == picked } }
+        val choosingRow = choosing?.let { picked -> state.rows.firstOrNull { resultKey(it) == picked } }
         if (choosingRow != null) {
             // The same game from several places: where from, then that one's page (owner, 2026-10-16). B goes back.
             add(SearchLine.Header("${choosingRow.title}: where from"))
@@ -1006,7 +1013,7 @@ internal fun LibrarySearchDialog(
 
     if (activeCatalog == null) ShellDialog(
         // Back from the places of one game returns to the results, as B does.
-        onDismissRequest = { if (choosing != null) choosing = null else onDismiss() },
+        onDismissRequest = { if (choosing != null) closeChooser() else onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         GatePadInThisDialog()
@@ -1039,7 +1046,7 @@ internal fun LibrarySearchDialog(
                             // 2026-11-15, mytop-project/tracker#938: "dismiss it from the gamepad without closing the search
                             // results"). Otherwise B closes.
                             when {
-                                choosing != null -> choosing = null
+                                choosing != null -> closeChooser()
                                 keyboardUp -> {
                                     keyboard?.hide()
                                     typing = false

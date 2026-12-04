@@ -1,5 +1,8 @@
 package dev.droidtop.library.integrations
 
+import dev.droidtop.library.LibraryEntry
+import dev.droidtop.library.LibraryEntryKind
+import dev.droidtop.library.SourceKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,9 +30,12 @@ class UnifiedSearchTest {
         delayMs: Long = 0,
         throws: Boolean = false,
         results: List<AcquireContentResult> = emptyList(),
+        recordNamespace: String? = null,
     ): GameSourceProvider = object : GameSourceProvider {
         override val id = id
         override val label = id.uppercase()
+        override fun recordKey(result: AcquireContentResult): SourceKey? =
+            recordNamespace?.let { namespace -> result.id.takeIf { it.isNotBlank() }?.let { SourceKey(namespace, it) } }
         override fun detailScreen(result: AcquireContentResult, systemId: String?, systemName: String?, destination: java.io.File?) =
             dev.droidtop.library.settings.CatalogScreen("fake_detail", result.title, groups = { emptyList() })
         override suspend fun search(context: android.content.Context, query: String, platform: String?): Result<List<AcquireContentResult>> {
@@ -236,50 +242,100 @@ class UnifiedSearchTest {
     }
 
     @Test
-    fun `the same game from the library and a source is one row that offers both`() {
-        // Owner, 2026-10-16: "Clicking on the game entry should give the game's page, or options if it's available
-        // from multiple sources".
-        val rows = UnifiedSearch.rank(
-            "love",
-            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Love and Sex: Second Base", "Game") {}),
-            listOf(SourceOutcome(source("f95"), listOf(result("1", "Love & Sex: Second Base")))),
-            emptyList(),
-            listOf(source("f95")),
+    fun `same title yields three independent results and only linked PC choices group`() {
+        val first = source("first", recordNamespace = "first")
+        val second = source("second", recordNamespace = "second")
+        val other = source("other")
+        val pc = LibraryEntry("pc-game", "Echo Harbor", LibraryEntryKind.WINE_PROFILE,
+            sourceKeys = setOf(SourceKey("first", "10"), SourceKey("second", "20")))
+        val retro = LibraryEntry("retro-game", pc.title, LibraryEntryKind.CONSOLE_ROM, systemId = "snes")
+        val local = listOf(LocalSearchRow.game(pc, "Installed") {}, LocalSearchRow.game(retro, "SNES") {})
+        val outcomes = listOf(
+            SourceOutcome(first, listOf(result("10", pc.title).copy(platform = "windows"))),
+            SourceOutcome(second, listOf(result("20", pc.title).copy(platform = "PC"))),
+            SourceOutcome(other, listOf(result("30", pc.title).copy(platform = "windows"))),
         )
-        assertEquals(1, rows.size)
-        assertEquals("lib", rows.single().key)
-        assertEquals(2, rows.single().choices.size)
-        assertEquals("Game · F95", rows.single().detail)
+        val sources = listOf(first, second, other)
+        val before = UnifiedSearch.rank(pc.title, local, emptyList(), emptyList(), sources)
+        val partial = UnifiedSearch.rank(pc.title, local, outcomes.take(1), emptyList(), sources)
+        val rows = UnifiedSearch.rank(pc.title, local, outcomes, emptyList(), sources)
+        assertEquals(listOf("pc-game", "retro-game", "other/30"), rows.map { it.key })
+        assertEquals(listOf("pc-game", "first/10", "second/20"), rows.first().choices.map { it.key })
+        assertEquals("Installed · FIRST · SECOND", rows.first().detail)
+        assertFalse(rows.first().isNew)
+        assertTrue(rows.last().isNew)
+        assertTrue(rows.drop(1).all { it.choices.size == 1 })
+        assertEquals(before.first().key, partial.first().key)
+        assertEquals(before.first().key, rows.first().key)
+        assertEquals(before.first().kind, rows.first().kind)
+        val state = UnifiedState(pc.title, rows, emptyList(), emptyList(), settled = true)
+        assertEquals(listOf("10", "20", "30"), state.sourceHits.map { it.result.id })
     }
 
     @Test
-    fun `a game found only on a source is new, one the library has too is not`() {
-        // Owner, 2026-10-23: "Get new games should be presented under the search results" (mytop-project/tracker#612).
-        val rows = UnifiedSearch.rank(
-            "love",
-            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Love and Sex: Second Base", "Game") {}),
-            listOf(SourceOutcome(source("f95"), listOf(result("1", "Love & Sex: Second Base"), result("2", "Lovely Day")))),
-            emptyList(),
-            listOf(source("f95")),
-        )
-        assertFalse(rows.single { it.key == "lib" }.isNew)
-        assertTrue(rows.single { it.title == "Lovely Day" }.isNew)
+    fun `a better ranked source moves the group without changing its selection identity`() {
+        val provider = source("first", recordNamespace = "first")
+        val game = LibraryEntry("local", "Echo Harbor Deluxe", LibraryEntryKind.WINE_PROFILE,
+            sourceKeys = setOf(SourceKey("first", "10")))
+        val local = listOf(local(SearchRowKind.APP, "Echo"), local(SearchRowKind.APP, "Echo Other"),
+            LocalSearchRow.game(game, "Installed") {})
+        val before = UnifiedSearch.rank("Echo", local, emptyList(), emptyList(), listOf(provider))
+        val outcomes = listOf(SourceOutcome(provider, listOf(result("10", "Echo"))))
+        val after = UnifiedSearch.rank("Echo", local, outcomes, emptyList(), listOf(provider))
+        assertEquals(listOf("Echo", "Echo Other", "local"), before.map { it.key })
+        // The exact app match still wins its kind tie. The source supplies the group's better score.
+        assertEquals(listOf("Echo", "local", "Echo Other"), after.map { it.key })
+        assertEquals(SearchRank.EXACT, after[1].score)
+        assertEquals(before.last().kind, after[1].kind)
+        assertEquals(listOf("first/10", "local"), after[1].choices.map { it.key })
     }
 
     @Test
-    fun `different games and apps are never merged`() {
+    fun `an explicit record link cannot hide a different known platform`() {
+        val provider = source("first", recordNamespace = "first")
+        val game = LibraryEntry("pc-game", "Echo Harbor", LibraryEntryKind.WINE_PROFILE,
+            sourceKeys = setOf(SourceKey("first", "10")))
+        val rows = UnifiedSearch.rank(game.title, listOf(LocalSearchRow.game(game, "Installed") {}),
+            listOf(SourceOutcome(provider, listOf(result("10", game.title).copy(platform = "snes")))),
+            emptyList(), listOf(provider))
+        assertEquals(listOf("pc-game", "first/10"), rows.map { it.key })
+        assertTrue(rows.all { it.choices.size == 1 })
+    }
+
+    @Test
+    fun `a source link claimed by two library rows leaves all choices separate`() {
+        val provider = source("first", recordNamespace = "first")
+        val game = LibraryEntry("pc-one", "Echo Harbor", LibraryEntryKind.WINE_PROFILE,
+            sourceKeys = setOf(SourceKey("first", "10")))
+        val local = listOf(
+            LocalSearchRow.game(game, "Installed") {},
+            LocalSearchRow.game(game.copy(id = "pc-two"), "Installed") {},
+        )
+        val rows = UnifiedSearch.rank(game.title, local,
+            listOf(SourceOutcome(provider, listOf(result("10", game.title)))), emptyList(), listOf(provider))
+        assertEquals(listOf("pc-one", "pc-two", "first/10"), rows.map { it.key })
+        assertTrue(rows.all { it.choices.size == 1 })
+    }
+
+    @Test
+    fun `missing identity and utility rows keep their own results even with an identical title`() {
+        val title = "Echo Harbor"
+        val provider = source("first", recordNamespace = "first")
         val rows = UnifiedSearch.rank(
-            "zelda",
+            title,
             listOf(
-                LocalSearchRow("app", SearchRowKind.APP, "Zelda", "App") {},
-                LocalSearchRow("game", SearchRowKind.GAME, "Zelda", "Game") {},
+                LocalSearchRow("app", SearchRowKind.APP, title) {},
+                LocalSearchRow("game", SearchRowKind.GAME, title) {},
+                LocalSearchRow("system:echo", SearchRowKind.GAME, title) {},
+                LocalSearchRow("calc", SearchRowKind.CALC, title) {},
+                LocalSearchRow("web", SearchRowKind.WEB, title) {},
             ),
-            listOf(SourceOutcome(source("s"), listOf(result("2", "Zelda II")))),
+            listOf(SourceOutcome(provider, listOf(result("10", title), result("20", title)))),
             emptyList(),
-            listOf(source("s")),
+            listOf(provider),
         )
-        assertEquals(3, rows.size)
-        assertTrue(rows.all { it.others.isEmpty() })
+        assertEquals(listOf("calc", "app", "game", "system:echo", "first/10", "first/20", "web"), rows.map { it.key })
+        assertTrue(rows.all { it.choices.size == 1 })
     }
 
     @Test
@@ -298,7 +354,7 @@ class UnifiedSearchTest {
     }
 
     @Test
-    fun `with no query, what the sources feature takes turns and one game from two sources is one card`() = runBlocking {
+    fun `with no query, featured sources take turns and unverified same-title results stay separate`() = runBlocking {
         val a = source("a")
         val b = source("b")
         val features = mapOf(
@@ -313,8 +369,8 @@ class UnifiedSearchTest {
         ).toList().last()
         assertTrue(last.featured)
         assertTrue(last.settled)
-        assertEquals(listOf("Alpha", "Beta", "Shared Game"), last.rows.map { it.title })
-        assertEquals(listOf("a2", "b2"), last.rows[2].choices.map { it.hit!!.result.id })
+        assertEquals(listOf("Alpha", "Beta", "Shared Game", "Shared Game"), last.rows.map { it.title })
+        assertEquals(listOf("a/a1", "b/b1", "a/a2", "b/b2"), last.rows.map { it.key })
     }
 
     @Test

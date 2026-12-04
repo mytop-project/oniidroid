@@ -10,7 +10,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import dev.droidtop.library.GameNaming
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.needsInstall
 import dev.droidtop.library.consoles.ConsoleSystemsRepository
@@ -116,7 +115,7 @@ fun LauncherSearchScreen(
                         else -> INSTALLED
                     }
                     val detail = listOfNotNull(kindBadgeOf(game, systemNames)?.text, here).joinToString(" · ")
-                    LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), detail) { onOpen(game) }
+                    LocalSearchRow.game(game, detail) { onOpen(game) }
                 }
                 // The web is one row, after everything else: the query is its detail, not its title, so the title never
                 // matches it and the row ranks last (SearchRank OTHER, then SearchRowKind.WEB). Picking it searches and

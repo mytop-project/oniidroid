@@ -197,6 +197,9 @@ data class LibraryEntry(
     val sameAs: String? = null,
     /** The store ids a scrape learned for this game, as store keys ([GameLinks.storeIds]). A library fact, like [gameName]. */
     val storeIds: List<String> = emptyList(),
+    /** Source record identities already loaded with this entry's library facts. */
+    @kotlinx.serialization.Transient
+    val sourceKeys: Set<SourceKey> = emptySet(),
     /**
      * The newest version a source the user linked this game to last
      * reported, as it wrote it (docs/SPEC.md 7g, "Where an update comes
@@ -2461,12 +2464,13 @@ class Library(
         val latest = said?.latestKnown
         val sameAs = said?.sameAs
         val storeIds = said?.storeIds.orEmpty()
+        val sourceKeys = said?.sources.orEmpty().map { it.key }.toSet()
         return if (withFavourite.gameName == name && withFavourite.latestKnown == latest &&
-            withFavourite.sameAs == sameAs && withFavourite.storeIds == storeIds
+            withFavourite.sameAs == sameAs && withFavourite.storeIds == storeIds && withFavourite.sourceKeys == sourceKeys
         ) {
             withFavourite
         } else {
-            withFavourite.copy(gameName = name, latestKnown = latest, sameAs = sameAs, storeIds = storeIds)
+            withFavourite.copy(gameName = name, latestKnown = latest, sameAs = sameAs, storeIds = storeIds, sourceKeys = sourceKeys)
         }
     }
 
