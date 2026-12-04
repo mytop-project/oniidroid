@@ -1,5 +1,7 @@
 package dev.droidtop.shell.desktop
 
+import dev.droidtop.ui.shared.desktop.windowsFitBeside
+
 import android.view.KeyEvent
 import androidx.compose.ui.unit.dp
 import dev.droidtop.hostbridge.Toplevel

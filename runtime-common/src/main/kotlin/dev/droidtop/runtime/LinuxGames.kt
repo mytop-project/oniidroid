@@ -1,11 +1,15 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.net.AtomicWrite
 import dev.droidtop.shared.containers.ContainerArch
 import dev.droidtop.shared.containers.ContainerPlatform
 import dev.droidtop.shared.containers.Translator
 import dev.droidtop.shared.runners.TranslatedCommand
 import java.io.File
 import java.util.Properties
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 /**
@@ -23,6 +27,8 @@ import org.json.JSONObject
  * is bound into each of them at [ContainerLayout.APP_STORAGE_DIR].
  */
 object LinuxGames {
+    private val recordChanges = MutableStateFlow(0)
+    val recordsRevision: StateFlow<Int> = recordChanges.asStateFlow()
     /** The image a Linux games container is made from: glibc, the distro FEX's packages and rootfs are for. */
     val IMAGE = RootfsImage("docker.io/library/ubuntu:24.04")
 
@@ -119,12 +125,22 @@ object LinuxGames {
      * key, not by container id, so the choice can be made before the container exists (it is made on first run).
      */
     fun platform(filesDir: File, key: String, host: ContainerArch): ContainerPlatform =
-        records(filesDir).getProperty("platform.$key")?.let { ContainerPlatform.decode(it, host) } ?: ContainerPlatform.native(host)
+        platform(records(filesDir), key, host)
+
+    private fun platform(records: Properties, key: String, host: ContainerArch): ContainerPlatform =
+        records.getProperty("platform.$key")?.let { ContainerPlatform.decode(it, host) } ?: ContainerPlatform.native(host)
 
     /** Keeps [platform] for [key] through [ContainerPlatform.encode], with a translator that covers its architecture. */
-    fun recordPlatform(filesDir: File, key: String, platform: ContainerPlatform, host: ContainerArch) {
-        val translator = platform.translator.takeIf { it in translatorChoices(platform.arch, host) } ?: Translator.DEFAULT
-        update(filesDir) { it.setProperty("platform.$key", platform.copy(translator = translator).encode()) }
+    fun recordPlatform(filesDir: File, key: String, platform: ContainerPlatform, host: ContainerArch) =
+        updatePlatform(filesDir, key, host) { platform }
+
+    /** Updates one platform setting without overwriting a concurrent change to the other. */
+    fun updatePlatform(filesDir: File, key: String, host: ContainerArch, change: (ContainerPlatform) -> ContainerPlatform) {
+        update(filesDir) { records ->
+            val updated = change(platform(records, key, host))
+            val translator = updated.translator.takeIf { it in translatorChoices(updated.arch, host) } ?: Translator.DEFAULT
+            records.setProperty("platform.$key", updated.copy(translator = translator).encode())
+        }
     }
 
     /**
@@ -149,6 +165,12 @@ object LinuxGames {
     }
 
     fun recordContainer(filesDir: File, key: String, containerId: String) = update(filesDir) { it.setProperty("container.$key", containerId) }
+
+    /** Clears a missing container registration without overwriting concurrent setup. */
+    fun forgetMissingContainer(filesDir: File, key: String, expectedId: String) = update(filesDir) { props ->
+        val property = "container.$key"
+        if (props.getProperty(property) == expectedId) props.remove(property)
+    }
 
     fun recordLauncher(filesDir: File, containerId: String, launcher: String) = update(filesDir) {
         it.setProperty("fex.$containerId", launcher)
@@ -213,10 +235,12 @@ object LinuxGames {
      */
     const val XXH3_PARSE = "s/^.*= //; s/^XXH3_//; s/[[:space:]].*\$//; s/^0*//"
 
+    const val ROOTFS_CHECKSUM_MISMATCH = 65
+
     /**
      * Checks the downloaded image against FEX's published [hash] (its XXH3, which droidtop's download system does
      * not check), unpacks it into a folder of this run's own beside the rootfs, checks the loader is there, puts it in
-     * place and marks it ready, then removes the image. A run's own folder (`.unpacking.<pid>`), not a shared one: a
+     * place with its ready marker, then removes the image. A run's own folder (`.unpacking.<pid>`), not a shared one: a
      * second run used to clear the folder the first was still unpacking into, and the first then put the remains in
      * place as ready.
      */
@@ -227,15 +251,16 @@ object LinuxGames {
             set -eu
             # FEX's list gives the image's XXH3 (64-bit) as a number, leading zeros dropped.
             want="${hash.lowercase().trimStart('0')}"
-            got=${'$'}(xxhsum -H3 "$image" | sed -E '$XXH3_PARSE')
-            [ "${'$'}got" = "${'$'}want" ] || { echo "FEX's rootfs does not match its published checksum (${'$'}got)" >&2; exit 1; }
+            checksum=${'$'}(xxhsum -H3 "$image")
+            got=${'$'}(printf '%s\n' "${'$'}checksum" | sed -E '$XXH3_PARSE')
+            [ "${'$'}got" = "${'$'}want" ] || { echo "FEX's rootfs does not match its published checksum (${'$'}got)" >&2; exit ${ROOTFS_CHECKSUM_MISMATCH}; }
             tmp="$dest.unpacking.${'$'}${'$'}"
             trap 'rm -rf "${'$'}tmp"' EXIT
             unsquashfs -q -n -d "${'$'}tmp" "$image"
             [ -f "${'$'}tmp/$ROOTFS_LOADER" ] || { echo "FEX's rootfs unpacked without its x86-64 loader" >&2; exit 1; }
+            touch "${'$'}tmp/$READY"
             rm -rf "$dest"
-            mv "${'$'}tmp" "$dest"
-            touch "$dest/$READY"
+            mv -T "${'$'}tmp" "$dest"
             rm -f "$image"
         """.trimIndent()
     }
@@ -265,8 +290,7 @@ object LinuxGames {
         val props = records(filesDir)
         change(props)
         val file = File(filesDir, RECORDS)
-        val temp = File(filesDir, "$RECORDS.tmp")
-        temp.outputStream().use { props.store(it, "Linux games containers (docs/SPEC.md 3c)") }
-        check(temp.renameTo(file)) { "couldn't save ${file.name}" }
+        AtomicWrite.stream(file) { props.store(it, "Linux games containers (docs/SPEC.md 3c)") }
+        recordChanges.value++
     }
 }

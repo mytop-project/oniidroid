@@ -1211,7 +1211,7 @@ object GamingSettingsCatalog {
     /** The interface sounds' volume, 0 to [NAVIGATION_SOUNDS_MAX]; one who had turned the old switch off starts at 0. */
     fun navigationSoundsVolume(context: Context): Int {
         val prefs = CatalogPrefs.prefs(context)
-        return prefs.getInt(ID_NAVIGATION_SOUNDS, if (prefs.getBoolean(ID_NAVIGATION_SOUNDS_SWITCH, true)) NAVIGATION_SOUNDS_DEFAULT else 0)
+        return prefs.getInt(ID_NAVIGATION_SOUNDS, if (prefs.getBoolean(ID_NAVIGATION_SOUNDS_SWITCH, true)) DEFAULT_NAVIGATION_SOUND_PERCENT else 0)
     }
 
     const val NAVIGATION_SOUNDS_MAX = 100
@@ -1262,7 +1262,6 @@ object GamingSettingsCatalog {
     }
     // 40, not 70 (owner on the console, dev.2778: "the nav noises are VERY harsh"): the bundled samples peak at
     // about -1 dBFS, and SoundPool's linear gain at 0.4 brings them to about -9 dBFS under game audio.
-    private const val NAVIGATION_SOUNDS_DEFAULT = 40
 
     /**
      * What each screen is for (docs/SPEC.md 4c, ScreenRoles; mytop-project/tracker#776): one row per screen other than the one

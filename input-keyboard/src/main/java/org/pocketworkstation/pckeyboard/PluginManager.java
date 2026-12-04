@@ -269,7 +269,7 @@ public class PluginManager extends BroadcastReceiver {
         }
     }
 
-    static void getPluginDictionaries(Context context) {
+    static synchronized void getPluginDictionaries(Context context) {
         mPluginDicts.clear();
         PackageManager packageManager = context.getPackageManager();
         getSoftKeyboardDictionaries(packageManager);
@@ -278,8 +278,11 @@ public class PluginManager extends BroadcastReceiver {
 
     static BinaryDictionary getDictionary(Context context, String lang) {
         //Log.i(TAG, "Looking for plugin dictionary for lang=" + lang);
-        DictPluginSpec spec = mPluginDicts.get(lang);
-        if (spec == null) spec = mPluginDicts.get(lang.substring(0, 2));
+        DictPluginSpec spec;
+        synchronized (PluginManager.class) {
+            spec = mPluginDicts.get(lang);
+            if (spec == null && lang.length() > 2) spec = mPluginDicts.get(lang.substring(0, 2));
+        }
         if (spec == null) {
             //Log.i(TAG, "No plugin found.");
             return null;

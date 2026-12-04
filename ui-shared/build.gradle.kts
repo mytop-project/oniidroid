@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val gamingUi = project(":shell-gamepad").projectDir.canonicalFile
+
 // The Compose pieces every droidtop surface draws alike (docs/SPEC.md 7k,
 // "Notices"; mytop-project/tracker#485): the notice card and its palette. Gaming,
 // Desktop, the companion and Standard (whose forked Launcher3 settings are
@@ -17,10 +19,13 @@ android {
     }
 
     sourceSets.getByName("main") {
+        val mytopUi = gamingUi.parentFile
+        kotlin.srcDir(gamingUi.resolve("android-support/src/main/kotlin"))
         // Pinned shared source, like notices and trust in :runtime-common. JobLook is compiled by :runtime-common;
         // these two roots contain only the pure Compose components. Android adapters stay in this module.
-        kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell")
-        kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui")
+        kotlin.srcDir(mytopUi.resolve("components/src/commonMain/kotlin/dev/droidtop/shell"))
+        kotlin.srcDir(mytopUi.resolve("components/src/commonMain/kotlin/dev/droidtop/ui"))
+        kotlin.srcDir(mytopUi.resolve("components/src/commonMain/kotlin/dev/mytop/gaming"))
     }
 
     buildFeatures {
@@ -36,6 +41,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// Verify the same theme sources that the selected Gaming Mode module packages.
+val bundledGamingThemes = gamingUi.resolve("src/main/assets/themes")
+tasks.withType<Test>().configureEach {
+    inputs.dir(bundledGamingThemes).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("droidtop.gamingThemesDir", bundledGamingThemes.absolutePath)
 }
 
 dependencies {

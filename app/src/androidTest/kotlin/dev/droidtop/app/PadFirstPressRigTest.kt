@@ -5,11 +5,13 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.droidtop.library.OwnGameScreens
 import dev.droidtop.shell.standard.BackButtonMenu
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -49,6 +51,48 @@ class PadFirstPressRigTest {
     }
 
     @Test
+    fun systemTileSelectionMovesAndReturns() {
+        val shell = open(Intent().putExtra(OwnGameScreens.EXTRA_QUICK_MENU, true))
+        instrumentation.setInTouchMode(false)
+        instrumentation.waitForIdleSync()
+        val keyboard = InstrumentationRegistry.getArguments().getString("gamingLaunchInput") == "keyboard"
+        fun send(key: Int) {
+            if (keyboard) instrumentation.sendKeyDownUpSync(key) else press(shell, key)
+        }
+
+        // The System pane can list sliders ahead of its first tile.
+        var first = selectedSystemTile()
+        repeat(8) {
+            if (first == null) {
+                send(KeyEvent.KEYCODE_DPAD_DOWN)
+                first = selectedSystemTile()
+            }
+        }
+        val initial = checkNotNull(first) { "No Quick Menu System tile became selected." }
+        send(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val next = selectedSystemTile()
+        assertTrue("Right should select another System tile, saw $next", next != null && next != initial)
+        send(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue("Left should return to $initial", selectedSystemTile() == initial)
+    }
+
+    private fun selectedSystemTile(): String? {
+        fun label(node: AccessibilityNodeInfo): String? =
+            node.text?.toString()?.takeIf(String::isNotBlank)
+                ?: (0 until node.childCount).firstNotNullOfOrNull { node.getChild(it)?.let(::label) }
+
+        fun selected(node: AccessibilityNodeInfo): String? {
+            if (node.isSelected && node.isClickable && node.className?.toString() == "android.widget.Button") {
+                label(node)?.let { return it }
+            }
+            return (0 until node.childCount).firstNotNullOfOrNull { node.getChild(it)?.let(::selected) }
+        }
+
+        instrumentation.waitForIdleSync()
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::selected)
+    }
+
+    @Test
     fun theFirstDpadPressIsHandledInTheStartAndL2Menus() {
         for (menuKey in listOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_L2)) {
             val shell = open(Intent().putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, "APPS"))
@@ -57,6 +101,72 @@ class PadFirstPressRigTest {
             assertTrue("the first D-pad press in the ${KeyEvent.keyCodeToString(menuKey)} menu was dropped", firstPress(shell, KeyEvent.KEYCODE_DPAD_DOWN))
             press(shell, KeyEvent.KEYCODE_BUTTON_B)
         }
+    }
+
+    /**
+     * Requires a visible, uniquely named title in Gaming Mode's Apps section.
+     * Pass the installed game's package as the instrumentation argument gamingLaunchPackage.
+     * gamingLaunchInput selects controller (default), keyboard or touch.
+     */
+    @Test
+    fun launchesTheRequestedInstalledGameFromGamingMode() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val targetPackage = arguments.getString("gamingLaunchPackage").orEmpty()
+        assumeTrue("Pass gamingLaunchPackage to run this device check", targetPackage.isNotBlank())
+        val input = arguments.getString("gamingLaunchInput") ?: "controller"
+        require(input in setOf("controller", "keyboard", "touch")) { "Unknown gamingLaunchInput: $input" }
+        require(targetPackage != app.packageName) { "Select an installed game outside Droidtop." }
+        val packages = app.packageManager
+        checkNotNull(packages.getLaunchIntentForPackage(targetPackage)) { "$targetPackage has no launch activity" }
+        val title = packages.getApplicationLabel(packages.getApplicationInfo(targetPackage, 0)).toString()
+        val shell = open(Intent().putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, "APPS"))
+        if (input != "touch") {
+            instrumentation.setInTouchMode(false)
+            instrumentation.waitForIdleSync()
+        }
+
+        val automation = instrumentation.uiAutomation
+        val tileDeadline = SystemClock.uptimeMillis() + 10_000
+        var tile: AccessibilityNodeInfo? = null
+        while (tile == null && SystemClock.uptimeMillis() < tileDeadline) {
+            val root = automation.rootInActiveWindow
+            if (root?.packageName?.toString() == app.packageName) {
+                val candidates = root.findAccessibilityNodeInfosByText(title).orEmpty()
+                    .filter { it.text?.toString() == title || it.contentDescription?.toString() == title }
+                    .mapNotNull { label ->
+                        generateSequence(label) { it.parent }.firstOrNull { it.isClickable && it.isVisibleToUser }
+                    }
+                    .distinct()
+                check(candidates.size <= 1) { "Expected one visible Gaming Mode tile for $title, found ${candidates.size}." }
+                tile = candidates.singleOrNull()
+            }
+            if (tile == null) SystemClock.sleep(200)
+        }
+        val launchTile = checkNotNull(tile) { "No visible Gaming Mode tile for $title appeared." }
+        if (input == "touch") {
+            assertTrue("Could not activate the $title tile", launchTile.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        } else {
+            if (!launchTile.isFocused) launchTile.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            instrumentation.waitForIdleSync()
+            val focused = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            check(focused == launchTile) { "The requested tile for $title did not take input focus." }
+            if (input == "controller") press(shell, KeyEvent.KEYCODE_BUTTON_A)
+            else instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        }
+
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        var foregroundSince: Long? = null
+        var foregroundPackage: String? = null
+        while (SystemClock.uptimeMillis() < deadline) {
+            foregroundPackage = automation.rootInActiveWindow?.packageName?.toString()
+            val now = SystemClock.uptimeMillis()
+            foregroundSince = if (foregroundPackage == targetPackage) foregroundSince ?: now else null
+            if (foregroundSince != null && now - foregroundSince >= 1_000) return
+            SystemClock.sleep(200)
+        }
+        throw AssertionError(
+            "$targetPackage did not stay in the foreground after $input activation of $title. Last active package: $foregroundPackage",
+        )
     }
 
     /** Gaming, opened as a person would reach it, then left in touch mode as a touch on the companion leaves it. */

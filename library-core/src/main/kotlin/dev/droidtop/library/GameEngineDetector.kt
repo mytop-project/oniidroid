@@ -13,16 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
 
-/** Which engine a game folder was built with — decoupled from how it gets launched (see [GameLaunchStrategy]/[GameLaunchStrategyResolver]): several launch paths can exist for the same engine. */
-enum class GameEngine {
-    RENPY, RPG_MAKER_MV, RPG_MAKER_MZ, RPG_MAKER_VX_ACE, RPG_MAKER_VX, RPG_MAKER_XP,
-    RPG_MAKER_2000_2003, KIRIKIRI,
-    AUGUST, BURIKO, CATSYSTEM2, CMVS, FLASH_AIR, GODOT, HTML, UNREAL, UNITY,
-    // Rows engines-database.json already carries that the library did not name: a game with no program (a LOVE folder or
-    // .love file, an AGS .ags data file) was not detected at all (docs/SPEC.md 7e2b).
-    LOVE2D, AGS,
-}
-
 /**
  * Signatures ported from the user's own Pythia project
  * (G:\Support\GameManagement\RenPyPatch\pythia\pythia\plugin_sources\engine\),
@@ -124,7 +114,7 @@ object GameEngineDetector {
         else -> false
     }
 
-    private val GODOT_EXECUTABLE_SUFFIXES = setOf("exe", "x86_64", "x86", "")
+    private val GODOT_EXECUTABLE_SUFFIXES = setOf("exe", "")
     private val GODOT_EMBEDDED_PCK_MAGIC = byteArrayOf('G'.code.toByte(), 'D'.code.toByte(), 'P'.code.toByte(), 'C'.code.toByte())
 
     /**
@@ -135,6 +125,11 @@ object GameEngineDetector {
      */
     private const val GODOT_MAX_TRAILER_READS = 4
 
+    private fun isGodotExecutableName(name: String): Boolean {
+        val suffix = name.substringAfterLast('.', "").lowercase()
+        return suffix in GODOT_EXECUTABLE_SUFFIXES || GameExecutableResolver.hasLinuxElfExtension(suffix)
+    }
+
     private fun isGodot(facts: FolderListing): Boolean {
         // A `.pck` counts only when it is Godot's pack: its first bytes are `GDPC`, as Enginehost checks
         // (GodotPack.kt), so a stray file with that extension is not a Godot game (mytop-project/tracker#873).
@@ -143,7 +138,7 @@ object GameEngineDetector {
             .take(GODOT_MAX_TRAILER_READS)
         if (packs.any { startsWithPackMagic(File(facts.folder, it)) }) return true
         return facts.entryNames().asSequence()
-            .filter { it.substringAfterLast('.', "").lowercase() in GODOT_EXECUTABLE_SUFFIXES && facts.isFile(it) }
+            .filter { isGodotExecutableName(it) && facts.isFile(it) }
             .take(GODOT_MAX_TRAILER_READS)
             .any { hasEmbeddedPckTrailer(File(facts.folder, it)) }
     }
@@ -158,7 +153,7 @@ object GameEngineDetector {
     internal fun looseGodotBuilds(folder: File): List<File> {
         val facts = FolderListing(folder)
         return facts.entryNames().asSequence()
-            .filter { it.substringAfterLast('.', "").lowercase() in GODOT_EXECUTABLE_SUFFIXES && facts.isFile(it) }
+            .filter { isGodotExecutableName(it) && facts.isFile(it) }
             .sorted()
             .take(GODOT_MAX_TRAILER_READS)
             .map { File(folder, it) }
@@ -1133,162 +1128,6 @@ internal class FolderMemo private constructor(
  * always (see [GameEngineDetector.scan]'s own doc comment).
  */
 data class DetectedGame(val displayFolder: File, val gameRoot: File, val engine: GameEngine)
-
-/**
- * Ways droidtop knows of to actually run a detected game — deliberately
- * plural per direction ("we don't really want to hardcode limited paths
- * ... as wide a list of variety as possible"): the same [GameEngine] can
- * be reachable through more than one of these depending on what's
- * actually on disk and what's actually installed, and droidtop should
- * offer all of them, not assume one.
- */
-enum class GameLaunchStrategy {
-    /**
-     * Hand off to `dev.enginehost` — see [EngineHost]. The real default
-     * for the engines it covers (the engines database's enginehost mappings).
-     */
-    ENGINEHOST,
-
-    /** Hand off to the third-party Kirikiroid2/krkr2 interpreter — see [Kirikiroid2]. Real, wired today, but generic-open-only (opens the app, not a specific game — see that class's own doc comment for why). */
-    KIRIKIROID2,
-
-    /** Run inside a Wine prefix (`:runtime-windows`'s `WineEngine`) — works for any engine's Windows/.exe export. Really launches, through the `PcGameRuntime` seam `:app` fills in (see `launchOnPcRuntime`) -- `library-core` reaches a live prefix without needing a Wine engine of its own. */
-    WINE_PREFIX,
-
-    /** Run as a native process inside a Linux container (`runtime-common`'s `NativeLinuxGameSession`) — only meaningful for an engine/export that actually has a Linux build. Really launches, through the same `PcGameRuntime` seam as [WINE_PREFIX]. */
-    LINUX_CONTAINER,
-}
-
-/** For a real per-entry picker UI — see [EngineGameProvider.availableStrategies]. */
-fun GameLaunchStrategy.displayName(): String = when (this) {
-    GameLaunchStrategy.ENGINEHOST -> "Enginehost"
-    GameLaunchStrategy.KIRIKIROID2 -> "Kirikiroid2"
-    GameLaunchStrategy.WINE_PREFIX -> "Wine"
-    GameLaunchStrategy.LINUX_CONTAINER -> "Linux container"
-}
-
-/**
- * Determines which [GameLaunchStrategy] options are actually plausible for
- * one detected game folder — real per-entry facts, not a fixed table keyed
- * only on [GameEngine]. Two games of the same engine can have different
- * available strategies (one shipped a Linux build, the other didn't).
- */
-object GameLaunchStrategyResolver {
-    /**
-     * [engineHostInstalled]/[engineHostEngineVersion] are plain facts the
-     * caller computes from a real `Context` before calling this
-     * ([EngineHost.isInstalled]/[resolveEngineVersion]) — deliberately,
-     * matching how [kirikiroid2Installed] already works: this resolver
-     * stays pure/Android-free so [GameLaunchStrategyResolverTest]'s plain
-     * JVM unit tests keep working with zero Robolectric/mocking setup, not
-     * a Context threaded in just for this one strategy.
-     */
-    fun resolve(
-        engine: GameEngine,
-        folder: File,
-        kirikiroid2Installed: Boolean = false,
-        engineHostInstalled: Boolean = false,
-        engineHostEngineVersion: String? = null,
-        // Whether enginehost's own UID can actually read the game folder
-        // -- see EngineHost.canReachGameFolder. Defaults true so the pure
-        // JVM tests, which model real readable game folders, stay
-        // unchanged.
-        engineHostCanReachFolder: Boolean = true,
-        // Database-declared priority (EnginesDatabase, docs/SPEC.md 7e2):
-        // AVAILABILITY stays [RunnerAvailability]'s own real checks -- the
-        // order only decides which available strategy wins. Null keeps the
-        // historical append order (and the pure-JVM unit tests untouched).
-        preferredOrder: List<GameLaunchStrategy>? = null,
-        // Whether the engines database declares an enginehost mapping
-        // for [engine]. Defaults true so the pure JVM tests, which model
-        // registry-covered engines, stay unchanged (same convention as
-        // engineHostCanReachFolder above).
-        enginehostSupported: Boolean = true,
-    ): List<GameLaunchStrategy> = RunnerAvailability.evaluate(
-        facts(
-            engine = engine,
-            folder = folder,
-            kirikiroid2Installed = kirikiroid2Installed,
-            engineHostInstalled = engineHostInstalled,
-            engineHostEngineVersionKnown = engineHostEngineVersion != null,
-            engineHostCanReachFolder = engineHostCanReachFolder,
-            preferredOrder = preferredOrder,
-            enginehostSupported = enginehostSupported,
-        ),
-    ).filter { it.state == RunnerState.READY }.map { it.strategy }
-
-    /**
-     * The folder half of [RunnerFacts] -- the one place a game folder is
-     * read for "does this offer Windows / Linux at all", shared by the
-     * launch path above and by the PC surface's availability rows, so the
-     * two can never disagree about the same folder.
-     *
-     * The device-side parameters are left at their [RunnerFacts] defaults
-     * unless a caller passes them; see that class for why "not measured"
-     * is an honest answer rather than a guess.
-     */
-    fun facts(
-        engine: GameEngine?,
-        folder: File,
-        kirikiroid2Installed: Boolean = false,
-        engineHostInstalled: Boolean = false,
-        engineHostEngineVersionKnown: Boolean = false,
-        engineHostCanReachFolder: Boolean = true,
-        enginehostSupported: Boolean = true,
-        enginehostBundleCovers: Boolean? = null,
-        enginehostCoreLabel: String? = null,
-        windowsEnvironmentReady: Boolean = true,
-        wineRendererWired: Boolean = true,
-        x86TranslationRegistered: Boolean = true,
-        preferredOrder: List<GameLaunchStrategy>? = null,
-    ): RunnerFacts = RunnerFacts(
-        engine = engine,
-        hasWindowsExecutable = hasWindowsExecutable(folder),
-        hasLinuxBuild = hasLinuxBuild(folder),
-        enginehostSupported = enginehostSupported,
-        enginehostInstalled = engineHostInstalled,
-        enginehostCanReachFolder = engineHostCanReachFolder,
-        // Only offered when there's an actual engineVersion to launch
-        // with -- a folder with no enginehost.json of its own and no
-        // per-folder override set isn't a real available option yet, see
-        // resolveEngineVersion's own doc comment.
-        enginehostEngineVersionKnown = engineHostEngineVersionKnown || File(folder, "enginehost.json").isFile,
-        enginehostBundleCovers = enginehostBundleCovers,
-        enginehostCoreLabel = enginehostCoreLabel,
-        kirikiroid2Installed = kirikiroid2Installed,
-        windowsEnvironmentReady = windowsEnvironmentReady,
-        wineRendererWired = wineRendererWired,
-        x86TranslationRegistered = x86TranslationRegistered,
-        preferredOrder = preferredOrder.orEmpty(),
-    )
-
-    // A single-file game ([GameEngineDetector.looseGodotBuilds]) is its own program.
-    private fun hasWindowsExecutable(folder: File): Boolean =
-        if (folder.isFile) folder.extension.lowercase() == "exe"
-        else folder.listFiles()?.any { it.isFile && it.extension.lowercase() == "exe" } == true
-
-    /**
-     * Real, checkable evidence that this folder contains a native Linux
-     * build -- never assumed present just because an engine generally
-     * supports Linux: the launcher [GameExecutableResolver.linuxExecutable]
-     * would run, a `.sh` (Ren'Py's own launcher) or a `.x86_64` / `.x86`
-     * ELF. The resolver is the one rule, so the runner row and the launch
-     * agree. A `lib/<prefix>linux-<arch>/` folder alone is not one: a
-     * Ren'Py game's Windows download ships `lib/py2-linux-x86_64/` holding
-     * only `libsteam_api.so`, and offering the Linux container for it
-     * ended at "no single obvious Linux launcher" (console, Projekt:
-     * Passion's `_win` copy, 2026-11-23). The bare extensionless
-     * executables the resolver falls back to are not counted here: on a
-     * FAT or exFAT card every file reads as executable.
-     */
-    private fun hasLinuxBuild(folder: File): Boolean {
-        if (folder.isFile) return folder.extension.lowercase() in LINUX_LAUNCHER_EXTENSIONS
-        val launcher = GameExecutableResolver.linuxExecutable(folder) ?: return false
-        return launcher.extension.lowercase() in LINUX_LAUNCHER_EXTENSIONS + "sh"
-    }
-
-    private val LINUX_LAUNCHER_EXTENSIONS = setOf("x86_64", "x86")
-}
 
 /** The [LibraryEntryKind] an engine's games appear under. Internal rather than private: the PC/engine scraper resolves an entry's engine back out of its kind to name its `downloaded_media` folder. */
 internal fun GameEngine.toLibraryEntryKind(): LibraryEntryKind = when (this) {

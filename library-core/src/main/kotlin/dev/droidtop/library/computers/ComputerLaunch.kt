@@ -89,7 +89,7 @@ object ComputerLaunch {
             "agent_too_old" -> Outcome(false, "droidtop-agent on $computer is too old to start games. Update it on the computer.")
             "cannot_stream" -> Outcome(
                 false,
-                "$computer can't stream games yet: droidtop-agent streams from Windows only, and an older one not at all. Update it on the computer.",
+                "$computer can't start and stream games to this handheld. If it's running Windows, update Droidtop Agent there.",
             )
             "not_allowed" -> Outcome(
                 false,
@@ -139,7 +139,13 @@ object ComputerLaunch {
         .also { args -> viewer?.let { args.put("stream", JSONObject().put("via", STREAM_WINDOWCAST).put("viewer", it)) } }
 
     /** The row's title for streaming from [computer]. */
-    fun streamTitle(computer: Computer): String = "Stream from ${computer.name}"
+    fun streamTitle(computer: Computer, sources: List<Pair<Computer, String>>): String {
+        val sameName = sources.any { (other, _) ->
+            other.id != computer.id && other.nameForComparison == computer.nameForComparison
+        }
+        val identity = if (sameName) " · ${computer.shortIdentity}" else ""
+        return "Stream from ${computer.name}$identity"
+    }
 
     /** The library key of a game entry: a computer's entry (`computer:<id>:<key>`) carries the key after its computer. */
     fun keyOf(entryId: String, storeId: String?): String =
@@ -150,7 +156,15 @@ object ComputerLaunch {
      * to show. [entryId] is the library entry the stream runs as. Network and file work: never on the main thread.
      */
     fun stream(context: Context, computer: Computer, key: String, title: String, entryId: String?): String {
-        val viewer = viewerId(context) ?: return "This device's windowcast identity could not be opened, so nothing can be streamed."
+        if (resumeIntent(context).resolveActivity(context.packageManager) == null) {
+            return "This build of Droidtop couldn’t open the Windowcast stream screen."
+        }
+        val viewer = try {
+            viewerId(context)
+        } catch (error: Exception) {
+            Timber.w(error, "Could not open the local Windowcast identity")
+            null
+        } ?: return "Droidtop couldn’t open this device’s Windowcast identity. Check that local storage is available and try again."
         val (_, outcome) = start(context, listOf(computer), key, title, viewer) ?: return "${computer.name} could not be asked."
         if (!outcome.started) {
             Timber.w("Stream from %s (%s): %s", computer.name, key, outcome.line)
@@ -222,9 +236,13 @@ object ComputerLaunch {
      */
     fun windowcastAddress(computer: Computer, answered: String?): String? {
         answered?.takeIf { isHostPort(it) }?.let { return it }
-        val host = computer.addresses.firstNotNullOfOrNull { it.substringBeforeLast(':', "").takeIf { h -> h.isNotEmpty() } } ?: return null
-        val plain = if (host.startsWith("[") || !host.contains(':')) host else "[$host]"
-        return "$plain:$WINDOWCAST_DEFAULT_PORT".takeIf { isHostPort(it) }
+        return computer.addresses.firstNotNullOfOrNull { address ->
+            val agentPort = address.substringAfterLast(':', "").toIntOrNull()
+            if (agentPort == null || agentPort !in 1..65535) return@firstNotNullOfOrNull null
+            val host = address.substringBeforeLast(':', "")
+            val formatted = if (host.startsWith("[") || ':' !in host) host else "[$host]"
+            "$formatted:$WINDOWCAST_DEFAULT_PORT".takeIf(::isHostPort)
+        }
     }
 
     /** The extras of the stream screen's request for [computer] and the game's [window] title, or null when the computer has no address to name. */
@@ -254,14 +272,18 @@ object ComputerLaunch {
      */
     fun openWindowcast(context: Context, computer: Computer, answered: String?, title: String, started: String, entryId: String?): String {
         val open = streamIntent(context, computer, answered, title)
-            ?: return "$started ${computer.name} has no address to show it from."
+            ?: return "$started Droidtop has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computers and handhelds."
+        if (open.resolveActivity(context.packageManager) == null) {
+            return "$started This build of Droidtop couldn’t open the Windowcast stream screen."
+        }
         // The stream is the running game, as a Windows game's screen is (mytop-project/tracker#428): it goes through the one
         // launch path, so the companion's Game tab and the Quick Menu name it and Quit is Disconnect.
         val ctx = entryId?.let { id -> LaunchDisplay.launchContext?.takeIf { it.gameId == id } ?: LaunchContext(id, null) }
         ctx?.let { open.putExtra(EXTRA_ENTRY_ID, it.gameId) }
         val failure = runCatching { LaunchDisplay.start(context, open, ctx) }.exceptionOrNull()
             ?: return "$started Opening ${computer.name} in windowcast."
-        return "$started The stream would not open: ${failure.message}."
+        Timber.w(failure, "Could not open the Windowcast stream screen")
+        return "$started Droidtop couldn’t open the stream screen. Try opening the stream again."
     }
 
     /** The running stream screen to the front, without connecting again: opening a stream that runs resumes it. */

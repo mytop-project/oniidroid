@@ -30,7 +30,13 @@ object JobFailureLine {
         val text = error?.trim().orEmpty()
         // droidtop's words, the subject the feature's own name (mytop-project/tracker#883 §3.7), never "couldn't finish this".
         if (text.isEmpty()) return Line(PluginFailureWords.of(null, label).title, null)
-        if (text.length <= MAX_PLAIN && '\n' !in text && !TECHNICAL.containsMatchIn(text)) return Line(text, null)
+        when (SourceFailures.plain(text)) {
+            SourceFailures.NEEDS_BROWSER_CHECK ->
+                return Line("$label needs you to complete a browser check before retrying", SourceFailures.technical(text))
+            SourceFailures.SLOW_DOWN ->
+                return Line("$label asked for a pause. Try again later", SourceFailures.technical(text))
+        }
+        if (text.length <= MAX_PLAIN && text.none(Char::isISOControl) && !TECHNICAL.containsMatchIn(text)) return Line(text, null)
         val sentence = if (NATIVE.containsMatchIn(text)) {
             "$label couldn't load its native code on this device"
         } else {

@@ -10,9 +10,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.droidtop.library.LibraryKinds
+import dev.droidtop.library.settings.Notices
+import dev.droidtop.library.settings.NoticeTone
 import dev.droidtop.library.scanFollowingGamesRoots
-import dev.droidtop.shell.gamepad.hasGamePage
-import dev.droidtop.shell.gamepad.query.LauncherSearchApp
+import dev.droidtop.library.hasGamePage
+import dev.droidtop.ui.shared.LauncherSearchApp
 import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
 import dev.droidtop.shell.standard.LauncherSearch
 import kotlinx.coroutines.launch
@@ -56,8 +58,8 @@ class LauncherSearchActivity : ComponentActivity() {
         setContent {
             dev.droidtop.app.ui.DroidtopTheme {
                 val entries by games.collectAsStateWithLifecycle()
-                // Settings > Search bar's providers (mytop-project/tracker#704), read off the main thread; on until read.
-                val providers by androidx.compose.runtime.produceState(true to true) {
+                // Wait for Settings > Search bar preferences before showing optional provider results (tracker#704).
+                val providers by androidx.compose.runtime.produceState(false to false) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         com.android.launcher3.LauncherPrefs.SEARCH_CALCULATOR.get(applicationContext) to
                             com.android.launcher3.LauncherPrefs.SEARCH_ANDROID_PAGES.get(applicationContext)
@@ -74,7 +76,15 @@ class LauncherSearchActivity : ComponentActivity() {
                                 key = "${hit.component.flattenToShortString()}/${hit.user}",
                                 title = hit.title,
                                 icon = hit.icon,
-                                open = { LauncherSearch.launch(this@LauncherSearchActivity, hit) },
+                                open = {
+                                    if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
+                                        Notices.flash(
+                                                getString(R.string.launcher_search_app_unavailable),
+                                                tone = NoticeTone.Caution,
+                                                context = applicationContext,
+                                            )
+                                    }
+                                },
                             )
                         } +
                             // The apps' own shortcuts (mytop-project/tracker#704), read off the main thread.
@@ -86,10 +96,18 @@ class LauncherSearchActivity : ComponentActivity() {
                                 }
                             }.map { hit ->
                                 LauncherSearchApp(
-                                    key = "shortcut:${hit.info.`package`}/${hit.info.id}",
+                                    key = "shortcut:${hit.info.`package`}/${hit.info.id}/${hit.info.userHandle}",
                                     title = hit.title,
                                     icon = hit.icon,
-                                    open = { LauncherSearch.launch(this@LauncherSearchActivity, hit) },
+                                    open = {
+                                        if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
+                                            Notices.flash(
+                                                getString(R.string.launcher_search_shortcut_unavailable),
+                                                tone = NoticeTone.Caution,
+                                                context = applicationContext,
+                                            )
+                                        }
+                                    },
                                     detail = "Shortcut · ${hit.appTitle}",
                                 )
                             }

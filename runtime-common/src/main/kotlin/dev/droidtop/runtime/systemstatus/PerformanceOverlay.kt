@@ -15,9 +15,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The in-game performance overlay's state and sampler (docs/SPEC.md, "Performance overlay"): the chosen
- * [OverlayLevel] (kept across restarts), whether droidtop may draw it, and the [readings] the window shows.
- * The Quick Menu's Performance section sets the level; `:app`'s overlay window draws [readings] while the level is
- * not Off and runs [watch] only then, so with the overlay off nothing is sampled.
+ * [OverlayLevel] (kept across restarts), whether droidtop may draw it, and the sampler for one game.
+ * The Quick Menu sets the level. The app runs [watch] while the overlay is enabled and a game is tracked.
  */
 object PerformanceOverlay {
     private const val PREFS = "performance_overlay"
@@ -30,7 +29,6 @@ object PerformanceOverlay {
     private val levelFlow = MutableStateFlow(OverlayLevel.OFF)
     private val cornerFlow = MutableStateFlow(OverlayCorner.TOP_START)
     private val sizeFlow = MutableStateFlow(OverlaySize.MEDIUM)
-    private val readingsFlow = MutableStateFlow(OverlayReadings())
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val level: StateFlow<OverlayLevel> = levelFlow
@@ -38,9 +36,6 @@ object PerformanceOverlay {
     /** Where the overlay sits and how big its text is (mytop-project/tracker#812). */
     val corner: StateFlow<OverlayCorner> = cornerFlow
     val size: StateFlow<OverlaySize> = sizeFlow
-
-    /** The newest figures; the window redraws when they change. */
-    val readings: StateFlow<OverlayReadings> = readingsFlow
 
     /** Reads the stored level. Touches the preferences file: not for the main thread. */
     fun load(context: Context) {
@@ -50,7 +45,7 @@ object PerformanceOverlay {
         sizeFlow.value = OverlaySize.fromKey(prefs.getString(KEY_SIZE, null))
     }
 
-    /** Takes effect at the overlay's next refresh; the write happens off the calling thread. */
+    /** Updates the overlay; the write happens off the calling thread. */
     fun setCorner(context: Context, corner: OverlayCorner) {
         cornerFlow.value = corner
         val app = context.applicationContext
@@ -88,33 +83,27 @@ object PerformanceOverlay {
 
     /**
      * Samples until cancelled: once a second, one pass of the shell provider (when there is one) and, from Basic up,
-     * the shared sampler's battery and memory. [packageName] is the game in front, asked each pass; its layer is
-     * looked up once and kept until the game changes or the layer stops answering.
+     * the shared sampler's battery and memory. The game's layer is kept until it stops answering.
      */
-    suspend fun watch(context: Context, level: OverlayLevel, packageName: () -> String?) {
+    suspend fun watch(context: Context, level: OverlayLevel, packageName: String, onSample: (OverlayReadings) -> Unit) {
         val app = context.applicationContext
         var previousCpu: CpuTimes? = null
         var layer: String? = null
-        var layerFor: String? = null
-        var passesSinceList = 0
+        var passesSinceList = LIST_EVERY - 1
         coroutineScope {
             if (level != OverlayLevel.FPS) launch { PerformanceMonitor.watch(app) }
             while (true) {
-                val pkg = packageName()
                 val shell = TaskManager.shell.takeIf { it.capabilities().shellCommand }
                 var probe: ShellReadings? = null
                 if (shell != null) {
                     withContext(Dispatchers.IO) {
                         // A game that has no layer yet is looked for again every fifth pass, not every second.
-                        if (pkg != layerFor || (layer == null && ++passesSinceList >= LIST_EVERY)) {
+                        if (layer == null && ++passesSinceList >= LIST_EVERY) {
                             passesSinceList = 0
-                            layerFor = pkg
-                            layer = pkg?.let {
-                                PerformanceOverlayModel.pickLayer(
-                                    shell.exec(listOf("dumpsys", "SurfaceFlinger", "--list"))?.takeIf { out -> out.exit == 0 }?.stdout,
-                                    it,
-                                )
-                            }
+                            layer = PerformanceOverlayModel.pickLayer(
+                                shell.exec(listOf("dumpsys", "SurfaceFlinger", "--list"))?.takeIf { out -> out.exit == 0 }?.stdout,
+                                packageName,
+                            )
                         }
                         val out = runCatching { shell.exec(PerformanceOverlayModel.probeArgv(layer, level)) }.getOrNull()
                         probe = PerformanceOverlayModel.parseProbe(out?.takeIf { it.exit == 0 }?.stdout, System.nanoTime())
@@ -123,7 +112,7 @@ object PerformanceOverlay {
                     }
                 }
                 val sample = PerformanceMonitor.history.value.lastOrNull()
-                readingsFlow.value = PerformanceOverlayModel.readings(sample, probe, previousCpu)
+                onSample(PerformanceOverlayModel.readings(sample, probe, previousCpu))
                 probe?.cpuTimes?.let { previousCpu = it }
                 delay(TICK_MS)
             }

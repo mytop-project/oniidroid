@@ -34,7 +34,7 @@ class KeyboardSetupTest {
             }
             val field = activity.findViewById<EditText>(R.id.main_setup_edit_test)
             assertEquals("", field.text.toString())
-            assertEquals(activity.getString(R.string.main_setup_test), field.hint.toString())
+            assertEquals(activity.getString(R.string.main_setup_practice_hint), field.hint.toString())
         }
     }
 

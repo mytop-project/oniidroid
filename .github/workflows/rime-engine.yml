@@ -44,6 +44,7 @@ name: RIME engine
 
 on:
   push:
+    branches-ignore: [develop]
     paths:
       - '.github/workflows/rime-engine.yml'
       - 'build-scripts/rime/**'
@@ -70,6 +71,7 @@ env:
 
 jobs:
   build:
+    if: github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

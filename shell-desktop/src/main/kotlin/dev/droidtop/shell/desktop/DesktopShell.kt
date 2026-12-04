@@ -62,6 +62,7 @@ import dev.droidtop.input.PointerTransform
 import dev.droidtop.library.Library
 import dev.droidtop.library.LaunchResult
 import dev.droidtop.library.LibraryKinds
+import dev.droidtop.library.hasGamePage
 import dev.droidtop.runtime.ContainerApp
 import dev.droidtop.runtime.DesktopLaunchRequests
 import dev.droidtop.runtime.DesktopScale
@@ -81,8 +82,6 @@ import dev.droidtop.library.settings.CatalogScreenLink
 import dev.droidtop.library.settings.Place
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.scraper.isPcOrEngineGame
-import dev.droidtop.shell.gamepad.GamePageStandalone
-import dev.droidtop.shell.gamepad.pc.PcLaunchOfferSheet
 import dev.droidtop.library.TaskbarPin
 import dev.droidtop.library.TaskbarPins
 import dev.droidtop.library.tasks.TaskActions
@@ -100,15 +99,12 @@ import dev.droidtop.shell.gamepad.ActionSheet
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.StatusCluster
 import dev.droidtop.shell.gamepad.hosted.HostedArt
-import dev.droidtop.shell.gamepad.query.LauncherSearchApp
-import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
+import dev.droidtop.ui.shared.LauncherSearchApp
 import dev.droidtop.library.StartMenuSections
 import dev.droidtop.shell.gamepad.hosted.HostedListSheet
 import dev.droidtop.shell.gamepad.hosted.HostedRow
 import dev.droidtop.shell.gamepad.hosted.PadLegend
-import dev.droidtop.shell.gamepad.hosted.QuickMenuStandalone
 import dev.droidtop.shell.gamepad.input.GamepadAction
-import dev.droidtop.shell.gamepad.pc.rememberPcLaunch
 
 /**
  * "Desktop style" shell: a taskbar + start menu wrapped around the primary
@@ -146,6 +142,10 @@ fun DesktopShell(
     library: Library,
     hostBridge: HostBridge?,
     primaryOutput: DisplayOutput?,
+    quickMenu: @Composable (onOpenStartMenu: () -> Unit, onDismiss: () -> Unit) -> Unit,
+    gamePage: @Composable (Library, String, (LibraryEntry) -> Unit, () -> Unit, () -> Unit) -> Unit,
+    rememberPcActions: @Composable ((LibraryEntry) -> Unit, () -> Unit) -> DesktopPcActions,
+    search: DesktopSearchContent,
     /**
      * The session's window actions: raise, minimize and restore for whichever
      * compositor it started (mytop-project/tracker#145, #391). Null with no session.
@@ -234,7 +234,7 @@ fun DesktopShell(
         }
     }
     val launchEntry: (LibraryEntry) -> Unit = { entry -> launchById(entry.id) }
-    val pcLaunch = rememberPcLaunch(onLaunch = launchEntry, onOpenDownloads = openDownloads)
+    val pcLaunch = rememberPcActions(launchEntry, openDownloads)
     val playEntry: (LibraryEntry) -> Unit = { entry -> if (entry.isPcOrEngineGame) pcLaunch.launch(entry) else launchEntry(entry) }
 
     // The container's own applications (docs/SPEC.md 2a), read when a session is live and again every time
@@ -382,21 +382,30 @@ fun DesktopShell(
         }
         if (searchOpen) {
             DesktopSearch(
+                search = search,
                 library = library,
                 linuxApps = linuxApps,
                 initialText = searchText,
                 onLaunchLinuxApp = onLaunchLinuxApp,
-                onPlay = playEntry,
+                onOpen = { entry ->
+                    if (hasGamePage(entry)) {
+                        searchOpen = false
+                        startMenuOpen = false
+                        pageId = entry.id
+                    } else {
+                        playEntry(entry)
+                    }
+                },
                 onDismiss = { searchOpen = false },
             )
         }
         if (quickMenuOpen) {
-            QuickMenuStandalone(
-                onOpenStartMenu = {
+            quickMenu(
+                {
                     quickMenuOpen = false
                     startMenuOpen = true
                 },
-                onDismiss = { quickMenuOpen = false },
+                { quickMenuOpen = false },
             )
         }
         if (windowsOpen) {
@@ -411,15 +420,9 @@ fun DesktopShell(
         }
 
         pageId?.let { id ->
-            GamePageStandalone(
-                library = library,
-                entryId = id,
-                onLaunch = launchEntry,
-                onOpenDownloads = openDownloads,
-                onClose = { pageId = null },
-            )
+            gamePage(library, id, launchEntry, openDownloads) { pageId = null }
         }
-        PcLaunchOfferSheet(pcLaunch)
+        pcLaunch.offer()
     }
     }
 }
@@ -459,11 +462,12 @@ private fun BoxScope.LaunchFailureNotice(message: String, onDismiss: () -> Unit)
  */
 @Composable
 private fun DesktopSearch(
+    search: DesktopSearchContent,
     library: Library,
     linuxApps: List<ContainerApp>,
     initialText: String,
     onLaunchLinuxApp: ((ContainerApp) -> Unit)?,
-    onPlay: (LibraryEntry) -> Unit,
+    onOpen: (LibraryEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val games by library.backgroundScanState(START_MENU_KINDS).collectAsState()
@@ -482,19 +486,19 @@ private fun DesktopSearch(
             (loader.execute(request) as? coil3.request.SuccessResult)?.image?.toBitmap()?.let { app.id to it }
         }.toMap()
     }
-    LauncherSearchScreen(
-        initialText = initialText,
-        games = games,
-        findApps = { text ->
+    search(
+        initialText,
+        games,
+        { text ->
             apps.filter { StartMenuSections.appMatches(it.name, it.genericName, text) }.map { app ->
                 LauncherSearchApp(key = "linux:" + app.id, title = app.name, icon = icons[app.id], open = { launch?.invoke(app) })
             }
         },
-        // Desktop has no game page; the Start menu's search plays the game.
-        onOpen = onPlay,
+        linuxApps to icons,
+        onOpen,
         // The whole settings tree is searched, Desktop's own page with it.
-        settingsRoot = remember { dev.droidtop.library.settings.SettingsScreenRegistry.get(SETTINGS_SCREEN_ID) },
-        onDismiss = onDismiss,
+        remember { dev.droidtop.library.settings.SettingsScreenRegistry.get(SETTINGS_SCREEN_ID) },
+        onDismiss,
     )
 }
 

@@ -130,9 +130,9 @@ class CompanionTabsTest {
     }
 
     @Test fun aRunningJobOnHomeHoldsTheCompanionOn() {
-        assertTrue(jobShownOnHome(CompanionTab.HOME.id, jobRunning = true))
-        assertFalse(jobShownOnHome(CompanionTab.HOME.id, jobRunning = false))
-        assertFalse(jobShownOnHome(CompanionTab.APPS.id, jobRunning = true))
+        assertTrue(jobShownOnTab(CompanionTab.HOME.id, jobRunning = true))
+        assertFalse(jobShownOnTab(CompanionTab.HOME.id, jobRunning = false))
+        assertFalse(jobShownOnTab(CompanionTab.APPS.id, jobRunning = true))
     }
 
     @Test fun androidsBarsGiveWayToDroidtopsStatusOutsideStandard() {

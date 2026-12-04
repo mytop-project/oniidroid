@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One look at the running game's app, as [SessionLiveness] reads it. */
 internal data class SessionObservation(
@@ -99,6 +100,7 @@ object SessionMonitor {
             val age = System.currentTimeMillis() - launchedAt
             delay(SessionLiveness.intervalMs(age))
             // Null until the launch is dispatched (the screen question may still be open).
+            if (LaunchDisplay.running.value !== session) return
             val pkg = LaunchDisplay.runningPackageName ?: continue
             val observation = SessionObservation(
                 ageMs = System.currentTimeMillis() - launchedAt,
@@ -111,7 +113,11 @@ object SessionMonitor {
                 Log.i(TAG, "$pkg is gone (stopped=${observation.packageGone}, task list misses=$misses): the session ends")
                 // The launch watchdog goes on: a game gone this young failed to start, and the watchdog is what says so
                 // (rig, 1931: Vita3K and Eden exited at once on the second display and nothing was shown).
-                LaunchDisplay.clearRunning(stopWatching = false)
+                withContext(Dispatchers.Main.immediate) {
+                    if (LaunchDisplay.running.value === session && LaunchDisplay.runningPackageName == pkg) {
+                        LaunchDisplay.clearRunning(stopWatching = false)
+                    }
+                }
                 return
             }
         }
@@ -126,8 +132,10 @@ object SessionMonitor {
      */
     private suspend fun taskListed(app: Context, packageName: String): Boolean? {
         val appSays = if (packageName == EngineHost.PACKAGE_NAME) EnginehostCapabilities.holdsTask(app) else null
-        if (!TaskManager.privileges().shell) return appSays
-        val snapshot = TaskManager.snapshotWithin(app, maxAgeMs = 2_000L)
-        return LaunchWatchPolicy.listed(appSays, if (snapshot.fidelity == Fidelity.EXACT) snapshot.apps.any { it.packageName == packageName } else null)
+        return LaunchWatchPolicy.listed(appSays) {
+            if (!TaskManager.privileges().shell) return@listed null
+            val snapshot = TaskManager.snapshotWithin(app, maxAgeMs = 2_000L)
+            if (snapshot.fidelity == Fidelity.EXACT) snapshot.apps.any { it.packageName == packageName } else null
+        }
     }
 }

@@ -11,6 +11,7 @@ import coil3.svg.SvgDecoder
 import com.android.launcher3.LauncherApplication
 import kotlinx.coroutines.launch
 import dev.droidtop.runtime.AudioHandOff
+import dev.droidtop.library.LauncherAppAccess
 
 /**
  * Real fix for a real, confirmed-on-device bug: theme decorative art
@@ -37,7 +38,9 @@ import dev.droidtop.runtime.AudioHandOff
  * (see AndroidManifest.xml) so this subclass wins over the plain
  * `LauncherApplication` declaration merged in from that module.
  */
-class DroidtopApplication : LauncherApplication(), SingletonImageLoader.Factory {
+class DroidtopApplication : LauncherApplication(), SingletonImageLoader.Factory, LauncherAppAccess.Host {
+    override val launcherAppAccess: LauncherAppAccess by lazy { StandardLauncherAppAccess(this) }
+
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
         // Catalog words are string resources read through Words (mytop-project/tracker#177); the content providers that
@@ -90,6 +93,10 @@ class DroidtopApplication : LauncherApplication(), SingletonImageLoader.Factory 
         }
         // A restore staged by "Restore droidtop" goes into place before anything opens a database (mytop-project/tracker#625).
         dev.droidtop.app.settings.DroidtopBackup.finishPendingRestore(this)
+        dev.droidtop.library.scraper.PcScraperSourcePrefs.migrateChoice(
+            this,
+            dev.droidtop.runtime.prefs.PrefsFile(this, "com.android.launcher3.prefs"),
+        )
         // The scan log goes to logcat AND to a file droidtop owns, and
         // says which build is writing it -- shared core, every mode, so
         // a scan is diagnosable from a rig whatever the device's logcat

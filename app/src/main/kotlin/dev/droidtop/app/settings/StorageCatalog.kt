@@ -132,7 +132,7 @@ internal object StorageCatalog {
     private const val SHOW_EVERY_MS = 400L
 
     private suspend fun groups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
-        val size = dev.droidtop.library.format.ValueFormat::size
+        val size = dev.droidtop.lib.ui.format.ValueFormat::size
         val volumes = installVolumes(context)
         val library = dev.droidtop.app.LibraryCore.library(context)
         val roms = runCatching { library.currentEntriesOf(setOf(LibraryEntryKind.CONSOLE_ROM)) }.getOrDefault(emptyList())

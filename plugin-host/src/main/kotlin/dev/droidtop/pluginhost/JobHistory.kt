@@ -3,6 +3,7 @@ package dev.droidtop.pluginhost
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import java.io.File
 import org.json.JSONArray
 
@@ -114,7 +115,7 @@ object JobHistory {
     /** Up to [limit] archived jobs of [kind] (null: every kind), newest first, from [offset]. */
     fun page(context: Context, kind: Kind?, limit: Int, offset: Int = 0): List<PluginJobsCenter.Entry> {
         if (!exists(context)) return emptyList()
-        val db = db(context) ?: return emptyList()
+        val db = db(context) ?: throw SQLiteException("Could not open job history")
         val where = if (kind == null) "" else "WHERE kind = ?"
         val args = if (kind == null) null else arrayOf(kind.name)
         val rows = JSONArray()
@@ -127,7 +128,7 @@ object JobHistory {
     /** How many archived jobs there are of each kind. */
     fun counts(context: Context): Map<Kind, Int> {
         if (!exists(context)) return emptyMap()
-        val db = db(context) ?: return emptyMap()
+        val db = db(context) ?: throw SQLiteException("Could not open job history")
         val counts = HashMap<Kind, Int>()
         db.rawQuery("SELECT kind, COUNT(*) FROM jobs GROUP BY kind", null).use { cursor ->
             while (cursor.moveToNext()) {
@@ -139,11 +140,12 @@ object JobHistory {
     }
 
     /** Forgets the archived jobs of [kind], or every one when it is null. */
-    fun clear(context: Context, kind: Kind? = null) {
-        if (!exists(context)) return
-        val db = db(context) ?: return
-        if (kind == null) db.delete("jobs", null, null) else db.delete("jobs", "kind = ?", arrayOf(kind.name))
+    fun clear(context: Context, kind: Kind? = null): Int {
+        if (!exists(context)) return 0
+        val db = db(context) ?: throw SQLiteException("Could not open job history")
+        val removed = if (kind == null) db.delete("jobs", "1", null) else db.delete("jobs", "kind = ?", arrayOf(kind.name))
         refreshCount(context)
+        return removed
     }
 
     /** Drops what is older than [keepDays] allows, at [nowMs]; nothing when history is kept until cleared. */

@@ -32,5 +32,24 @@ class Pick(unittest.TestCase):
         self.assertEqual(("success", run(6, "a")), build.pick([run(5, "a", conclusion="failure"), run(6, "a")], "a"))
 
 
+class Channels(unittest.TestCase):
+    def test_the_nightly_tests_all_three_channels(self):
+        self.assertEqual(["unstable", "testing", "stable"], build.channels_for("schedule", "develop", "all"))
+
+    def test_by_hand_tests_the_channel_picked_or_all_of_them(self):
+        self.assertEqual(["testing"], build.channels_for("workflow_dispatch", "develop", "testing"))
+        self.assertEqual(["unstable", "testing", "stable"], build.channels_for("workflow_dispatch", "develop", "all"))
+
+    def test_a_push_tests_its_own_commit_not_a_channel(self):
+        self.assertIsNone(build.channels_for("push", "unstable", "all"))
+
+    def test_a_channel_with_no_build_is_listed_with_no_id_so_it_fails(self):
+        latest = {"unstable": {"id": 7}, "testing": None, "stable": {"id": 9}}
+        self.assertEqual(
+            [{"channel": "unstable", "id": "7"}, {"channel": "testing", "id": ""}, {"channel": "stable", "id": "9"}],
+            build.latest_targets(latest),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

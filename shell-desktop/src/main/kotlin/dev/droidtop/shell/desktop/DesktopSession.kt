@@ -83,8 +83,6 @@ import dev.droidtop.library.settings.CatalogScreenLink
 import dev.droidtop.library.settings.Place
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.scraper.isPcOrEngineGame
-import dev.droidtop.shell.gamepad.pc.PcGameStandalone
-import dev.droidtop.shell.gamepad.pc.PcLaunchOfferSheet
 import dev.droidtop.library.TaskbarPin
 import dev.droidtop.library.TaskbarPins
 import dev.droidtop.library.tasks.TaskActions
@@ -102,15 +100,11 @@ import dev.droidtop.shell.gamepad.ActionSheet
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.StatusCluster
 import dev.droidtop.shell.gamepad.hosted.HostedArt
-import dev.droidtop.shell.gamepad.query.LauncherSearchApp
-import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
 import dev.droidtop.library.StartMenuSections
 import dev.droidtop.shell.gamepad.hosted.HostedListSheet
 import dev.droidtop.shell.gamepad.hosted.HostedRow
 import dev.droidtop.shell.gamepad.hosted.PadLegend
-import dev.droidtop.shell.gamepad.hosted.QuickMenuStandalone
 import dev.droidtop.shell.gamepad.input.GamepadAction
-import dev.droidtop.shell.gamepad.pc.rememberPcLaunch
 
 // Desktop mode's live session (mytop-project/tracker#764, split out of DesktopShell.kt): the surface the
 // compositor's output is drawn on and its input seat, the windows and Android tasks the bar lists, and the

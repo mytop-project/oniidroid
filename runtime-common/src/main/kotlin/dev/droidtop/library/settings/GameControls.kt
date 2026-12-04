@@ -63,7 +63,7 @@ object GameControls {
 
     fun label(row: GameRow, runner: GameRunner): String = when (row) {
         GameRow.RESUME -> "Resume"
-        GameRow.QUIT -> runner.quitLabel ?: "Quit"
+        GameRow.QUIT -> runner.quitLabel ?: GamingQuitPrompt.ACTION
         GameRow.RESTART -> "Restart"
         GameRow.KILL -> "Kill"
         GameRow.EMULATOR -> "Emulator"
@@ -74,7 +74,7 @@ object GameControls {
 
     /** The question a row asks first, naming the game. */
     fun question(row: GameRow, runner: GameRunner, game: String): String = when (row) {
-        GameRow.QUIT -> runner.quitQuestion ?: "Quit $game? Progress you have not saved is lost."
+        GameRow.QUIT -> runner.quitQuestion ?: "${GamingQuitPrompt.question(game)} ${GamingQuitPrompt.WARNING}"
         GameRow.RESTART -> "Restart $game? Progress you have not saved is lost."
         GameRow.KILL -> "Kill $game? It is stopped at once, without saving."
         else -> "${label(row, runner)}?"

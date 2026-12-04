@@ -7,8 +7,8 @@
 
 <p align="center">
   <a href="https://github.com/mytop-project/droidtop/releases"><img alt="Latest build" src="https://img.shields.io/github/v/release/mytop-project/droidtop?include_prereleases&label=build&style=flat-square"></a>
-  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-build.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-build.yml?branch=main&label=android%20build&style=flat-square"></a>
-  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-checks.yml"><img alt="Lint and tests" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-checks.yml?branch=main&label=lint%20%26%20tests&style=flat-square"></a>
+  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-build.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-build.yml?branch=stable&label=android%20build&style=flat-square"></a>
+  <a href="https://github.com/mytop-project/droidtop/actions/workflows/android-checks.yml"><img alt="Lint and tests" src="https://img.shields.io/github/actions/workflow/status/mytop-project/droidtop/android-checks.yml?branch=stable&label=lint%20%26%20tests&style=flat-square"></a>
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/github/license/mytop-project/droidtop?style=flat-square"></a>
   <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-d69e2e?style=flat-square">
@@ -64,11 +64,11 @@ Engine games run in [Enginehost](https://github.com/mytop-project/enginehost), a
 
 | Channel | What it follows |
 |---|---|
-| Unstable (default) | The newest per-build release, one per push to `main`. |
-| Testing | The `testing` release, published by hand. |
-| Stable | The `stable` release, published by hand. |
+| Unstable (default) | The latest published build from the `unstable` branch. |
+| Testing | The `testing` release, updated after a build from the `testing` branch passes Android checks. |
+| Stable | The `stable` release, updated after a build from the `stable` branch passes Android checks. |
 
-A channel that has not been published yet reports that there is nothing there. The schedule is never, daily (default), weekly or monthly, with an option to check only on unmetered networks. The updater checks each download against its published SHA-256 and hands the APK to Android's installer, which shows its own confirmation. Every build keeps its own release, so the release list is the build history, and [CHANGELOG.md](CHANGELOG.md) covers numbered versions.
+A channel that has not been published yet reports that there is nothing there. The schedule is never, daily (default), weekly or monthly, with an option to check only on unmetered networks. The updater checks each download against its published SHA-256 and hands the APK to Android's installer, which shows its own confirmation. Unstable keeps a release for each published build. Testing and Stable each keep a release that moves forward with the channel. [CHANGELOG.md](CHANGELOG.md) covers numbered versions.
 
 ## Gallery
 
@@ -123,6 +123,14 @@ The plugin format is in [docs/plugin-api.md](docs/plugin-api.md).
 ## Pythia, the desktop manager
 
 [Pythia](https://github.com/mytop-project/pythia) is the associated desktop manager: a multi-system game library manager (GPL-3.0). It does not run games. It keeps track of which games exist, where, on which of your systems and platforms, and what each one needs to run. Pythia can act as the computer's droidtop agent, so a handheld pairs with it directly.
+
+## Release branches
+
+`develop` receives code first and its pushes do not build an APK. Promote the
+changes ready for a build to `unstable`. This can be the full branch or a
+selected set of commits. After verification, promote from `unstable` to
+`testing`, then to `stable`. Every push to a release branch triggers an APK
+build. Testing and Stable publish after their Android checks pass.
 
 ## Status
 

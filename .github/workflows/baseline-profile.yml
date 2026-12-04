@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   record:
+    if: github.ref != 'refs/heads/develop'
     name: Record the profile
     runs-on: ubuntu-24.04
     timeout-minutes: 150

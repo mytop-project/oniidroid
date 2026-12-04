@@ -382,7 +382,7 @@ class DownloadJobsTest {
         val cancelled = CopyOnWriteArrayList<String?>()
         val running = CompletableDeferred<Unit>()
         val second = CompletableDeferred<Unit>()
-        PluginJobsCenter.registerNative("test_reattach", onCancel = { _, checkpoint -> cancelled += checkpoint }, reattachOnRestart = true) { _, checkpoint, report ->
+        PluginJobsCenter.registerNative("test_reattach", onCancel = { _, _, checkpoint -> cancelled += checkpoint }, reattachOnRestart = true) { _, checkpoint, report ->
             starts += checkpoint
             if (checkpoint == null) {
                 report(-1, "Starting…", "fetched")
@@ -413,7 +413,7 @@ class DownloadJobsTest {
     }
 
     @Test
-    fun aReattachingJobThePersonPausedStaysPausedAfterARestart() = runBlocking {
+    fun aReattachingJobThePersonPausedStaysPausedAfterARestart(): Unit = runBlocking {
         PluginJobsCenter.nativeDispatcher = Dispatchers.Default
         val starts = CopyOnWriteArrayList<String?>()
         val running = CompletableDeferred<Unit>()

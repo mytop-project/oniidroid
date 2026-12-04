@@ -74,7 +74,7 @@ object UpdatePlacement {
         val version = dev.droidtop.library.GameNaming.derive(previous.absolutePath).version.takeIf { it.isNotBlank() }
         val name = version?.let(OldVersions::label) ?: previous.name
         val size = dev.droidtop.library.FolderSizes.measure(previous.absolutePath)
-            ?.let { dev.droidtop.library.FolderSizes.words(it, dev.droidtop.library.format.ValueFormat::size) }
+            ?.let { dev.droidtop.library.FolderSizes.words(it, dev.droidtop.lib.ui.format.ValueFormat::size) }
         val frees = size?.let { " to free $it" }.orEmpty()
         return "Remove $name$frees? It is under Versions on the game's page, and its saves are kept"
     }

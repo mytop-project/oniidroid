@@ -26,10 +26,12 @@ object BatterySaver {
     /** Battery saver as the row: a switch, or the way to Android's screen. Reads state: off the main thread. */
     fun item(context: Context): CatalogItem {
         val on = SystemControls.powerSaveOn(context)
+        val aliases = listOf(words(R.string.battery_saver_alias_power), words(R.string.battery_saver_alias_low_power))
         if (canWrite()) {
             return ToggleItem(
                 id = ID,
                 title = words(R.string.battery_saver),
+                searchAliases = aliases,
                 subtitle = words(R.string.battery_saver_saves_power),
                 current = on,
                 // Never a switch that silently does nothing (tracker#581): when Android did not follow, its screen opens.
@@ -43,6 +45,7 @@ object BatterySaver {
         return ActionItem(
             id = ID,
             title = words(R.string.battery_saver),
+            searchAliases = aliases,
             subtitle = words(R.string.gaming_opens_the_system_battery_saver_screen) +
                 if (helper) ". " + RiskyPrompts.turnOnHint(RiskyClass.SYSTEM_SETTINGS) else "",
             value = if (on) "On" else "Off",

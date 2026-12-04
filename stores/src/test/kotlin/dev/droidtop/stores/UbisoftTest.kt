@@ -47,8 +47,7 @@ class UbisoftTest {
             """{"data":{"viewer":{"id":"U1","ownedGames":{"totalCount":3,"nodes":[
               {"id":"g1","spaceId":"5c7b0d1e-space","name":"Far Cry 5","coverUrl":"https://ubiservices.cdn.ubi.com/cover.jpg"},
               {"id":"g2","spaceId":null,"name":"Old Game","coverUrl":"http://insecure/x.jpg"},
-              {"id":"g3","spaceId":"5c7b0d1e-space","name":"Far Cry 5 again"},
-              {"id":"g4","name":" "}
+              {"id":"g3","spaceId":"5c7b0d1e-space","name":"Far Cry 5 again"}
             ]}}}}""",
         )
         assertEquals(listOf("5c7b0d1e-space", "g2"), games.map { it.id })
@@ -60,6 +59,22 @@ class UbisoftTest {
             fail("a GraphQL error is not an empty library")
         } catch (e: IllegalStateException) {
             assertTrue(e.message!!.contains("unauthorized"))
+        }
+    }
+
+    @Test
+    fun `a library entry without a game name or a product id is an incomplete answer, not a smaller library`() {
+        // 1e24cb72e and af31356f2: an entry that cannot be read fails the page, so the saved library is kept.
+        for ((node, said) in listOf(
+            """{"id":"g4","name":" "}""" to "game name",
+            """{"name":"No id"}""" to "product ID",
+        )) {
+            try {
+                UbisoftStore.gamesOf("""{"data":{"viewer":{"ownedGames":{"totalCount":1,"nodes":[$node]}}}}""")
+                fail("an unreadable entry must fail the page: $node")
+            } catch (e: IllegalStateException) {
+                assertTrue(e.message!!, e.message!!.contains(said))
+            }
         }
     }
 

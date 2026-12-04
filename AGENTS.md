@@ -7,13 +7,16 @@ another emulator. Read `docs/SPEC.md` (use its headings) before changing behavio
 
 ## Rules (the owner's, not suggestions)
 
-- **Mainline is `main`.** Commit straight to `main` as ordinary commits (no pull requests): fetch, rebase onto the remote `main`, push. Keep each commit one coherent change.
-- **Builds are CI.** `.github/workflows/android-build.yml` builds the release and debug APKs;
-  `android-checks.yml` runs lint and unit tests. A change is done when both are green on its commit.
+- **Development starts on `develop`.** Keep each commit one coherent change and push development work to `develop`. Promote the commits ready for a release build to `unstable`, then promote from `unstable` to `testing` and from `testing` to `stable`. See "Release branches" in `docs/SPEC.md`.
+- **Builds are CI.** Pushes to `develop` produce no builds. On release branches,
+  `.github/workflows/android-build.yml` builds the release and debug APKs, and
+  `android-checks.yml` runs lint and unit tests. Verify that both pass before
+  treating a release build as validated.
   Do not claim something works because it compiles: say what was and was not verified.
 - **No AI attribution anywhere.** No `Co-Authored-By`, no "Generated with", in commits or PRs. The review workflow `commit-hygiene.yml` fails any commit that carries it.
 - **Commit messages** are plain prose saying why, citing evidence (file:line, a log line, a rig run).
-- **Every change adds a changelog fragment** under `changelog.d/` (its README): what changed for the people using droidtop, in plain words. A build with no new fragment is not published (owner, mytop-project/tracker#727: "every build should contain a complete changelog in its release notes").
+- **Every commit ends with a `Changelog:` trailer** in its final paragraph. Use `Changelog: Added: ...`, `Changelog: Changed: ...`, or `Changelog: Fixed: ...` to describe what people using droidtop will notice. Use `Changelog: none` for internal changes. A fragment under `changelog.d/` is optional when a change needs a longer explanation. See `changelog.d/README.md`.
+- **Validate outgoing commit messages before pushing.** Compare the branch with the current remote tip and save each outgoing commit's full message (`git show -s --format=%B SHA`) to its own file. Run `python3 build-scripts/changelog_commits.py check --require MESSAGE_FILE...` on all those files, including documentation and CI commits. Fix any failed outgoing messages before pushing.
 - **Decisions go into `docs/SPEC.md`** in the same change. State comes from code, not from notes. Every decision acted on, the owner's or one relayed by the coordinator, goes into every spec it touches (`docs/SPEC.md`, `docs/plugin-api.md`, ...) in that change, with its source quoted; when a spec does not yet record something you were told to do, write it in and do it, without holding the work (owner, 2026-10-16: "Spec documents need to be updated with decisions.").
 - **One mechanism per job.** Consolidate duplicates; delete the dead code you replace.
 - **Non-root first.** Root is used only by the rooted desktop container stack

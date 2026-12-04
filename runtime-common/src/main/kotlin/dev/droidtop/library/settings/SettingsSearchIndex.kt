@@ -1,6 +1,7 @@
 package dev.droidtop.library.settings
 
 import android.content.Context
+import dev.droidtop.runtime.util.guarded
 import kotlinx.coroutines.async
 
 /** One matchable row: what it says, and the screen it lives on. */
@@ -19,7 +20,9 @@ data class SettingsSearchResult(
      */
     val trail: List<Pair<String, CatalogScreen>> = emptyList(),
     val aliases: List<String> = emptyList(),
-)
+) {
+    val resultKey: String get() = "${target.id.length}:${target.id}$itemId"
+}
 
 /**
  * A flat, in-memory search over the settings tree reachable from one root
@@ -65,7 +68,9 @@ object SettingsSearchIndex {
         suspend fun indexScreen(screen: CatalogScreen, depth: Int, trail: List<Pair<String, CatalogScreen>>): List<SettingsSearchResult> {
             // Which screen holds the index up: any one that takes a quarter second is named in the log with its time.
             val opened = android.os.SystemClock.elapsedRealtime()
-            val groups = screen.indexGroups?.invoke(context) ?: screen.groups(context)
+            val groups = guarded(LOG_TAG, "Read settings page ${screen.id}", emptyList()) {
+                screen.indexGroups?.invoke(context) ?: screen.groups(context)
+            }
             val took = android.os.SystemClock.elapsedRealtime() - opened
             if (took >= SLOW_SCREEN_MS) android.util.Log.i(LOG_TAG, "${screen.id} (${screen.title}): $took ms")
             // Each row, and the page it opens when that page is indexed too, in order.
@@ -87,26 +92,28 @@ object SettingsSearchIndex {
                         itemSubtitle = item.subtitle,
                         icon = item.icon,
                         trail = trail,
-                        aliases = (item as? ActionItem)?.searchAliases.orEmpty(),
+                        aliases = item.searchAliases,
                     )
-                    val page = if ((depth <= 1 || screen.indexesItsPages) && item is NestedScreenItem) item.resolve() else null
+                    val page = if ((depth <= 1 || screen.indexesItsPages) && item is NestedScreenItem) {
+                        guarded(LOG_TAG, "Resolve settings page ${item.id}", null) { item.resolve() }
+                    } else null
                     rows += result to page
                 }
             }
+            val ancestors = trail.mapTo(mutableSetOf(root.id)) { (_, page) -> page.id }
             val pages = kotlinx.coroutines.coroutineScope {
                 rows.map { (row, page) ->
-                    page?.let { async(kotlinx.coroutines.Dispatchers.IO) { indexScreen(it, depth + 1, trail + (row.itemId to it)) } }
+                    page?.takeUnless { it.id in ancestors }?.let {
+                        async(kotlinx.coroutines.Dispatchers.IO) { indexScreen(it, depth + 1, trail + (row.itemId to it)) }
+                    }
                 }.map { it?.await().orEmpty() }
             }
             return rows.flatMapIndexed { index, (result, _) -> listOf(result) + pages[index] }
         }
         val results = indexScreen(root, 0, emptyList())
         android.util.Log.i(LOG_TAG, "index built: ${results.size} rows in ${android.os.SystemClock.elapsedRealtime() - started} ms")
-        // A screen reachable along two paths (the Plugins row sits under
-        // Accounts and sources, which more than one parent opens) would be
-        // indexed twice; the results list keys rows by item id, so a
-        // duplicate id crashed it. The first path found wins.
-        return results.distinctBy { it.itemId }
+        // The same destination reached twice keeps its first trail. Different screens can reuse a row ID.
+        return results.distinctBy { it.resultKey }
     }
 
     /**

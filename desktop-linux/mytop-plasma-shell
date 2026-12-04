@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+# Nested previews have their own bus. Publish the child display there only.
+if [ "${MYTOP_PLASMA_PRIVATE_BUS:-}" = 1 ] &&
+    command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    set -- WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
+        XDG_SESSION_DESKTOP QT_QPA_PLATFORM XDG_MENU_PREFIX
+    if [ "${MYTOP_PLASMA_SHELL_PLUGIN:-}" = org.kde.plasma.mobileshell ]; then
+        set -- "$@" PLASMA_PLATFORM QT_QUICK_CONTROLS_MOBILE
+    fi
+    # The compositor puts its private Wayland socket on fd 3 or 4.
+    # Keep it in the shell process while closing it in the activation helper.
+    (
+        unset WAYLAND_SOCKET
+        exec dbus-update-activation-environment "$@" 3>&- 4>&-
+    ) ||
+        printf '%s\n' 'Could not update the Plasma preview activation environment.' >&2
+fi
+
+# Mytop supervises this process and ends the session when the shell exits.
+set -- "${MYTOP_PLASMA_EXEC:?Start Plasma through mytop-session}" --no-respawn
+if [ -n "${MYTOP_PLASMA_SHELL_PLUGIN:-}" ]; then
+    set -- "$@" --shell-plugin "$MYTOP_PLASMA_SHELL_PLUGIN"
+fi
+exec "$@"

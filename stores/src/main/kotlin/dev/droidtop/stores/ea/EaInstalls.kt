@@ -47,6 +47,7 @@ internal object EaInstalls {
         val root = File(row.root).canonicalFile
         val folder = File(row.path).canonicalFile
         check(folder.parentFile == root && folder != root) { "The EA install is outside its store folder" }
+        check(folder.isDirectory) { "The EA install folder is unavailable. Reconnect its drive or restore the folder and try again." }
         val proof = File(folder, PROOF)
         check(proof.isFile && proof.readText() == row.id) { "This folder has no record of an EA install made by droidtop" }
         return folder
@@ -55,6 +56,16 @@ internal object EaInstalls {
     fun delete(row: EaInstall) {
         val folder = ownedFolder(row)
         check(SafeDelete.deleteWithin(File(row.root), folder)) { "Could not remove ${row.title}'s install" }
+    }
+
+    /** Forget a partial install whose directory was already removed, only while its recorded root is reachable. */
+    fun discardPartial(row: EaInstall) {
+        val root = File(row.root).canonicalFile
+        val folder = File(row.path).absoluteFile
+        if (root.isDirectory && folder.parentFile == root &&
+            java.nio.file.Files.notExists(folder.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        ) return
+        delete(row)
     }
 
     fun encode(rows: List<EaInstall>): String = JSONArray(rows.map { row ->

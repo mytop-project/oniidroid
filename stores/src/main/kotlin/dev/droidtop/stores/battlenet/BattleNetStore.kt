@@ -94,6 +94,8 @@ class BattleNetStore : StoreLibrary {
         }
     }
 
+    override val installUnavailableReason = "Battle.net games install through the Battle.net app."
+
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String =
         error("Battle.net games install through Blizzard's own Battle.net app, which droidtop does not run")
 

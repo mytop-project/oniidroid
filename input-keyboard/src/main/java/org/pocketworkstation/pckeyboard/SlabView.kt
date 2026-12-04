@@ -92,6 +92,7 @@ class SlabView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        cancelTouch()
         relayout(h)
     }
 
@@ -201,6 +202,7 @@ class SlabView(
     private fun apply(next: Pair<Slab.State, Slab.Output?>, pressed: Slab.Key?) {
         val layerChanged = next.first.layer != state.layer || next.first.keys.size != state.keys.size
         state = next.first
+        if (layerChanged) cancelTouch()
         if (pressed != null) flash(pressed)
         if (layerChanged) requestLayout()
         invalidate()
@@ -256,12 +258,18 @@ class SlabView(
     private fun move(direction: Slab.Move, event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return true
         val next = Slab.move(state, direction)
-        if (next == null) onLeaveTop() else apply(next to null, null)
+        if (next != null) {
+            apply(next to null, null)
+        } else if (event.repeatCount == 0) {
+            onLeaveTop()
+        }
         return true
     }
 
     /** The key held under a finger on a whole keyboard, and what it sent down. */
     private var holding: Slab.Output.Hold? = null
+    private var touchPointerId: Int? = null
+    private var suppressFinalTap = false
 
     private val repeat = HandlerKeyTimer()
 
@@ -275,8 +283,11 @@ class SlabView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                val hit = hitAt(event.x, event.y)
+                suppressFinalTap = hit == null
+                touchPointerId = if (hit == null) null else event.getPointerId(event.actionIndex)
                 if (!state.extras) return true
-                val (r, c, key) = hitAt(event.x, event.y) ?: return true
+                val (r, c, key) = hit ?: return true
                 val held = Slab.held(state, key.action) ?: return true
                 state = state.copy(row = r, col = c)
                 holding = held
@@ -286,7 +297,19 @@ class SlabView(
                     repeat.start(KeyRepeat.AFTER_MS, KeyRepeat.EVERY_MS) { onOutput(Slab.Output.Down(held, repeat = true)) }
                 }
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == touchPointerId) {
+                    suppressFinalTap = true
+                    touchPointerId = null
+                    holding?.let(::letGo)
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                touchPointerId = null
+                if (suppressFinalTap) {
+                    suppressFinalTap = false
+                    return true
+                }
                 val held = holding
                 if (held != null) {
                     letGo(held)
@@ -305,14 +328,27 @@ class SlabView(
     private fun letGo(held: Slab.Output.Hold) {
         repeat.cancel()
         holding = null
+        touchPointerId = null
         onOutput(Slab.Output.Up(held))
         state = Slab.released(state)
         invalidate()
     }
 
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) cancelTouch()
+    }
+
+    private fun cancelTouch() {
+        if (touchPointerId == null) return
+        suppressFinalTap = true
+        touchPointerId = null
+        holding?.let(::letGo)
+    }
+
     override fun onDetachedFromWindow() {
         // A key never stays down in the destination because the view went away under the finger.
-        holding?.let(::letGo)
+        cancelTouch()
         super.onDetachedFromWindow()
     }
 

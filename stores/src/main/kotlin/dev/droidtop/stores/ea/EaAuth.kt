@@ -51,9 +51,10 @@ object EaAuth {
 
     private class Rejected(message: String) : IllegalStateException(message)
 
-    class Pending(val url: String, val verifier: String, val state: String)
+    class Pending(val url: String, val verifier: String, val state: String, internal val generation: Long)
 
     internal fun authFile(context: Context) = File(context.filesDir, "ea/session.json")
+    internal fun libraryFile(context: Context) = File(context.filesDir, "ea/library.json")
 
     private fun read(context: Context): JSONObject? = authFile(context).takeIf { it.isFile }
         ?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
@@ -75,6 +76,34 @@ object EaAuth {
     }
 
     fun load(context: Context): Account? = read(context.applicationContext)?.let(::fromJson)
+
+    internal data class LibraryOwner(val userId: String, val generation: Long)
+
+    internal fun libraryOwner(context: Context): LibraryOwner? = synchronized(refreshLock) {
+        load(context)?.userId?.takeIf { it.isNotBlank() }?.let { LibraryOwner(it, generation.get()) }
+    }
+
+    internal fun readLibrary(context: Context, expected: LibraryOwner? = null): String? = synchronized(refreshLock) {
+        val account = load(context)
+        check(expected == null || (account?.userId == expected.userId && generation.get() == expected.generation)) {
+            "The EA account changed during install preparation. Refresh the current library and try again."
+        }
+        if (account == null) return@synchronized null
+        val file = libraryFile(context.applicationContext)
+        try {
+            file.readText()
+        } catch (failure: java.io.FileNotFoundException) {
+            if (file.exists()) throw failure
+            null
+        }
+    }
+
+    internal fun saveLibrary(context: Context, owner: LibraryOwner, save: () -> Unit) = synchronized(refreshLock) {
+        check(generation.get() == owner.generation && load(context)?.userId == owner.userId) {
+            "The EA account changed during refresh. Refresh the current account again."
+        }
+        save()
+    }
 
     private fun deviceId(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences("ea-auth", Context.MODE_PRIVATE)
@@ -122,12 +151,12 @@ object EaAuth {
     }
 
     fun begin(context: Context): Pending {
-        generation.incrementAndGet()
+        val started = generation.incrementAndGet()
         val verifier = EaCrypto.base64Url(ByteArray(32).also(random::nextBytes))
         val challenge = EaCrypto.base64Url(EaCrypto.sha256(verifier.toByteArray()))
         val state = EaCrypto.base64Url(ByteArray(32).also(random::nextBytes))
         return Pending(authUrl(deviceId(context), "code", challenge = challenge).toHttpUrl().newBuilder()
-            .addQueryParameter("state", state).build().toString(), verifier, state)
+            .addQueryParameter("state", state).build().toString(), verifier, state, started)
     }
 
     /** Pulls one parameter out of the redirect EA sends to its desktop client's local page. */
@@ -154,11 +183,11 @@ object EaAuth {
         return json
     }
 
-    fun exchange(context: Context, code: String, verifier: String) {
-        val started = generation.get()
+    fun exchange(context: Context, code: String, attempt: Pending) {
+        check(generation.get() == attempt.generation) { "The EA sign-in was cancelled. Start it again." }
         val token = tokenCall(
             listOf(
-                "grant_type" to "authorization_code", "code" to code, "code_verifier" to verifier,
+                "grant_type" to "authorization_code", "code" to code, "code_verifier" to attempt.verifier,
                 "redirect_uri" to REDIRECT, "token_format" to "JWS",
             ),
         )
@@ -174,7 +203,10 @@ object EaAuth {
             .put("display_name", player.displayName)
             .put("ea_id", player.eaId)
         synchronized(refreshLock) {
-            check(generation.get() == started) { "The EA sign-in was cancelled. Start it again." }
+            check(generation.get() == attempt.generation) { "The EA sign-in was cancelled. Start it again." }
+            if (load(context)?.userId != player.userId) {
+                java.nio.file.Files.deleteIfExists(libraryFile(context).toPath())
+            }
             write(context.applicationContext, record)
         }
     }
@@ -220,19 +252,21 @@ object EaAuth {
         return a.userId.isNotEmpty() && !((a.rejected || a.refreshToken.isEmpty()) && a.expiresAt <= System.currentTimeMillis())
     }
 
-    fun accessToken(context: Context): String? {
+    internal fun accessToken(context: Context, owner: LibraryOwner? = null): String? = synchronized(refreshLock) {
         val current = load(context) ?: return null
-        if (fresh(current)) return current.accessToken
-        synchronized(refreshLock) {
-            val again = load(context) ?: return null
-            if (fresh(again)) return again.accessToken
-            return refreshLocked(context, again) ?: again.accessToken.takeIf { again.expiresAt > System.currentTimeMillis() }
+        check(owner == null || (current.userId == owner.userId && generation.get() == owner.generation)) {
+            "The EA account changed. Refresh the current library and try again."
         }
+        if (fresh(current)) return current.accessToken
+        refreshLocked(context, current) ?: current.accessToken.takeIf { current.expiresAt > System.currentTimeMillis() }
     }
 
-    fun refreshNow(context: Context, stale: String?): String? = synchronized(refreshLock) {
+    internal fun refreshNow(context: Context, stale: String, owner: LibraryOwner): String? = synchronized(refreshLock) {
         val current = load(context) ?: return null
-        if (stale != null && current.accessToken != stale) return current.accessToken
+        check(current.userId == owner.userId && generation.get() == owner.generation) {
+            "The EA account changed. Refresh the current library and try again."
+        }
+        if (current.accessToken != stale) return current.accessToken
         refreshLocked(context, current)
     }
 
@@ -264,6 +298,10 @@ object EaAuth {
 
     /** Waits for any refresh in progress, so it cannot write the sign-in back afterwards. */
     fun signOut(context: Context) {
-        synchronized(refreshLock) { generation.incrementAndGet(); authFile(context.applicationContext).delete() }
+        synchronized(refreshLock) {
+            generation.incrementAndGet()
+            java.nio.file.Files.deleteIfExists(authFile(context.applicationContext).toPath())
+            java.nio.file.Files.deleteIfExists(libraryFile(context.applicationContext).toPath())
+        }
     }
 }

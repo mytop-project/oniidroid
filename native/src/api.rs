@@ -7,7 +7,7 @@
 
 use droidtop_agent_core::sync::LockExt;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -272,6 +272,7 @@ fn pair_connect(args: &Value) -> Outcome {
     let at = invite.at.as_deref().unwrap_or(typed);
     let address: SocketAddr = at
         .parse()
+        .or_else(|_| at.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, PAIR_PORT)))
         .or_else(|_| format!("{at}:{PAIR_PORT}").parse())
         .map_err(|_| Failure::Error(format!("{at} is not an address such as 192.168.1.20 or 192.168.1.20:{PAIR_PORT}")))?;
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(10))
@@ -382,6 +383,8 @@ fn located(mut v: Value, s: &Session) -> Value {
     v["computer"] = json!(s.name);
     v["endpoints"] = json!(s.endpoints);
     v["path"] = json!(s.path.name());
+    v["supports_remote_play"] = json!(s.features.iter().any(|f| f == "launch")
+        && s.features.iter().any(|f| f == "stream"));
     if let Some(disco) = &s.disco {
         v["disco"] = json!(disco);
     }

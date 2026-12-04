@@ -28,7 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.droidtop.app.ui.PadButton
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.theme.ExtractionFailures
 import dev.droidtop.runtime.StorageGuard
 import dev.droidtop.shell.gamepad.GamingPalette

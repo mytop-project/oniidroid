@@ -2,9 +2,11 @@ package dev.droidtop.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.DialogInterface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.util.Log
 import android.view.Gravity
@@ -28,6 +30,7 @@ import dev.windowcast.Event
 import dev.windowcast.Gamepads
 import dev.windowcast.Input
 import dev.windowcast.InputAdapter
+import dev.windowcast.Keys
 import dev.windowcast.Letterbox
 import dev.windowcast.SessionHolder
 import dev.windowcast.SessionListener
@@ -53,7 +56,7 @@ import java.util.concurrent.Executors
  * It is asked for by [ComputerLaunch.openWindowcast] (a game the computer started
  * with `stream: windowcast`) and by opening a computer's application in the library. The request is the computer's
  * device id, its windowcast address and, optionally, part of a window's title. A computer this device has not
- * paired with windowcast asks for the PIN its windowcast shows.
+ * paired with Windowcast can enter the PIN the computer shows.
  *
  * Opened for a library entry, it is that entry's running game (mytop-project/tracker#428), registered as droidtop's own game
  * screen ([OwnGameScreens]) the way a Windows game's screen is: the companion's Game and Input tabs show while it runs,
@@ -69,9 +72,21 @@ class RemoteStreamActivity : Activity() {
     /** Library calls block: they never run on the main thread. */
     private val worker = Executors.newSingleThreadExecutor()
     private val inputWorker = Executors.newSingleThreadExecutor()
+    @Volatile private var streamEnded = false
+    private val startTimeout = Runnable { end("The Windowcast stream did not start in time") }
+    private val windowListTimeout = Runnable { end("The computer did not answer the window list request") }
+    private val windowSearchRetry = Runnable {
+        if (!streamEnded && wanted != null) {
+            val session = sessions.session
+            if (session != null && session.isOpen) refreshWindows(session)
+            else end("Disconnected while looking for the remote window")
+        }
+    }
     private val sessions = SessionHolder<WindowcastSession>()
     private val watchSet = WatchSet()
     private val gamepads = Gamepads { send(it) }
+    private val heldRemoteKeys = mutableSetOf<Int>()
+    private var remoteTouchCancels = emptyList<Input>()
 
     private lateinit var stage: FrameLayout
     private lateinit var surface: SurfaceView
@@ -111,7 +126,6 @@ class RemoteStreamActivity : Activity() {
             return
         }
         request = asked
-        wanted = asked.window?.let { WantedWindow(it, System.currentTimeMillis()) }
 
         surface = SurfaceView(this).apply {
             visibility = View.GONE
@@ -141,49 +155,90 @@ class RemoteStreamActivity : Activity() {
         connect(null)
     }
 
+    private class DifferentHost : IOException(
+        "Another computer answered at the saved address. Check the paired computer’s address and try again.",
+    )
+
     /** Connects to the computer, with the PIN it showed when this device is not paired with it yet. */
     private fun connect(pin: String?) {
         val c = client ?: return
         val asked = request ?: return
         say("Connecting to ${asked.address}…")
         worker.execute {
+            if (streamEnded) return@execute
             try {
                 sessions.start(listener(), opened = { s ->
                     // Switching a window's carrier while watching is not built here: it stays on the one it started on.
                     s.autoSwitch(false)
+                    main.post {
+                        if (!streamEnded && sessions.session === s) {
+                            wanted = asked.window?.let { WantedWindow(it, SystemClock.elapsedRealtime()) }
+                            armWindowListTimeout()
+                        }
+                    }
                 }) {
                     val s = c.connect(asked.address, pin)
+                    if (streamEnded) {
+                        s.close()
+                        throw IOException("The remote stream screen closed")
+                    }
                     if (s.hostId != asked.hostId) {
                         s.close()
-                        throw IOException("it answered as another computer, not the one asked for")
+                        throw DifferentHost()
                     }
                     s
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "connect failed", e)
-                main.post { connectFailed(pin != null, e.message) }
+                main.post {
+                    if (e is DifferentHost) {
+                        end(e.message.orEmpty())
+                    } else {
+                        connectFailed(e.message)
+                    }
+                }
             }
         }
     }
 
-    /** The first try has no PIN and works for a computer already paired; a failure then asks for the PIN. */
-    private fun connectFailed(hadPin: Boolean, reason: String?) {
-        if (hadPin) {
-            end("Could not connect: $reason")
-            return
-        }
+    private fun connectFailed(reason: String?) {
+        if (streamEnded || isFinishing || isDestroyed) return
+        main.removeCallbacks(windowListTimeout)
+        val detail = reason?.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty()
+        say("Could not connect")
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Could not connect")
+            .setMessage("Check that Windowcast is running on the paired computer and try again. If it shows a pairing PIN, you can enter it here.$detail")
+            .setPositiveButton("Retry") { _, _ -> connect(null) }
+            .setNeutralButton("Enter PIN") { _, _ -> requestPairingPin(reason) }
+            .setNegativeButton("Cancel") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    private fun requestPairingPin(reason: String?) {
         val field = EditText(this).apply {
             hint = "PIN"
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        dialog = AlertDialog.Builder(this)
+        val pairing = AlertDialog.Builder(this)
             .setTitle("Pair with this computer")
-            .setMessage("Could not connect ($reason). If this device has not been paired with that computer's windowcast, enter the PIN it shows.")
+            .setMessage("Enter the PIN shown by Windowcast on the paired computer.")
             .setView(field)
-            .setPositiveButton("Pair") { _, _ -> connect(field.text.toString().trim().ifEmpty { null }) }
-            .setNegativeButton("Cancel") { _, _ -> finish() }
-            .setCancelable(false)
+            .setPositiveButton("Pair", null)
+            .setNegativeButton("Back") { _, _ -> connectFailed(reason) }
+            .setOnCancelListener { connectFailed(reason) }
             .show()
+        dialog = pairing
+        pairing.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val pin = field.text.toString().trim()
+            if (pin.isEmpty()) {
+                field.error = "Enter the PIN shown on the computer"
+            } else {
+                pairing.dismiss()
+                connect(pin)
+            }
+        }
     }
 
     /** What this screen does with each event of the session, on the main thread. */
@@ -210,13 +265,15 @@ class RemoteStreamActivity : Activity() {
     }
 
     private fun windowsListed(list: List<WindowInfo>) {
-        if (watching != null) return
+        if (streamEnded || isFinishing || isDestroyed || watching != null) return
+        main.removeCallbacks(windowListTimeout)
         val want = wanted
+        main.removeCallbacks(windowSearchRetry)
         if (want == null) {
             choose(list)
             return
         }
-        when (val step = want.next(list, System.currentTimeMillis())) {
+        when (val step = want.next(list, SystemClock.elapsedRealtime())) {
             is WantedWindow.Step.Found -> {
                 wanted = null
                 watch(step.window)
@@ -228,10 +285,7 @@ class RemoteStreamActivity : Activity() {
             }
             is WantedWindow.Step.Wait -> {
                 say("Waiting for a window titled “${want.title}”…")
-                main.postDelayed({
-                    val s = sessions.session
-                    if (wanted === want && s != null && s.isOpen) worker.execute { s.requestWindows() }
-                }, step.retryInMs)
+                main.postDelayed(windowSearchRetry, step.retryInMs)
             }
         }
     }
@@ -239,12 +293,25 @@ class RemoteStreamActivity : Activity() {
     /** No window was asked for, or none appeared: the person picks one of the computer's. */
     private fun choose(list: List<WindowInfo>) {
         val capturable = list.filter { it.width > 0 && it.height > 0 }
+        val requestedTitle = request?.window
         dialog?.dismiss()
-        when (capturable.size) {
-            0 -> say("This computer has no window to show.")
-            1 -> watch(capturable.single())
+        when {
+            capturable.isEmpty() -> {
+                say("This computer has no window to show.")
+                dialog = AlertDialog.Builder(this)
+                    .setMessage("Open a window on the computer, then refresh the list.")
+                    .setPositiveButton("Refresh") { _, _ ->
+                        val session = sessions.session ?: return@setPositiveButton end("Disconnected")
+                        say("Looking for windows…")
+                        refreshWindows(session)
+                    }
+                    .setNegativeButton("Close") { _, _ -> finish() }
+                    .setOnCancelListener { finish() }
+                    .show()
+            }
+            capturable.size == 1 && requestedTitle == null -> watch(capturable.single())
             else -> dialog = AlertDialog.Builder(this)
-                .setTitle("Show which window?")
+                .setTitle(if (requestedTitle == null) "Show which window?" else "Choose another window")
                 .setItems(capturable.map { it.title.ifEmpty { it.appId } }.toTypedArray()) { _, which -> watch(capturable[which]) }
                 .setNegativeButton("Cancel") { _, _ -> finish() }
                 .setCancelable(false)
@@ -252,14 +319,41 @@ class RemoteStreamActivity : Activity() {
         }
     }
 
+    private fun armWindowListTimeout() {
+        main.removeCallbacks(windowListTimeout)
+        main.postDelayed(windowListTimeout, 15_000L)
+    }
+
+    private fun refreshWindows(session: WindowcastSession) {
+        if (streamEnded) return
+        armWindowListTimeout()
+        worker.execute {
+            if (streamEnded) return@execute
+            try {
+                if (sessions.session !== session) throw IOException("Disconnected")
+                session.requestWindows()
+            } catch (error: IOException) {
+                main.post { end("Could not refresh remote windows: ${error.message}") }
+            }
+        }
+    }
+
     private fun watch(window: WindowInfo) {
+        if (streamEnded || isFinishing || isDestroyed) return
+        val session = sessions.session ?: return end("Disconnected before the stream could start")
         if (watchSet.begin(window.id) != WatchSet.Plan.PRIMARY) return
         watching = window
         say("Starting ${window.title.ifEmpty { window.appId }}…")
+        main.postDelayed(startTimeout, 15_000L)
         val codecs = WindowDecoder.decodableCodecs()
         worker.execute {
+            if (streamEnded) return@execute
             try {
-                sessions.session?.startWindow(window.id, codecs)
+                if (sessions.session !== session) {
+                    main.post { end("Disconnected before the stream could start") }
+                } else {
+                    session.startWindow(window.id, codecs)
+                }
             } catch (e: IOException) {
                 Log.w(TAG, "start failed", e)
                 main.post { end("Could not start the window: ${e.message}") }
@@ -273,11 +367,13 @@ class RemoteStreamActivity : Activity() {
         val s = sessions.session ?: return
         surface.visibility = View.VISIBLE
         fitSurface()
-        val begin = {
+        fun begin() {
+            if (streamEnded || isFinishing || isDestroyed || sessions.session !== s || renderer != null) return
             renderer = WindowRenderers.create(s, window, event.backend, event.codec, surface.holder) { p ->
                 if (p.ended) main.post { end("The stream ended" + (p.error?.let { ": $it" } ?: "")) }
             }.also { it.start() }
             audio = AudioPlayer(s, event.window).also { it.start() }
+            main.removeCallbacks(startTimeout)
             status.visibility = View.GONE
         }
         if (surface.holder.surface?.isValid == true) {
@@ -310,7 +406,11 @@ class RemoteStreamActivity : Activity() {
 
     /** Says why the screen is over, and leaves when the person has read it. */
     private fun end(message: String) {
-        if (isFinishing) return
+        if (streamEnded || isFinishing || isDestroyed) return
+        streamEnded = true
+        main.removeCallbacks(startTimeout)
+        main.removeCallbacks(windowListTimeout)
+        main.removeCallbacks(windowSearchRetry)
         dialog?.dismiss()
         dialog = AlertDialog.Builder(this)
             .setMessage(message)
@@ -320,29 +420,71 @@ class RemoteStreamActivity : Activity() {
     }
 
     private fun send(input: Input) {
-        inputWorker.execute { sessions.session?.send(input) }
+        val session = sessions.session ?: return
+        try {
+            inputWorker.execute {
+                if (sessions.session === session) session.send(input)
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // A late input event can arrive after the activity shuts down the queue.
+        }
     }
 
     private fun touch(view: View, event: MotionEvent): Boolean {
+        if (streamEnded || renderer == null) return false
         val window = watching ?: return false
+        val action = event.actionMasked
+        if (action != MotionEvent.ACTION_DOWN && remoteTouchCancels.isEmpty()) return false
         for (input in InputAdapter.touches(window.id, view, event)) send(input)
+        remoteTouchCancels = when (action) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> emptyList()
+            else -> (0 until event.pointerCount).mapNotNull { index ->
+                if (action == MotionEvent.ACTION_POINTER_UP && index == event.actionIndex) return@mapNotNull null
+                Input.touch(
+                    window.id, event.getPointerId(index),
+                    event.getX(index) / view.width.coerceAtLeast(1),
+                    event.getY(index) / view.height.coerceAtLeast(1),
+                    Input.Touch.Cancel,
+                )
+            }
+        }
         return true
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (watching == null || event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+        if (streamEnded || renderer == null || event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         if (gamepads.onKey(event)) return true
         val (input, handled) = InputAdapter.key(event)
-        input?.let { send(it) }
+        if (input != null) {
+            Keys.evdev(event.keyCode)?.let { code ->
+                if (event.action == KeyEvent.ACTION_DOWN) heldRemoteKeys.add(code)
+                else if (!heldRemoteKeys.remove(code)) return handled
+            }
+            send(input)
+        }
         return handled || super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (watching != null && gamepads.onMotion(event)) return true
+        if (!streamEnded && renderer != null && gamepads.onMotion(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) releaseRemoteInputs()
+        super.onWindowFocusChanged(hasFocus)
+    }
+
+    private fun releaseRemoteInputs() {
+        gamepads.releaseAll()
+        heldRemoteKeys.forEach { send(Input.key(it, false)) }
+        heldRemoteKeys.clear()
+        remoteTouchCancels.forEach(::send)
+        remoteTouchCancels = emptyList()
+    }
+
     override fun onDestroy() {
+        streamEnded = true
         OwnGameScreens.unregister(ownScreen)
         // Leaving the stream ends its running game; a rotation does not (configChanges keeps this screen).
         if (isFinishing && entryId != null && LaunchDisplay.runningGame?.gameId == entryId) LaunchDisplay.clearRunning()
@@ -351,22 +493,26 @@ class RemoteStreamActivity : Activity() {
         val shown = renderer
         val sound = audio
         val window = watching
+        val session = sessions.session
         val c = client
         renderer = null
         audio = null
         // The host is told every pad is gone, then the input queue drains before the session closes.
-        gamepads.releaseAll()
+        releaseRemoteInputs()
         inputWorker.shutdown()
+        // Close on the connection worker so client shutdown cannot race a native connect.
+        worker.execute {
+            runCatching { shown?.stop() }.onFailure { Log.w(TAG, "Could not stop the stream renderer", it) }
+            runCatching { sound?.stop() }.onFailure { Log.w(TAG, "Could not stop stream audio", it) }
+            runCatching { inputWorker.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) }
+            runCatching { window?.let { session?.stopWindow(it.id) } }
+            try {
+                sessions.end()
+            } finally {
+                c?.close()
+            }
+        }
         worker.shutdown()
-        // Stopping the stream and closing the session wait on the host and on the reader, so not on the main thread.
-        Thread({
-            shown?.stop()
-            sound?.stop()
-            inputWorker.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS)
-            runCatching { window?.let { sessions.session?.stopWindow(it.id) } }
-            sessions.end()
-            c?.close()
-        }, "remote-stream-close").start()
         super.onDestroy()
     }
 

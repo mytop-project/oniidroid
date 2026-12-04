@@ -232,20 +232,64 @@ private fun CompanionEmulatorChoice(entry: LibraryEntry) {
         value = withContext(Dispatchers.IO) { LibraryCore.library(context.applicationContext) }
     }
     var choice by remember(entry.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(entry.id, library) { library?.let { choice = it.getMetadataForEditing(entry)?.altEmulator } }
+    var choiceLoaded by remember(entry.id) { mutableStateOf(false) }
+    var choiceReadFailed by remember(entry.id) { mutableStateOf(false) }
+    var choiceReadAttempt by remember(entry.id) { mutableStateOf(0) }
+    LaunchedEffect(entry.id, library, choiceReadAttempt) {
+        val lib = library ?: return@LaunchedEffect
+        try {
+            choice = lib.getMetadataForEditing(entry)?.altEmulator
+            choiceLoaded = true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            choiceReadFailed = true
+        }
+    }
     var open by remember(entry.id) { mutableStateOf(false) }
+    var savingChoice by remember(entry.id) { mutableStateOf(false) }
+    var saveError by remember(entry.id) { mutableStateOf<String?>(null) }
     val loaded = emulators ?: return
     if (!GameEmulatorChoice.offered(loaded)) return
-    GameActionRow("Emulator", value = GameEmulatorChoice.summary(loaded, choice)) { open = !open }
+    val value = when {
+        choiceReadFailed -> "Couldn’t load the emulator choice. Tap to retry."
+        !choiceLoaded -> "Loading emulator choice…"
+        savingChoice -> "Saving emulator choice…"
+        else -> GameEmulatorChoice.summary(loaded, choice)
+    }
+    GameActionRow("Emulator", value = value) {
+        if (choiceReadFailed) {
+            choiceReadFailed = false
+            choiceReadAttempt++
+        } else if (choiceLoaded && !savingChoice) {
+            open = !open
+        }
+    }
+    saveError?.let { CompanionNote(it) }
     if (!open) return
     val colors = MaterialTheme.colorScheme
     Column(modifier = Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         GameEmulatorChoice.options(loaded, choice).forEach { option ->
             CompanionTile(
                 onClick = {
-                    open = false
                     val lib = library ?: return@CompanionTile
-                    scope.launch { if (GameEmulatorChoice.save(lib, entry, option.id)) choice = option.id }
+                    if (savingChoice) return@CompanionTile
+                    open = false
+                    saveError = null
+                    if (option.current) return@CompanionTile
+                    savingChoice = true
+                    scope.launch {
+                        try {
+                            if (GameEmulatorChoice.save(lib, entry, option.id)) choice = option.id
+                            else saveError = "Couldn’t save the emulator choice. Try again."
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            saveError = "Couldn’t save the emulator choice. Try again."
+                        } finally {
+                            savingChoice = false
+                        }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().semantics { selected = option.current },
                 shape = RoundedCornerShape(12.dp),

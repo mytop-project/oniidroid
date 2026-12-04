@@ -26,9 +26,6 @@ dependencies {
     implementation(project(":host-bridge"))
     implementation(project(":input-seat"))
     implementation(project(":runtime-common"))
-    // The shell's shared pieces (Gaming's game page, menu and install offer), wired out
-    // to Desktop rather than written twice (docs/SPEC.md 2b, mytop-project/tracker#349).
-    implementation(project(":shell-gamepad"))
     // The notice card every surface shares (docs/SPEC.md 7k, "Notices").
     implementation(project(":ui-shared"))
     // The search's Linux app icons, PNG or SVG, decoded by droidtop's one image loader (mytop-project/tracker#689).

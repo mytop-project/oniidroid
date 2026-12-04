@@ -1,6 +1,9 @@
 package dev.droidtop.runtime.tasks
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Every app droidtop started, and on which display: the one running-apps source that needs no privilege,
@@ -16,9 +19,9 @@ object LaunchLedger {
 
     private val byPackage = ConcurrentHashMap<String, Launched>()
 
-    @Volatile
-    var last: Launched? = null
-        private set
+    private val latest = MutableStateFlow<Launched?>(null)
+    val lastChanges = latest.asStateFlow()
+    val last: Launched? get() = latest.value
 
     /**
      * Told each launch, after it is noted; set once by the app (the power policy applies a game's level from here,
@@ -30,14 +33,14 @@ object LaunchLedger {
     fun note(packageName: String, displayId: Int, nowMs: Long = System.currentTimeMillis()) {
         val launched = Launched(packageName, displayId, nowMs)
         byPackage[packageName] = launched
-        last = launched
+        latest.value = launched
         this.launched?.let { runCatching { it(packageName) } }
     }
 
     /** Forget [packageName] after it was closed. */
     fun forget(packageName: String) {
         byPackage.remove(packageName)
-        if (last?.packageName == packageName) last = null
+        latest.update { entry -> entry?.takeUnless { it.packageName == packageName } }
     }
 
     /** What is still believed open, most recent first. */
@@ -46,6 +49,6 @@ object LaunchLedger {
 
     internal fun clearForTest() {
         byPackage.clear()
-        last = null
+        latest.value = null
     }
 }

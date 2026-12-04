@@ -29,6 +29,7 @@ sealed interface RecordAction {
      */
     data object OpenThread : RecordAction
     data object Relink : RecordAction
+    data object Retry : RecordAction
 
     /** The Downloads tab's system row: A, Left and Right move to the next or the previous system. */
     data object PickSystem : RecordAction
@@ -67,9 +68,12 @@ fun checkRow(sourceLabel: String): RecordRow =
  * The row the Downloads tab starts with while [sourceLabel]'s site wants the person signed in and the record has links
  * with no address: the source only gives those to signed-in people. Null otherwise. Pure.
  */
-fun signInRow(sourceLabel: String, record: UpdateSources.Record, signedOut: Boolean): RecordRow? =
-    RecordRow("Sign in to $sourceLabel", subtitle = "to get download links", action = RecordAction.SignIn)
-        .takeIf { signedOut && record.downloads.any { it.url == null } }
+fun signInRow(sourceLabel: String, record: UpdateSources.Record?, signedOut: Boolean): RecordRow? =
+    RecordRow(
+        "Sign in to $sourceLabel",
+        subtitle = if (record == null) "to load the update record" else "to get download links",
+        action = RecordAction.SignIn,
+    ).takeIf { signedOut && (record == null || record.downloads.any { it.url == null }) }
 
 /**
  * One row; [on] is an on/off row's state, drawn as a switch rather than said (show, then say: mytop-project/tracker#738).
@@ -209,7 +213,7 @@ private fun addressHost(url: String?): String? =
 fun partsLine(d: UpdateSources.Download): String? {
     if (d.parts.isEmpty()) return null
     val sizes = d.parts.map { it.size }
-    val total = if (sizes.all { it != null && it > 0 }) dev.droidtop.library.format.ValueFormat.size(sizes.sumOf { it!! }) else null
+    val total = if (sizes.all { it != null && it > 0 }) dev.droidtop.lib.ui.format.ValueFormat.size(sizes.sumOf { it!! }) else null
     val count = if (d.parts.size == 1) "1 part" else "${d.parts.size} parts"
     return listOfNotNull(count, total).joinToString(", ")
 }
@@ -230,24 +234,30 @@ fun buildOf(d: UpdateSources.Download): String? = d.build?.trim()?.ifEmpty { nul
  * knows the copy ([steamCopy]; null on a page with no copy), and the others follow under "Other builds". Pure.
  */
 fun buildRows(downloads: List<UpdateSources.Download>, steamCopy: Boolean?): List<RecordRow> {
-    val groups = downloads.groupBy { it.section }
-    fun row(section: String, mine: Boolean): RecordRow {
-        val list = groups.getValue(section)
+    val groups = downloads.groupBy { it.section to buildOf(it) }
+    val headingCounts = groups.keys.groupingBy { it.first }.eachCount()
+    fun row(key: Pair<String, String?>, mine: Boolean): RecordRow {
+        val (section, build) = key
+        val heading = if (headingCounts.getValue(section) > 1) {
+            "$section · ${build ?: "Default build"}"
+        } else section
+        val list = groups.getValue(key)
         val base = if (list.size == 1) {
-            linkRow(list.single())
+            linkRow(list.single()).copy(subtitle = heading)
         } else {
-            RecordRow(section, subtitle = HostNames.distinct(list.map { it.host }).joinToString(", "), action = RecordAction.Group(list))
+            RecordRow(heading, subtitle = HostNames.distinct(list.map { it.host }).joinToString(", "), action = RecordAction.Group(list))
         }
         return if (mine) base.copy(value = "Your copy") else base
     }
-    // A heading's build: the one its links name, else the one the heading names.
-    val buildOfSection = groups.mapValues { (_, list) -> buildOf(list.first()) }
-    val builds = groups.keys.map { buildOfSection.getValue(it) }.distinct()
+    val builds = groups.keys.map { it.second }.distinct()
     if (builds.size < 2) return groups.keys.map { row(it, mine = false) }
-    val yours = steamCopy?.let { steam -> builds.firstOrNull { (it?.contains("steam", ignoreCase = true) == true) == steam } } ?: builds.first()
-    val (first, rest) = groups.keys.partition { buildOfSection.getValue(it) == yours }
-    return first.map { row(it, mine = steamCopy != null) } +
-        RecordRow("Other builds", subtitle = rest.map { buildOfSection.getValue(it) ?: "The default build" }.distinct().joinToString(", "), heading = true) +
+    val preferred = steamCopy?.let { steam ->
+        builds.indexOfFirst { (it?.contains("steam", ignoreCase = true) == true) == steam }.takeIf { it >= 0 }
+    }
+    val yours = builds[preferred ?: 0]
+    val (first, rest) = groups.keys.partition { it.second == yours }
+    return first.map { row(it, mine = preferred != null) } +
+        RecordRow("Other builds", subtitle = rest.map { it.second ?: "The default build" }.distinct().joinToString(", "), heading = true) +
         rest.map { row(it, mine = false) }
 }
 
@@ -258,7 +268,7 @@ fun buildRows(downloads: List<UpdateSources.Download>, steamCopy: Boolean?): Lis
  * and "Extras" (a walkthrough, a mod, a save file) apart from the game, "Other" for the rest, each with its own heading
  * under it as its description. [steamCopy] is whether the copy being updated is a Steam copy, null with no copy.
  */
-fun downloadRows(record: UpdateSources.Record, picked: String?, steamCopy: Boolean? = null): List<RecordRow> {
+fun downloadRows(record: UpdateSources.Record, picked: String?, steamCopy: Boolean? = null, updateSystems: List<String> = emptyList()): List<RecordRow> {
     if (record.downloads.isEmpty()) {
         return listOfNotNull(RecordRow("No downloads listed", subtitle = "The source lists no links for this version"), openThreadRow(record))
     }
@@ -266,7 +276,7 @@ fun downloadRows(record: UpdateSources.Record, picked: String?, steamCopy: Boole
     // droidtop's own pick first (mytop-project/tracker#838): one press, no link to choose; the rows below stay for picking by hand.
     val get = listOfNotNull(
         RecordRow("Get the update", subtitle = "droidtop picks the build and the host, and tries the next if one fails", action = RecordAction.GetBest)
-            .takeIf { DownloadPick.offers(record.downloads) },
+            .takeIf { DownloadPick.offers(record.downloads, updateSystems) },
     )
     // Links that do not differ by system: the source's own list, as it gives it.
     val choice = lines.picked ?: return get + buildRows(lines.builds, steamCopy) + apart(lines.apart, subtitle = null) + listOfNotNull(openThreadRow(record))

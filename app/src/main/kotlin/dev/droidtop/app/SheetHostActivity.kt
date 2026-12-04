@@ -37,13 +37,15 @@ abstract class SheetHostActivity<T : Any> : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        live.add(javaClass)
+        live[javaClass] = this
         setContent {
             dev.droidtop.app.ui.DroidtopTheme(gamingThemed = dev.droidtop.app.ui.rememberGamingThemed()) {
                 val current by question.collectAsState()
                 val now = current
                 if (now == null || isFinishing) {
-                    LaunchedEffect(Unit) { close() }
+                    LaunchedEffect(Unit) {
+                        if (question.value == null) close()
+                    }
                 } else {
                     shown = now
                     Sheet(now)
@@ -53,31 +55,33 @@ abstract class SheetHostActivity<T : Any> : ComponentActivity() {
     }
 
     private fun close() {
-        live.remove(javaClass)
+        live.remove(javaClass, this)
         if (!isFinishing) finish()
     }
 
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
-            shown?.let(::onGone)
+            val unanswered = shown
             shown = null
+            // Retire this host before answering. The next broker call may open a sheet as soon as the answer returns.
             close()
+            unanswered?.let(::onGone)
         }
     }
 
     override fun onDestroy() {
-        if (isFinishing) live.remove(javaClass)
+        live.remove(javaClass, this)
         super.onDestroy()
     }
 
     companion object {
         /** The kinds of sheet window up and not on their way out: a new question goes to it instead of a second window. */
-        private val live: MutableSet<Class<*>> = ConcurrentHashMap.newKeySet()
+        private val live = ConcurrentHashMap<Class<*>, SheetHostActivity<*>>()
 
         /** Brings [host]'s window up, from any thread (a broker's binder thread); false when Android refused. */
         fun open(context: Context, host: Class<out SheetHostActivity<*>>): Boolean {
-            if (host in live) return true
+            if (live.containsKey(host)) return true
             return runCatching {
                 context.startActivity(Intent(context, host).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }.isSuccess

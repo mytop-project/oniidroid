@@ -177,7 +177,7 @@ object PluginMetadataProtocol {
     fun bestCandidateIds(data: JSONObject): JSONObject? = (decide(data) as? MatchDecision.Match)?.candidate?.ids
 
     /** One `match` candidate: the ids to `fetch` it by, how sure the plugin is, and the name it goes by. */
-    data class Candidate(val ids: JSONObject, val confidence: Double, val title: String?)
+    data class Candidate(val ids: JSONObject, val confidence: Double, val title: String?, val developer: String? = null)
 
     /** What a `match` answer decides (docs/SPEC.md 7h, "A source's own match"). */
     sealed interface MatchDecision {
@@ -196,7 +196,12 @@ object PluginMetadataProtocol {
         return (0 until array.length()).mapNotNull { i ->
             val candidate = array.optJSONObject(i) ?: return@mapNotNull null
             val ids = candidate.optJSONObject("ids")?.takeIf { it.length() > 0 } ?: return@mapNotNull null
-            Candidate(ids, candidate.optDouble("confidence", MIN_CONFIDENCE).coerceIn(0.0, 1.0), text(candidate, "title"))
+            Candidate(
+                ids,
+                candidate.optDouble("confidence", MIN_CONFIDENCE).coerceIn(0.0, 1.0),
+                text(candidate, "title"),
+                developer(candidate),
+            )
         }.sortedByDescending { it.confidence }
     }
 
@@ -214,6 +219,8 @@ object PluginMetadataProtocol {
 
     /** The `title` a `fetch` answer gives, the name the source's record goes by (A3), or null. */
     fun title(data: JSONObject): String? = text(data, "title")?.takeIf { it.length <= 200 && it.none(Char::isISOControl) }
+
+    fun developer(data: JSONObject): String? = text(data, "developer")?.takeIf { it.length <= 200 && it.none(Char::isISOControl) }
 
     /**
      * Whether [title] is only one of [ids]' values, alone or after one word ("214581", "Thread 214581"): a stand-in for a

@@ -27,6 +27,7 @@ name: Mozc engine
 
 on:
   push:
+    branches-ignore: [develop]
     paths:
       - '.github/workflows/mozc-engine.yml'
   workflow_dispatch:
@@ -41,6 +42,7 @@ env:
 
 jobs:
   build:
+    if: github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

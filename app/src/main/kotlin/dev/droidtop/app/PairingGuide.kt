@@ -76,6 +76,7 @@ object PairingGuide {
         val muted = roles.getColor(2, ink)
         roles.recycle()
         val status = TextView(themed).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setTextColor(muted)
             textSize = 14f
             text = "Waiting for Settings to show a pairing code"
@@ -94,7 +95,15 @@ object PairingGuide {
             isEnabled = false
         }
         val close = Button(themed).apply { text = "Close" }
-        val panel = LinearLayout(themed).apply {
+        val panel = object : LinearLayout(themed) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_BUTTON_B) {
+                    return super.dispatchKeyEvent(event)
+                }
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) hide()
+                return true
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
             background = GradientDrawable().apply {
@@ -136,8 +145,11 @@ object PairingGuide {
         if (runCatching { manager.addView(panel, layout) }.isFailure) return
         root = panel
         params = layout
+        var pairing = false
+        var paired = false
 
         fun setFocusable(on: Boolean) {
+            if (pairing || paired) return
             val p = params ?: return
             val flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             if (flags == p.flags) return
@@ -150,29 +162,38 @@ object PairingGuide {
                 code.requestFocus()
                 app.getSystemService(InputMethodManager::class.java)?.showSoftInput(code, 0)
             } else {
+                code.text.clear()
                 status.text = "Waiting for Settings to show a pairing code"
             }
         }
 
         fun submit() {
+            if (pairing || paired || !pair.isEnabled) return
             val digits = code.text.toString().filter(Char::isDigit)
             if (digits.length != 6) {
                 status.text = "That wasn't six digits"
                 return
             }
             status.text = "Pairing…"
+            pairing = true
+            code.isEnabled = false
             pair.isEnabled = false
             dev.droidtop.runtime.util.AppScopes.io.launch {
                 val outcome = runCatching { ElevatedAccessHost.wireless(app).pair(digits) }
                 main.post {
+                    if (outcome.isSuccess) WirelessPairing.paired(app)
+                    if (root !== panel) return@post
+                    pairing = false
                     if (outcome.isSuccess) {
-                        WirelessPairing.paired(app)
+                        paired = true
                         status.text = "Paired. droidtop can use it while Wireless debugging is on"
-                        main.postDelayed({ hide() }, DONE_SHOWN_MS)
+                        main.postDelayed({ if (root === panel) hide() }, DONE_SHOWN_MS)
                     } else {
                         status.text = outcome.exceptionOrNull()?.message ?: "That code didn't pair. Check it and try again"
-                        pair.isEnabled = true
                         code.text.clear()
+                        code.isEnabled = true
+                        pair.isEnabled = true
+                        code.requestFocus()
                     }
                 }
             }
@@ -181,14 +202,6 @@ object PairingGuide {
         pair.setOnClickListener { submit() }
         close.setOnClickListener { hide() }
         code.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) submit() } }
-        // B or Back closes the guide while it has the focus.
-        panel.isFocusableInTouchMode = false
-        panel.setOnKeyListener { _, keyCode, event ->
-            val back = keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B
-            if (back && event.action == KeyEvent.ACTION_UP) hide()
-            back
-        }
-
         // Watches for the code: it takes the focus while one shows and gives it back when the dialog closes.
         val wireless = ElevatedAccessHost.wireless(app)
         watching = dev.droidtop.runtime.util.AppScopes.io.launch {

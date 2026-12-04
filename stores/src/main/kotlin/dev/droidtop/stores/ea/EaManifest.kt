@@ -98,7 +98,7 @@ object EaPaths {
     }
 
     fun relativeOnDisk(folder: File, relative: String): String? =
-        find(folder, relative)?.relativeTo(folder)?.path?.replace(File.separatorChar, '/')
+        find(folder, relative)?.takeIf(File::isFile)?.relativeTo(folder)?.path?.replace(File.separatorChar, '/')
 
     fun splitArgs(text: String): List<String> {
         val out = ArrayList<String>()

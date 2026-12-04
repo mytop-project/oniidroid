@@ -201,14 +201,19 @@ private fun CompanionTextGuide(
     suspend fun scrollTo(at: GuidePosition) {
         if (list.isNotEmpty()) state.scrollToItem((at.fraction * list.size).toInt().coerceIn(0, list.size - 1))
     }
-    LaunchedEffect(paragraphs) { if (paragraphs != null) scrollTo(start) }
-    LaunchedEffect(goTo) {
+    LaunchedEffect(paragraphs) { if (paragraphs != null && goTo == null) scrollTo(start) }
+    LaunchedEffect(goTo, paragraphs) {
         val target = goTo ?: return@LaunchedEffect
+        if (paragraphs == null) return@LaunchedEffect
         scrollTo(target)
         onWent()
     }
     if (paragraphs == null) {
         CompanionNote(stringResource(GamepadR.string.guide_opening_page))
+        return
+    }
+    if (list.isEmpty()) {
+        CompanionNote(stringResource(GamepadR.string.guide_empty))
         return
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -228,20 +233,22 @@ private fun CompanionPdfGuide(
 ) {
     val document = remember(guide.id) { GuidePdf(guide.path) }
     DisposableEffect(document) { onDispose { document.close() } }
-    var page by remember(guide.id) { mutableIntStateOf(start.page) }
+    var page by remember(document) { mutableIntStateOf(document.availablePage(start.page)) }
     // Where on the page to land once it is drawn: the kept place, then a mark gone to.
-    var landAt by remember(guide.id) { mutableStateOf<Float?>(start.fraction) }
+    var landAt by remember(document) { mutableStateOf<Float?>(if (page == start.page) start.fraction else 0f) }
     val scroll = rememberScrollState()
-    where.read = { GuidePosition(page, if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f) }
+    where.read = {
+        GuidePosition(page, landAt ?: if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f)
+    }
     LaunchedEffect(goTo) {
         val target = goTo ?: return@LaunchedEffect
-        page = target.page
-        landAt = target.fraction
+        page = document.availablePage(target.page)
+        landAt = if (page == target.page) target.fraction else 0f
         onWent()
     }
     fun turn(to: Int) {
         if (document.pageCount <= 0) return
-        val next = to.coerceIn(0, document.pageCount - 1)
+        val next = document.availablePage(to)
         if (next == page) return
         page = next
         landAt = 0f
@@ -262,6 +269,7 @@ private fun CompanionPdfGuide(
             // The page drawn, with its number: the place is landed on only once the page asked for is laid out.
             val rendered by produceState<Pair<Int, android.graphics.Bitmap?>?>(null, page, width) {
                 val asked = page
+                value = null
                 value = asked to withContext(Dispatchers.IO) { document.render(asked, width) }
             }
             val bitmap = rendered?.takeIf { it.first == page }?.second
@@ -277,7 +285,8 @@ private fun CompanionPdfGuide(
                 if (shown != null) {
                     Image(shown.asImageBitmap(), contentDescription = "Page ${page + 1}", contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
                 } else {
-                    CompanionNote(stringResource(if (document.pageCount < 0) GamepadR.string.guide_unreadable else GamepadR.string.guide_opening_page))
+                    val status = if (rendered?.first == page) GamepadR.string.guide_unreadable else GamepadR.string.guide_opening_page
+                    CompanionNote(stringResource(status))
                 }
             }
         }

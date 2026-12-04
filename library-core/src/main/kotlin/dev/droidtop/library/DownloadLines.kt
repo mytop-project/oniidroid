@@ -51,12 +51,16 @@ object DownloadLines {
     }
 
     /**
-     * The choice shown for [picked] (a key, or a single system kept from before): that choice, else the first holding
-     * that system, else the first with Windows, then Linux, else the first. Null with no choices.
+     * Keep the exact choice or the first group with the most systems in common. If none overlap,
+     * prefer Windows, then Linux, then the first choice. Null with no choices.
      */
     fun picked(options: List<String>, picked: String?): String? =
         options.firstOrNull { it == picked }
-            ?: picked?.let { p -> options.firstOrNull { p in systemsOf(it) } }
+            ?: picked?.let { key ->
+                val previous = systemsOf(key).toSet()
+                options.map { option -> option to systemsOf(option).count { it in previous } }
+                    .maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first
+            }
             ?: options.firstOrNull { DownloadSystems.WINDOWS in systemsOf(it) }
             ?: options.firstOrNull { DownloadSystems.LINUX in systemsOf(it) }
             ?: options.firstOrNull()

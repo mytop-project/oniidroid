@@ -124,7 +124,7 @@ internal fun StorageLine() {
     val list = volumes ?: run { CompanionNote("Reading…"); return }
     list.forEach { volume ->
         Text(volume.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        Text(dev.droidtop.library.format.ValueFormat.freeOf(volume.free, volume.total), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(dev.droidtop.lib.ui.format.ValueFormat.freeOf(volume.free, volume.total), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         CompanionBar(if (volume.total > 0) (volume.total - volume.free).toFloat() / volume.total else 0f)
     }
 }

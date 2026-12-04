@@ -1,5 +1,7 @@
 package dev.droidtop.app
 
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -8,7 +10,6 @@ import dev.droidtop.runtime.ContainerProgram
 import dev.droidtop.runtime.ContainerRole
 import dev.droidtop.runtime.ContainerRuntime
 import dev.droidtop.runtime.ContainerUser
-import dev.droidtop.runtime.ExposedPort
 import dev.droidtop.runtime.LogTimes
 import dev.droidtop.runtime.nameOf
 import java.io.File
@@ -168,7 +169,7 @@ internal object ContainerPrograms {
                     Log.i(TAG, "${container.id}: ended with $exit after $ranMs ms")
                     val policy = restartPolicy(app, container.id)
                     if (!ContainerProgram.restarts(policy, exit, failures)) {
-                        val gaveUp = policy != ContainerProgram.RestartPolicy.No && (exit != 0 || policy.withDesktop)
+                        val gaveUp = policy != RestartPolicy.No && (exit != 0 || policy.withDesktop)
                         val why = if (exit == dev.droidtop.runtime.tasks.PhantomKills.KILLED_STATUS) {
                             val killed = dev.droidtop.runtime.tasks.PhantomKills.since(
                                 dev.droidtop.runtime.tasks.TaskManager.shell, android.os.Process.myUid(), now,
@@ -247,11 +248,11 @@ internal object ContainerPrograms {
      * fails, for a container made on its page; the one `--restart` gave (`no` by default) for one `docker run` or
      * `podman run` made. The page's old true and false read as on-failure and no.
      */
-    fun restartPolicy(context: Context, containerId: String): ContainerProgram.RestartPolicy =
-        ContainerProgram.RestartPolicy.stored(settings(context).getProperty(containerId + KEY_RESTART))
+    fun restartPolicy(context: Context, containerId: String): RestartPolicy =
+        RestartPolicy.stored(settings(context).getProperty(containerId + KEY_RESTART))
 
     /** Sets the policy; `always` and `unless-stopped` start the program with the desktop, as Docker's daemon does. */
-    fun setRestartPolicy(context: Context, containerId: String, policy: ContainerProgram.RestartPolicy) {
+    fun setRestartPolicy(context: Context, containerId: String, policy: RestartPolicy) {
         val props = settings(context)
         props[containerId + KEY_RESTART] = policy.words()
         if (policy.withDesktop) props[containerId + KEY_AUTOSTART] = "true"
@@ -265,14 +266,14 @@ internal object ContainerPrograms {
     suspend fun stoppedByPerson(context: Context, containerId: String) {
         stop(containerId)
         withContext(Dispatchers.IO) {
-            if (restartPolicy(context, containerId) == ContainerProgram.RestartPolicy.UnlessStopped) setAutostart(context, containerId, false)
+            if (restartPolicy(context, containerId) == RestartPolicy.UnlessStopped) setAutostart(context, containerId, false)
         }
     }
 
     /** The person started the program: under `unless-stopped` it starts with the desktop again. */
     suspend fun startedByPerson(context: Context, runtime: ContainerRuntime, container: Container) {
         withContext(Dispatchers.IO) {
-            if (restartPolicy(context, container.id) == ContainerProgram.RestartPolicy.UnlessStopped) setAutostart(context, container.id, true)
+            if (restartPolicy(context, container.id) == RestartPolicy.UnlessStopped) setAutostart(context, container.id, true)
         }
         start(context, runtime, container)
     }

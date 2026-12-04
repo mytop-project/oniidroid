@@ -1,5 +1,11 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.FeatureState
+import dev.droidtop.shared.containers.engine.EngineRequest
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
@@ -107,7 +113,7 @@ class DockerApiTest {
             id = "droidtop-sibling-1a2b", name = "web", image = "docker.io/library/nginx:1.27-alpine", imageDigest = "sha256:abc",
             createdMs = 5_000L, status = "running", exitCode = null, error = null,
             config = ImageRunConfig(entrypoint = listOf("/docker-entrypoint.sh"), cmd = listOf("nginx")),
-            restart = ContainerProgram.RestartPolicy.No, folders = emptyList(), podId = null,
+            restart = RestartPolicy.No, folders = emptyList(), podId = null,
         )
         val stopped = facts.copy(id = "droidtop-sibling-9f00", name = "old", status = "exited", exitCode = 1)
         val rows = listOf(DockerApi.Summary(facts, "Up"), DockerApi.Summary(stopped, "Exited (1)"))
@@ -182,7 +188,7 @@ class DockerApiTest {
         assertEquals(
             EngineRequest.Run(
                 image = "nginx:1.27", name = "web", args = listOf("nginx", "-g", "daemon off;"), env = listOf("A=1"),
-                volumes = listOf("Music"), restart = ContainerProgram.RestartPolicy.OnFailure(3), publish = listOf(ExposedPort(8080)),
+                volumes = listOf("Music"), restart = RestartPolicy.OnFailure(3), publish = listOf(ExposedPort(8080)),
                 start = false, labels = mapOf("com.docker.compose.project" to "demo"),
             ),
             run,
@@ -229,7 +235,7 @@ class DockerApiTest {
     fun `filters pick by label, name, id and status, and logs are Docker's frames`() {
         val base = EngineInspect.Facts(
             id = "droidtop-sibling-1a2b", name = "demo-web-1", image = "nginx", imageDigest = null, createdMs = null,
-            status = "running", exitCode = null, error = null, config = null, restart = ContainerProgram.RestartPolicy.No,
+            status = "running", exitCode = null, error = null, config = null, restart = RestartPolicy.No,
             folders = emptyList(), podId = null, labels = mapOf("com.docker.compose.project" to "demo"),
         )
         val row = DockerApi.Summary(base, "Up")

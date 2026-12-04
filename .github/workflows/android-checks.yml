@@ -2,27 +2,13 @@ name: Android checks
 
 # Lint (the minSdk API gate) and the unit tests, split out of android-build.yml
 # so the APK run finishes when the APK is published. This run reports on the
-# same push and its red is as red as before; it just no longer stands between
-# a push and an installable build. Same triggers and path filters as the build,
+# same channel push; it does not stand between a push and an installable
+# build. Same triggers as the build,
 # and the same setup (.github/actions/android-setup), so a build run's SDK and
 # vendor-deps cache entries serve this one too.
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "NOTICE.md"
-      - "LICENSE"
-      - "AGENTS.md"
-  pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "NOTICE.md"
-      - "LICENSE"
-      - "AGENTS.md"
+  workflow_call:
   workflow_dispatch:
 
 # Nothing here publishes or pushes; Gradle and the vendor builds get a
@@ -30,12 +16,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   checks:
+    # Runs for a channel's build (workflow_call) and by hand on any branch, develop included.
     runs-on: ubuntu-24.04
     env:
       # Compose compiler reports for every Gradle run in this job (mytop-project/tracker#941). Lint compiles the main sources

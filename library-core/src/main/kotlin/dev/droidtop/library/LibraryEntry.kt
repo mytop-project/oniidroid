@@ -1512,7 +1512,13 @@ class Library(
 
     /** Presses one of the source's controls on its record page ([UpdateSources.runControl]); the sentence to show. */
     suspend fun runSourceControl(source: String, externalId: String, control: UpdateSources.Control, on: Boolean?): String =
-        runCatching { updateSources.runControl(source, externalId, control, on) }.getOrElse { it.message ?: "The source did not answer" }
+        try {
+            updateSources.runControl(source, externalId, control, on)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            error.message ?: "The source did not answer"
+        }
 
     /** droidtop's saved copy of [source]'s record [externalId], for the record page to show at once; null when there is none. */
     suspend fun savedSourceRecord(source: String, externalId: String): UpdateSources.RecordAnswer? = withContext(Dispatchers.IO) {
@@ -1593,7 +1599,7 @@ class Library(
      * why the ask failed, or null.
      */
     suspend fun linkSource(ids: Collection<String>, source: String, externalId: String?): String? = withContext(Dispatchers.IO) {
-        links.setSourceLink(ids, source, externalId)
+        if (externalId == null) links.unlinkSource(ids, source) else links.setSourceLink(ids, source, externalId)
         changedFactIds += ids
         val outcome = externalId?.let { updates.round(only = SourceKey(source, it)) }
         changedFactIds += outcome?.changedIds.orEmpty()
@@ -2383,6 +2389,13 @@ class Library(
         romProvider.withMetadata(entry)
     }
 
+    internal suspend fun setEmulatorChoice(entry: LibraryEntry, choice: String?): Boolean = withContext(Dispatchers.IO) {
+        val provider = providers.filterIsInstance<dev.droidtop.library.consoles.ConsoleRomProvider>()
+            .firstOrNull { entry.kind in it.kinds } ?: return@withContext false
+        provider.setEmulatorChoice(entry.id, choice)
+        true
+    }
+
     // Real, library-wide collections -- unlike favorite/metadata, not
     // scoped to one entry's own kind (a collection can list any mix of
     // real console ROMs, engine games, etc.), so these grab the one real
@@ -2398,6 +2411,9 @@ class Library(
 
     suspend fun createCollection(name: String): dev.droidtop.library.consoles.CollectionEntity? =
         withContext(Dispatchers.IO) { romProvider?.createCollection(name) }
+
+    suspend fun createCollectionWithGame(name: String, entry: LibraryEntry): dev.droidtop.library.consoles.CollectionEntity? =
+        withContext(Dispatchers.IO) { romProvider?.createCollection(name, firstGameId = entry.id) }
 
     /** Copies a collection, a store's included, as one of the person's own; null when there is nothing to copy. */
     suspend fun copyCollection(id: String): dev.droidtop.library.consoles.CollectionEntity? =

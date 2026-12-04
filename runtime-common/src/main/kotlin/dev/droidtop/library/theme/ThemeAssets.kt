@@ -60,15 +60,6 @@ import java.util.Locale
 object ThemeAssets {
     private const val BUNDLED_THEMES_ASSET_ROOT = "themes"
     private const val EXTRACTED_MARKER = ".extracted"
-    // droidtop's own real, intended default theme (see [resolveActiveTheme]'s
-    // own doc comment) -- matches the vendored folder name under
-    // [BUNDLED_THEMES_ASSET_ROOT], not a display name.
-    private const val DEFAULT_THEME_NAME = "decaffe-es-de"
-    // The default on a PORTRAIT display -- see [defaultThemeFor]. Slate is
-    // ES-DE's own default theme and the only bundled one that declares
-    // vertical variants (16:9_vertical, 4:3_vertical).
-    private const val PORTRAIT_DEFAULT_THEME_NAME = "slate-es-de"
-
     data class ThemeDescriptor(val name: String, val bundledAssetFolder: String?, val userDir: File?)
 
     /**
@@ -180,7 +171,7 @@ object ThemeAssets {
     }
 
     /**
-     * The default when the user has chosen nothing: [DEFAULT_THEME_NAME]
+     * The default when the user has chosen nothing: [GamingBundledThemes.LANDSCAPE]
      * normally, but on a PORTRAIT screen the first discovered theme that
      * actually ships a vertical variant.
      *
@@ -203,12 +194,12 @@ object ThemeAssets {
         discovered: List<ThemeDescriptor> = discoverThemes(context),
     ): ThemeDescriptor? {
         if (discovered.isEmpty()) return null
-        val landscapeDefault = discovered.firstOrNull { it.name == DEFAULT_THEME_NAME }
+        val landscapeDefault = discovered.firstOrNull { it.name == GamingBundledThemes.LANDSCAPE }
             ?: discovered.first()
         if (!isPortraitDevice(context)) return landscapeDefault
         if (hasVerticalVariant(context, landscapeDefault)) return landscapeDefault
         return discovered.firstOrNull {
-            it.name == PORTRAIT_DEFAULT_THEME_NAME && hasVerticalVariant(context, it)
+            it.name == GamingBundledThemes.PORTRAIT && hasVerticalVariant(context, it)
         }
             ?: discovered.firstOrNull { hasVerticalVariant(context, it) }
             ?: landscapeDefault
@@ -276,21 +267,13 @@ object ThemeAssets {
      * "DEcaffe" in prose, two notations for one thing in one flow.
      */
     fun displayName(context: Context, theme: ThemeDescriptor): String =
-        capabilitiesOf(context, theme)?.themeName?.takeIf { it.isNotBlank() }
-            ?: humanisedThemeId(theme.name)
+        gamingThemeDisplayName(theme.name, capabilitiesOf(context, theme)?.themeName)
 
     /** [displayName] for a theme known only by its directory id. */
     fun displayName(context: Context, themeId: String): String =
         discoverThemes(context).firstOrNull { it.name == themeId }
             ?.let { displayName(context, it) }
-            ?: humanisedThemeId(themeId)
-
-    private fun humanisedThemeId(id: String): String =
-        id.removeSuffix("-es-de")
-            .split('-', '_')
-            .filter { it.isNotBlank() }
-            .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
-            .ifBlank { id }
+            ?: gamingThemeDisplayName(themeId)
 
     // Concurrent maps, not plain ones: the shell parses themes on
     // background threads (every carousel system's at once) while
@@ -307,20 +290,8 @@ object ThemeAssets {
      * declares no profile, which is also ES-DE's own baseline.
      */
     fun activeTransitions(context: Context): Map<EsDeViewTransition, EsDeTransitionAnimation> {
-        val active = resolveActiveTheme(context)
-            ?: return EsDeViewTransition.entries.associateWith { EsDeTransitionAnimation.INSTANT }
-        val capabilities = capabilitiesOf(context, active)
-        return esDeTransitionAnimations(
-            profiles = capabilities?.transitions.orEmpty(),
-            setting = ThemePrefs.transitionsSetting(context),
-            // ES-DE's `sVariantDefinedTransitions` -- a variant may name a
-            // profile of its own. droidtop's parser does not read the
-            // variant's `<transitions>` override yet, so this stays null
-            // and the first-declared rule applies, which is what a theme
-            // whose variants define none already gets.
-            variantDefinedTransitions = null,
-            suppressedProfiles = capabilities?.suppressedTransitionProfiles.orEmpty(),
-        )
+        val active = resolveActiveTheme(context) ?: return null.resolveTransitions()
+        return capabilitiesOf(context, active).resolveTransitions(ThemePrefs.transitionsSetting(context))
     }
 
     /**
@@ -766,28 +737,6 @@ object ThemeAssets {
      * second parse. It checks files exist, so it is asked off the main
      * thread.
      */
-    fun systemLogoPath(theme: EsDeTheme): String? {
-        val listElement = theme.views["system"]?.primaryListElement() ?: return null
-        // Real CarouselComponent::addEntry fallback chain, transcribed:
-        // the per-system item image IF its file exists, else the
-        // carousel's own declared `defaultImage` IF its file exists (Art
-        // Book Next really ships `_default.png` exactly for systems it
-        // has no art for), else null -- which the item renderer turns
-        // into real ES-DE's own text-label fallback. The existence checks
-        // are load-bearing: real ES-DE's parser keeps a PATH property
-        // even when the file is missing (ThemeData.cpp:2323-2377 only
-        // logs), so a theme's `staticImage` template resolves to a real
-        // path for EVERY system -- systems the theme has no art for got a
-        // dead path here and rendered as a blank carousel item instead of
-        // falling through (confirmed live: Art Book Next's black items).
-        return (systemArtPaths(listElement) + listOfNotNull(listElement.valueOrNull<EsDeThemeValue.Path>("defaultImage")?.resolved))
-            .firstOrNull { File(it).exists() }
-    }
-
-    /** The art [listElement] declares for the system it was parsed for, before its `defaultImage`. */
-    private fun systemArtPaths(listElement: EsDeThemeElement): List<String> = listOfNotNull(
-        listElement.valueOrNull<EsDeThemeValue.Path>("staticImage")?.resolved,
-        listElement.valueOrNull<EsDeThemeValue.Path>("path")?.resolved,
-    )
-
+    fun systemLogoPath(theme: EsDeTheme): String? =
+        theme.systemLogoPaths().firstOrNull { File(it).exists() }
 }

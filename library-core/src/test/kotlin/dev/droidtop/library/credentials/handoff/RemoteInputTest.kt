@@ -1116,18 +1116,21 @@ class RemoteInputTest {
 
     @Test
     fun `the server answers over a real socket on the address it was given, and stops listening when stopped`() {
+        lateinit var server: HandoffServer
         val input = RemoteInput(
             clock = { now },
             router = router,
-            listen = { endpoint -> HandoffServer(endpoint, "127.0.0.1") },
+            listen = { endpoint -> HandoffServer(endpoint, "127.0.0.1").also { server = it } },
             host = "127.0.0.1",
             state = MutableStateFlow(RemoteInputState.Idle),
         )
         input.start()
         val url = input.url()!!
         val port = url.substringAfterLast(':').substringBefore('/').toInt()
+        val listening = requireNotNull(server.boundSocket)
         try {
             assertTrue(port in 49152..65535)
+            assertEquals(port, listening.localPort)
             Socket(InetAddress.getByName("127.0.0.1"), port).use { socket ->
                 socket.soTimeout = 5_000
                 socket.getOutputStream().write("GET ${url.substringAfter("$port")} HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
@@ -1146,17 +1149,9 @@ class RemoteInputTest {
             input.close()
         }
         assertNotNull(input.state.value as? RemoteInputState.Closed)
-        // Nothing answers as the session any more. Refused is the usual outcome, but the port is in Linux's ephemeral
-        // range, and another test JVM of the parallel build can be listening on it a moment later; a connection there
-        // must still not be served the session's page.
-        val answer = runCatching {
-            Socket(InetAddress.getByName("127.0.0.1"), port).use { socket ->
-                socket.soTimeout = 2_000
-                socket.getOutputStream().write("GET ${url.substringAfter("$port")} HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
-                socket.getInputStream().readBytes().toString(Charsets.UTF_8)
-            }
-        }.getOrNull()
-        assertFalse("the closed session must not answer on its port", answer?.startsWith("HTTP/1.1 200") == true)
+        // Another process may reuse the port. Check this server's listener directly.
+        assertTrue("the server must close its listening socket", listening.isClosed)
+        assertNull("the server must release its listening socket", server.boundSocket)
     }
 
     @Test

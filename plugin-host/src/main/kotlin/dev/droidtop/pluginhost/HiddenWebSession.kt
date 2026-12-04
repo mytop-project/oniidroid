@@ -122,7 +122,7 @@ object HiddenWebSession {
                 val target = asked.url.toString()
                 // A host droidtop serves, as in the visible view (mytop-project/tracker#650): with the person's TorBox key a
                 // pixeldrain link comes "via your TorBox", and no page is shown.
-                if (asked.isForMainFrame && scheme == "https" && dev.droidtop.pluginhost.hosts.HostLinks.served(target)) {
+                if (request.allowHostHandoff && asked.isForMainFrame && scheme == "https" && dev.droidtop.pluginhost.hosts.HostLinks.served(target)) {
                     view.post { finish(End.HANDOFF, handoff = target) }
                     return true
                 }

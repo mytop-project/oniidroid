@@ -44,6 +44,7 @@ import dev.droidtop.pluginhost.CompanionAbilities
 import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.runtime.tasks.RiskyClass
 import dev.droidtop.runtime.tasks.RiskyPrompts
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,11 +119,29 @@ internal fun CompanionRetroArchSetup(entry: LibraryEntry, panelsRunning: List<de
             }
         }
     }
-    val (plugin, networkOn, reach) = state ?: return
-    val steps = RetroArchSetupLine.steps(pkg != null && RetroArchCores.isRetroArch(pkg), plugin, networkOn) ?: return
     var open by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var asking by remember { mutableStateOf(false) }
+    var asking by remember(entry.id, pkg) { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    fun runSetup(action: suspend () -> String) {
+        if (working) return
+        working = true
+        status = "Working…"
+        scope.launch {
+            try {
+                status = action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status = "RetroArch setup couldn’t finish. Try again."
+            } finally {
+                working = false
+                check++
+            }
+        }
+    }
+    val (plugin, networkOn, reach) = state ?: return
+    val steps = RetroArchSetupLine.steps(pkg != null && RetroArchCores.isRetroArch(pkg), plugin, networkOn) ?: return
     val colors = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.companion_retro_arch_setup_save_and_load_from_here), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -141,6 +160,7 @@ internal fun CompanionRetroArchSetup(entry: LibraryEntry, panelsRunning: List<de
         )
         if (steps.approve) Text(stringResource(R.string.companion_retro_arch_setup_approve_the_retroarch_manager_under), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        if (working) return@Column
         if (asking) {
             CompanionAsk(
                 "Turning it on closes RetroArch and starts the game again: play since your last save is lost." +
@@ -151,11 +171,7 @@ internal fun CompanionRetroArchSetup(entry: LibraryEntry, panelsRunning: List<de
                 onSafe = { asking = false },
                 onAction = {
                     asking = false
-                    scope.launch {
-                        status = "Working…"
-                        status = turnOnNetworkCommands(context, entry, pkg!!)
-                        check++
-                    }
+                    runSetup { turnOnNetworkCommands(context, entry, pkg!!) }
                 },
             )
             return@Column
@@ -163,14 +179,12 @@ internal fun CompanionRetroArchSetup(entry: LibraryEntry, panelsRunning: List<de
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (steps.getPlugin) {
                 CompanionPill("Get the plugin", selected = true) {
-                    scope.launch {
-                        status = "Working…"
-                        status = withContext(Dispatchers.IO) {
+                    runSetup {
+                        withContext(Dispatchers.IO) {
                             val (found, release) = RetroArchSetupLine.offered(context)
                                 ?: return@withContext "The catalog no longer offers it"
                             PluginCatalog.install(context, found, release) { line -> status = line }
                         }
-                        check++
                     }
                 }
             }
@@ -185,12 +199,22 @@ internal fun CompanionRetroArchSetup(entry: LibraryEntry, panelsRunning: List<de
  * has ended, and the game started again. Says "Done" or why not.
  */
 private suspend fun turnOnNetworkCommands(context: android.content.Context, entry: LibraryEntry, pkg: String): String {
+    val session = LaunchDisplay.running.value
+    if (session == null || session.context.gameId != entry.id || LaunchDisplay.runningPackageName != pkg) {
+        return "The running game changed. Open its setup to try again."
+    }
     val file = DefaultPlayers.retroArchConfigFile(pkg)
     val reach = withContext(Dispatchers.IO) { EmulatorSetup.writeReach(file) }
     when (reach) {
         EmulatorSetup.Reach.LOCKED -> return "Not turned on. " + RiskyPrompts.turnOnHint(RiskyClass.OTHER_APP_FILES)
         EmulatorSetup.Reach.NONE -> return "Not turned on: droidtop cannot reach RetroArch's settings. In RetroArch: Settings, Network, Network Commands"
         else -> Unit
+    }
+    val current = LaunchDisplay.running.value
+    if (current == null || current.context.gameId != entry.id || current.sinceEpochMs != session.sinceEpochMs ||
+        LaunchDisplay.runningPackageName != pkg
+    ) {
+        return "The running game changed. Open its setup to try again."
     }
     CompanionState.quit(context, entry)
     var waited = 0
@@ -200,12 +224,15 @@ private suspend fun turnOnNetworkCommands(context: android.content.Context, entr
     }
     if (LaunchDisplay.running.value != null) return "Not turned on: RetroArch did not close"
     val written = withContext(Dispatchers.IO) {
-        val text = EmulatorSetup.read(file) ?: ""
+        val text = EmulatorSetup.read(file) ?: return@withContext null
         EmulatorSetup.write(file, RetroArchSetupLine.withNetworkCommands(text).toByteArray())
     }
-    if (!written) return "Not turned on: droidtop could not write RetroArch's settings"
-    CompanionState.onLaunchEntry?.invoke(entry)
-    return "Done"
+    if (LaunchDisplay.running.value == null) CompanionState.onLaunchEntry?.invoke(entry)
+    return when (written) {
+        null -> "Not turned on: droidtop could not read RetroArch's settings"
+        false -> "Not turned on: droidtop could not write RetroArch's settings"
+        true -> "Done"
+    }
 }
 
 private const val QUIT_WAIT_MS = 10_000

@@ -18,6 +18,7 @@ name: lsfg-vk layer
 
 on:
   push:
+    branches-ignore: [develop]
     paths:
       - '.github/workflows/lsfg-vk-layer.yml'
       - 'build-scripts/lsfg-dxbc/**'
@@ -33,6 +34,7 @@ env:
 
 jobs:
   build:
+    if: github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

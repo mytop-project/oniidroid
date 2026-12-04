@@ -8,7 +8,7 @@ internal object WebSurfaceEvents {
         val uri = java.net.URI(url)
         url.length <= 4096 && uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null && url.none { it.isISOControl() }
     }.getOrDefault(false)
-    data class Event(val kind: String, val url: String? = null, val title: String? = null, val back: Boolean = false, val loading: Boolean = false, val message: String? = null)
+    data class Event(val kind: String, val url: String? = null, val title: String? = null, val back: Boolean = false, val loading: Boolean = false, val message: String? = null, val code: String? = null)
 
     fun parse(text: String): Event? = runCatching {
         require(text.length <= 8192)
@@ -23,7 +23,7 @@ internal object WebSurfaceEvents {
             "loading" -> Event(kind, loading = json.getBoolean("loading"))
             "error" -> {
                 require(json.has("code"))
-                Event(kind, message = json.optString("message").take(512).replace(Regex("[\\p{Cntrl}]"), " "))
+                Event(kind, message = json.optString("message").take(512).replace(Regex("[\\p{Cntrl}]"), " "), code = json.optString("code").take(64))
             }
             else -> null
         }

@@ -70,6 +70,17 @@ class KdeConnectTouchpadActivity : AppCompatActivity() {
 
     private fun dead(v: Float) = if (abs(v) < 0.15f) 0f else v
 
+    override fun onPause() {
+        super.onPause()
+        // A stick released while this screen is covered may never deliver a zero reading here.
+        stickX = 0f
+        stickY = 0f
+        scrollStick = 0f
+        pendingX = 0f
+        pendingY = 0f
+        pendingScroll = 0f
+    }
+
     private fun send(input: JSONObject) {
         lifecycleScope.launch(Dispatchers.IO) { KdeConnect.pointer(deviceId, input) }
     }

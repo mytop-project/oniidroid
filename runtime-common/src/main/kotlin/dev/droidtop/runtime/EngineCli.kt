@@ -1,5 +1,10 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineOptionRules
+import dev.droidtop.shared.containers.engine.EngineRequest
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 /**
  * A command front of droidtop's own container engine (docs/SPEC.md 3d "The docker command" and "The podman command",
  * mytop-project/tracker#555 D6c, D11): `docker` ([DOCKER]) and `podman` ([PODMAN]) in every container, thin clients of one
@@ -64,7 +69,7 @@ class EngineCli private constructor(val front: Front) {
 
     /**
      * [args] as a request. [features] is this device's (D10), read only when a `run` names an option from
-     * [EngineOptions] ([EngineOptions.mentioned]), so the sentence for it can say what the device lacks.
+     * [EngineOptions] ([EngineOptionRules.mentioned]), so the sentence for it can say what the device lacks.
      */
     fun parse(args: List<String>, features: EngineFeatures? = null): EngineRequest {
         val sub = args.firstOrNull() ?: return EngineRequest.Answer(usage, 0)
@@ -149,7 +154,7 @@ class EngineCli private constructor(val front: Front) {
             val a = args[i]
             val value = when {
                 a == "-n" || a == "--tail" -> args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} logs: $a needs a number\n", 1)
-                a.startsWith("--tail=") -> a.substringAfter('=')
+                a.startsWith("--tail=") || a.startsWith("-n=") -> a.substringAfter('=')
                 a == "-f" || a == "--follow" -> { follow = true; null }
                 a == "--since" || a == "--until" || a.startsWith("--since=") || a.startsWith("--until=") -> {
                     val flag = a.substringBefore('=')
@@ -165,7 +170,11 @@ class EngineCli private constructor(val front: Front) {
                 else -> return error("logs", a)
             }
             if (value != null) {
-                tail = if (value == "all") MAX_TAIL else value.toIntOrNull()?.takeIf { it >= 0 } ?: return EngineRequest.Answer("${front.command} logs: not a number of lines: $value\n", 1)
+                tail = when {
+                    value == "all" || (front == Front.PODMAN && value == "-1") -> MAX_TAIL
+                    else -> value.toIntOrNull()?.takeIf { it >= 0 }
+                        ?: return EngineRequest.Answer("${front.command} logs: not a number of lines: $value\n", 1)
+                }
             }
             i++
         }
@@ -184,7 +193,8 @@ class EngineCli private constructor(val front: Front) {
                 "-t", "--tty", "-it", "-ti" -> Unit
                 "-e", "--env" -> {
                     val kv = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} exec: $a needs NAME=VALUE\n", 1)
-                    env(kv)?.let { (k, v) -> env[k] = v } ?: return EngineRequest.Answer("${front.command} exec: not NAME=VALUE: $kv\n", 1)
+                    env(kv)?.let { (k, v) -> env[k] = v }
+                        ?: return EngineRequest.Answer("${front.command} exec: $environmentError\n", 1)
                 }
                 "-w", "--workdir" -> workdir = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} exec: $a needs a folder\n", 1)
                 "-u", "--user" -> {
@@ -278,7 +288,7 @@ class EngineCli private constructor(val front: Front) {
         var name: String? = null
         val envs = mutableListOf<String>()
         val volumes = mutableListOf<String>()
-        var restart: ContainerProgram.RestartPolicy = ContainerProgram.RestartPolicy.No
+        var restart: RestartPolicy = RestartPolicy.No
         var pod: String? = null
         var autoRemove = false
         var detach = false
@@ -306,12 +316,12 @@ class EngineCli private constructor(val front: Front) {
                 "--name" -> name = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} $sub: --name needs a name\n", 1)
                 "-e", "--env" -> {
                     val kv = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} $sub: $a needs NAME=VALUE\n", 1)
-                    env(kv) ?: return EngineRequest.Answer("${front.command} $sub: not NAME=VALUE: $kv\n", 1)
+                    env(kv) ?: return EngineRequest.Answer("${front.command} $sub: $environmentError\n", 1)
                     envs += kv
                 }
                 "-v", "--volume" -> {
                     val spec = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} $sub: $a needs a folder\n", 1)
-                    volumes += volume(spec) ?: return volumeRefused(spec, sub)
+                    volumes += ContainerLayout.managedMounts.folderName(spec) ?: return volumeRefused(spec, sub)
                 }
                 "--rm" -> autoRemove = true
                 "-l", "--label" -> {
@@ -330,7 +340,7 @@ class EngineCli private constructor(val front: Front) {
                 }
                 "--restart" -> {
                     val words = args.getOrNull(++i) ?: return EngineRequest.Answer("${front.command} $sub: --restart needs a policy\n", 1)
-                    restart = ContainerProgram.RestartPolicy.parse(words) ?: return restartRefused(words, sub)
+                    restart = RestartPolicy.parse(words) ?: return restartRefused(words, sub)
                 }
                 else -> when {
                     a.startsWith("--publish=") -> {
@@ -338,12 +348,12 @@ class EngineCli private constructor(val front: Front) {
                         refused?.let { return it }
                         publish += port!!
                     }
-                    EngineOptions.option(a) != null -> {
+                    EngineOptionRules.option(a) != null -> {
                         // One table for every option that needs a kernel feature (docs/SPEC.md 3, D10).
-                        val option = EngineOptions.option(a)!!
+                        val option = EngineOptionRules.option(a)!!
                         val value = when {
                             a.contains('=') -> a.substringAfter('=')
-                            EngineOptions.takesValue(option) -> args.getOrNull(++i)
+                            EngineOptionRules.takesValue(option) -> args.getOrNull(++i)
                             else -> null
                         }
                         if (!EngineOptions.asIs(option, value)) {
@@ -360,17 +370,17 @@ class EngineCli private constructor(val front: Front) {
                     a.startsWith("--label=") -> a.substringAfter('=').let { kv -> labels[kv.substringBefore('=')] = kv.substringAfter('=', "") }
                     a.startsWith("--env=") -> {
                         val kv = a.substringAfter('=')
-                        env(kv) ?: return EngineRequest.Answer("${front.command} $sub: not NAME=VALUE: $kv\n", 1)
+                        env(kv) ?: return EngineRequest.Answer("${front.command} $sub: $environmentError\n", 1)
                         envs += kv
                     }
                     a.startsWith("--pod=") && front == Front.PODMAN -> pod = a.substringAfter('=')
                     a.startsWith("--restart=") -> {
                         val words = a.substringAfter('=')
-                        restart = ContainerProgram.RestartPolicy.parse(words) ?: return restartRefused(words, sub)
+                        restart = RestartPolicy.parse(words) ?: return restartRefused(words, sub)
                     }
                     a.startsWith("--volume=") -> {
                         val spec = a.substringAfter('=')
-                        volumes += volume(spec) ?: return volumeRefused(spec, sub)
+                        volumes += ContainerLayout.managedMounts.folderName(spec) ?: return volumeRefused(spec, sub)
                     }
                     a.startsWith("--user=") -> user = userOf(a.substringAfter('=')) ?: return userRefused(a.substringAfter('='), sub)
                     else -> return error(sub, a)
@@ -386,7 +396,7 @@ class EngineCli private constructor(val front: Front) {
         val podName = if (newPod) pod!!.removePrefix("new:") else pod
         if (podName != null && !ContainerPods.validName(podName)) return EngineRequest.Answer("podman $sub: not a pod name: $podName\n", 1)
         if (labels.keys.any { it.isBlank() }) return EngineRequest.Answer("${front.command} $sub: a label needs a key\n", 1)
-        if (autoRemove && restart != ContainerProgram.RestartPolicy.No) {
+        if (autoRemove && restart != RestartPolicy.No) {
             return EngineRequest.Answer("${front.command} $sub: --restart and --rm cannot be used together\n", 1)
         }
         return EngineRequest.Run(
@@ -501,35 +511,6 @@ class EngineCli private constructor(val front: Front) {
         1,
     )
 
-    /** A folder name droidtop mapped (D3), as `ExtraMount.name` takes it. */
-    private val FOLDER_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._ -]{0,63}")
-
-    /**
-     * The folder name a `-v` names: `NAME`, or `NAME:<where droidtop mounts it>` (`ContainerLayout.EXTRA_MOUNTS_DIR`/NAME,
-     * with an optional `:ro` or `:rw`). Null for a host path or another target, which droidtop does not do. Pure.
-     */
-    /**
-     * A bind mount given as Docker's `Mounts` gives it ([source], [target], [readOnly]) as the `-v` spec [volume]
-     * reads (mytop-project/tracker#715). The source is the folder's name or where it appears in the container
-     * (`<EXTRA_MOUNTS_DIR>/<name>`, what a client inside the container sees); anything else is passed on as it came,
-     * so [volume] refuses it with the same words as `-v`. Pure.
-     */
-    internal fun mountSpec(source: String, target: String, readOnly: Boolean): String {
-        val name = source.removePrefix("${ContainerLayout.EXTRA_MOUNTS_DIR}/")
-        return name + ":" + target + if (readOnly) ":ro" else ""
-    }
-
-    internal fun volume(spec: String): String? {
-        val parts = spec.split(':')
-        val name = parts[0]
-        if (!FOLDER_NAME.matches(name) || name.contains("..")) return null
-        return when {
-            parts.size == 1 -> name
-            parts.size in 2..3 && parts[1] == "${ContainerLayout.EXTRA_MOUNTS_DIR}/$name" && (parts.size == 2 || parts[2] in setOf("ro", "rw")) -> name
-            else -> null
-        }
-    }
-
     private fun volumeRefused(spec: String, sub: String) = EngineRequest.Answer(
         "${front.command} $sub: -v takes the name of a folder you mapped in Containers (it appears at " +
             "${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one droidtop can mount\n",
@@ -544,13 +525,8 @@ class EngineCli private constructor(val front: Front) {
         return EngineRequest.Remove(names, force)
     }
 
-    private val ENV_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
-
-    private fun env(kv: String): Pair<String, String>? {
-        val name = kv.substringBefore('=')
-        if (!kv.contains('=') || !ENV_NAME.matches(name)) return null
-        return name to kv.substringAfter('=')
-    }
+    private fun env(kv: String): Pair<String, String>? = EngineOptionRules.environmentAssignment(kv)
+    private val environmentError = "expected NAME=VALUE with a valid name and a value without NUL bytes"
 
     /** `info`'s answer: droidtop's engine, the backend running now if the desktop is up, and [features]. Pure. */
     fun formatInfo(features: EngineFeatures, backend: ContainerBackend?): String = buildString {
@@ -817,7 +793,7 @@ class EngineCli private constructor(val front: Front) {
 
     companion object {
         /** A working directory droidtop takes: an absolute path with no line breaks, as Docker requires one. Pure. */
-        fun validWorkdir(dir: String): Boolean = dir.startsWith("/") && dir.none { it == '\n' || it == '\r' || it == '\u0000' }
+        fun validWorkdir(dir: String): Boolean = EngineOptionRules.validWorkdir(dir)
 
         /** `ps --format`'s fields, with the column each heads under `table`, as Docker names them. */
         private val PS_FIELDS = linkedMapOf(

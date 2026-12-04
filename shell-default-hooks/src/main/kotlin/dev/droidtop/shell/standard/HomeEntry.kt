@@ -19,7 +19,7 @@ import dev.droidtop.runtime.ShellPlacement
  * 2. Home on the companion's screen brings the companion back there (the owner, 2026-10-17: "Companion if it's that
  *    screen, main if it's that one");
  * 3. an explicit "Android" from the mode switcher ([BackButtonMenu.isExplicitHome]) is Standard, as asked;
- * 4. a crash-looping theme ([ThemeSafeMode]) is escaped to Gaming, and a home target that is not Standard
+ * 4. crash recovery ([ThemeSafeMode]) opens unthemed Gaming or the Games grid. A home target outside Standard
  *    ([Modes.homeTarget]) opens that mode, re-running the display roles; a second press within
  *    [DOUBLE_TAP_WINDOW_MS] forces it;
  * 5. else Standard.
@@ -63,7 +63,13 @@ internal object HomeEntry {
 
         if (BackButtonMenu.isExplicitHome(intent)) return Route.STANDARD
 
-        val target = if (ThemeSafeMode.active) Mode.GAMING.id else Modes.homeTarget(activity, intent)
+        val safeMode = ThemeSafeMode.active
+        if (safeMode && !Modes.isEnabled(Mode.GAMING)) {
+            DroidtopScreens.openGames(activity)
+            return Route.HANDLED
+        }
+
+        val target = if (safeMode) Mode.GAMING.id else Modes.homeTarget(activity, intent)
         if (target == Mode.LAUNCHER.id) {
             Log.i(TAG, "HOME on display $here: to Standard")
             return Route.STANDARD

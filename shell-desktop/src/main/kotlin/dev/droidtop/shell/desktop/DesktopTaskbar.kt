@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +60,8 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.droidtop.ui.shared.desktop.TaskbarControl
+import dev.droidtop.ui.shared.desktop.windowsFitBeside
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.droidtop.hostbridge.DesktopOutput
 import dev.droidtop.hostbridge.DesktopWindows
@@ -95,8 +96,6 @@ import dev.droidtop.library.settings.CatalogScreenLink
 import dev.droidtop.library.settings.Place
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.scraper.isPcOrEngineGame
-import dev.droidtop.shell.gamepad.pc.PcGameStandalone
-import dev.droidtop.shell.gamepad.pc.PcLaunchOfferSheet
 import dev.droidtop.library.TaskbarPin
 import dev.droidtop.library.TaskbarPins
 import dev.droidtop.library.tasks.TaskActions
@@ -118,15 +117,11 @@ import dev.droidtop.shell.gamepad.rememberAnchor
 import dev.droidtop.shell.gamepad.MenuTokens
 import dev.droidtop.shell.gamepad.StatusCluster
 import dev.droidtop.shell.gamepad.hosted.HostedArt
-import dev.droidtop.shell.gamepad.query.LauncherSearchApp
-import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
 import dev.droidtop.library.StartMenuSections
 import dev.droidtop.shell.gamepad.hosted.HostedListSheet
 import dev.droidtop.shell.gamepad.hosted.HostedRow
 import dev.droidtop.shell.gamepad.hosted.PadLegend
-import dev.droidtop.shell.gamepad.hosted.QuickMenuStandalone
 import dev.droidtop.shell.gamepad.input.GamepadAction
-import dev.droidtop.shell.gamepad.pc.rememberPcLaunch
 
 // Desktop mode's taskbar (mytop-project/tracker#764, split out of DesktopShell.kt): its buttons, window list, pins,
 // Android tasks, tray and plugin items, and the system screens its buttons open.
@@ -192,7 +187,7 @@ internal fun BoxScope.Taskbar(
     // On a narrow screen the buttons alone fill the bar, and a Row gives its weighted child only what is left: the
     // window list had no width at all on a 411 dp phone, so foot, Enginehost and Settings were open and nowhere on
     // the bar (mytop-project/tracker#750, rig 2638). When the bar's own items leave the window list less than
-    // [WINDOW_LIST_MIN], the pins and windows take a strip of their own. That is worked out from what the items measure,
+    // room for a window button, the pins and windows take a strip of their own. This uses the measured item widths,
     // not from the screen's width: on the 2026-11-04 rig the AVD's bar was 639 dp at the canvas density, over the 600 dp
     // cut-off this replaced, and Start, Modes, Companion, Clipboard and the tray filled it, so with Foot and PCManFM open
     // the bar had no window button (mytop-project/tracker#689, #686). Each item's width is the same in either layout, so the
@@ -291,15 +286,6 @@ internal fun BoxScope.Taskbar(
 }
 
 /**
- * The least width the window list keeps beside the bar's buttons, about one window button; with less, the pins and
- * windows move to a strip of their own (docs/SPEC.md 2b).
- */
-internal val WINDOW_LIST_MIN = 200.dp
-
-/** Whether a bar [barWidth] wide keeps the window list beside items [itemsWidth] wide, at least [WINDOW_LIST_MIN]. Pure. */
-internal fun windowsFitBeside(barWidth: Dp, itemsWidth: Dp): Boolean = barWidth - itemsWidth >= WINDOW_LIST_MIN
-
-/**
  * A taskbar button with the narrow padding a bar needs. The stock Button's
  * 24dp of content padding and 8dp of margin per side left the window list
  * (the weighted slot beside them) zero width on a 1080p tablet-class display,
@@ -307,20 +293,12 @@ internal fun windowsFitBeside(barWidth: Dp, itemsWidth: Dp): Boolean = barWidth 
  */
 @Composable
 internal fun TaskbarButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    // A flat chip in the Gaming palette, not Material's filled pill (mytop-project/tracker#555 D4).
-    androidx.compose.material3.Surface(
+    TaskbarControl(
+        minimumHeight = currentShellWindow().barTarget(BarInputMode.padDriving),
         onClick = onClick,
-        // The bar follows the input mode (ShellWindow.barTarget, mytop-project/tracker#690): a finger's size after a touch,
-        // the pad's denser size while the pad drives. Not a literal 48.dp: the shell lays out at the canvas density.
-        modifier = modifier.padding(horizontal = 3.dp).heightIn(min = currentShellWindow().barTarget(BarInputMode.padDriving)),
-        shape = dev.droidtop.shell.gamepad.MenuTokens.RowShape,
-        color = dev.droidtop.shell.gamepad.MenuTokens.Card,
-        contentColor = dev.droidtop.shell.gamepad.MenuTokens.OnSurface,
-    ) {
-        Box(modifier = Modifier.padding(PaddingValues(horizontal = 12.dp, vertical = 8.dp)), contentAlignment = Alignment.Center) {
-            content()
-        }
-    }
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /**

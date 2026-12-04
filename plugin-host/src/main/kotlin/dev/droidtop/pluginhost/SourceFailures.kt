@@ -110,8 +110,10 @@ object SourceFailures {
             // own: the check is what to do, never "It could not do that" because the sentence names the site
             // (mytop-project/tracker#881: F95zone's settings page on BlueStacks).
             SiteChecks.REFUSAL_MARK in lower || BROWSER_CHECK.containsMatchIn(lower) -> NEEDS_BROWSER_CHECK
-            SIGN_IN_WORDS.any { it in lower } || STATUS_CODE.containsMatchIn(lower) || LOG_IN.containsMatchIn(lower) -> SIGN_IN
-            "too many requests" in lower || "rate limit" in lower || TOO_MANY.containsMatchIn(lower) -> SLOW_DOWN
+            "sign_in_required" in lower || SIGN_IN_WORDS.any { it in lower } ||
+                STATUS_CODE.containsMatchIn(lower) || LOG_IN.containsMatchIn(lower) -> SIGN_IN
+            "too many requests" in lower || "rate limit" in lower || "rate_limited" in lower ||
+                "asked to slow down" in lower || TOO_MANY.containsMatchIn(lower) -> SLOW_DOWN
             "did not answer in time" in lower || "timed out" in lower || "timeout" in lower -> TIMED_OUT
             OFFLINE_WORDS.any { it in lower } || TLS.containsMatchIn(lower) -> OFFLINE
             DEVELOPER_WORDS.any { it in lower } -> NOT_READY

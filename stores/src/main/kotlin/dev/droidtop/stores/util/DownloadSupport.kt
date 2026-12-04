@@ -36,7 +36,7 @@ internal object StoreDiskSpace {
     fun shortfall(installDir: File, requiredBytes: Long, cacheDir: File): String? {
         val available = availableFor(installDir)
         if (available < requiredBytes) {
-            return "Not enough free space: it needs ${gigabytes(requiredBytes)} and ${gigabytes(available)} is free"
+            return installShortfall(requiredBytes, available)
         }
         val cacheAvailable = availableFor(cacheDir)
         if (cacheAvailable < MIN_INTERNAL_CACHE_BYTES) {
@@ -44,6 +44,9 @@ internal object StoreDiskSpace {
         }
         return null
     }
+
+    fun installShortfall(requiredBytes: Long, availableBytes: Long): String =
+        "Not enough free space: it needs ${gigabytes(requiredBytes)} and ${gigabytes(availableBytes)} is free"
 
     /**
      * Whether [path] is on a removable card. Such cards are FAT or exFAT,

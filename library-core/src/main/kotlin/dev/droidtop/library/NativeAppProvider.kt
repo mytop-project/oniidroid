@@ -7,14 +7,9 @@ import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.os.Process
 import android.util.Log
-import com.android.launcher3.LauncherAppState
-import com.android.launcher3.icons.cache.CacheLookupFlag
-import com.android.launcher3.model.data.AppInfo
-import com.android.launcher3.util.Executors
-import app.murinelauncher.settings.hiddenapps.HiddenAppsRepository
 import dev.droidtop.net.AtomicWrite
+import dev.droidtop.runtime.util.DrawableBitmaps
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,13 +17,8 @@ import java.io.File
 
 /**
  * Scans installed, launchable Android apps and surfaces each as a
- * [LibraryEntry]. Real integration with :shell-default's own Launcher3
- * fork, not a second app-list/icon-cache implementation -- Gaming's Apps
- * tab shows the exact same apps, titles, and themed icons Standard's own
- * app drawer shows, sourced from the same [LauncherAppState.iconCache].
- * The pattern (LauncherApps -> AppInfo -> iconCache.getTitleAndIcon) mirrors
- * shell-default's own SettingsHiddenAppsFragment.loadApps(), a real,
- * already-working use of this exact API inside this same codebase.
+ * [LibraryEntry]. The host supplies the presentation and visibility used by
+ * the Standard app drawer through [LauncherAppAccess].
  *
  * One app never fails the scan: title and icon are resolved per activity
  * inside their own guard, so a broken icon costs that one entry its
@@ -47,9 +37,7 @@ class NativeAppProvider(private val context: Context) : LibraryProvider {
     @Suppress("DEPRECATION")
     private suspend fun scanLocked(): List<LibraryEntry> {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
-        val appState = LauncherAppState.getInstance(context)
-        val iconCache = appState.iconCache
-        val iconProvider = appState.iconProvider
+        val launcher = LauncherAppAccess.from(context)
 
         // Everything that touches the disk or asks the package manager
         // happens here, before the model thread is borrowed: the folder is
@@ -70,7 +58,7 @@ class NativeAppProvider(private val context: Context) : LibraryProvider {
             val pm = context.packageManager
             val updateTimes = HashMap<String, Long>()
             val facts = HashMap<String, InstalledAppFacts>()
-            val hiddenComponents = HiddenAppsRepository.getHiddenComponents(context)
+            val hiddenComponents = launcher.hiddenComponents()
             val hidden = HashSet<String>()
             activities.forEach { activity ->
                 val pkg = activity.componentName.packageName
@@ -105,7 +93,7 @@ class NativeAppProvider(private val context: Context) : LibraryProvider {
         // for this exact state is not already on disk. Drawing and PNG
         // encoding happen after, on Dispatchers.IO: the model thread also
         // loads Standard's workspace and must not wait on them.
-        val scanned = withContext(Executors.MODEL_EXECUTOR.asCoroutineDispatcher()) {
+        val scanned = withContext(launcher.iconDispatcher) {
             activities.map { activityInfo ->
                 // PER APP, not per scan: one app's icon must never cost
                 // every other app its entry. The clock's icon once threw
@@ -130,23 +118,12 @@ class NativeAppProvider(private val context: Context) : LibraryProvider {
                         ?.takeIf { it.isNotBlank() }
                 }.getOrNull()
                 runCatching {
-                    val appInfo = AppInfo(context, activityInfo, activityInfo.user)
-                    iconCache.getTitleAndIcon(appInfo, activityInfo, CacheLookupFlag.DEFAULT_LOOKUP_FLAG)
-                    val iconName = AppIconFiles.fileName(
-                        packageName,
-                        updateTimes[packageName] ?: 0L,
-                        iconProvider.getStateForApp(activityInfo.applicationInfo),
-                    )
-                    // An app that declares no label on its launcher
-                    // activity gives its own class name back
-                    // (`com.bluestacks.bsxlauncher.Main` on the rig);
-                    // [AppLabels] is the one rule for what it is called
-                    // instead.
+                    val presentation = launcher.presentation(activityInfo, updateTimes[packageName] ?: 0L, cachedNames)
                     ScannedApp(
                         packageName = packageName,
-                        title = AppLabels.labelFor(appInfo.title ?: activityInfo.label, packageName),
-                        iconName = iconName,
-                        icon = if (iconName in cachedNames) null else appInfo.bitmap.newIcon(context),
+                        title = presentation.title,
+                        iconName = presentation.iconName,
+                        icon = presentation.icon,
                         category = category,
                     )
                 }.getOrElse { t ->

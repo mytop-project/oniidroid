@@ -6,6 +6,7 @@ import dev.droidtop.runtime.windows.utils.ComponentCatalog
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -57,6 +58,8 @@ internal object RuntimeDownloads {
         val file = withContext(Dispatchers.IO) { ComponentCatalog.file(context, fileName) }
         try {
             fetchUrls(context, file.downloadUrls(), dest, file.sha256, onProgress)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             dest.delete()
             throw IOException("Failed to download $fileName. Check the network connection and try again.", e)
@@ -77,6 +80,8 @@ internal object RuntimeDownloads {
         for (url in urls) {
             try {
                 return attempt(url)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 if (urls.size > 1) Timber.w("RuntimeDownloads: %s failed (%s); trying the next location", url, e.message)
                 last = e

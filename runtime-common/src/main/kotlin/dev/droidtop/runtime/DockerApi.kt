@@ -1,5 +1,13 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.EngineOptionRules
+
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.EngineRequest
+import dev.droidtop.shared.containers.engine.ManagedMounts
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -237,6 +245,7 @@ object DockerApi {
         name: String?,
         features: EngineFeatures?,
         networks: List<Network> = emptyList(),
+        mounts: ManagedMounts = ContainerLayout.managedMounts,
     ): Pair<EngineRequest.Run?, EngineHttp.Response?> {
         fun refuse(status: Int, message: String) = null to error(status, message)
         fun notYet(what: String) = null to notBuilt(what)
@@ -247,6 +256,18 @@ object DockerApi {
             is JsonPrimitive -> listOf(el.content)
             else -> null
         }
+        fun commandArgs(key: String): List<String>? {
+            val value = o[key]
+            val args = when (value) {
+                null, kotlinx.serialization.json.JsonNull -> return null
+                is JsonArray -> value
+                else -> listOf(value)
+            }
+            return args.map { arg ->
+                (arg as? JsonPrimitive)?.takeIf { it.isString && '\u0000' !in it.content }?.content
+                    ?: throw IllegalArgumentException("$key requires strings without NUL bytes")
+            }
+        }
         fun string(obj: JsonObject?, key: String): String? = (obj?.get(key) as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() && it != "null" }
         fun number(obj: JsonObject?, key: String): Long = (obj?.get(key) as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
         fun bool(obj: JsonObject?, key: String): Boolean = (obj?.get(key) as? JsonPrimitive)?.content == "true"
@@ -254,15 +275,34 @@ object DockerApi {
         val image = string(o, "Image") ?: return refuse(400, "a container needs an Image")
         if (!EngineCli.DOCKER.validReference(image)) return refuse(400, "not an image reference: $image")
         // Entrypoint and WorkingDir are taken (mytop-project/tracker#715); [""] is Docker's "clear the entrypoint".
-        val entrypoint = strings(o["Entrypoint"])?.let { list -> if (list == listOf("")) emptyList() else list }
+        val entrypoint: List<String>?
+        val cmd: List<String>?
+        try {
+            entrypoint = commandArgs("Entrypoint")?.let { if (it == listOf("")) emptyList() else it }
+            cmd = commandArgs("Cmd")
+        } catch (e: IllegalArgumentException) {
+            return refuse(400, e.message.orEmpty())
+        }
         val workdir = string(o, "WorkingDir")
-        if (workdir != null && !EngineCli.validWorkdir(workdir)) return refuse(400, "WorkingDir must be an absolute folder: $workdir")
+        if (workdir != null && !EngineOptionRules.validWorkdir(workdir)) return refuse(400, "WorkingDir must be an absolute folder: $workdir")
         // User (mytop-project/tracker#715): who the program runs as; whether the image has that user is the start's to say.
         val user = string(o, "User")?.let { ContainerUser.parse(it)?.toString() ?: return refuse(400, "User takes a user or uid, with a group or gid after a colon: $it") }
         string(o, "Hostname")?.let { return refuse(501, EngineOptions.refusal("docker create", "--hostname", features)) }
         (o["Volumes"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { return notYet("Volumes (volumes of droidtop's own)") }
-        val env = strings(o["Env"]).orEmpty()
-        val cmd = strings(o["Cmd"])
+        val rawEnv = o["Env"]
+        if (rawEnv != null && rawEnv != kotlinx.serialization.json.JsonNull && rawEnv !is JsonArray) {
+            return refuse(400, "Env must be an array of environment variable entries")
+        }
+        val env = (rawEnv as? JsonArray).orEmpty().map { value ->
+            val entry = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: return refuse(400, "Env entries must be strings")
+            // Preserve Docker create's bare names, but validate the name in either form.
+            val assignment = if ('=' in entry) entry else "$entry="
+            if (EngineOptionRules.environmentAssignment(assignment) == null) {
+                return refuse(400, "Env requires valid variable names and values without NUL bytes")
+            }
+            entry
+        }
         val labels = (o["Labels"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content ?: "" }.orEmpty()
 
         val host = o["HostConfig"] as? JsonObject
@@ -274,12 +314,12 @@ object DockerApi {
         }
         // Mounts, Docker's newer form of Binds (mytop-project/tracker#715): a bind mount of a folder mapped in Containers,
         // named or given by where it appears in the container, goes through the same rule as Binds and -v
-        // ([EngineCli.volume]); volumes and tmpfs stay not built.
+        // ([ManagedMounts.folderName]); volumes and tmpfs stay not built.
         val mountBinds = (host?.get("Mounts") as? JsonArray).orEmpty().map { el ->
             val m = el as? JsonObject ?: return refuse(400, "a Mounts entry is not an object")
             val type = string(m, "Type") ?: "volume"
             if (type != "bind") return notYet("Mounts of type $type (only a bind mount of a folder you mapped in Containers is taken)")
-            EngineCli.DOCKER.mountSpec(string(m, "Source").orEmpty(), string(m, "Target").orEmpty(), bool(m, "ReadOnly"))
+            mounts.bindSpec(string(m, "Source").orEmpty(), string(m, "Target").orEmpty(), bool(m, "ReadOnly"))
         }
         val limits = mapOf(
             "Memory" to "--memory", "MemorySwap" to "--memory-swap", "MemoryReservation" to "--memory-reservation",
@@ -295,17 +335,17 @@ object DockerApi {
         }
 
         val volumes = (strings(host?.get("Binds")).orEmpty() + mountBinds).map { spec ->
-            EngineCli.DOCKER.volume(spec) ?: return refuse(
+            mounts.folderName(spec) ?: return refuse(
                 400,
-                "Binds and Mounts take a folder you mapped in Containers (it appears at ${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one droidtop can mount",
+                "Binds and Mounts take a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
             )
         }
         val restart = (host?.get("RestartPolicy") as? JsonObject)?.let { policy ->
             val policyName = string(policy, "Name") ?: "no"
             val retries = number(policy, "MaximumRetryCount")
-            ContainerProgram.RestartPolicy.parse(if (policyName == "on-failure" && retries > 0) "on-failure:$retries" else policyName)
+            RestartPolicy.parse(if (policyName == "on-failure" && retries > 0) "on-failure:$retries" else policyName)
                 ?: return refuse(400, "RestartPolicy takes no, on-failure, always or unless-stopped, not $policyName")
-        } ?: ContainerProgram.RestartPolicy.No
+        } ?: RestartPolicy.No
         val publish = mutableListOf<ExposedPort>()
         (host?.get("PortBindings") as? JsonObject)?.forEach { (port, bindings) ->
             val list = (bindings as? JsonArray).orEmpty().ifEmpty { listOf(JsonObject(emptyMap())) }
@@ -333,7 +373,7 @@ object DockerApi {
             workdir = workdir,
             user = user,
         ).let { run ->
-            if (autoRemove && run.restart != ContainerProgram.RestartPolicy.No) return refuse(409, "AutoRemove and a restart policy cannot be used together")
+            if (autoRemove && run.restart != RestartPolicy.No) return refuse(409, "AutoRemove and a restart policy cannot be used together")
             run
         } to null
     }
@@ -506,7 +546,6 @@ object DockerApi {
     /** A command an exec runs: what `POST /containers/{id}/exec` asked for, after droidtop checked it. */
     data class ExecSpec(val command: List<String>, val env: Map<String, String>, val workdir: String?, val user: String? = null)
 
-    private val ENV_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
     /**
      * An exec-create body read into what droidtop runs, or the answer when it asks for what droidtop does not do. The
@@ -526,12 +565,21 @@ object DockerApi {
         }
         val user = string("User")?.let { ContainerUser.parse(it)?.toString() ?: return null to error(400, "User takes a user or uid, with a group or gid after a colon: $it") }
         val env = linkedMapOf<String, String>()
-        (o["Env"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.forEach { kv ->
-            val name = kv.substringBefore('=')
-            if (!kv.contains('=') || !ENV_NAME.matches(name)) return null to error(400, "not NAME=VALUE: $kv")
-            env[name] = kv.substringAfter('=')
+        val rawEnv = o["Env"]
+        if (rawEnv != null && rawEnv != kotlinx.serialization.json.JsonNull && rawEnv !is JsonArray) {
+            return null to error(400, "Env must be an array of NAME=VALUE assignments")
         }
-        return ExecSpec(command, env, string("WorkingDir"), user) to null
+        (rawEnv as? JsonArray)?.forEach { entry ->
+            val kv = (entry as? JsonPrimitive)?.content ?: return null to error(400, "expected an environment assignment in NAME=VALUE form")
+            val (name, value) = EngineOptionRules.environmentAssignment(kv)
+                ?: return null to error(400, "Env requires NAME=VALUE assignments with valid names and values without NUL bytes")
+            env[name] = value
+        }
+        val workdir = string("WorkingDir")
+        if (workdir != null && !EngineOptionRules.validWorkdir(workdir)) {
+            return null to error(400, "WorkingDir must be an absolute folder: $workdir")
+        }
+        return ExecSpec(command, env, workdir, user) to null
     }
 
     /** `POST /containers/{id}/exec`'s answer. */
@@ -726,11 +774,17 @@ object DockerApi {
     data class Summary(val facts: EngineInspect.Facts, val statusText: String)
 
     /** `/containers/json`: running ones, or all with [all]. */
-    fun containers(rows: List<Summary>, all: Boolean, filters: Map<String, List<String>> = emptyMap()): String = JsonArray(
-        rows.filter { (all || it.facts.status == "running" || it.facts.status == "restarting") && matches(it, filters) }.map { summary(it) },
+    fun containers(
+        rows: List<Summary>,
+        all: Boolean,
+        filters: Map<String, List<String>> = emptyMap(),
+        mounts: ManagedMounts = ContainerLayout.managedMounts,
+    ): String = JsonArray(
+        rows.filter { (all || it.facts.status == "running" || it.facts.status == "restarting") && matches(it, filters) }
+            .map { summary(it, mounts) },
     ).toString() + "\n"
 
-    fun summary(row: Summary): JsonObject {
+    fun summary(row: Summary, mounts: ManagedMounts = ContainerLayout.managedMounts): JsonObject {
         val f = row.facts
         return buildJsonObject {
             put("Id", f.id)
@@ -752,7 +806,7 @@ object DockerApi {
                         buildJsonObject {
                             put("Type", "bind")
                             put("Name", folder)
-                            put("Destination", "${ContainerLayout.EXTRA_MOUNTS_DIR}/$folder")
+                            put("Destination", mounts.guestPath(folder))
                             put("RW", true)
                         },
                     )
@@ -762,8 +816,8 @@ object DockerApi {
     }
 
     /** `/containers/{id}/json`: [EngineInspect]'s one object, as the docker front prints it. */
-    fun container(facts: EngineInspect.Facts): String =
-        Json.encodeToString(JsonObject.serializer(), EngineInspect.container(facts, EngineCli.Front.DOCKER)) + "\n"
+    fun container(facts: EngineInspect.Facts, mounts: ManagedMounts = ContainerLayout.managedMounts): String =
+        Json.encodeToString(JsonObject.serializer(), EngineInspect.container(facts, EngineCli.Front.DOCKER, mounts)) + "\n"
 
     /** `/images/json`: the image store's entries. */
     fun images(entries: List<OciImageStore.Entry>): String = JsonArray(

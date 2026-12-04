@@ -84,6 +84,7 @@ sealed interface CatalogItem {
     val id: String
     val title: String
     val subtitle: String?
+    val searchAliases: List<String> get() = emptyList()
 
     /** A category glyph for rows that open something. Null draws none -- see [CatalogIcon]. */
     val icon: CatalogIcon? get() = null
@@ -183,6 +184,7 @@ class ChoiceItem(
      * line at it (Text size, mytop-project/tracker#673). Null for every other choice.
      */
     val sampleScale: ((String) -> Float?)? = null,
+    override val searchAliases: List<String> = emptyList(),
 ) : CatalogItem {
     fun currentLabel(): String? = options.firstOrNull { it.value == current }?.label ?: current
 
@@ -199,6 +201,7 @@ class ToggleItem(
     val current: Boolean,
     val onToggle: suspend (Context, Boolean) -> Unit,
     override val glyphName: String? = null,
+    override val searchAliases: List<String> = emptyList(),
 ) : CatalogItem
 
 /** An integer range setting (rendered as a seekbar or left/right stepper). */
@@ -280,7 +283,7 @@ class ActionItem(
     val leaves: Boolean = false,
     override val glyphName: String? = null,
     /** Alternative phrases a person might search for to find this action. */
-    val searchAliases: List<String> = emptyList(),
+    override val searchAliases: List<String> = emptyList(),
 ) : CatalogItem {
     /** Whether this row has nothing to do: a value, an empty state, a line that says what happened. */
     val inert: Boolean get() = run === NOTHING
@@ -355,6 +358,7 @@ class AsyncActionItem(
     val confirmKeep: String? = null,
     val run: suspend (Context, onStatus: (String) -> Unit) -> String,
     override val glyphName: String? = null,
+    override val searchAliases: List<String> = emptyList(),
 ) : CatalogItem
 
 /**

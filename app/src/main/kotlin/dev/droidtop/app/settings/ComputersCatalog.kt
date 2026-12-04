@@ -23,8 +23,12 @@ import dev.droidtop.net.peer.Computer
 import dev.droidtop.net.peer.Computers
 import dev.droidtop.net.peer.PairedDevices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
@@ -32,7 +36,7 @@ import java.util.Date
 import kotlinx.coroutines.launch
 
 /**
- * Settings > Accounts and sources > Computers and handhelds (docs/SPEC.md 7o): the person's
+ * Settings > Network > Computers and handhelds (docs/SPEC.md 7o): the person's
  * computers running droidtop-agent. Pair one, see what the last sync with it
  * did, sync the library now, see the games and apps it has, prefer its saves,
  * or forget it. Saves sync by
@@ -45,11 +49,18 @@ object ComputersCatalog {
 
     /** How long "Sync now" waits for the library's first scan before it gives up. */
     private const val WAIT_FOR_LIBRARY_MS = 60_000L
+    private val pairingRevision = MutableStateFlow(0L)
+    internal val pairingChanges = pairingRevision.asStateFlow()
+
+    internal fun pairingsChanged() {
+        pairingRevision.update { it + 1 }
+    }
 
     fun screen() = CatalogScreen(
         id = SCREEN_ID,
         title = TITLE,
         groups = { context -> groups(context) },
+        live = pairingChanges,
     )
 
     /** The row that opens this screen, with the total number of paired devices. */
@@ -62,7 +73,7 @@ object ComputersCatalog {
     )
 
     private suspend fun groups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
-        val computers = Computers.list(context)
+        val (handhelds, computers) = Computers.devices(context).partition { it.handheld }
         buildList {
             add(
                 CatalogGroup(
@@ -70,26 +81,27 @@ object ComputersCatalog {
                     title = null,
                     items = buildList {
                         if (!AgentNative.available) {
-                            add(ActionItem(id = "computers_missing", title = "Computer sync isn't in this build"))
+                            add(ActionItem(id = "computers_missing", title = "Pairing is unavailable in this build"))
+                        } else {
+                            add(
+                                ActionItem(
+                                    id = "computers_pair_one",
+                                    title = "Pair a computer",
+                                    subtitle = "A computer running Pythia or droidtop-agent",
+                                    searchAliases = listOf("Pair Pythia", "Pair PC", "Connect a computer"),
+                                    run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                                ),
+                            )
+                            add(
+                                ActionItem(
+                                    id = "computers_pair_handheld",
+                                    title = "Pair a handheld",
+                                    subtitle = "Another device running Droidtop",
+                                    searchAliases = listOf("Pair another Droidtop", "Pair Android device", "Connect a handheld"),
+                                    run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                                ),
+                            )
                         }
-                        add(
-                            ActionItem(
-                                id = "computers_pair_one",
-                                title = "Pair a computer",
-                                subtitle = "A computer running Pythia or droidtop-agent",
-                                searchAliases = listOf("Pair Pythia", "Pair PC", "Connect a computer"),
-                                run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                            ),
-                        )
-                        add(
-                            ActionItem(
-                                id = "computers_pair_handheld",
-                                title = "Pair a handheld",
-                                subtitle = "Another device running Droidtop",
-                                searchAliases = listOf("Pair another Droidtop", "Pair Android device", "Connect a handheld"),
-                                run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                            ),
-                        )
                         add(
                             ActionItem(
                                 id = "computers_get_agent",
@@ -104,10 +116,13 @@ object ComputersCatalog {
                 ),
             )
             if (computers.isNotEmpty()) {
-                add(CatalogGroup(id = "computers_paired", title = "Paired", items = computers.map { computerRow(it) }))
+                val nameCounts = computers.groupingBy { it.nameForComparison }.eachCount()
+                val rows = computers.map { computer ->
+                    computerRow(computer, nameCounts.getValue(computer.nameForComparison) > 1)
+                }
+                add(CatalogGroup(id = "computers_paired", title = "Computers", items = rows))
             }
             // Handhelds paired with this one (mytop-project/tracker#556): nothing syncs with them by itself, plugins do.
-            val handhelds = Computers.devices(context).filter { it.handheld }
             if (handhelds.isNotEmpty()) {
                 add(CatalogGroup(id = "computers_handhelds", title = "Handhelds", items = handhelds.map { handheldRow(it) }))
             }
@@ -137,6 +152,25 @@ object ComputersCatalog {
             onToggle = { ctx, on -> withContext(Dispatchers.IO) { Computers.setAppsShown(ctx, on) }.also { refreshLibrary(ctx) } },
         ),
     )
+
+    suspend fun saveVisibility(context: Context, id: String, games: Boolean? = null, apps: Boolean? = null): Boolean {
+        val error = try {
+            val saved = withContext(Dispatchers.IO) { Computers.setShown(context, id, games = games, apps = apps) }
+            if (saved) null else dev.droidtop.app.R.string.pair_computer_no_longer_paired
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            dev.droidtop.app.R.string.pair_computer_visibility_failed
+        }
+        if (error != null) {
+            withContext(Dispatchers.Main) {
+                dev.droidtop.library.settings.Notices.flash(context.getString(error), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = context)
+            }
+            return false
+        }
+        withContext(Dispatchers.Main) { refreshLibrary(context) }
+        return true
+    }
 
     /**
      * Reads computers' games and apps into the library again: only that
@@ -219,17 +253,21 @@ object ComputersCatalog {
         val away = when {
             Computers.rendezvousOn(context) && computer.disco != null ->
                 "Away from home, droidtop finds it through ${if (Computers.discoveryServer(context) == Computers.DEFAULT_DISCOVERY) "Syncthing's global discovery" else "your discovery server"} and punches through both routers"
-            Computers.rendezvousOn(context) -> "Away from home it can be found once a sync on this network has told droidtop its discovery ID"
             computer.endpoints.isNotEmpty() -> "Away from home it is tried at ${computer.endpoints.joinToString(", ") { it.removePrefix("wg:") }}"
+            Computers.rendezvousOn(context) -> "Away from home it can be found once a sync on this network has told droidtop its discovery ID"
             else -> "Away from home it cannot be reached: turn on Find computers away from home, or forward UDP 47611 on its router"
         }
-        return went + away + (computer.endpoints.takeIf { it.isNotEmpty() && Computers.rendezvousOn(context) }?.let { e -> "; it is also tried at ${e.joinToString(", ") { it.removePrefix("wg:") }}" } ?: "")
+        return went + away + (computer.endpoints.takeIf { it.isNotEmpty() && computer.disco != null && Computers.rendezvousOn(context) }?.let { e -> "; it is also tried at ${e.joinToString(", ") { it.removePrefix("wg:") }}" } ?: "")
     }
 
-    private fun computerRow(computer: Computer) = NestedScreenItem(
+    private fun computerRow(computer: Computer, sharedName: Boolean) = NestedScreenItem(
         id = "computer_${computer.id.take(16)}",
         title = computer.name,
-        subtitle = computer.lastLine ?: "Not synced yet",
+        subtitle = if (sharedName) {
+            listOfNotNull("Device ${computer.shortIdentity}", computer.addresses.firstOrNull()).joinToString(" · ")
+        } else {
+            computer.lastLine ?: "Not synced yet"
+        },
         inline = computerScreen(computer.id),
         icon = CatalogIcon.DESKTOP,
     )
@@ -242,10 +280,33 @@ object ComputersCatalog {
         icon = CatalogIcon.CONTROLLER,
     )
 
+    private fun forgetDevice(context: Context, device: Computer) {
+        val app = context.applicationContext
+        dev.droidtop.runtime.util.AppScopes.io.launch {
+            try {
+                Computers.remove(app, device.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    dev.droidtop.library.settings.Notices.flash(app.getString(dev.droidtop.app.R.string.pair_computer_forget_failed), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = app)
+                }
+                return@launch
+            }
+            pairingsChanged()
+            withContext(Dispatchers.Main) {
+                if (!device.handheld) refreshLibrary(app)
+                dev.droidtop.library.settings.Notices.flash(app.getString(dev.droidtop.app.R.string.pair_computer_forgotten, device.name), context = app)
+            }
+            runCatching { PairedDevices.changed(app) }
+        }
+    }
+
     /** A paired handheld: when it was paired, the key it was pinned by, and Forget. */
     private fun handheldScreen(id: String) = CatalogScreen(
         id = "handheld_$id",
         title = "Handheld",
+        live = pairingChanges,
         groups = { context ->
             withContext(Dispatchers.IO) {
                 val device = Computers.devices(context).firstOrNull { it.id == id && it.handheld }
@@ -258,8 +319,13 @@ object ComputersCatalog {
                             ActionItem(
                                 id = "handheld_about",
                                 title = "Paired " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(device.pairedAtMs)),
-                                subtitle = "Plugins you allow to see your paired devices can keep things in step with it. Its key " +
-                                    (device.fingerprint?.take(16)?.chunked(4)?.joinToString(" ") ?: "was pinned before fingerprints were shown"),
+                                subtitle = "Plugins can use this handheld if you grant access to paired devices.",
+                            ),
+                            ActionItem(
+                                id = "handheld_key",
+                                title = "Pairing key fingerprint",
+                                subtitle = device.fingerprint?.take(16)?.chunked(4)?.joinToString(" ")
+                                    ?: "This device paired before fingerprints were shown.",
                             ),
                         ),
                     ),
@@ -272,12 +338,7 @@ object ComputersCatalog {
                                 title = "Forget this handheld",
                                 subtitle = "Pair again to use it",
                                 confirmTitle = "Forget ${device.name}?",
-                                run = { ctx ->
-                                    dev.droidtop.runtime.util.AppScopes.io.launch {
-                                        Computers.remove(ctx.applicationContext, device.id)
-                                        runCatching { PairedDevices.changed(ctx.applicationContext) }
-                                    }
-                                },
+                                run = { ctx -> forgetDevice(ctx, device) },
                                 leaves = true,
                             ),
                         ),
@@ -291,13 +352,13 @@ object ComputersCatalog {
         id = "computer_$id",
         title = "Computer",
         groups = { context -> computerGroups(context, id) },
+        live = pairingChanges,
     )
 
     private suspend fun computerGroups(context: Context, id: String): List<CatalogGroup> = withContext(Dispatchers.IO) {
         val computer = Computers.list(context).firstOrNull { it.id == id }
             ?: return@withContext listOf(CatalogGroup(id = "computer_gone", title = null, items = listOf(ActionItem(id = "computer_gone_row", title = "This computer is no longer paired", subtitle = "Go back to see the computers paired with this device"))))
-        val games = ComputerLibrary.gamesOn(context, computer)
-        val apps = ComputerLibrary.appsOn(context, computer)
+        val (apps, games) = ComputerLibrary.installedOn(context, computer).partition { it.platform == ComputerLibrary.APP_PLATFORM }
         val last = if (computer.lastSyncMs > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(computer.lastSyncMs)) else null
         listOf(
             CatalogGroup(
@@ -306,7 +367,7 @@ object ComputersCatalog {
                 items = listOf(
                     ActionItem(
                         id = "computer_last",
-                        title = "Last sync",
+                        title = "Last sync attempt",
                         subtitle = computer.lastLine ?: "Saves sync when a game starts and ends; the library every few minutes while droidtop is open",
                         value = last ?: "never",
                     ),
@@ -314,11 +375,18 @@ object ComputersCatalog {
                         id = "computer_sync_library",
                         title = "Sync the library now",
                         run = { ctx, onStatus ->
+                            suspend fun pairedComputer() = withContext(Dispatchers.IO) {
+                                Computers.devices(ctx).firstOrNull { it.id == computer.id && !it.handheld }
+                            }
+                            if (pairedComputer() == null) return@AsyncActionItem "This computer is no longer paired."
                             onStatus("Reading this device's games…")
-                            val entries = libraryGames(ctx) ?: return@AsyncActionItem "The library is still being scanned; try again in a moment"
-                            onStatus("Talking to ${computer.name}…")
-                            withContext(Dispatchers.IO) { ComputerLibrary.sync(ctx, computer, LibraryCore.library(ctx), entries) }
-                                .also { if (it.arrived) refreshLibrary(ctx) }.line
+                            val entries = libraryGames(ctx)
+                            val current = pairedComputer() ?: return@AsyncActionItem "This computer is no longer paired."
+                            if (entries == null) return@AsyncActionItem "The library is still being scanned; try again in a moment"
+                            onStatus("Talking to ${current.name}…")
+                            val synced = withContext(Dispatchers.IO) { ComputerLibrary.sync(ctx, current, LibraryCore.library(ctx), entries) }
+                            if (synced.arrived) refreshLibrary(ctx)
+                            synced.line
                         },
                     ),
                     ActionItem(
@@ -335,14 +403,14 @@ object ComputersCatalog {
                     NestedScreenItem(
                         id = "computer_games",
                         title = "Games on ${computer.name}",
-                        subtitle = if (games.isEmpty()) "Sync the library to see them" else "What its last sync said it has installed",
+                        subtitle = if (games.isEmpty()) "No games in the latest library data" else "Games reported by the last library sync",
                         inline = gamesScreen(computer, games),
                         valueLabel = { games.size.toString() },
                     ),
                     NestedScreenItem(
                         id = "computer_apps",
                         title = "Apps on ${computer.name}",
-                        subtitle = if (apps.isEmpty()) "Sync the library to see them" else "Everything else its last sync said it has installed",
+                        subtitle = if (apps.isEmpty()) "No apps in the latest library data" else "Apps reported by the last library sync",
                         inline = gamesScreen(computer, apps, apps = true),
                         valueLabel = { apps.size.toString() },
                     ),
@@ -351,14 +419,14 @@ object ComputersCatalog {
                         title = "Show this computer's games",
                         subtitle = "Games not on this device",
                         current = computer.showGames,
-                        onToggle = { ctx, on -> withContext(Dispatchers.IO) { Computers.setShown(ctx, computer.id, games = on) }.also { refreshLibrary(ctx) } },
+                        onToggle = { ctx, on -> saveVisibility(ctx, computer.id, games = on) },
                     ),
                     ToggleItem(
                         id = "computer_show_apps",
                         title = "Show this computer's apps",
                         subtitle = "Listed in Apps",
                         current = computer.showApps,
-                        onToggle = { ctx, on -> withContext(Dispatchers.IO) { Computers.setShown(ctx, computer.id, apps = on) }.also { refreshLibrary(ctx) } },
+                        onToggle = { ctx, on -> saveVisibility(ctx, computer.id, apps = on) },
                     ),
                 ),
             ),
@@ -371,12 +439,7 @@ object ComputersCatalog {
                         title = "Forget this computer",
                         subtitle = "Pair again to sync",
                         confirmTitle = "Forget ${computer.name}?",
-                        run = { ctx ->
-                            dev.droidtop.runtime.util.AppScopes.io.launch {
-                                Computers.remove(ctx.applicationContext, computer.id)
-                                runCatching { PairedDevices.changed(ctx.applicationContext) }
-                            }
-                        },
+                        run = { ctx -> forgetDevice(ctx, computer) },
                         // Its page has nothing left to show: back to the list (mytop-project/tracker#531).
                         leaves = true,
                     ),
@@ -393,7 +456,13 @@ object ComputersCatalog {
                 CatalogGroup(
                     id = "computer_games_list",
                     title = null,
-                    items = games.map { game ->
+                    items = if (games.isEmpty()) listOf(
+                        ActionItem(
+                            id = "computer_library_empty",
+                            title = if (apps) "No apps to show" else "No games to show",
+                            subtitle = "To check for changes, go back and choose Sync the library now.",
+                        ),
+                    ) else games.map { game ->
                         ActionItem(
                             id = "computer_game_${game.key}",
                             title = game.title,

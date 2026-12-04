@@ -127,7 +127,7 @@ class ComputerLaunchTest {
     @Test
     fun `a computer that cannot stream says so and how to fix it`() {
         val line = say("""{"result":"cannot_stream"}""").line
-        assertTrue(line, "DESKTOP" in line && "Windows" in line && "Update it" in line)
+        assertTrue(line, "DESKTOP" in line && "If it's running Windows" in line && "update Droidtop Agent" in line)
     }
 
     @Test

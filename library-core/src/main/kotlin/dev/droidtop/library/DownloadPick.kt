@@ -38,7 +38,15 @@ object DownloadPick {
     fun isSteamCopy(entry: LibraryEntry): Boolean = entry.id.startsWith("steam:")
 
     /** Whether [downloads] hold a build droidtop could pick itself, so the record page offers Get the update. Pure. */
-    fun offers(downloads: List<UpdateSources.Download>): Boolean = downloads.any { it.role == "build" && it.official }
+    fun offers(downloads: List<UpdateSources.Download>, systems: List<String> = emptyList()): Boolean =
+        downloads.any { isUsableBuild(it) && fitsSystems(it, systems) }
+
+    private fun fitsSystems(download: UpdateSources.Download, systems: List<String>): Boolean =
+        download.systems.isEmpty() || systems.isEmpty() || download.systems.any { it in systems }
+
+    private fun isUsableBuild(download: UpdateSources.Download): Boolean =
+        download.role == "build" && download.official &&
+            (download.url != null || download.link.isNotBlank() || download.parts.isNotEmpty())
 
     /** [downloads], the record's, as the mirrors to try, best first; empty when none fits. Pure. */
     fun candidates(
@@ -48,14 +56,16 @@ object DownloadPick {
         order: List<String>,
         served: (UpdateSources.Download) -> Boolean,
     ): List<UpdateSources.Download> {
-        val builds = downloads.withIndex().filter { (_, d) -> d.role == "build" && d.official && (d.url != null || d.link.isNotBlank() || d.parts.isNotEmpty()) }
-        val fitting = builds.filter { (_, d) -> d.systems.isEmpty() || systems.isEmpty() || d.systems.any { it in systems } }
         fun systemRank(d: UpdateSources.Download): Int =
             if (d.systems.isEmpty()) systems.size else systems.indexOfFirst { it in d.systems }.let { if (it < 0) systems.size + 1 else it }
-        fun buildRank(d: UpdateSources.Download): Int = if (d.section.contains("steam", ignoreCase = true) == steamCopy) 0 else 1
-        return fitting
-            .sortedWith(compareBy({ buildRank(it.value) }, { systemRank(it.value) }, { hostRank(it.value, order, served) }, { it.index }))
-            .map { it.value }
+        fun buildRank(download: UpdateSources.Download): Int {
+            val build = buildOf(download) ?: download.section
+            return if (build.contains("steam", ignoreCase = true) == steamCopy) 0 else 1
+        }
+        return downloads.filter { isUsableBuild(it) && fitsSystems(it, systems) }
+            .map { it to hostRank(it, order, served) }
+            .sortedWith(compareBy({ buildRank(it.first) }, { systemRank(it.first) }, { it.second }))
+            .map { it.first }
     }
 
     /** One build's mirrors ([RecordAction.Group]) in the order to try them: served first, then [order], then the source's. Pure. */
@@ -64,14 +74,18 @@ object DownloadPick {
         order: List<String>,
         served: (UpdateSources.Download) -> Boolean,
     ): List<UpdateSources.Download> =
-        downloads.withIndex().sortedWith(compareBy({ hostRank(it.value, order, served) }, { it.index })).map { it.value }
+        downloads.map { it to hostRank(it, order, served) }.sortedBy { it.second }.map { it.first }
 
     /** A link droidtop serves without a page first, then the person's [order], then the hosts it does not name. */
     private fun hostRank(d: UpdateSources.Download, order: List<String>, served: (UpdateSources.Download) -> Boolean): Int {
         if (served(d)) return -1
         // By the host's one name, so BZZHR ranks as BuzzHeavier (HostNames, mytop-project/tracker#859).
         val host = HostNames.key(d.host)
-        return order.indexOfFirst { host.contains(HostNames.key(it)) }.let { if (it < 0) order.size else it }
+        val preferred = order.indexOfFirst {
+            val key = HostNames.key(it)
+            key.isNotEmpty() && host.contains(key)
+        }
+        return if (preferred < 0) order.size else preferred
     }
 }
 

@@ -23,13 +23,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
 import android.content.res.Configuration;
-import android.content.res.Resources;
+import android.content.Context;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
+import android.preference.Preference;
 import android.preference.PreferenceActivity;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
@@ -37,6 +40,7 @@ import android.text.TextUtils;
 import android.util.Log;
 
 public class InputLanguageSelection extends PreferenceActivity {
+    private final ExecutorService dictionaryChecks = Executors.newSingleThreadExecutor();
     private static final String TAG = "PCKeyboardILS";
     private ArrayList<Loc> mAvailableLanguages = new ArrayList<Loc>();
     // droidtop: a language listed here is offered once an engine registered in InputEngines types it
@@ -178,7 +182,7 @@ public class InputLanguageSelection extends PreferenceActivity {
         }
         Set<String> languageSelections = new HashSet<String>();
         for (int i = 0; i < languageList.length; ++i) {
-            String spec = languageList[i];
+            String spec = languageList[i].trim();
             if (availableLanguages.contains(spec)) {
                 languageSelections.add(spec);
             } else if (spec.length() > 2) {
@@ -188,23 +192,36 @@ public class InputLanguageSelection extends PreferenceActivity {
         }
 
         PreferenceGroup parent = getPreferenceScreen();
+        Preference selectionStatus = findPreference("input_language_selection_status");
+        updateLanguageSelectionStatus(selectionStatus, languageSelections.size());
         for (int i = 0; i < mAvailableLanguages.size(); i++) {
             CheckBoxPreference pref = new CheckBoxPreference(this);
             Locale locale = mAvailableLanguages.get(i).locale;
             pref.setTitle(mAvailableLanguages.get(i).label +
             		" [" + locale.toString() + "]");
             String fivecode = get5Code(locale);
+            pref.setKey(fivecode);
+            pref.setPersistent(false);
             String language = locale.getLanguage();
             boolean checked = languageSelections.contains(fivecode);
             pref.setChecked(checked);
+            pref.setOnPreferenceChangeListener((preference, value) -> {
+                boolean willBeChecked = Boolean.TRUE.equals(value);
+                if (willBeChecked != pref.isChecked()) {
+                    if (willBeChecked) {
+                        languageSelections.add(fivecode);
+                    } else {
+                        languageSelections.remove(fivecode);
+                    }
+                    updateLanguageSelectionStatus(selectionStatus, languageSelections.size());
+                }
+                return true;
+            });
             boolean has4Row = arrayContains(KBD_4_ROW, fivecode) || arrayContains(KBD_4_ROW, language);
             boolean has5Row = arrayContains(KBD_5_ROW, fivecode) || arrayContains(KBD_5_ROW, language);
             List<String> summaries = new ArrayList<String>(3);
             if (has5Row) summaries.add("5-row");           
             if (has4Row) summaries.add("4-row");           
-            if (hasDictionary(locale)) {
-            	summaries.add(getResources().getString(R.string.has_dictionary));
-            }
             if (!summaries.isEmpty()) {
             	StringBuilder summary = new StringBuilder();
             	for (int j = 0; j < summaries.size(); ++j) {
@@ -214,37 +231,58 @@ public class InputLanguageSelection extends PreferenceActivity {
             	pref.setSummary(summary.toString());
             }
             parent.addPreference(pref);
+            dictionaryChecks.execute(() -> {
+                try {
+                    if (!hasDictionary(locale)) return;
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        String available = getString(R.string.has_dictionary);
+                        CharSequence summary = pref.getSummary();
+                        pref.setSummary(TextUtils.isEmpty(summary) ? available : summary + ", " + available);
+                    });
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Could not check dictionary for " + fivecode, error);
+                }
+            });
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        dictionaryChecks.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void updateLanguageSelectionStatus(Preference status, int selectedCount) {
+        if (selectedCount == 0) {
+            status.setTitle(R.string.input_languages_device_title);
+            status.setSummary(R.string.input_languages_device_summary);
+        } else {
+            status.setTitle(getResources().getQuantityString(
+                    R.plurals.input_languages_selected, selectedCount, selectedCount));
+            status.setSummary(selectedCount == 1
+                    ? R.string.input_languages_one_summary : R.string.language_selection_summary);
         }
     }
 
     private boolean hasDictionary(Locale locale) {
-        Resources res = getResources();
-        Configuration conf = res.getConfiguration();
-        Locale saveLocale = conf.locale;
-        boolean haveDictionary = false;
-        conf.locale = locale;
-        res.updateConfiguration(conf, res.getDisplayMetrics());
-
-        int[] dictionaries = LatinIME.getDictionary(res);
-        BinaryDictionary bd = new BinaryDictionary(this, dictionaries, Suggest.DIC_MAIN);
+        Configuration conf = new Configuration(getResources().getConfiguration());
+        conf.setLocale(locale);
+        Context localized = createConfigurationContext(conf);
+        int[] dictionaries = LatinIME.getDictionary(localized.getResources());
+        BinaryDictionary bd = new BinaryDictionary(localized, dictionaries, Suggest.DIC_MAIN);
 
         // Is the dictionary larger than a placeholder? Arbitrarily chose a lower limit of
         // 4000-5000 words, whereas the LARGE_DICTIONARY is about 20000+ words.
-        if (bd.getSize() > Suggest.LARGE_DICTIONARY_THRESHOLD / 4) {
-            haveDictionary = true;
-        } else {
-            BinaryDictionary plug = PluginManager.getDictionary(getApplicationContext(), locale.getLanguage());
-            if (plug != null) {
-                bd.close();
-                bd = plug;
-                haveDictionary = true;
-            }
+        try {
+            if (bd.getSize() > Suggest.LARGE_DICTIONARY_THRESHOLD / 4) return true;
+        } finally {
+            bd.close();
         }
-
-        bd.close();
-        conf.locale = saveLocale;
-        res.updateConfiguration(conf, res.getDisplayMetrics());
-        return haveDictionary;
+        BinaryDictionary plug = PluginManager.getDictionary(getApplicationContext(), locale.getLanguage());
+        if (plug == null) return false;
+        plug.close();
+        return true;
     }
 
     private String get5Code(Locale locale) {
@@ -262,20 +300,19 @@ public class InputLanguageSelection extends PreferenceActivity {
     protected void onPause() {
         super.onPause();
         // Save the selected languages
-        String checkedLanguages = "";
+        StringBuilder checkedLanguages = new StringBuilder();
         PreferenceGroup parent = getPreferenceScreen();
         int count = parent.getPreferenceCount();
         for (int i = 0; i < count; i++) {
-            CheckBoxPreference pref = (CheckBoxPreference) parent.getPreference(i);
-            if (pref.isChecked()) {
-                Locale locale = mAvailableLanguages.get(i).locale;
-                checkedLanguages += get5Code(locale) + ",";
+            Preference row = parent.getPreference(i);
+            if (row instanceof CheckBoxPreference && ((CheckBoxPreference) row).isChecked()) {
+                checkedLanguages.append(row.getKey()).append(',');
             }
         }
-        if (checkedLanguages.length() < 1) checkedLanguages = null; // Save null
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
         Editor editor = sp.edit();
-        editor.putString(LatinIME.PREF_SELECTED_LANGUAGES, checkedLanguages);
+        editor.putString(LatinIME.PREF_SELECTED_LANGUAGES,
+                checkedLanguages.length() == 0 ? null : checkedLanguages.toString());
         SharedPreferencesCompat.apply(editor);
     }
 

@@ -1,6 +1,11 @@
 package dev.droidtop.runtime
 
-import dev.droidtop.runtime.ContainerProgram.RestartPolicy
+import dev.droidtop.shared.containers.engine.EngineFeature
+import dev.droidtop.shared.containers.engine.EngineFeatures
+import dev.droidtop.shared.containers.engine.FeatureState
+import dev.droidtop.shared.containers.engine.EngineRequest
+import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.shared.containers.engine.RestartPolicy
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -378,7 +383,7 @@ class EngineCliTest {
                 workingDir = "/srv",
                 ports = listOf(ExposedPort(80)),
             ),
-            restart = ContainerProgram.RestartPolicy.OnFailure(2),
+            restart = RestartPolicy.OnFailure(2),
             folders = listOf("Music"),
             podId = "pod123",
         )

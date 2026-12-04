@@ -1,5 +1,6 @@
 package dev.droidtop.runtime
 
+import dev.droidtop.shared.containers.engine.ExposedPort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

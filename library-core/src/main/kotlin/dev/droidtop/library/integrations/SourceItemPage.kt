@@ -236,8 +236,11 @@ object SourceItemPage {
                     kotlinx.coroutines.runBlocking { current(context, d) }?.url?.takeIf { it != url }
                 }
             }
-            val captured = PluginWebAccount.openForDownloads(context, record, url, DownloadJobs.MAX_FILES, refresh)
-            if (captured.isEmpty()) return dev.droidtop.library.DownloadPick.NOTHING_STARTED
+            var handoffError: String? = null
+            val captured = PluginWebAccount.openForDownloads(context, record, url, DownloadJobs.MAX_FILES, refresh) {
+                handoffError = it
+            }
+            if (captured.isEmpty()) return handoffError ?: dev.droidtop.library.DownloadPick.NOTHING_STARTED
             return said(AcquireDownload.run(context, record, title, hostContext, emptyMap(), UpdateLinks.descriptorsFor(captured), onStatus))
         }
 

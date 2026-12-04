@@ -64,9 +64,9 @@ object ComputerGames {
     }
 
     /** Copies [computer]'s [version] of [entry]'s game here, beside [entry]'s folder. */
-    fun get(context: Context, computer: Computer, entry: LibraryEntry, version: String) {
+    fun get(context: Context, computer: Computer, entry: LibraryEntry, version: String, gameKey: String) {
         val folder = entry.groupingPath() ?: return
-        start(context, GET, computer, entry, folder, folderName(entry, version), version, "${GameNaming.displayName(entry.title)}: v${version.removePrefix("v")} from ${computer.name}")
+        start(context, GET, computer, entry, folder, folderName(entry, version), version, "${GameNaming.displayName(entry.title)}: v${version.removePrefix("v")} from ${computer.name}", gameKey)
     }
 
     /** Copies [entry]'s folder (this version) to [computer]'s game folder. */
@@ -76,7 +76,7 @@ object ComputerGames {
         start(context, SEND, computer, entry, folder, File(folder).name, version, "${GameNaming.displayName(entry.title)} to ${computer.name}")
     }
 
-    private fun start(context: Context, direction: String, computer: Computer, entry: LibraryEntry, folder: String, name: String, version: String, title: String) {
+    private fun start(context: Context, direction: String, computer: Computer, entry: LibraryEntry, folder: String, name: String, version: String, title: String, gameKey: String = ComputerLibrary.keyOf(entry)) {
         PluginJobsCenter.startNative(
             context,
             JOB_KIND,
@@ -84,7 +84,7 @@ object ComputerGames {
             mapOf(
                 ARG_DIRECTION to direction,
                 ARG_COMPUTER to computer.id,
-                ARG_KEY to ComputerLibrary.keyOf(entry),
+                ARG_KEY to gameKey,
                 ARG_TITLE to entry.title,
                 ARG_FOLDER to folder,
                 ARG_NAME to name,

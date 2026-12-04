@@ -20,13 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -46,7 +39,14 @@ import dev.droidtop.display.SecondScreenOrchestrator
 import dev.droidtop.shell.desktop.DesktopSessionMessage
 import dev.droidtop.shell.desktop.DesktopPadRoutes
 import dev.droidtop.shell.desktop.DesktopShell
+import dev.droidtop.shell.desktop.DesktopPcActions
+import dev.droidtop.shell.gamepad.GamePageStandalone
+import dev.droidtop.shell.gamepad.hosted.QuickMenuStandalone
+import dev.droidtop.shell.gamepad.pc.PcLaunchOfferSheet
+import dev.droidtop.shell.gamepad.pc.rememberPcLaunch
+import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
 import dev.droidtop.shell.gamepad.GamepadShell
+import dev.mytop.gaming.GameLauncher
 import dev.droidtop.shell.gamepad.ShellRestore
 import dev.droidtop.shell.gamepad.input.LocalOverlayKeys
 import dev.droidtop.shell.gamepad.input.OverlayKeys
@@ -248,6 +248,14 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             storageFull = true
             return
         }
+        // Give crash recovery first refusal before an incoming intent can configure a shell.
+        // On the third failed start, Global settings has Data > Share diagnostics (SPEC 10c).
+        if (dev.droidtop.library.diagnostics.CrashRecovery.consumeSettingsRoute(this)) {
+            BackButtonMenu.openGlobalSettings(this)
+            finish()
+            return
+        }
+
         // A recreate is not a new delivery of this Intent. The Gaming
         // deep-link extras it may carry were consumed by the instance
         // that saved this state, and re-applying them would drag the user
@@ -260,15 +268,6 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
         // The storage-full screen's Try again is such a recreate, but that instance applied nothing, so its Intent
         // is still to be applied.
         if (savedInstanceState == null || savedInstanceState.getBoolean(STATE_STORAGE_FULL)) applyGamingDeepLink(intent)
-
-        // A third crash while starting sends the app to Global settings,
-        // where Data > Share diagnostics is, instead of into any shell
-        // (SPEC 10c).
-        if (dev.droidtop.library.diagnostics.CrashRecovery.consumeSettingsRoute(this)) {
-            BackButtonMenu.openGlobalSettings(this)
-            finish()
-            return
-        }
 
         // Unfinished setup is resumed instead of drawing a shell under it
         // (docs/SPEC.md 7b): onboarding ends by opening the mode it set up,
@@ -400,6 +399,8 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             when (mode) {
                 Mode.GAMING -> GamepadShell(
                     library = library,
+                    launcher = remember(library) { GameLauncher { entry -> library.launch(entry) } },
+                    libraryFeed = remember(library) { DroidtopGamingLibraryFeed(applicationContext, library) },
                     onFocusedEntryChanged = { CompanionState.focusedEntry.value = it },
                     // The companion's idle rotation draws from this
                     // (docs/SPEC.md section 4d). Published here rather
@@ -421,6 +422,19 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                     val connected = sessionState as? DesktopSessionState.Connected
                     DesktopShell(
                         library = library,
+                        quickMenu = { openStartMenu, dismiss ->
+                            QuickMenuStandalone(onOpenStartMenu = openStartMenu, onDismiss = dismiss)
+                        },
+                        gamePage = { desktopLibrary, entryId, launch, downloads, close ->
+                            GamePageStandalone(desktopLibrary, entryId, launch, downloads, close)
+                        },
+                        rememberPcActions = { launch, downloads ->
+                            val actions = rememberPcLaunch(launch, downloads)
+                            DesktopPcActions(actions.launch) { PcLaunchOfferSheet(actions) }
+                        },
+                        search = { text, games, findApps, appResultsKey, open, settings, dismiss ->
+                            LauncherSearchScreen(text, games, findApps, open, dismiss, settingsRoot = settings, appResultsKey = appResultsKey)
+                        },
                         hostBridge = connected?.hostBridge,
                         primaryOutput = connected?.primaryOutput,
                         windows = connected?.windows,
@@ -493,52 +507,20 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                 // to Desktop, which is what this branch used to do.
                 Mode.LAUNCHER, null -> Unit
             }
-            // Drawn OVER whichever shell is showing rather than by
-            // either shell's own chrome (docs/SPEC.md section 4c): the
-            // broken state it reports is a MainActivity-level fact,
-            // true in Gaming and Desktop alike, and it must stay
-            // reachable over a themed Gaming screen exactly as it is
-            // over Desktop's own panels.
-            val safeMode by dev.droidtop.library.theme.ThemeSafeMode.activeFlow.collectAsState()
-            val bannerFocus = remember { FocusRequester() }
-            if (mode == Mode.GAMING && safeMode) {
-                // U5 (docs/SPEC.md 7k, "Notices"; 10c): the caution banner, a pad stop of its own above the shell's lists
-                // (the tab bar never takes focus, so Up from the top row reaches it), A, Enter or a tap use the theme again.
-                val retry = { dev.droidtop.library.diagnostics.CrashRecovery.retryTheme(this@MainActivity) }
-                var bannerFocused by remember { mutableStateOf(false) }
-                dev.droidtop.ui.shared.NoticeCard(
-                    notice = dev.droidtop.library.settings.Notice(
-                        tone = dev.droidtop.library.settings.NoticeTone.Caution,
-                        title = "Safe mode",
-                        body = "The theme is off after two failed starts.",
-                        details = "droidtop crashed twice while starting, so the Gaming shell is drawn without the theme. " +
-                            "Your theme choice is kept; Use theme draws it again.",
-                        action = dev.droidtop.library.settings.NoticeAction("Use theme") { retry() },
-                    ),
-                    placement = dev.droidtop.library.settings.NoticePlacement.Page,
-                    onAction = retry,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .then(
-                            if (bannerFocused) {
-                                Modifier.border(3.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .onFocusChanged { bannerFocused = it.isFocused }
-                        .focusRequester(bannerFocus)
-                        .onPreviewKeyEvent { event ->
-                            val press = event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
-                                org.pocketworkstation.pckeyboard.FaceKeys.isConfirm(event.nativeKeyEvent.keyCode)
-                            if (press) retry()
-                            press
+            if (mode == Mode.GAMING) ThemeRecoveryNotice(Modifier.align(Alignment.TopCenter))
+            if (mode != Mode.GAMING) {
+                dev.droidtop.shell.gamepad.EnginehostChoiceHost()
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    val report: (Throwable) -> Unit = { error ->
+                        val message = dev.droidtop.shell.gamepad.LaunchFailureMessage.userMessage(null, error)
+                        dev.droidtop.library.settings.Notices.flash(message, tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
+                    }
+                    dev.droidtop.library.LaunchDisplay.onLaunchFailed = report
+                    onDispose {
+                        if (dev.droidtop.library.LaunchDisplay.onLaunchFailed === report) {
+                            dev.droidtop.library.LaunchDisplay.onLaunchFailed = null
                         }
-                        .focusable(),
-                )
-                LaunchedEffect(safeMode) {
-                    if (safeMode) bannerFocus.requestFocus()
+                    }
                 }
             }
             if (mode == Mode.GAMING || mode == Mode.DESKTOP) {
@@ -596,11 +578,11 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             // The mode just switched to attaches its dialog host once it composes, and Desktop has none, so asking
             // at once came back Cancel unseen, stopped the desktop and was stored as the person's answer (rig 2398,
             // mytop-project/tracker#389). Wait for the host; with none, stop as before and keep the question for next time.
-            if (!dev.droidtop.library.settings.NoticeDialogs.awaitHost(KEEP_RUNNING_HOST_WAIT_MS)) {
+            if (!dev.droidtop.lib.plugins.ui.NoticeDialogs.awaitHost(KEEP_RUNNING_HOST_WAIT_MS)) {
                 if (mode != Mode.DESKTOP) DesktopSessionService.stop(this@MainActivity)
                 return@launch
             }
-            val answer = dev.droidtop.library.settings.NoticeDialogs.confirm(
+            val answer = dev.droidtop.lib.plugins.ui.NoticeDialogs.confirm(
                 dev.droidtop.library.settings.Notice(
                     tone = dev.droidtop.library.settings.NoticeTone.Info,
                     title = "Keep the desktop running?",
@@ -610,7 +592,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                 cancelLabel = "Stop it",
                 proceedLabel = "Keep it running",
             )
-            val keep = answer == dev.droidtop.library.settings.ConfirmAnswer.Proceed
+            val keep = answer == dev.droidtop.lib.plugins.ui.ConfirmAnswer.Proceed
             DesktopSetupPrefs.setKeepRunning(this@MainActivity, keep)
             if (!keep && mode != Mode.DESKTOP) DesktopSessionService.stop(this@MainActivity)
         }

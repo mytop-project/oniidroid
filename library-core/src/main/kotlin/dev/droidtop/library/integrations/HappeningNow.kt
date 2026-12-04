@@ -2,7 +2,9 @@ package dev.droidtop.library.integrations
 
 import dev.droidtop.library.LibraryRescanJob
 import dev.droidtop.library.scraper.LibraryScrapeJob
+import dev.droidtop.library.settings.HeldJobProgress
 import dev.droidtop.library.settings.JobLook
+import dev.droidtop.library.settings.selectActivityJob
 import dev.droidtop.library.stores.StoreSaves
 import dev.droidtop.pluginhost.PluginJobsCenter
 
@@ -48,9 +50,8 @@ object HappeningNow {
      */
     fun of(jobs: List<PluginJobsCenter.Entry>, keep: String? = null): Now? {
         val running = jobs.filter { !it.done && !it.paused }
-        val best = running.minOfOrNull { kindOf(it).ordinal } ?: return null
-        val leaders = running.filter { kindOf(it).ordinal == best }
-        val lead = leaders.firstOrNull { it.jobId == keep } ?: leaders.first()
+        val lead = selectActivityJob(running, keep, priority = { kindOf(it).ordinal }, id = { it.jobId })
+            ?: return null
         return Now(
             kind = kindOf(lead),
             fraction = lead.fraction,
@@ -66,18 +67,12 @@ object HappeningNow {
      * forward. A smaller number for the same job is not drawn; a new job starts from its own number.
      */
     class Held {
-        private var shown: Now? = null
+        private val progress = HeldJobProgress()
 
         fun next(jobs: List<PluginJobsCenter.Entry>): Now? {
-            val now = of(jobs, keep = shown?.jobId)
-            val prev = shown
-            val forward = if (now != null && prev != null && prev.jobId == now.jobId && now.fraction >= 0f && now.fraction < prev.fraction) {
-                now.copy(fraction = prev.fraction)
-            } else {
-                now
-            }
-            shown = forward
-            return forward
+            val now = of(jobs, keep = progress.jobId)
+            val fraction = progress.update(now?.jobId, now?.fraction ?: -1f)
+            return now?.copy(fraction = fraction)
         }
     }
 }

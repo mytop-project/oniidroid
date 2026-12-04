@@ -26,7 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.droidtop.library.WindowsLaunchResolver
-import dev.droidtop.library.format.ValueFormat
+import dev.droidtop.lib.ui.format.ValueFormat
 import java.io.File
 
 /** One choice of a [WineOptionRow], as the settings row shows it. */

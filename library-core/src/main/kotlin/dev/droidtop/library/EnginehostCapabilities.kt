@@ -12,7 +12,8 @@ import org.json.JSONArray
  *   content://dev.enginehost.capabilities/installed
  *   columns: bundleId, engine, engineContext, pluginVersion,
  *            runtimeVersion, supportedVersions (JSON),
- *            supportedRanges (JSON), runtimeRequirements (JSON), origin
+ *            supportedRanges (JSON), runtimeRequirements (JSON), origin,
+ *            launchCandidate (optional integer), needsApproval (optional integer)
  *
  * ADVISORY by contract: launch resolution stays enginehost's own —
  * droidtop uses this to INFORM (a runtimes list in settings, a
@@ -43,16 +44,13 @@ object EnginehostCapabilities {
      */
     fun holdsTask(context: Context): Boolean? = runCatching {
         val authority = Uri.parse("content://dev.enginehost.capabilities")
-        val client = context.contentResolver.acquireContentProviderClient(authority) ?: return@runCatching null
-        try {
+        val client = context.contentResolver.acquireUnstableContentProviderClient(authority) ?: return@runCatching null
+        client.use {
             val reply = client.call("state", null, null) ?: return@runCatching null
             stateAnswer(
                 game = if (reply.containsKey("game")) reply.getBoolean("game") else null,
                 tasks = if (reply.containsKey("tasks")) reply.getInt("tasks") else null,
             )
-        } finally {
-            @Suppress("DEPRECATION")
-            client.release()
         }
     }.getOrNull()
 
@@ -70,15 +68,26 @@ object EnginehostCapabilities {
         val origin: String?,
         /** Inclusive `{min, max}` ranges, as Enginehost's `VersionRange.contains` reads them. */
         val supportedRanges: List<Pair<String, String>> = emptyList(),
+        val launchCandidate: Boolean = true,
+        val needsApproval: Boolean = false,
     )
 
-    fun installedBundles(context: Context): List<InstalledBundle> = runCatching {
+    fun installedBundles(context: Context): List<InstalledBundle> =
+        readInstalledBundles(context).getOrDefault(emptyList())
+
+    fun readInstalledBundles(context: Context): Result<List<InstalledBundle>> = runCatching {
         val bundles = mutableListOf<InstalledBundle>()
-        context.contentResolver.query(PROVIDER_URI, null, null, null, null)?.use { cursor ->
-            fun col(name: String): Int = cursor.getColumnIndex(name)
+        val result = checkNotNull(context.contentResolver.query(PROVIDER_URI, null, null, null, null))
+        result.use { cursor ->
+            val columns = cursor.columnNames.withIndex().associate { it.value to it.index }
+            check("bundleId" in columns && "engine" in columns) {
+                "Enginehost did not return runtime identity columns"
+            }
             while (cursor.moveToNext()) {
                 fun str(name: String): String? =
-                    col(name).takeIf { it >= 0 }?.let { cursor.getString(it) }?.ifBlank { null }
+                    columns[name]?.let { cursor.getString(it) }?.ifBlank { null }
+                fun flag(name: String): Boolean? =
+                    columns[name]?.takeUnless(cursor::isNull)?.let { cursor.getInt(it) != 0 }
                 val bundleId = str("bundleId") ?: continue
                 val engine = str("engine") ?: continue
                 bundles += InstalledBundle(
@@ -94,11 +103,16 @@ object EnginehostCapabilities {
                     // became series like "{"min":...}" that matched nothing, so a core described by a range was
                     // never counted as covering its games.
                     supportedRanges = jsonRanges(str("supportedRanges")),
+                    launchCandidate = flag("launchCandidate") ?: true,
+                    needsApproval = flag("needsApproval") ?: false,
                 )
+            }
+            check(cursor.count == 0 || bundles.isNotEmpty()) {
+                "Enginehost did not return any readable runtime records"
             }
         }
         bundles
-    }.getOrDefault(emptyList())
+    }
 
     /**
      * Every distinct way [engineFamily] could actually be run right now,
@@ -111,7 +125,7 @@ object EnginehostCapabilities {
      */
     fun runOptionsFor(context: Context, engineFamily: String): List<EnginehostRunOption> =
         installedBundles(context)
-            .filter { it.engine.equals(engineFamily, ignoreCase = true) }
+            .filter { it.launchCandidate && it.engine.equals(engineFamily, ignoreCase = true) }
             .mapNotNull { bundle ->
                 // A bundle with no runtime version cannot answer the
                 // contract's required engineVersion, so it is not offerable.
@@ -119,15 +133,10 @@ object EnginehostCapabilities {
                 EnginehostRunOption(
                     engineContext = bundle.engineContext,
                     engineVersion = version,
-                    label = buildString {
-                        append(bundle.engineContext ?: "default")
-                        append(" - ")
-                        append(version)
-                        bundle.pluginVersion?.let { append(" (plugin ").append(it).append(')') }
-                    },
-                    bundleId = bundle.bundleId,
+                    needsApproval = bundle.needsApproval,
                 )
             }
+            .sortedBy { it.needsApproval }
             .distinctBy { it.engineContext to it.engineVersion }
 
     private fun jsonRanges(raw: String?): List<Pair<String, String>> = runCatching {
@@ -135,8 +144,8 @@ object EnginehostCapabilities {
         val array = JSONArray(raw)
         (0 until array.length()).mapNotNull { i ->
             val range = array.optJSONObject(i) ?: return@mapNotNull null
-            val min = range.optString("min").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val max = range.optString("max").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val min = (range.opt("min") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val max = (range.opt("max") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             min to max
         }
     }.getOrDefault(emptyList())
@@ -144,7 +153,7 @@ object EnginehostCapabilities {
     private fun jsonStrings(raw: String?): List<String> = runCatching {
         if (raw.isNullOrBlank()) return emptyList()
         val array = JSONArray(raw)
-        buildList { for (i in 0 until array.length()) add(array.getString(i)) }
+        (0 until array.length()).mapNotNull { i -> (array.opt(i) as? String)?.takeIf { it.isNotBlank() } }
     }.getOrDefault(emptyList())
 
     /**

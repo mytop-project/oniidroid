@@ -8,35 +8,7 @@ name: Android build
 
 on:
   push:
-    branches: [main]
-    # A commit that only edits prose does not need a 25-minute Android
-    # build. Deliberately NOT a blanket "**.md": the decaffe ES-DE theme
-    # ships .md files as APK assets under shell-gamepad/src/main/assets,
-    # and those are real build inputs. Only these four paths are inert.
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "NOTICE.md"
-      - "LICENSE"
-      - "AGENTS.md"
-      - "CHANGELOG.md"
-  pull_request:
-    # A commit that only edits prose does not need a 25-minute Android
-    # build. Deliberately NOT a blanket "**.md": the decaffe ES-DE theme
-    # ships .md files as APK assets under shell-gamepad/src/main/assets,
-    # and those are real build inputs. Only these four paths are inert.
-    paths-ignore:
-      - "docs/**"
-      - "README.md"
-      - "NOTICE.md"
-      - "LICENSE"
-      - "AGENTS.md"
-      - "CHANGELOG.md"
-  # By hand it rebuilds this commit and publishes its per-build history
-  # release again (build-scripts/release_channel.py publish-build replaces
-  # a release for the exact same tag rather than failing). Testing and
-  # Stable are published by release-promote.yml from an existing run's
-  # artifact.
+    branches: [unstable, testing, stable]
   workflow_dispatch:
 
 # Read-only by default. Only the publish job, which runs no build code, gets
@@ -47,26 +19,13 @@ on:
 permissions:
   contents: read
 
-# One agent push supersedes the previous one instead of racing it. Before
-# this, every push queued another full build and nothing cancelled the run
-# it had just obsoleted, so a five-push fix session burned five builds and
-# could email five failures for one problem. Keyed on the ref, so branches
-# and pull requests never cancel each other.
-#
-# Main is the exception: a main build that has started is not cancelled. On
-# 2026-10-16 a run of quick landings cancelled every main build from
-# 83dd9acc to 939f7a3d (runs 38919863339, 38921783085, 38921955211), so the
-# rig had no release for the build it was asked to test. A main run now
-# finishes and publishes its own permanent release (docs/SPEC.md 10b). A
-# newer main push waits as the group's one pending run, and GitHub replaces
-# a pending run with a newer one. So a burst of landings costs at most the
-# build in progress plus one more, and the newest main always builds.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 jobs:
+  checks:
+    if: github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'
+    uses: ./.github/workflows/android-checks.yml
   build:
+    # develop is not built on push (the push trigger names the channels), but a build of it can be requested by hand:
+    # workflow_dispatch on develop builds the APK. Only the publish job below is tied to a channel.
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout (with submodules)
@@ -310,25 +269,17 @@ jobs:
           done
 
   publish:
-    # A GitHub Release is the "give this to someone to install"
-    # mechanism: permanent, one clean download URL, and what the in-app
-    # updater reads. Workflow artifacts are ephemeral and buried. Only
-    # real pushes to main (or a hand-started run on main) publish; a
-    # PR's build is not something to hand out yet. Every build gets its own
-    # release, tagged by version and never rewritten (docs/SPEC.md 10b) --
-    # this is what the updater calls Unstable, found through the GitHub API
-    # rather than a fixed tag. Testing and Stable stay moving-pointer
-    # releases, published by release-promote.yml, which takes an earlier
-    # run's artifact rather than building main again.
-    #
-    # Its own job so the write token never shares a runner with Gradle: it
-    # downloads the droidtop-apk artifact the build job made (whose layout
-    # is app/build/outputs's, the same one release-promote.yml publishes
-    # from) and runs only release_channel.py from this commit's checkout.
-    # needs: build keeps the old gating: the build job's class-load gate
-    # failing still stops the publish.
-    needs: build
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # The release job gets write access only after the APK build succeeds.
+    # Unstable keeps versioned history, while Testing and Stable keep their updater tags.
+    needs: [build, checks]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+          (github.ref == 'refs/heads/unstable' ||
+           (needs.checks.result == 'success' &&
+            (github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'))) }}
+    concurrency:
+      group: android-release-${{ github.ref_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -345,7 +296,16 @@ jobs:
           name: droidtop-apk
           path: outputs
 
-      - name: Publish this build's release
+      - name: Publish the channel build
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 build-scripts/release_channel.py publish-build outputs
+          CHANNEL: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$CHANNEL" = unstable ]; then
+            python3 build-scripts/release_channel.py publish-build outputs
+          elif [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+            python3 build-scripts/release_channel.py publish "$CHANNEL" outputs
+          else
+            echo "A newer commit has been promoted to $CHANNEL. Keeping this APK as a workflow artifact."
+          fi

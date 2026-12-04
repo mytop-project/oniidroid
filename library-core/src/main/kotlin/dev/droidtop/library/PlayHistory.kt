@@ -155,6 +155,9 @@ interface GameLinksStore {
     /** Links every one of [ids] to [externalId] at [source], or unlinks them from [source] when it is null. */
     suspend fun setSourceLink(ids: Collection<String>, source: String, externalId: String?)
 
+    /** Records a person's explicit unlink so automatic matching cannot undo it. */
+    suspend fun unlinkSource(ids: Collection<String>, source: String) = setSourceLink(ids, source, null)
+
     /**
      * [ids] are the same game as the store row [storeKey] ([GameLinks.sameAs]), [GameLinks.NOT_THE_SAME] when the
      * person said they are not, or nobody said when null.

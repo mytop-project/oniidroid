@@ -45,7 +45,7 @@ class ModeBoundaryTest {
         "app/src/main/kotlin/dev/droidtop/app/HomeOverlayKeys.kt" to (1 to "asks whether droidtop is the home screen, for the HOME chords' key filter; starts nothing"),
         "app/src/main/kotlin/dev/droidtop/app/InGameOverlays.kt" to (2 to "the in-game left menu offers Gaming's sections only while Gaming is the mode in use, and opens the one the person picked"),
         "app/src/main/kotlin/dev/droidtop/app/JobOpener.kt" to (1 to "a job row's game opens Standard's games screen only in Standard"),
-        "app/src/main/kotlin/dev/droidtop/app/LauncherGamesActivity.kt" to (4 to "Standard's own games screen: its icon entry, its pinned icons, and Back to Standard's home only in Standard"),
+        "app/src/main/kotlin/dev/droidtop/app/LauncherGamesActivity.kt" to (5 to "Standard's own games screen: its icon entry, its pinned icons, and Back to Standard's home only in Standard; and the entry handed on to the mode in use when Gaming or Desktop is enabled (to Gaming's own recovery in theme safe mode, 249881911)"),
         "app/src/main/kotlin/dev/droidtop/app/LauncherSearchActivity.kt" to (1 to "Standard's search opens Standard's games screen"),
         "app/src/main/kotlin/dev/droidtop/app/MainActivity.kt" to (2 to "a mode that was switched off goes home; the shell moving to another display stays in its mode"),
         "app/src/main/kotlin/dev/droidtop/app/ModeReturn.kt" to (2 to "back to the mode in use, never another"),

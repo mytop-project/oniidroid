@@ -119,6 +119,7 @@ include(":input-mapping")
 // apps, Wine profiles, and Linux containers are equally first-class entries — this is the
 // layer a future launcher shell (:shell-gamepad) will read from.
 include(":library-core")
+include(":game-runner-model")
 
 // The PC stores droidtop runs itself (docs/SPEC.md 7g, "Stores"): Epic, GOG,
 // Amazon Games and itch.io, lifted out of GameNative behind
@@ -242,6 +243,11 @@ include(":ui-shared")
 // Gaming mode's shell (docs/SPEC.md §7f): real ES-DE theme rendering,
 // gamepad navigation, and the full library/settings surface.
 include(":shell-gamepad")
+val sharedGamingUi = providers.gradleProperty("gamingUiDir").orNull ?: "vendor/mytop-ui/gaming-ui"
+project(":shell-gamepad").projectDir = file(sharedGamingUi)
+check(project(":shell-gamepad").projectDir.resolve("build.gradle.kts").isFile) {
+    "The shared Gaming Mode module is missing. Check out mytop-ui or set -PgamingUiDir to its gaming-ui directory."
+}
 
 // Termux's terminal-emulator and terminal-view libraries (termux-terminal/README.md, Apache-2.0), as upstream wrote
 // them, from the vendor/termux-app submodule: the VT parser, the pseudo-terminal and the terminal View under

@@ -1,6 +1,7 @@
 package dev.droidtop.runtime
 
 import dev.droidtop.shared.trust.Sha256
+import dev.droidtop.shared.containers.engine.ContainerReferences
 
 /**
  * The id a container goes by in the engine's fronts and APIs (docs/SPEC.md 3d, "Container ids"; mytop-project/tracker#555):
@@ -19,11 +20,7 @@ object EngineIds {
      * The container [ref] names, as Docker's daemon takes a reference: its name (with or without Docker's leading
      * `/`), its engine id or droidtop's own id, or a unique start of either id, three characters or more.
      */
-    fun find(containers: List<ContainerInfo>, ref: String): ContainerInfo? {
-        val name = ref.removePrefix("/")
-        containers.firstOrNull { it.displayName == name }?.let { return it }
-        containers.firstOrNull { it.container.id == ref || of(it.container.id) == ref }?.let { return it }
-        if (ref.length < 3) return null
-        return containers.filter { it.container.id.startsWith(ref) || of(it.container.id).startsWith(ref) }.singleOrNull()
-    }
+    fun find(containers: List<ContainerInfo>, ref: String): ContainerInfo? = ContainerReferences.find(
+        containers, ref, ContainerInfo::displayName, { it.container.id }, { of(it.container.id) },
+    )
 }

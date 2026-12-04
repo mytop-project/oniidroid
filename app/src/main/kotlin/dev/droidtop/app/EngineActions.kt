@@ -1,5 +1,6 @@
 package dev.droidtop.app
 
+import dev.droidtop.shared.containers.engine.EngineRequest
 import android.content.Context
 import dev.droidtop.runtime.Container
 import dev.droidtop.runtime.ContainerInfo
@@ -10,7 +11,6 @@ import dev.droidtop.runtime.ContainerProgram
 import dev.droidtop.runtime.ContainerRole
 import dev.droidtop.runtime.ContainerRuntime
 import dev.droidtop.runtime.Crane
-import dev.droidtop.runtime.EngineRequest
 import dev.droidtop.runtime.HomeChoice
 import dev.droidtop.runtime.ImageRemoval
 import dev.droidtop.runtime.LogTimes
@@ -277,12 +277,21 @@ internal object EngineActions {
         return outcomes
     }
 
-    suspend fun logs(app: Context, info: ContainerInfo, tail: Int, sinceMs: Long? = null, untilMs: Long? = null): List<String> =
+    suspend fun logs(
+        app: Context,
+        info: ContainerInfo,
+        tail: Int,
+        sinceMs: Long? = null,
+        untilMs: Long? = null,
+        endOffset: Long? = null,
+    ): List<String> =
         withContext(Dispatchers.IO) {
             val log = ContainerProgram.hostLogFile(app.filesDir, info.container.id)
-            if (sinceMs == null && untilMs == null) return@withContext ContainerProgram.lastLines(log, tail)
+            if (tail == 0) return@withContext emptyList()
+            if (sinceMs == null && untilMs == null) return@withContext ContainerProgram.lastLines(log, tail, endOffset)
             // By when the lines were written (mytop-project/tracker#715): the log's times say where those are.
-            val range = LogTimes.range(LogTimes.read(LogTimes.fileFor(log)), log.length(), sinceMs, untilMs)
+            val length = minOf(log.length(), endOffset ?: Long.MAX_VALUE)
+            val range = LogTimes.range(LogTimes.read(LogTimes.fileFor(log)), length, sinceMs, untilMs)
             LogTimes.lines(log, range).takeLast(tail)
         }
 }

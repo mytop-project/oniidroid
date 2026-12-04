@@ -14,14 +14,18 @@ tag=$(sed -n 's/^tag=//p' "$PIN")
 sha=$(sed -n 's/^sha256=//p' "$PIN")
 : "${tag:?no tag in $PIN}" "${sha:?no sha256 in $PIN}"
 version=${tag#v}
-if [ -f "$DEST/.pin" ] && [ "$(cat "$DEST/.pin")" = "$tag $sha" ]; then
+aar="windowcast-android-$version.aar"
+pom="windowcast-android-$version.pom"
+dir="$DEST/repo/dev/windowcast/windowcast-android/$version"
+if [ -f "$DEST/.pin" ] && [ "$(cat "$DEST/.pin")" = "$tag $sha" ] \
+    && [ -s "$dir/$pom" ] && [ -f "$dir/$aar" ] \
+    && printf '%s  %s\n' "$sha" "$dir/$aar" | sha256sum -c --status; then
     echo "windowcast library $tag already in place"
     exit 0
 fi
 base="https://github.com/mytop-project/windowcast/releases/download/$tag"
 work=$(mktemp -d)
 trap 'rm -rf -- "${work:?}"' EXIT
-aar="windowcast-android-$version.aar"
 curl -fsSL --retry 5 --retry-delay 10 -o "$work/$aar" "$base/$aar"
 curl -fsSL --retry 5 --retry-delay 10 -o "$work/SHA256SUMS-android-library" "$base/SHA256SUMS-android-library"
 echo "$sha  $work/$aar" | sha256sum -c -
@@ -31,11 +35,10 @@ if [ "$listed" != "$sha" ]; then
     exit 1
 fi
 # A changed pin writes its version beside any older one; Gradle resolves only the pinned version.
-dir="$DEST/repo/dev/windowcast/windowcast-android/$version"
 mkdir -p "$dir"
 cp "$work/$aar" "$dir/"
 # The AAR has no dependencies of its own beyond the Kotlin standard library, which droidtop already has.
-cat > "$dir/windowcast-android-$version.pom" <<POM
+cat > "$dir/$pom" <<POM
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>

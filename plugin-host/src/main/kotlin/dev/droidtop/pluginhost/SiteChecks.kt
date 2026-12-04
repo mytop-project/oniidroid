@@ -68,7 +68,8 @@ object SiteChecks {
     fun passed(pluginId: String, host: String) {
         val url = pending[pluginId] ?: return
         val at = NetScope.hostOf(url) ?: return
-        if (at == host || at.endsWith(".$host") || host.endsWith(".$at")) pending.remove(pluginId)
+        // A different site may have requested a check while this one finished.
+        if (at == host || at.endsWith(".$host") || host.endsWith(".$at")) pending.remove(pluginId, url)
     }
 
     /** The plain sentence a plugin gets for a check on [host]: never the page. */

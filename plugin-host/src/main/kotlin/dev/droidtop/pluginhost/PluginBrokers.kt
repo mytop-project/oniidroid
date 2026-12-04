@@ -242,8 +242,8 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
     override fun confirm(notice: dev.droidtop.library.settings.Notice, proceed: String, cancel: String): Boolean =
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(CONFIRM_TIMEOUT_MS) {
-                dev.droidtop.library.settings.NoticeDialogs.confirm(notice, cancelLabel = cancel, proceedLabel = proceed)
-            } == dev.droidtop.library.settings.ConfirmAnswer.Proceed
+                dev.droidtop.lib.plugins.ui.NoticeDialogs.confirm(notice, cancelLabel = cancel, proceedLabel = proceed)
+            } == dev.droidtop.lib.plugins.ui.ConfirmAnswer.Proceed
         }
 
     override fun librarySystems(): JSONObject = PluginBrokers.librarySystemsProvider()
@@ -649,8 +649,7 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
 
     override fun cancelBrokeredJob(caller: PluginRecord, jobId: String): Boolean {
         val entry = PluginJobsCenter.find(jobId)?.takeIf { it.pluginId == caller.manifest.id && !it.done } ?: return false
-        PluginJobsCenter.cancel(entry.jobId)
-        return true
+        return PluginJobsCenter.cancel(entry.jobId)
     }
 
     override fun brokeredJobStatus(caller: PluginRecord, jobId: String): PluginReply {

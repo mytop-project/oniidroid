@@ -1,9 +1,9 @@
 package dev.droidtop.pluginhost
 
-import dev.droidtop.library.settings.ConfirmAnswer
-import dev.droidtop.library.settings.DangerConfirm
+import dev.droidtop.lib.plugins.ui.ConfirmAnswer
+import dev.droidtop.lib.plugins.ui.DangerConfirm
 import dev.droidtop.library.settings.Notice
-import dev.droidtop.library.settings.NoticeDialogs
+import dev.droidtop.lib.plugins.ui.NoticeDialogs
 import dev.droidtop.library.settings.NoticeTone
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow

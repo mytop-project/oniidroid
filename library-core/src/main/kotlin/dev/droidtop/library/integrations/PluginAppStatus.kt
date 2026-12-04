@@ -103,9 +103,9 @@ object PluginAppStatus {
                 }
                 val pkg = result.values["package"]?.takeIf { it.isNotBlank() }
                 val app = pkg?.let { androidApp(context, it) }
-                // The plugin's own `installed` wins only when it gave one; otherwise Android answers for the package.
-                val installed = result.values["installed"]?.toBooleanStrictOrNull() ?: (app != null)
-                val version = result.values["version"]?.takeIf { it.isNotBlank() } ?: app?.second
+                // Android is authoritative for apps it can identify. A plugin can still describe tools installed another way.
+                val installed = app != null || result.values["installed"]?.toBooleanStrictOrNull() == true
+                val version = app?.second?.takeIf { it.isNotBlank() } ?: result.values["version"]?.takeIf { it.isNotBlank() }
                 val status = result.values["status"]?.trim()?.takeIf { it.isNotEmpty() }
                 val technical = (result.values.keys - DOCUMENTED).sorted().map { "$it: ${result.values.getValue(it)}" }
                 listOf(

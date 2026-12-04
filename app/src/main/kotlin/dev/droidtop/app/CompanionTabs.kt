@@ -388,7 +388,7 @@ internal fun CompanionTabs(mode: SecondaryDisplayContent.Mode, home: @Composable
     }
     val jobs by dev.droidtop.pluginhost.PluginJobsCenter.entries().collectAsState()
     val idleExempt = shownForIdle == CompanionTab.SOCIAL.id || requested != null || runningKind in STREAM_KINDS ||
-        jobShownOnHome(shownForIdle, jobs.any { !it.done && !it.paused })
+        jobShownOnTab(shownForIdle, jobs.any { it.state == dev.droidtop.pluginhost.JobState.RUNNING })
     CompanionIdleLayer(exempt = idleExempt, input = shownForIdle == CompanionTab.INPUT.id && requested == null, wakeRequest = showTabsNow) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val portrait = maxHeight >= maxWidth
@@ -922,5 +922,5 @@ private fun CompanionSystemBars(immersive: Boolean) {
     }
 }
 
-/** Home draws the jobs running now (Downloads and updates), so while one runs and Home shows the companion stays on (mytop-project/tracker#526). Pure. */
-internal fun jobShownOnHome(shownTab: String, jobRunning: Boolean): Boolean = jobRunning && shownTab == CompanionTab.HOME.id
+internal fun jobShownOnTab(shownTab: String, jobRunning: Boolean): Boolean =
+    jobRunning && (shownTab == CompanionTab.HOME.id || shownTab == CompanionTab.DOWNLOADS.id)

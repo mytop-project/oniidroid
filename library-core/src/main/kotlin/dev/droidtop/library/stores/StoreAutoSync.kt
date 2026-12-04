@@ -1,6 +1,10 @@
 package dev.droidtop.library.stores
 
 import android.content.Context
+import android.os.SystemClock
+import dev.droidtop.runtime.util.runCatchingCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Reads the signed-in stores' libraries again when the Gaming shell opens, if the last good read
@@ -47,20 +51,34 @@ object StoreAutoSync {
      */
     suspend fun runIfDue(context: Context) {
         val app = context.applicationContext
-        val interval = interval(app)
-        if (interval == Interval.OFF || !networkAllows(app)) return
+        if (interval(app) == Interval.OFF || !networkAllows(app)) return
         var changed = false
         // A plugin's stores are read again first, so one installed since droidtop started is synced too (A13).
-        runCatching { dev.droidtop.library.integrations.PluginStores.refresh(context) }
-        for (store in StoreLibraries.all()) {
-            val now = System.currentTimeMillis()
-            if (!runCatching { store.signedIn(app) }.getOrDefault(false)) continue
-            if (!due(interval, StoreSyncs.lastSynced(app, store.id), now)) continue
-            if (now - (lastAsked[store.id] ?: 0L) < RETRY_MS) continue
-            lastAsked[store.id] = now
-            if (StoreSyncs.run(app, store).isSuccess) changed = true
+        runCatchingCancellable { dev.droidtop.library.integrations.PluginStores.refresh(context) }
+        try {
+            for (store in StoreLibraries.all()) {
+                currentCoroutineContext().ensureActive()
+                val currentInterval = interval(app)
+                if (currentInterval == Interval.OFF) break
+                val now = System.currentTimeMillis()
+                if (!runCatchingCancellable { store.signedIn(app) }.getOrDefault(false)) continue
+                if (!due(currentInterval, StoreSyncs.lastSynced(app, store.id), now)) continue
+                if (!networkAllows(app)) break
+                val elapsed = SystemClock.elapsedRealtime()
+                var claimed = false
+                lastAsked.compute(store.id) { _, previous ->
+                    if (previous != null && elapsed - previous < RETRY_MS) previous
+                    else {
+                        claimed = true
+                        elapsed
+                    }
+                }
+                if (!claimed) continue
+                if (StoreSyncs.run(app, store).isSuccess) changed = true
+            }
+        } finally {
+            if (changed) StoreChanges.announce(app)
         }
-        if (changed) StoreChanges.announce(app)
     }
 
     /**
