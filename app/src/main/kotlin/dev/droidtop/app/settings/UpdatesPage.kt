@@ -379,9 +379,7 @@ object UpdatesPage {
         val selfUpdateRow = selfUpdate?.let { rowOf(it, jobs) } ?: droidtopStatusRow(context, failure)
         val checkInProgress = checkRunning
         val displayedCheckLine = checkLine?.let { summary ->
-            if (checkInProgress) summary else updatesCheckSummary(
-                summary, selfUpdate?.selfUpdateVersion.takeIf { selfUpdateRow is AsyncActionItem },
-            )
+            if (checkInProgress) summary else updatesCheckSummary(summary, displayedVersion = selfUpdate?.selfUpdateVersion)
         }
         val counts = updates.groupingBy { it.kind }.eachCount()
         val withStatus = buildSet {
@@ -535,20 +533,17 @@ object UpdatesPage {
             // A network call: never on the main thread.
             val result = withContext(Dispatchers.IO) {
                 val summary = AppSelfUpdate.check(ctx)
-                val offer = droidtop(ctx).firstOrNull()
-                val actionableVersion = offer?.let { update ->
-                    update.selfUpdateVersion.takeIf { rowOf(update, DownloadJobs.updateJobs()) is AsyncActionItem }
-                }
-                updatesCheckSummary(summary, actionableVersion).orEmpty()
+                val displayedVersion = droidtop(ctx).firstOrNull()?.selfUpdateVersion
+                updatesCheckSummary(summary, displayedVersion).orEmpty()
             }
             changes.value++
             result
         },
     )
 
-    internal fun updatesCheckSummary(summary: String, actionableVersion: String?): String? {
-        if (actionableVersion == null) return summary
-        val duplicate = AppSelfUpdate.checkOutcome(availableVersion = actionableVersion)
+    internal fun updatesCheckSummary(summary: String, displayedVersion: String?): String? {
+        if (displayedVersion == null) return summary
+        val duplicate = AppSelfUpdate.checkOutcome(availableVersion = displayedVersion)
         return summary.lineSequence().filterNot { it == duplicate }.joinToString("\n").ifBlank { null }
     }
 
