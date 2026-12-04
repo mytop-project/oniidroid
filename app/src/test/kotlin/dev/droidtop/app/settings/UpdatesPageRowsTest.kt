@@ -58,6 +58,7 @@ class UpdatesPageRowsTest {
             step = "v1 → v2",
             install = install,
             running = { starting },
+            selfUpdateVersion = "v2",
         )
 
         val offered = UpdatesPage.rowOf(update, emptyMap()) as AsyncActionItem
@@ -71,6 +72,8 @@ class UpdatesPageRowsTest {
         assertEquals("Starting", progress.value)
         assertEquals(-1f, progress.progress!!, 0f)
         assertTrue(progress.inert)
+        val previousCheck = AppSelfUpdate.checkOutcome(availableVersion = "v2")
+        assertNull(UpdatesPage.updatesCheckSummary(previousCheck, displayedVersion = update.selfUpdateVersion))
     }
 
     @Test
@@ -88,18 +91,18 @@ class UpdatesPageRowsTest {
     }
 
     @Test
-    fun `Updates hides only the availability line for the matching actionable offer`() {
+    fun `Updates hides only the availability line for the matching displayed version`() {
         val available = AppSelfUpdate.checkOutcome(availableVersion = "4669")
         val current = AppSelfUpdate.checkOutcome()
         val failed = AppSelfUpdate.checkOutcome(failure = "Offline")
         val warning = "Could not refresh one plugin catalog"
 
-        assertNull(UpdatesPage.updatesCheckSummary(available, actionableVersion = "4669"))
-        assertEquals(warning, UpdatesPage.updatesCheckSummary("$available\n$warning", actionableVersion = "4669"))
-        assertEquals(available, UpdatesPage.updatesCheckSummary(available, actionableVersion = null))
-        assertEquals(available, UpdatesPage.updatesCheckSummary(available, actionableVersion = "4670"))
-        assertEquals(current, UpdatesPage.updatesCheckSummary(current, actionableVersion = "4669"))
-        assertEquals(failed, UpdatesPage.updatesCheckSummary(failed, actionableVersion = "4669"))
+        assertNull(UpdatesPage.updatesCheckSummary(available, displayedVersion = "4669"))
+        assertEquals(warning, UpdatesPage.updatesCheckSummary("$available\n$warning", displayedVersion = "4669"))
+        assertEquals(available, UpdatesPage.updatesCheckSummary(available, displayedVersion = null))
+        assertEquals(available, UpdatesPage.updatesCheckSummary(available, displayedVersion = "4670"))
+        assertEquals(current, UpdatesPage.updatesCheckSummary(current, displayedVersion = "4669"))
+        assertEquals(failed, UpdatesPage.updatesCheckSummary(failed, displayedVersion = "4669"))
     }
 
     @Test
