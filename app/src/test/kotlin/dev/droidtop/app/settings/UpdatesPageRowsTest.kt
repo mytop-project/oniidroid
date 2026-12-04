@@ -1,8 +1,12 @@
 package dev.droidtop.app.settings
 
+import dev.droidtop.library.settings.ActionItem
+import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.pluginhost.JobState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The Updates page's one row shape, its state and its views (mytop-project/tracker#792). */
@@ -43,9 +47,46 @@ class UpdatesPageRowsTest {
     }
 
     @Test
+    fun `an offered self update exposes its real action and keeps its focus key during progress`() {
+        val install: suspend (android.content.Context, (String) -> Unit) -> String = { _, _ -> "Installer opened" }
+        var starting = false
+        val update = UpdatesPage.Update(
+            kind = UpdatesPage.Kind.DROIDTOP,
+            id = "updates_droidtop",
+            title = "OniiDroid",
+            step = "v1 → v2",
+            install = install,
+            running = { starting },
+        )
+
+        val offered = UpdatesPage.rowOf(update, emptyMap()) as AsyncActionItem
+        assertEquals("OniiDroid", offered.title)
+        assertEquals("Update", offered.value)
+        assertSame(install, offered.run)
+
+        starting = true
+        val progress = UpdatesPage.rowOf(update, emptyMap()) as ActionItem
+        assertEquals(offered.id, progress.id)
+        assertEquals("Starting", progress.value)
+        assertEquals(-1f, progress.progress!!, 0f)
+        assertTrue(progress.inert)
+    }
+
+    @Test
+    fun `self update fallback distinguishes an unchecked feed from empty and failed checks`() {
+        assertEquals("v1 · Not checked yet", UpdatesPage.selfUpdateStatusLine("1", false, null))
+        assertEquals("v1 · No newer version found", UpdatesPage.selfUpdateStatusLine("1", true, null))
+        assertEquals("v1 · The last check failed: Offline", UpdatesPage.selfUpdateStatusLine("1", true, "Offline"))
+    }
+
+    @Test
     fun `the views are All, then each kind with updates, each with its count`() {
         val titles = UpdatesPage.viewTitles(mapOf(UpdatesPage.Kind.PLUGINS to 3, UpdatesPage.Kind.GAMES to 1)).map { it.second }
         assertEquals(listOf("All · 4", "Plugins · 3", "Games · 1"), titles)
         assertEquals(listOf("All · 0"), UpdatesPage.viewTitles(emptyMap()).map { it.second })
+        assertEquals(
+            listOf("All · 2", "Plugins · 1"),
+            UpdatesPage.viewTitles(mapOf(UpdatesPage.Kind.DROIDTOP to 1, UpdatesPage.Kind.PLUGINS to 1)).map { it.second },
+        )
     }
 }

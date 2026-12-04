@@ -119,7 +119,7 @@ internal object UpdateDownload {
     suspend fun download(context: Context, info: AppSelfUpdate.Info, onStatus: (String) -> Unit): String {
         val result = DownloadJobs.run(
             context,
-            title = "droidtop ${info.versionName}",
+            title = "OniiDroid ${info.versionName}",
             post = POST,
             category = dev.droidtop.net.DownloadCategory.UPDATES,
             url = info.apkUrl,

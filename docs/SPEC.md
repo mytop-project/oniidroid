@@ -25479,6 +25479,15 @@ configuration from a root task.
 
 ## 10b. Releases and updates (directed 2026-09-02)
 
+**OniiDroid self-update entry (owner feedback, 2026-12-03 ET).** The checked
+availability message could not start the update, while the actual action was
+farther down. Put one OniiDroid row first in All, with the existing Update
+action when the check finds a candidate. The check summary reports progress
+and errors without repeating the candidate. Give the row the same focus key
+as it moves between available, checking and in-progress states. Update all
+still excludes OniiDroid itself.
+
+
 **Migrations to delete at the next release (owner, 2026-10-29,
 mytop-project/tracker#766).** A one-shot migration moves something an older
 build left behind, and runs on every start until it is deleted. Each one
