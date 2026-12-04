@@ -12,12 +12,15 @@ import dev.droidtop.library.settings.TextInputItem
 import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.pluginhost.DeclaredSetting
 import dev.droidtop.pluginhost.GrantState
+import dev.droidtop.pluginhost.PluginErrorCode
+import dev.droidtop.pluginhost.PluginReply
 import dev.droidtop.pluginhost.PluginGrants
 import dev.droidtop.pluginhost.PluginRecord
 import dev.droidtop.pluginhost.PluginSettings
 import dev.droidtop.pluginhost.SourceFailures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -35,6 +38,14 @@ import org.json.JSONObject
 object PluginSettingsRows {
     const val TARGET_GLOBAL = "global"
     const val UI_SETTINGS = "ui.settings"
+
+    private const val REPLY_TIMEOUT_MS = 5_000L
+
+    internal suspend fun awaitReply(
+        timeoutMs: Long = REPLY_TIMEOUT_MS,
+        request: suspend (Long) -> PluginReply,
+    ): PluginReply = withTimeoutOrNull(timeoutMs) { request(timeoutMs) }
+        ?: PluginReply.error(PluginErrorCode.TIMEOUT, "The plugin did not reply in time")
 
     fun systemTarget(systemId: String): String = "system:$systemId"
 
@@ -63,6 +74,7 @@ object PluginSettingsRows {
             id = "plugin_settings_view_${m.id}_$target",
             title = "${m.label} settings",
             hostContext = JSONObject().put("target", if (target == TARGET_GLOBAL) "plugin" else target),
+            settingsReply = true,
         )
     }
 

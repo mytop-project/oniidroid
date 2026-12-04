@@ -76,6 +76,7 @@ object PluginFacets {
         title = "${record.manifest.label} settings",
         args = getArgs(SETTINGS_PAGE),
         hostContext = JSONObject().put("target", "plugin"),
+        settingsReply = true,
     )
 
     /**

@@ -101,7 +101,8 @@ object PluginViews {
         itemPage: ((Context, JSONObject, MutableList<String>) -> SourceItemPage.Page?)? = null,
         // A page that only works online (a source's item page): headed by the offline notice while there is no network.
         needsNetwork: Boolean = false,
-    ): CatalogScreen = PluginPage(record, point, op, args, hostContext, emptyMap(), null, fallback, onJobDone, extraWhenFailed, extraGroups, leadGroups, onCommit, itemPage)
+        settingsReply: Boolean = false,
+    ): CatalogScreen = PluginPage(record, point, op, args, hostContext, emptyMap(), null, fallback, onJobDone, extraWhenFailed, extraGroups, leadGroups, onCommit, itemPage, settingsReply)
         .screen(id, title, panel, iconFile, needsNetwork)
 
     /**
@@ -391,6 +392,7 @@ private class PluginPage(
     private val leadGroups: suspend (Context) -> List<CatalogGroup> = { emptyList() },
     private val onCommit: ((Context, ViewNode, String) -> Unit)? = null,
     private val itemPage: ((Context, JSONObject, MutableList<String>) -> SourceItemPage.Page?)? = null,
+    private val settingsReply: Boolean = false,
 ) {
     @Volatile private var view: PluginView? = initial
 
@@ -456,7 +458,12 @@ private class PluginPage(
         // screen it links to and come back with B, and a refused call never reaches the plugin (docs/plugin-api.md 4.3).
         if (!stale && !denied && !refusedOne) return
         val started = System.currentTimeMillis()
-        val answered = PluginViews.call(context, record, point, op, PluginViewCall.args(args, values, hostContext))
+        val callArgs = PluginViewCall.args(args, values, hostContext)
+        val answered = if (settingsReply) {
+            PluginSettingsRows.awaitReply { timeoutMs -> PluginViews.call(context, record, point, op, callArgs, timeoutMs) }
+        } else {
+            PluginViews.call(context, record, point, op, callArgs)
+        }
         // A plugin that passed on droidtop's refusal of one of its declared permissions without naming it (#518): the
         // page is about that one permission, never "not allowed to show this", which is for a refused point.
         val refused = if (!answered.ok && answered.code == PluginErrorCode.PERMISSION_DENIED && answered.permission == null) {
