@@ -249,19 +249,21 @@ object AppSelfUpdate {
      * Checks now and only records: no download, no install (the Updates page's Check now; Update on droidtop's row
      * installs). Blocking: call off the main thread. Returns the line to show.
      */
-    fun check(context: Context): String {
+    fun check(context: Context, announceVersion: Boolean = true): String {
         noteAttempt(context)
         return try {
             val info = fetch(context)
             recordSeen(context, info)
-            if (ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode)) {
-                "droidtop ${info.versionName} is available"
+            if (!announceVersion) {
+                ""
+            } else if (ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode)) {
+                "OniiDroid ${info.versionName} is available"
             } else {
-                "droidtop is up to date"
+                "OniiDroid is up to date"
             }
         } catch (error: Exception) {
             recordFailure(context, error)
-            "droidtop could not check: " + (error.message ?: error.javaClass.simpleName)
+            "OniiDroid could not check: " + (error.message ?: error.javaClass.simpleName)
         }
     }
 
@@ -431,7 +433,7 @@ object AppSelfUpdate {
             manager.notify(
                 ALLOW_NOTIFICATION_ID,
                 android.app.Notification.Builder(context, ALLOW_CHANNEL_ID)
-                    .setContentTitle("Allow droidtop to install updates")
+                    .setContentTitle("Allow OniiDroid to install updates")
                     .setContentText("Turn on Allow from this source")
                     .setSmallIcon(dev.droidtop.app.R.drawable.ic_launcher_monochrome)
                     .setAutoCancel(true)
@@ -492,7 +494,7 @@ object AppSelfUpdate {
 
     /** What the person reads when Android has not allowed droidtop to install its own updates. */
     const val UNKNOWN_APPS_BLOCKED =
-        "Couldn't install: Android doesn't allow droidtop to install updates yet. Turn on Allow from this source, " +
+        "Couldn't install: Android doesn't allow OniiDroid to install updates yet. Turn on Allow from this source, " +
             "from the notification or Android's Install unknown apps, then check again."
 
     /**
@@ -505,7 +507,7 @@ object AppSelfUpdate {
     private fun commitSession(context: Context, apk: File, label: String): Int =
         // Silent only when the system itself decides droidtop is eligible (its own installer of record, and so on)
         // and "Update apps without asking" is on; otherwise the normal confirmation dialog appears.
-        ApkInstaller.commit(context, apk, context.packageName, "droidtop $label", silent = ApkInstaller.silentUpdates(context), requestOwnership = false)
+        ApkInstaller.commit(context, apk, context.packageName, "OniiDroid $label", silent = ApkInstaller.silentUpdates(context), requestOwnership = false)
 
     private fun sha256(file: File): String = Sha256.hex(file).uppercase()
 }

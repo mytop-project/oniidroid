@@ -80,7 +80,7 @@ object UpdatesPage {
                     "Debug builds are much slower"
                 AppSettingsCatalogs.ctxIsDebuggable(context) ->
                     "Running a debug build"
-                else -> "Much slower. For finding droidtop bugs"
+                else -> "Much slower. For finding OniiDroid bugs"
             },
             current = update.debugBuilds(context),
             onToggle = { ctx, value -> update.setDebugBuilds(ctx, value) },
@@ -143,6 +143,8 @@ object UpdatesPage {
     }
 
     /** The kinds the page's strip names after All, in this order. */
+    private const val SELF_UPDATE_ROW_ID = "updates_droidtop"
+
     internal enum class Kind(val label: String) { DROIDTOP("OniiDroid"), PLUGINS("Plugins"), APPS("Apps"), GAMES("Games") }
 
     /** Where one update stands, the value its row shows: one model for every kind. */
@@ -193,7 +195,7 @@ object UpdatesPage {
     /** The strip's views: All with every update, then each kind that has any, each titled with its count. Pure. */
     internal fun viewTitles(counts: Map<Kind, Int>, withStatus: Set<Kind> = emptySet()): List<Pair<Kind?, String>> =
         listOf<Pair<Kind?, String>>(null to "All · ${counts.values.sum()}") +
-            Kind.entries.mapNotNull { kind ->
+            Kind.entries.filter { it != Kind.DROIDTOP }.mapNotNull { kind ->
                 val count = counts[kind] ?: 0
                 when {
                     count > 0 -> kind to "${kind.label} · $count"
@@ -208,7 +210,7 @@ object UpdatesPage {
      * update's newest job in the jobs center, given the download jobs by their update tag ([DownloadJobs.updateJobs]).
      * [running] is true while droidtop itself is running it without a press (droidtop's own pass).
      */
-    private class Update(
+    internal class Update(
         val kind: Kind,
         val id: String,
         val title: String,
@@ -326,7 +328,7 @@ object UpdatesPage {
      * One update's row: the one shape for every kind. While its job runs or waits, the row is that job: its percent and
      * bar, or its own reason for waiting; a failed job's line is said beside Retry.
      */
-    private fun rowOf(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): CatalogItem {
+    internal fun rowOf(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): CatalogItem {
         update.own?.let { return it }
         val (state, job) = stateOf(update, jobs)
         val versionLine = line(update.step, update.sizeBytes, update.from)
@@ -372,6 +374,8 @@ object UpdatesPage {
         val heldBack = heldBackRows(context, updates.map { it.id }.toSet())
         val upToDate = !checkRunning && !checkFailed && checked != null && failure == null && updates.isEmpty() &&
             unread.isEmpty() && readFailedAt.isEmpty() && heldBack.isEmpty()
+        val selfUpdateRow = updates.firstOrNull { it.kind == Kind.DROIDTOP }
+            ?.let { rowOf(it, jobs) } ?: droidtopStatusRow(context, failure)
         val counts = updates.groupingBy { it.kind }.eachCount()
         val withStatus = buildSet {
             addAll(checkingRows.keys)
@@ -379,12 +383,13 @@ object UpdatesPage {
             if (heldBack.isNotEmpty()) add(Kind.PLUGINS)
         }
         val views = viewTitles(counts, withStatus).map { (kind, title) ->
-            val shown = updates.filter { kind == null || it.kind == kind }
+            val shown = updates.filter { it.kind != Kind.DROIDTOP && (kind == null || it.kind == kind) }
             CatalogGroup(
                 id = "updates_view_${kind?.name?.lowercase() ?: "all"}",
                 title = title,
                 items = buildList {
                     if (kind == null) {
+                        add(selfUpdateRow)
                         checkLine?.let { line ->
                             add(
                                 if (checkRunning) {
@@ -402,12 +407,6 @@ object UpdatesPage {
                     // What is out but held back, and why (mytop-project/tracker#882): never an update, so not counted and not in
                     // Update all.
                     if (kind == null || kind == Kind.PLUGINS) addAll(heldBack)
-                    // droidtop always has its row: an update when one is known, else where it stands and the way to ask
-                    // again (mytop-project/tracker#837; the owner: "there's nowhere to download/install an update to droidtop
-                    // anymore"). Not an update, so it is not counted and Update all does not run it.
-                    if ((kind == null || kind == Kind.DROIDTOP) && updates.none { it.kind == Kind.DROIDTOP }) {
-                        add(droidtopStatusRow(context, failure))
-                    }
                     checkingRows.filterKeys { kind == null || it == kind }.values.forEach(::add)
                     failedReads.filter { kind == null || it.kind == kind }.forEach { section ->
                         add(ActionItem(
@@ -495,7 +494,7 @@ object UpdatesPage {
     /** droidtop itself, while a check has seen a newer build: Update installs it (Android asks). */
     private fun droidtop(context: Context): List<Update> {
         val newer = AppSelfUpdate.newerSeenVersionName(context) ?: return emptyList()
-        val id = "updates_droidtop"
+        val id = SELF_UPDATE_ROW_ID
         return listOf(
             Update(
                 kind = Kind.DROIDTOP,
@@ -517,22 +516,27 @@ object UpdatesPage {
      * page reads again and [droidtop] gives the Update row in its place.
      */
     private fun droidtopStatusRow(context: Context, failure: String?): CatalogItem = AsyncActionItem(
-        id = "updates_droidtop_status",
+        id = SELF_UPDATE_ROW_ID,
         title = "OniiDroid",
-        subtitle = if (failure != null) {
-            "v${AppSelfUpdate.installedVersionName(context)} · The last check failed: $failure"
-        } else {
-            "v${AppSelfUpdate.installedVersionName(context)} · Up to date as far as OniiDroid knows"
-        },
+        subtitle = selfUpdateStatusLine(
+            AppSelfUpdate.installedVersionName(context), AppSelfUpdate.lastAttempt(context) != null, failure,
+        ),
         value = if (failure != null) "Try again" else "Check",
         run = { ctx, onStatus ->
             onStatus("Checking")
             // A network call: never on the main thread.
-            val said = withContext(Dispatchers.IO) { AppSelfUpdate.check(ctx) }
+            val said = withContext(Dispatchers.IO) { AppSelfUpdate.check(ctx, announceVersion = false) }
             changes.value++
             said
         },
     )
+
+    internal fun selfUpdateStatusLine(version: String, attempted: Boolean, failure: String?): String =
+        "v$version · " + when {
+            failure != null -> "The last check failed: $failure"
+            !attempted -> "Not checked yet"
+            else -> "No newer version found"
+        }
 
     /**
      * Installed plugins with a newer version, from both of their sources as last read: a catalog (what Settings > Plugins
@@ -560,7 +564,7 @@ object UpdatesPage {
                     title = label,
                     step = GameUpdates.step(record.manifest.version, offer.release.version),
                     sizeBytes = offer.release.bundle.size,
-                    from = if (offer.source.official) "droidtop's catalog" else "${offer.source.name}, unofficial",
+                    from = if (offer.source.official) "OniiDroid catalog" else "${offer.source.name}, unofficial",
                     iconFile = PluginStore.iconFile(context, record),
                     install = pressing(id, null) { ctx, onStatus ->
                         val outcome = PluginCatalog.installOutcome(ctx, offer.plugin, offer.release) { status -> onStatus("$label: $status") }
