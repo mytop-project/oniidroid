@@ -36,7 +36,10 @@ import dev.droidtop.library.settings.UiMode
  * branching panel", mytop-project/tracker#258). Order is rail order. The rail is
  * for quick management and for the two places kept here, Social and
  * Plugins; the other destinations are the left menu's, and Get games leads
- * Downloads and Updates.
+ * Downloads and Updates. Nine sections at most, eight while Notifications is
+ * empty (owner, 2026-12-11, "Sure" to the declutter cut): Downloads is the left menu's place, whose page holds
+ * everything the tab did and its badge stays; Profile is a tile on Power and
+ * mode ([withProfile]); Notifications shows only when it holds something.
  */
 enum class QuickSection(val glyph: QuickGlyph, val panel: ControlPanel) {
     APPS(QuickGlyph.APPS, ControlPanel.APPS),
@@ -50,10 +53,7 @@ enum class QuickSection(val glyph: QuickGlyph, val panel: ControlPanel) {
     PERFORMANCE(QuickGlyph.GAUGE, ControlPanel.PERFORMANCE),
     AUDIO(QuickGlyph.VOLUME, ControlPanel.AUDIO),
     DISPLAY(QuickGlyph.DISPLAY, ControlPanel.DISPLAY),
-    DOWNLOADS(QuickGlyph.DOWNLOAD, ControlPanel.DOWNLOADS),
     PLUGINS(QuickGlyph.PLUGIN, ControlPanel.PLUGINS),
-    // The person's own name and picture (mytop-project/tracker#586).
-    PROFILE(QuickGlyph.PROFILE, ControlPanel.PROFILE),
     ;
 
     /** The section's name, kept with the order the person sets ([QuickMenuOrder]), so the two cannot differ. */
@@ -132,8 +132,9 @@ object QuickTiles {
     /**
      * The sections the rail shows now: those [mode] allows on the Quick Menu ([ControlAccess], the one
      * restriction model), Plugins only when a plugin is installed or plugins can be managed, Social only where its
-     * place opens ([hasSocial]: not in Kiosk and Kid, which hide the places). The running game has no section: what
-     * can be done with it is L2's (mytop-project/tracker#740, [RunningGameSheet]).
+     * place opens ([hasSocial]: not in Kiosk and Kid, which hide the places), Notifications only when it holds
+     * something ([hasNotifications]: a notification or a recent notice; the grant step is also in Settings > Social).
+     * The running game has no section: what can be done with it is L2's (mytop-project/tracker#740, [RunningGameSheet]).
      */
     fun visibleSections(
         hasPlugins: Boolean,
@@ -141,11 +142,13 @@ object QuickTiles {
         mode: UiMode = UiMode.FULL,
         // The person's order (Settings > Shell > Quick Menu order); a section it does not name keeps its own place.
         order: List<ControlPanel> = QuickSection.entries.map { it.panel },
+        hasNotifications: Boolean = true,
     ): List<QuickSection> {
         val allowed = ControlAccess.panels(mode, ControlSurface.QUICK_MENU)
         return QuickSection.entries.filter {
             it.panel in allowed && (it != QuickSection.PLUGINS || hasPlugins) &&
-                (it != QuickSection.SOCIAL || hasSocial)
+                (it != QuickSection.SOCIAL || hasSocial) &&
+                (it != QuickSection.NOTIFICATIONS || hasNotifications)
         }.sortedBy { section -> order.indexOf(section.panel).takeIf { it >= 0 } ?: (order.size + section.ordinal) }
     }
 
@@ -156,6 +159,21 @@ object QuickTiles {
      * The running game's controls are L2's sheet now, not a section here.
      */
     val initialSection: QuickSection = QuickSection.SYSTEM
+
+    /** The Profile tile on Power and mode, which was its own section (mytop-project/tracker#586). */
+    const val ID_PROFILE = "quick_profile"
+
+    /**
+     * [groups] (the System section's) with a Profile tile at the end, opening the person's name and picture
+     * ([profile], the profile page itself, never a copy). Only where [mode] allows the owner's Profile: Kid, Kiosk
+     * and Guest leave it out, as they left out the section.
+     */
+    fun withProfile(groups: List<CatalogGroup>, mode: UiMode, profile: () -> dev.droidtop.library.settings.CatalogScreen): List<CatalogGroup> {
+        if (ControlPanel.PROFILE !in ControlAccess.panels(mode, ControlSurface.QUICK_MENU)) return groups
+        val tile = NestedScreenItem(id = ID_PROFILE, title = "Profile", subtitle = "Your name and picture", inline = profile())
+        if (groups.isEmpty()) return listOf(CatalogGroup(id = "quick_system", title = null, items = listOf(tile)))
+        return groups.mapIndexed { i, group -> if (i == groups.lastIndex) group.copy(items = group.items + tile) else group }
+    }
 
     /** L1/R1 on the rail: the neighbouring section, wrapping at the ends; [current] missing from [visible] lands on the first. */
     fun stepSection(visible: List<QuickSection>, current: QuickSection, step: Int): QuickSection {
@@ -337,6 +355,7 @@ object QuickTiles {
         GamingSettingsCatalog.ID_SYSTEM_LOCATION -> QuickGlyph.LOCATION
         GamingSettingsCatalog.ID_SYSTEM_FLASHLIGHT -> QuickGlyph.FLASHLIGHT
         ID_SEARCH -> QuickGlyph.SEARCH
+        ID_PROFILE -> QuickGlyph.PROFILE
         GamingSettingsCatalog.ID_PERFORMANCE_MODE -> QuickGlyph.GAUGE
         GamingSettingsCatalog.ID_DOWNLOADS -> QuickGlyph.DOWNLOAD
         GamingSettingsCatalog.ID_CONTROLLER -> QuickGlyph.GAMEPAD
