@@ -11474,6 +11474,19 @@ windowcast address and optionally part of a window's title). droidtop has its
 own windowcast identity (`filesDir/windowcast`): a computer it has not paired
 with asks for the PIN its windowcast shows, then connects.
 
+**Whole desktop (2026-12-11, owner: "getting all the stuff we need to make it
+an actual computer-in-a-box and console-in-a-box").** A paired computer is
+reachable as itself, not only through its games: its screen under
+Computers has a first row, "Show <computer>", that opens the stream screen
+with no window named. With no window named, the screen offers the
+computer's whole screens first ("Whole desktop", or "Whole desktop: <name>"
+when it has more than one), then its program windows. Windowcast marks a
+whole screen with the window kind `display` (protocol 17); a host on an older
+protocol lists none, and only windows are offered. A dialog, popup or menu is
+part of its program's window and is not offered on its own
+(`RemoteChoices`). Computers is also a place (7j, "Places in every mode"),
+so Desktop's Start menu and Mobile's settings list reach it in one step.
+
 **A stream is the running game (mytop-project/tracker#428).** Opening a computer's
 application (`REMOTE_STREAM`) or a computer's game (`COMPUTER_GAME`, which
 streams it, mytop-project/tracker#860) starts the stream screen through the one
@@ -22366,11 +22379,16 @@ whatever the mode (with Gaming off, Desktop or nothing). Now:
   default mode, so B from Social landed in Gaming (rig, build 1535). A place
   asked for in Kiosk or Kid is refused with a toast, so a shortcut or a
   notification is not a way around the UI mode.
-- **Mobile**: the settings list has a "droidtop" group with the five places
+- **Mobile**: the settings list has a "droidtop" group with the places
   (`SettingsRootFragment` fills titles and links from `Place`), and droidtop's
   icon has Social, Downloads and Updates as app shortcuts beside Games.
 - **Desktop**: the Start menu lists the places under "droidtop", after what is
   pinned to the taskbar, Social with its unread count.
+- **Computers** (2026-12-11, 7a "Whole desktop") is a place: the same screen
+  as Settings > Accounts > Computers and handhelds, so the Start menu and
+  Mobile's settings list reach a computer's desktop in two steps. Gaming
+  gives it no left-menu row (the menu is kept short, mytop-project/tracker#621);
+  Gaming's Settings reaches it.
 - **Links from outside** (`PlaceLinks`): a notification opens Gaming on the
   place when Gaming is the mode in use (`Place.opensInGaming`: the last mode
   is Gaming and Gaming is on), else the host. Message notifications and the
