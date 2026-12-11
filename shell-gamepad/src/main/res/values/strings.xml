@@ -83,6 +83,7 @@
     <string name="gamepad_open_its_page">Open its page</string>
     <string name="gamepad_source_cant_get_games_yet">%1$s can\'t get games yet</string>
     <string name="gamepad_source_allow">Allow</string>
+    <string name="gamepad_source_sign_in_on_its_page">Sign in on its page in Plugins or in its own app, then search again</string>
     <string name="gamepad_searches_again_after">Searches again when closed</string>
     <string name="gamepad_open_plugins">Open Plugins</string>
     <string name="gamepad_launch_on_which_screen">Launch on which screen?</string>

@@ -29864,6 +29864,20 @@ match" for games Gaming listed (console, 2026-10-17).
   online:" and the sources whose indexes were read; after it, "Searched
   online:" and each source's state (searching, starting, no match, N found). A
   failed source has its own row and is left out of the line.
+  **A source that wanted a sign-in says so before the press too** (UI review,
+  owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX
+  review. The main problem is things not working.", then "Yes to 1, 2 and 3" to
+  fixing every item; item 6). Each live answer of a source records what it
+  needed (`SourceAccess`, in memory by plugin id: a sign-in or a browser check,
+  cleared by the next answer that worked or a kept sign-in). Before the press
+  such a source leaves the saved-list line and has the failed source's row
+  instead ("<Source>: Sign in to search here", Sign in on A). Its page under
+  Game sources shows the same notice with Sign in before any search, and a
+  search there that fails is worded by its code ("<Source> wants you to sign
+  in", with Sign in) rather than "<Source> stopped". A source that wants a
+  sign-in but declares no site OniiDroid can open (`SourceFix.SIGN_IN_ON_PAGE`)
+  says "Sign in on its page in Plugins or in its own app, then search again"
+  and opens its page in Plugins, never an endless Try again.
 - **One row per game, on one system** (2026-12-11, mytop-project/tracker#988: a
   title alone is no evidence of the same game). Rows are one row only when
   `GameIdentity` (see "Same game, decided on evidence") finds them `SAME`:
@@ -29932,7 +29946,7 @@ match" for games Gaming listed (console, 2026-10-17).
   mytop-project/tracker#746), below the results and never between them: the plugin's icon, the attention glyph and
   "<source>: <sentence>", and A runs the one action that fixes it (`SourceFix.of`): Sign in or Open the site when
   the source needs the person in a site droidtop knows, Open its page when droidtop's own permission check refused
-  it, Get the runtime when a runtime is missing, else Try again; each searches again after. Its Technical details
+  it or when it needs a sign-in in a site droidtop does not know, Get the runtime when a runtime is missing, else Try again; each searches again after. Its Technical details
   row sits under it: the first press shows the lines, the next copies them. Two or more failed sources fold into
   one "N sources need attention" row naming them, and pressing it opens the rows; a new query folds them again.
   The source's settings are on its page, not a row here. There is no "Get games" row (2026-10-16, mytop-project/tracker#218, "There is no

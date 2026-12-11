@@ -109,15 +109,22 @@ enum class SourceFix(val label: String) {
     SIGN_IN("Sign in"),
     OPEN_SITE("Open the site"),
     OPEN_PAGE("Open its page"),
+
+    /**
+     * The source needs a sign-in or a check but declares no site droidtop can open: the sign-in is the plugin's own,
+     * on its page in Plugins or in its own app, so the row says so and opens that page rather than offering Try again
+     * forever (the UI review, owner, 2026-12-11).
+     */
+    SIGN_IN_ON_PAGE("Open its page"),
     GET_RUNTIME("Get the runtime"),
     TRY_AGAIN("Try again"),
     ;
 
     companion object {
         /**
-         * [access] is what the source needs the person to do in its site, honoured only when droidtop knows that site
-         * ([siteKnown]); [permissionOff] is droidtop's own permission check refusing it; [needsRuntime] a runtime it
-         * runs on is missing. Anything else is tried again.
+         * [access] is what the source needs the person to do in its site, opened by droidtop when it knows that site
+         * ([siteKnown]) and otherwise sent to the source's own page; [permissionOff] is droidtop's own permission check
+         * refusing it; [needsRuntime] a runtime it runs on is missing. Anything else is tried again.
          */
         fun of(
             access: dev.droidtop.pluginhost.PluginWebAccount.Need?,
@@ -128,6 +135,7 @@ enum class SourceFix(val label: String) {
             access == dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN && siteKnown -> SIGN_IN
             access != null && siteKnown -> OPEN_SITE
             permissionOff -> OPEN_PAGE
+            access != null -> SIGN_IN_ON_PAGE
             needsRuntime -> GET_RUNTIME
             else -> TRY_AGAIN
         }
@@ -511,10 +519,15 @@ object UnifiedSearch {
      * The one quiet line that says where the source results came from (mytop-project/tracker#937, owner, 2026-11-15:
      * "I can't see when it is or isn't searching online"). Before the press: the sources whose saved lists were
      * searched, with no network used. After it: each source's live state. A failed source has a row of its own and is
-     * left out here. Null when no source is listed.
+     * left out here, and so, before the press, is a source whose last live answer wanted a sign-in or a browser check
+     * ([needs], [SourceAccess]): its own row says that and offers the sign-in. Null when no source is listed.
      */
-    fun sourcesLine(statuses: List<SourceStatus>, live: Boolean): String? {
-        val shown = statuses.filter { it.failure == null }
+    fun sourcesLine(
+        statuses: List<SourceStatus>,
+        live: Boolean,
+        needs: (GameSourceProvider) -> dev.droidtop.pluginhost.PluginWebAccount.Need? = { SourceAccess.of(it) },
+    ): String? {
+        val shown = statuses.filter { it.failure == null && (live || needs(it.source) == null) }
         if (shown.isEmpty()) return null
         if (!live) return "Saved lists, not searched online: " + shown.joinToString(", ") { it.source.label }
         return "Searched online: " + shown.joinToString(" · ") { status ->
