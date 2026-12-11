@@ -1502,7 +1502,12 @@ object GamingSettingsCatalog {
                         // One plugin's panel can be a tab of its own (docs/SPEC.md "The companion's tabs").
                         val pluginTabs = PluginShellHooks.companionTabs(ctx, mode.lowercase())
                         companionPluginTabNames = companionPluginTabNames + pluginTabs
-                        val modeTabOptions = tabOptions + pluginTabs.map { (id, label) -> ChoiceOption(id, label) }
+                        // The Plugins tab shows only while a plugin has a panel for this mode (CompanionTabs' slots), so it is
+                        // offered only then, or while it is already chosen here (mytop-project/tracker#826 item 7).
+                        val pluginsId = CompanionPrefs.id(ControlPanel.PLUGINS)
+                        val keepPlugins = pluginTabs.isNotEmpty() || pluginsId in chosen || pluginsId == now.opening(mode)
+                        val modeTabOptions = tabOptions.filter { keepPlugins || it.value != pluginsId } +
+                            pluginTabs.map { (id, label) -> ChoiceOption(id, label) }
                         listOf(
                             CatalogGroup(
                                 id = "companion_tabs_${mode}_bar",

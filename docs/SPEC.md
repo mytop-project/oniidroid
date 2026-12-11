@@ -7574,7 +7574,9 @@ droidtop lists its pages in groups, each row drawing its state ("3 approvals wai
 - **Plugins.** Installed plugins with their status glyphs, updates, approvals waiting at the top, each plugin's
   permissions with revoke, repositories and keys (typed or picked), and each plugin's panel in the one panel frame
   (`CompanionPluginsTab`, mytop-project/tracker#515), its Game rows on the Game tab and its tiles in Edit pins. Any one panel
-  can be a tab of its own. **Approvals:** one pending record serves both screens; the first answer wins and the other
+  can be a tab of its own. The tab is on the bar only while a plugin has a panel for the mode, so Settings' tab choices
+  offer it only then, or while it is already chosen there (2026-12-11, mytop-project/tracker#826 item 7, the owner:
+  "work on it"). **Approvals:** one pending record serves both screens; the first answer wins and the other
   screen's sheet closes; the companion shows exactly what the shell's sheet shows; Deny comes first; root is a separate
   choice; a denied plugin is not asked again in the same session.
 - **Look.** Theme, scheme, variant, aspect, icon pack and columns as rows, applied live on the main screen; light or dark;
