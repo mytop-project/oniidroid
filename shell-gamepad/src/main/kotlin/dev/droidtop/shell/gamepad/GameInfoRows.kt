@@ -246,7 +246,7 @@ internal fun savesScreen(
                         AsyncActionItem(
                             id = "saves_again",
                             title = words(R.string.gamepad_look_for_this_game_s_saves),
-                            subtitle = "OniiDroid goes back to working out where they are",
+                            subtitle = words(R.string.gamepad_saves_again_line),
                             run = { ctx, _ ->
                                 SaveDetector.matchAgain(ctx, entry.id)
                                 "OniiDroid will look for this game's saves again"
@@ -428,7 +428,7 @@ internal fun raProposalScreen(entryId: String, game: dev.droidtop.library.achiev
                     AsyncActionItem(
                         id = "ra_not_this",
                         title = words(R.string.gamepad_not_this_game),
-                        subtitle = "OniiDroid does not ask about it again",
+                        subtitle = words(R.string.gamepad_not_this_game_line),
                         run = { ctx, _ ->
                             dev.droidtop.library.achievements.RaChoices.notThis(ctx, entryId, game.id)
                             "OniiDroid will not show ${game.title}'s achievements on this game"

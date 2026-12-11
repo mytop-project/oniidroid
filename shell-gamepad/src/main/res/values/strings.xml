@@ -104,6 +104,8 @@
     <string name="gamepad_yes_show_its_achievements">Yes, show its achievements</string>
     <string name="gamepad_your_progress_in_it_shows_on">Shows your progress here</string>
     <string name="gamepad_not_this_game">Not this game</string>
+    <string name="gamepad_not_this_game_line">OniiDroid does not ask about it again</string>
+    <string name="gamepad_saves_again_line">OniiDroid goes back to working out where they are</string>
     <string name="gamepad_open_on_retroachievements_org">Open on retroachievements.org</string>
     <string name="gamepad_include_apps_opened_outside_droidtop">Include apps opened outside OniiDroid</string>
     <string name="gamepad_needs_usage_access">Needs usage access</string>
