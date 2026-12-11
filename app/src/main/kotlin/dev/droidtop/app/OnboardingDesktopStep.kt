@@ -148,6 +148,8 @@ internal fun DesktopSetupStep(
         }
         onCapabilityKnown(result.succeeded)
         checkMessage = desktopCheckMessage(result.succeeded, rooted = runtime is DroidSpacesRuntime, error = result.stderr)
+        // Kept, so Desktop mode says why instead of offering this step again (UI review 2026-12-11, item 3).
+        DesktopSetupPrefs.setCantRunReason(context, checkMessage.takeIf { !result.succeeded })
     }
 
     val capable = checkResult == true
