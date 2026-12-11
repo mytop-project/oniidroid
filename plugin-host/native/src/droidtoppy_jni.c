@@ -376,9 +376,17 @@ static const char *BOOTSTRAP_SOURCE =
     "    return func(arg_json)\n"
     "def _droidtop_unload(unique_name):\n"
     "    module = _droidtop_modules.pop(unique_name, None)\n"
-    "    if module is not None and hasattr(module, \"on_unload\"):\n"
-    "        module.on_unload()\n"
-    "    sys.modules.pop(unique_name, None)\n"
+    "    try:\n"
+    "        if module is not None and hasattr(module, \"on_unload\"):\n"
+    "            module.on_unload()\n"
+    "    finally:\n"
+    "        sys.modules.pop(unique_name, None)\n"
+    "        prefix = unique_name + '.'\n"
+    "        others = tuple(n + '.' for n in _droidtop_modules)\n"
+    "        for name in [n for n in list(sys.modules) if n.startswith(prefix)]:\n"
+    "            if name in _droidtop_modules or name.startswith(others) or name in ('droidtop', 'droidtop.host'):\n"
+    "                continue\n"
+    "            sys.modules.pop(name, None)\n"
     "    return \"ok\"\n";
 
 /* Run after BOOTSTRAP_SOURCE in a contained process only: the zip is read with pread from here on, so two threads
