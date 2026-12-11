@@ -39,4 +39,12 @@ class MigrationApprovalTest {
         now = expired.expiresAt
         assertNull(approvals.consume(expired.id, 17, peer))
     }
+
+    @Test
+    fun aDifferentKeyRequestSaysSoAllTheWayToTheStream() {
+        val request = approvals.begin(17, peer, credentials = false, differentKey = true)
+        assertTrue(approvals.decide(request.id, true))
+        assertEquals(true, approvals.consume(request.id, 17, peer)?.differentKey)
+        assertFalse(approvals.begin(17, peer, false).differentKey)
+    }
 }

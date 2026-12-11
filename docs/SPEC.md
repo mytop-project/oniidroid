@@ -11309,6 +11309,68 @@ app-drawer icon or a floating switcher button:
     one external launcher needs supporting via `JoiPlayGameProvider`; not
     done in this pass.
 
+### Moving to OniiDroid
+
+OniiDroid has its own app ID (`com.oniimediaworks.oniidroid`), so it installs
+beside Droidtop (`dev.droidtop.app`) rather than over it, and the person's data
+moves across once, on the device, through the migration provider
+(`MigrationTransferProvider`, Settings > Data > **Import from the other
+installation**, approved on the sending app each time).
+
+- **As much as an archive can carry (the owner, 2026-12-11: "Update the
+  migration API to transfer as much of that as possible").** The move carries
+  the archive above plus the plugins' own data (restored when the same plugin
+  is reinstalled from its source, as a file restore does), and, when the
+  person ticks the sign-ins box, the sign-ins, the device sign-in (Real-Debrid)
+  and the remote desktop pairing: windowcast's client folder
+  (`ComputerLaunch.windowcastDir`, its identity seed and trusted hosts), which
+  replaces the receiving app's folder whole, so OniiDroid stays paired with
+  every desktop Droidtop was. Both apps are on the same device, so nothing
+  device-bound leaves it. A backup to a file or a share still never carries the
+  device sign-in or the pairing (`DroidtopBackup.pairingDestinationOf` is
+  only read on the migration path).
+- **The last Droidtop update.** No Droidtop build published before
+  2026-12-11 has the migration provider, so OniiDroid has nothing to import
+  from until Droidtop gets one more update. It is the same code built with
+  `DROIDTOP_LEGACY_IDENTITY=1` (android-build.yml's **Build the last Droidtop
+  update under the old app ID** input): app ID `dev.droidtop.app`, label
+  Droidtop, its own copy of the app shortcuts (`res-identity/droidtop`),
+  signed with the same key so it installs over the Droidtop already there.
+  The workflow uploads it as `droidtop-bridge-apk` and never publishes it;
+  publishing it is the owner's call.
+- **A different signing key (the owner, 2026-12-11: an emergency "allow
+  different key" toggle, "in case an agent nukes my keys again"; "It presents
+  a big warning box with scary bright red letters that makes you confirm
+  multiple times before allowing an app with a different key to accept the
+  transfer, and checks for shared signatures and stuff").** The ordinary path
+  needs the two apps to share a signer: the same certificates, or on Android
+  9 and later one app's signing lineage vouching for the other's (key
+  rotation). When they don't, Import shows a red warning with both keys'
+  SHA-256 fingerprints and asks for a code. The code comes from Settings >
+  Data > **Allow a transfer to an app with a different key** on the sending
+  app: off by default, two red confirmations (the second shows the other
+  app's fingerprint beside its own and a separate box for sign-ins and the
+  pairing), then a six-digit code. While it is on, a second provider
+  (`DifferentKeyMigrationProvider`, disabled in the manifest otherwise) takes
+  requests only from the other known app's UID with the right code; every
+  check but the signer still runs, and the sending app's approval warns in
+  red once more before anything is sent. It turns itself off after ten
+  minutes, after one transfer, after three wrong codes, or by hand, and an app
+  start turns off one left on. It only helps where the installed app already
+  has it: an update under the same app ID can't install over an app whose key
+  was lost, so the keyless fallback stays Back up droidtop to a file and
+  Restore droidtop from it.
+- **Needs a rig check.** (1) Install the bridge build over a Droidtop with a
+  library, a plugin with data, a saved Real-Debrid sign-in and a paired
+  desktop; Droidtop still opens with everything. (2) Install OniiDroid, Import
+  with the sign-ins box ticked, approve in Droidtop, restart OniiDroid: the
+  library, play history, plugin (after reinstalling it, with its data),
+  Real-Debrid and **Stream from** the paired desktop all work without pairing
+  again. (3) With a debug build signed by another key, Import shows the red
+  warning and refuses without a code; with the option on in Droidtop and the
+  code, the transfer runs, and the option is off afterwards. (4) Three wrong
+  codes turn the option off.
+
 ### Developer menu (mytop-project/tracker#579)
 
 The owner, 2026-10-17: "It's probably worth moving a lot of the advanced

@@ -741,6 +741,24 @@
             android:permission="${applicationId}.migration" />
 
         <!--
+          The emergency different-key bridge (docs/SPEC.md, "Moving to OniiDroid"): disabled until the person turns
+          the option on in Settings > Data, and disabled again after ten minutes, one transfer or three wrong codes.
+          No signature permission, since the other app's key is the thing that changed; the provider checks the
+          caller's UID, the option and a six-digit code instead.
+        -->
+        <provider
+            android:name="dev.droidtop.app.settings.DifferentKeyMigrationProvider"
+            android:authorities="${applicationId}.migration.differentkey"
+            android:enabled="false"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <activity
+            android:name="dev.droidtop.app.settings.DifferentKeyMigrationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+
+        <!--
           Every link droidtop answers goes to one router (docs/SPEC.md 12a "Links", mytop-project/tracker#459):
           droidtop's own action links (droidtop://call?v=2&..., and the older add-catalog and
           install-plugin forms), every https link as a general web-link handler that names no site

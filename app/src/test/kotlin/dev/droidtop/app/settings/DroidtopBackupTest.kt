@@ -26,4 +26,18 @@ class DroidtopBackupTest {
         assertNull(DroidtopBackup.destinationOf("files\\library\\games\\x"))
         assertNull(DroidtopBackup.destinationOf(DroidtopBackup.SETTINGS))
     }
+
+    @Test
+    fun `the remote desktop pairing goes only into windowcast's own folder`() {
+        assertEquals("files/windowcast/client-identity.key", DroidtopBackup.pairingDestinationOf("windowcast/client-identity.key"))
+        assertEquals("files/windowcast/client-trusted-hosts", DroidtopBackup.pairingDestinationOf("windowcast/client-trusted-hosts"))
+        assertNull(DroidtopBackup.pairingDestinationOf("windowcast/../shared_prefs/x.xml"))
+        assertNull(DroidtopBackup.pairingDestinationOf("windowcast/"))
+        assertNull(DroidtopBackup.pairingDestinationOf("windowcast"))
+        assertNull(DroidtopBackup.pairingDestinationOf("windowcast\\x"))
+        assertNull(DroidtopBackup.pairingDestinationOf("files/windowcast/client-identity.key"))
+        // An ordinary archive entry never names the pairing, so a file backup can't carry or plant one.
+        assertNull(DroidtopBackup.destinationOf("windowcast/client-identity.key"))
+        assertNull(DroidtopBackup.destinationOf("files/windowcast/client-identity.key"))
+    }
 }
