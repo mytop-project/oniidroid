@@ -348,18 +348,22 @@ object ComputersCatalog {
         },
     )
 
-    /** Opens the stream screen on [computer] with no window named, so the person picks its desktop or a window. */
-    private fun showScreen(context: Context, computer: Computer) {
+    /**
+     * Opens the stream screen on [computer] with no window named, so the person picks its desktop or a window, and
+     * returns the line to show. This device trusts the computer it paired with first, as a game's stream does
+     * ([dev.droidtop.library.computers.ComputerLaunch.stream]), so the screen asks no PIN on that side. Files: never on
+     * the main thread.
+     */
+    private suspend fun showScreen(context: Context, computer: Computer): String = withContext(Dispatchers.IO) {
         val open = dev.droidtop.library.computers.ComputerLaunch.streamIntent(context, computer, null, "")
-        if (open == null) {
-            dev.droidtop.library.settings.Notices.flash(
-                "${computer.name} has no address yet. Connect both devices to the same network, then sync it.",
-                tone = dev.droidtop.library.settings.NoticeTone.Caution,
-                context = context,
-            )
-            return
+            ?: return@withContext "${computer.name} has no address yet. Connect both devices to the same network, then sync it."
+        if (open.resolveActivity(context.packageManager) == null) {
+            return@withContext "This build of OniiDroid couldn’t open the Windowcast stream screen."
         }
-        context.startActivity(open)
+        runCatching { dev.droidtop.library.computers.ComputerLaunch.trustHost(context, computer.id) }
+            .onFailure { android.util.Log.w("droidtop.Computers", "Show ${computer.name}: could not trust it for windowcast", it) }
+        withContext(Dispatchers.Main) { context.startActivity(open) }
+        "Opening ${computer.name}"
     }
 
     private fun computerScreen(id: String) = CatalogScreen(
@@ -381,11 +385,11 @@ object ComputersCatalog {
                 items = listOf(
                     // The computer itself, not only its games (docs/SPEC.md 7a, "Whole desktop"): the stream screen offers
                     // its whole desktop first, then its windows.
-                    ActionItem(
+                    AsyncActionItem(
                         id = "computer_show_screen",
                         title = "Show ${computer.name}",
                         subtitle = "Its whole desktop or one window, through Windowcast",
-                        run = { ctx -> showScreen(ctx, computer) },
+                        run = { ctx, _ -> showScreen(ctx, computer) },
                     ),
                     ActionItem(
                         id = "computer_last",
