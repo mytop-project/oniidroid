@@ -39,6 +39,11 @@ class LocalSearchRow(
     val title: String,
     val detail: String? = null,
     val icon: Bitmap? = null,
+    /**
+     * The system a game is for (its library system id, "pc" for a PC game), so a game is merged only with the same
+     * game on the same system (mytop-project/tracker#988). Null when the caller does not know.
+     */
+    val platform: String? = null,
     val open: () -> Unit,
 )
 
@@ -63,6 +68,8 @@ class SearchRow(
      * one row, and this holds every one of them as found, the front one first. Picking a row with others asks which.
      */
     val others: List<SearchRow> = emptyList(),
+    /** The system the row is for, as [LocalSearchRow.platform] or the source's result says; null when unknown. */
+    val platform: String? = null,
 ) {
     /** The places a pick offers: every row merged into this one, or this row alone. */
     val choices: List<SearchRow> get() = others.ifEmpty { listOf(this) }
@@ -413,7 +420,7 @@ object UnifiedSearch {
     ): List<SearchRow> {
         val rows = ArrayList<SearchRow>()
         local.sortedBy { it.title.lowercase() }.forEachIndexed { index, row ->
-            rows += SearchRow(row.key, row.kind, row.title, row.detail, row.icon, SearchRank.score(row.title, query), index, row.open, null)
+            rows += SearchRow(row.key, row.kind, row.title, row.detail, row.icon, SearchRank.score(row.title, query), index, row.open, null, platform = row.platform)
         }
         fun sourceRow(hit: SourceHit, index: Int) {
             val sourceIndex = sourceOrder.indexOfFirst { it.id == hit.source.id }.coerceAtLeast(0)
@@ -427,6 +434,7 @@ object UnifiedSearch {
                 order = if (interleave) index * SOURCE_ORDER_STRIDE + sourceIndex else sourceIndex * SOURCE_ORDER_STRIDE + index,
                 open = null,
                 hit = hit,
+                platform = hit.result.platform,
             )
         }
         outcomes.forEach { outcome -> outcome.hits.take(MAX_ROWS_PER_SOURCE).forEachIndexed { i, hit -> sourceRow(hit, i) } }
@@ -436,11 +444,18 @@ object UnifiedSearch {
 
     /**
      * One row per game: a library game's row and the sources' rows whose titles fold to the same key
-     * (StoreIdentity.titleKey, the fold search matching and store matching use) are one row, the best-ranked in front
-     * and its detail naming every place it is from ("Game · F95zone · Nyaa"). Apps and the web row are never merged.
+     * (StoreIdentity.titleKey, the fold search matching and store matching use) and that are for the same system are
+     * one row, the best-ranked in front and its detail naming every place it is from ("Game · F95zone · Nyaa"). Apps
+     * and the web row are never merged.
+     *
+     * A title alone is no evidence of the same game (mytop-project/tracker#988): rows that name different systems
+     * ([platformKey]) stay apart, so a PC game and a console game called the same are two rows. A row that names no
+     * system joins the first row of its title; a row that names one joins the row of that system, or the first row of
+     * its title that names none yet, which then takes that system.
      */
     internal fun merge(ranked: List<SearchRow>): List<SearchRow> {
-        val groups = LinkedHashMap<String, MutableList<SearchRow>>()
+        class Group(var platform: String?, val rows: MutableList<SearchRow>)
+        val byTitle = HashMap<String, MutableList<Group>>()
         val out = ArrayList<Any>()
         ranked.forEach { row ->
             val key = if (row.kind == SearchRowKind.GAME || row.kind == SearchRowKind.SOURCE) {
@@ -450,24 +465,74 @@ object UnifiedSearch {
             }
             if (key == null) {
                 out.add(row)
+                return@forEach
+            }
+            val platform = platformKey(row.platform)
+            val groups = byTitle.getOrPut(key) { mutableListOf() }
+            val joined = if (platform == null) {
+                groups.firstOrNull()
             } else {
-                val group = groups[key]
-                if (group == null) {
-                    val created = mutableListOf(row)
-                    groups[key] = created
-                    out.add(created)
-                } else {
-                    group += row
-                }
+                groups.firstOrNull { it.platform == platform } ?: groups.firstOrNull { it.platform == null }?.also { it.platform = platform }
+            }
+            if (joined != null) {
+                joined.rows += row
+            } else {
+                val created = Group(platform, mutableListOf(row))
+                groups += created
+                out.add(created)
             }
         }
         return out.map { item ->
-            @Suppress("UNCHECKED_CAST")
-            val group = item as? MutableList<SearchRow> ?: return@map item as SearchRow
+            val group = (item as? Group)?.rows ?: return@map item as SearchRow
             val front = group.first()
             if (group.size == 1) return@map front
             val places = group.map { placeOf(it) }.distinct().joinToString(" · ")
-            SearchRow(front.key, front.kind, front.title, places, front.icon, front.score, front.order, front.open, front.hit, group.toList())
+            SearchRow(front.key, front.kind, front.title, places, front.icon, front.score, front.order, front.open, front.hit, group.toList(), front.platform ?: group.firstNotNullOfOrNull { it.platform })
+        }
+    }
+
+    /**
+     * A system name folded for comparing (mytop-project/tracker#988): lower case, letters and digits only, and the
+     * names a PC game goes by as "pc". Null for a blank name, which says nothing.
+     */
+    fun platformKey(platform: String?): String? {
+        val folded = platform?.lowercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: return null
+        return if (folded in PC_NAMES) GetGamesEntry.PC_SYSTEM_ID else folded
+    }
+
+    /**
+     * The system a library game is for, as [LocalSearchRow.platform] wants it: a console game's system, "android" for
+     * an Android game, "pc" for a game that runs as a PC game here (Wine, a game engine, a computer's game). Null for a
+     * Linux container's app, which a source could list under any system.
+     */
+    fun platformOf(entry: dev.droidtop.library.LibraryEntry): String? = when (entry.kind) {
+        dev.droidtop.library.LibraryEntryKind.CONSOLE_ROM -> entry.systemId
+        dev.droidtop.library.LibraryEntryKind.NATIVE_ANDROID_APP -> "android"
+        dev.droidtop.library.LibraryEntryKind.LINUX_CONTAINER_APP -> null
+        else -> entry.systemId ?: GetGamesEntry.PC_SYSTEM_ID
+    }
+
+    private val PC_NAMES = setOf("pc", "windows", "win", "win32", "win64", "windowspc", "pcwindows", "steam")
+
+    /**
+     * The one quiet line that says where the source results came from (mytop-project/tracker#937, owner, 2026-11-15:
+     * "I can't see when it is or isn't searching online"). Before the press: the sources whose saved lists were
+     * searched, with no network used. After it: each source's live state. A failed source has a row of its own and is
+     * left out here. Null when no source is listed.
+     */
+    fun sourcesLine(statuses: List<SourceStatus>, live: Boolean): String? {
+        val shown = statuses.filter { it.failure == null }
+        if (shown.isEmpty()) return null
+        if (!live) return "Saved lists, not searched online: " + shown.joinToString(", ") { it.source.label }
+        return "Searched online: " + shown.joinToString(" · ") { status ->
+            val outcome = status.outcome
+            val state = when {
+                status.starting -> "starting"
+                outcome == null -> "searching"
+                outcome.results.isEmpty() -> "no match"
+                else -> "${outcome.results.size} found"
+            }
+            "${status.source.label} $state"
         }
     }
 
