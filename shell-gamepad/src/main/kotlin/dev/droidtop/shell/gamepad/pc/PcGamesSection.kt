@@ -172,6 +172,15 @@ internal class PcGamesState {
     var destIndex by mutableIntStateOf(0)
 
     /**
+     * The cursor is on Home's Computers row (one tile per paired computer, docs/SPEC.md 7i, "Home"), under the
+     * destination row, and which tile; [destFocused] stays set under it, so Up and a row that empties land on the
+     * destinations. [openComputer] is the computer whose page is open over Home.
+     */
+    var computersFocused by mutableStateOf(false)
+    var computerIndex by mutableIntStateOf(0)
+    var openComputer by mutableStateOf<String?>(null)
+
+    /**
      * The cursor is on Home's strip (What's new, Friends, Downloads; docs/SPEC.md 7i, "Home"), under the
      * games row: which tab is showing and which card. The tab is stepped with L1/R1 wherever the cursor is.
      */
@@ -722,11 +731,27 @@ internal fun PcGamesSection(
         promptStore = null
         coroutines.launch { withContext(Dispatchers.IO) { LibraryViewPrefs.setImportPrompted(context, storeId) } }
     }
-    // Home's destination row is the list's last stop, and the only one when
+    // Home's Computers row (docs/SPEC.md 7i, "Home"; owner, 2026-12-11): one tile per paired computer, after the
+    // destinations, and nothing when none is paired. Read off the main thread when Home shows, when Gaming comes
+    // back (a computer paired meanwhile) and when a computer's page closes (it may have been forgotten there). Not in
+    // Kiosk, Kid and Guest, which hide the places (Place.reachable).
+    val uiMode by dev.droidtop.library.settings.UiModeRefresh.mode.collectAsState()
+    val computersReachable = dev.droidtop.library.settings.Place.COMPUTERS in dev.droidtop.library.settings.Place.reachable(uiMode)
+    var computersRead by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { computersRead++ }
+    val homeComputers by produceState(emptyList<dev.droidtop.net.peer.Computer>(), state.home, computersReachable, state.openComputer, computersRead) {
+        if (!state.home || !computersReachable) {
+            value = emptyList()
+        } else if (state.openComputer == null) {
+            value = withContext(Dispatchers.IO) { dev.droidtop.net.peer.Computers.list(context) }
+        }
+    }
+    val onComputers = state.home && state.destFocused && state.computersFocused && homeComputers.isNotEmpty()
+    // Home's destination row is the list's last stop but for Computers, and the only one when
     // nothing is on the shelves yet.
-    val onDest = state.home && (state.destFocused || (shelves.isEmpty() && !state.homeStrip))
-    val onHomeStrip = state.home && state.homeStrip && !onDest
-    val focusedEntry = if (state.stripFocused || onDest || onHomeStrip) null else currentList.getOrNull(state.itemIndex)
+    val onDest = state.home && !onComputers && (state.destFocused || (shelves.isEmpty() && !state.homeStrip))
+    val onHomeStrip = state.home && state.homeStrip && !onDest && !onComputers
+    val focusedEntry = if (state.stripFocused || onDest || onHomeStrip || onComputers) null else currentList.getOrNull(state.itemIndex)
     LaunchedEffect(focusedEntry?.id) { onFocusedEntryChanged(focusedEntry) }
     // Only a PC game has a runner to resolve; a Retro game or app just plays.
     val focusedPlay = focusedEntry?.takeIf { it.inPcFold }?.let { rememberPcPlayState(it) }
@@ -789,6 +814,14 @@ internal fun PcGamesSection(
             EsDeNavigationSounds.play(UiSound.CONFIRM)
             openPage(pick)
         }
+    }
+
+    // A Computers tile opens that computer's page (Settings' own, ComputersCatalog), over Home.
+    fun openComputer(index: Int) {
+        val computer = homeComputers.getOrNull(index) ?: return
+        EsDeNavigationSounds.play(UiSound.CONFIRM)
+        state.computerIndex = index
+        state.openComputer = computer.id
     }
 
     // A strip card's one verb (docs/SPEC.md 7i, "Home"): a game update opens the game's page, an addition the
@@ -957,7 +990,7 @@ internal fun PcGamesSection(
         state.query = state.query.cleared
         state.itemIndex = 0
     }
-    val hints = remember(verb, playsNow, state.stripFocused, focusedEntry?.id, state.view, onDest, onFreeRow, focusedTile, state.headingFocused, onHomeStrip, homeTab?.cards?.size, onClearEmptyView, clearFiltersLabel, libraryReady) {
+    val hints = remember(verb, playsNow, state.stripFocused, focusedEntry?.id, state.view, onDest, onComputers, onFreeRow, focusedTile, state.headingFocused, onHomeStrip, homeTab?.cards?.size, onClearEmptyView, clearFiltersLabel, libraryReady) {
         // Steam's order: the list's own actions, then A and B. Start (Menu)
         // is the shell's, drawn at the row's left; L1/R1 are the glyphs at
         // the strip's ends, not hints.
@@ -968,8 +1001,8 @@ internal fun PcGamesSection(
                 HintBinding(GamepadAction.Y, "Search"),
                 HintBinding(GamepadAction.L2, "Options") { focusedEntry != null },
                 HintBinding(GamepadAction.X, "Play now") { playsNow && !onDest && !onHomeStrip },
-                HintBinding(GamepadAction.A, if (onClearEmptyView) clearFiltersLabel else if (onDest || onHomeStrip || focusedEntry != null) "Open" else verb ?: "Play") {
-                    libraryReady && (onDest || focusedEntry != null || (onHomeStrip && homeTab?.cards?.isNotEmpty() == true))
+                HintBinding(GamepadAction.A, if (onClearEmptyView) clearFiltersLabel else if (onDest || onComputers || onHomeStrip || focusedEntry != null) "Open" else verb ?: "Play") {
+                    libraryReady && (onDest || onComputers || focusedEntry != null || (onHomeStrip && homeTab?.cards?.isNotEmpty() == true))
                 },
             )
         } else listOf(
@@ -1015,6 +1048,7 @@ internal fun PcGamesSection(
     // "Gaming motion and focus").
     val tilesState = rememberLazyGridState()
     val homeCardsState = rememberLazyListState()
+    val computersRowState = rememberLazyListState()
     // The first shelf's card widths in pixels, for its Steam-style follow (keepHeroInView, mytop-project/tracker#632).
     val density = androidx.compose.ui.platform.LocalDensity.current
     val heroRowCard = capsuleWidth(cardSize)
@@ -1025,9 +1059,13 @@ internal fun PcGamesSection(
             if (homeTab?.cards?.isNotEmpty() == true) homeCardsState.keepCentred(state.homeCard, chained = heldStep)
         }
     }
-    LaunchedEffect(state.view, state.stripFocused, state.stripIndex, state.shelfIndex, state.itemIndex, shelves, grid, onDest, tiles) {
+    LaunchedEffect(state.view, state.stripFocused, state.stripIndex, state.shelfIndex, state.itemIndex, shelves, grid, onDest, onComputers, state.computerIndex, tiles) {
         when {
             onHomeStrip -> Unit
+            onComputers -> {
+                columnState.keepInView(HomeColumn.computers(shelves.size), animate = !heldStep)
+                computersRowState.keepCentred(state.computerIndex, chained = heldStep)
+            }
             state.stripFocused -> stripState.keepCentred(state.stripIndex, chained = heldStep)
             onDest -> columnState.keepInView(HomeColumn.destinations(state.home, shelves.size), animate = !heldStep)
             onTiles -> if (tiles.isNotEmpty()) tilesState.keepCentred(gridIndexOfTile(collectionGroupList, state.itemIndex), chained = heldStep)
@@ -1075,6 +1113,11 @@ internal fun PcGamesSection(
                     if (press.action == GamepadAction.UP || press.action == GamepadAction.DOWN) state.headingFocused = false
                     when (press.action) {
                         GamepadAction.UP -> when {
+                            // Back from Home's Computers row to the destinations.
+                            onComputers -> {
+                                EsDeNavigationSounds.play(UiSound.MOVE)
+                                state.computersFocused = false
+                            }
                             // Back from Home's destination row to the last shelf (or the strip, when no shelf follows it).
                             onDest -> if (shelves.size > 1) state.destFocused = false else {
                                 state.destFocused = false
@@ -1114,7 +1157,14 @@ internal fun PcGamesSection(
                             }
                         }
                         GamepadAction.DOWN -> when {
-                            onDest -> Unit
+                            onComputers -> Unit
+                            // From the destinations to the Computers row, when a computer is paired.
+                            onDest -> if (homeComputers.isNotEmpty()) {
+                                EsDeNavigationSounds.play(UiSound.MOVE)
+                                state.destFocused = true
+                                state.computerIndex = state.computerIndex.coerceIn(0, homeComputers.lastIndex)
+                                state.computersFocused = true
+                            }
                             // From the strip to the shelves under it, else to Your library.
                             onHomeStrip -> {
                                 EsDeNavigationSounds.play(UiSound.MOVE)
@@ -1156,6 +1206,11 @@ internal fun PcGamesSection(
                                     if (next != state.homeCard) EsDeNavigationSounds.play(UiSound.MOVE) else EsDeNavigationSounds.play(UiSound.BUMP)
                                     state.homeCard = next
                                 }
+                                onComputers -> {
+                                    val next = menuStep(state.computerIndex, homeComputers.size, step)
+                                    if (next != state.computerIndex) EsDeNavigationSounds.play(UiSound.MOVE)
+                                    state.computerIndex = next
+                                }
                                 onDest -> {
                                     val next = menuStep(state.destIndex, HOME_DESTINATIONS.size, step)
                                     if (next != state.destIndex) EsDeNavigationSounds.play(UiSound.MOVE)
@@ -1190,6 +1245,7 @@ internal fun PcGamesSection(
                                 if (!state.home && state.stripFocused) activateChip(state.stripIndex)
                             } else if (onHomeStrip) homeTab?.cards?.getOrNull(state.homeCard)?.let(::openCard)
                             else if (state.onShelves && state.headingFocused) currentShelf?.let(::openShelf)
+                            else if (onComputers) openComputer(state.computerIndex)
                             else if (onDest) openDestination(state.destIndex)
                             else if (state.stripFocused) activateChip(state.stripIndex)
                             else if (onFreeRow) toggleFree()
@@ -1298,6 +1354,7 @@ internal fun PcGamesSection(
                             },
                             onTapCard = { index ->
                                 state.destFocused = false
+                                state.computersFocused = false
                                 if (onHomeStrip && state.homeCard == index) {
                                     homeTab?.cards?.getOrNull(index)?.let(::openCard)
                                 } else {
@@ -1320,6 +1377,7 @@ internal fun PcGamesSection(
                     onTapCapsule = { shelf, item, entry ->
                         state.stripFocused = false
                         state.destFocused = false
+                        state.computersFocused = false
                         if (state.shelfIndex == shelf && state.itemIndex == item) activate(entry) else moveTo(shelf, item)
                     },
                     // A long press opens the thing's menu, the one L2 opens (owner, 2026-10-23, mytop-project/tracker#610, #621).
@@ -1330,6 +1388,10 @@ internal fun PcGamesSection(
                     badgeOf = ::badgeOf,
                     mixed = state.home,
                     onOpenShelf = ::openShelf,
+                    computers = remember(homeComputers) { computerLabels(homeComputers) },
+                    onComputers = onComputers,
+                    computersRowState = computersRowState,
+                    onOpenComputer = ::openComputer,
                 )
                 else -> {
                     if (grid.isEmpty() && !hasFreeRow) {
@@ -1449,6 +1511,17 @@ internal fun PcGamesSection(
     if (state.attentionOpen) {
         val screen = remember(homeStrip.attention) { needsAttentionScreen(homeStrip.attention) }
         dev.droidtop.shell.gamepad.CatalogSheet(root = screen, onExit = { state.attentionOpen = false })
+    }
+    state.openComputer?.let { id ->
+        // The computer's own page, the one Settings > Computers and handhelds opens (deep-linked by its id).
+        val screen = remember(id) {
+            dev.droidtop.library.settings.SettingsScreenRegistry.get(dev.droidtop.library.settings.Place.ID_COMPUTERS, id)
+        }
+        if (screen != null) {
+            dev.droidtop.shell.gamepad.CatalogSheet(root = screen, onExit = { state.openComputer = null })
+        } else {
+            LaunchedEffect(id) { state.openComputer = null }
+        }
     }
     if (state.sortOpen) {
         LibrarySortSheet(
@@ -1832,6 +1905,11 @@ private fun PcShelvesHome(
     onOpenShelf: (PcShelf) -> Unit = {},
     // Home's band and strip (docs/SPEC.md 7i, "Home"); null on PC Games' Overview.
     home: HomeParts? = null,
+    // Home's Computers row: one label per paired computer, none when nothing is paired.
+    computers: List<String> = emptyList(),
+    onComputers: Boolean = false,
+    computersRowState: LazyListState? = null,
+    onOpenComputer: (Int) -> Unit = {},
 ) {
     val window = LocalShellWindow.current
     // The page is the view: a badge part every card on its shelves shares says nothing (#496).
@@ -1953,6 +2031,16 @@ private fun PcShelvesHome(
                 modifier = if (entered) Modifier else Modifier.rise(shelves.size),
             )
         }
+        // Home's Computers row, after the destinations (owner, 2026-12-11): a shelf of its own, never a left-menu row.
+        if (mixed && computers.isNotEmpty() && computersRowState != null) item(key = "home-computers") {
+            HomeComputers(
+                labels = computers,
+                selected = state.computerIndex.takeIf { onComputers },
+                rowState = computersRowState,
+                onOpen = onOpenComputer,
+                modifier = if (entered) Modifier else Modifier.rise(shelves.size + 1),
+            )
+        }
     }
     }
 }
@@ -1968,6 +2056,9 @@ internal object HomeColumn {
     fun strip(shelfCount: Int): Int = if (shelfCount == 0) 0 else 1
 
     fun destinations(home: Boolean, shelfCount: Int): Int = if (home) shelfCount + 1 else shelfCount
+
+    /** Home's Computers row, right after the destinations. */
+    fun computers(shelfCount: Int): Int = destinations(home = true, shelfCount) + 1
 }
 
 /** What Home adds to the shelves page: the band's data and taps, and the strip's cursor and taps. */
@@ -2073,6 +2164,51 @@ private fun HomeDestinations(selected: Int?, onOpen: (Int) -> Unit, modifier: Mo
             )
         }
     }
+}
+
+/**
+ * Home's Computers row (docs/SPEC.md 7i, "Home"): a heading and one large tile per paired computer. Drawn by the page
+ * that owns the cursor, so [selected] says which tile the pad is on; a tap opens at once, as a destination does.
+ */
+@Composable
+private fun HomeComputers(
+    labels: List<String>,
+    selected: Int?,
+    rowState: LazyListState,
+    onOpen: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val window = LocalShellWindow.current
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.home_computers),
+            color = if (selected != null) MenuTokens.OnSurface else MenuTokens.OnSurfaceMuted,
+            style = TypeRole.screenTitle,
+            maxLines = 1,
+            modifier = Modifier.padding(start = window.edgePadding, end = window.edgePadding, bottom = Space.Sm),
+        )
+        LazyRow(
+            state = rowState,
+            contentPadding = PaddingValues(horizontal = window.edgePadding),
+            horizontalArrangement = Arrangement.spacedBy(Space.Md),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            itemsIndexed(labels) { index, label ->
+                dev.droidtop.shell.gamepad.ShellChip(
+                    label,
+                    large = true,
+                    selected = selected == index,
+                    onClick = { onOpen(index) },
+                )
+            }
+        }
+    }
+}
+
+/** Each paired computer's tile label: its name, with its device identity where two share a name (as Settings does). Pure. */
+internal fun computerLabels(computers: List<dev.droidtop.net.peer.Computer>): List<String> {
+    val counts = computers.groupingBy { it.nameForComparison }.eachCount()
+    return computers.map { if (counts.getValue(it.nameForComparison) > 1) "${it.name} · ${it.shortIdentity}" else it.name }
 }
 
 /** The most PC games the search lists as rows; the grid behind it narrows to all of them. */

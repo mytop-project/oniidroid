@@ -1,6 +1,8 @@
 package dev.droidtop.shell.gamepad
 
+import dev.droidtop.net.peer.Computer
 import dev.droidtop.shell.gamepad.pc.HomeColumn
+import dev.droidtop.shell.gamepad.pc.computerLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -53,5 +55,20 @@ class ScrollFollowTest {
         assertEquals(1, HomeColumn.destinations(home = true, shelfCount = 0))
         assertEquals(2, HomeColumn.shelf(home = false, shelf = 2))
         assertEquals(3, HomeColumn.destinations(home = false, shelfCount = 3))
+    }
+
+    @Test
+    fun `Home's Computers row comes right after the destinations`() {
+        assertEquals(5, HomeColumn.computers(shelfCount = 3))
+        assertEquals(2, HomeColumn.computers(shelfCount = 0))
+    }
+
+    @Test
+    fun `a Computers tile is the computer's name, with its identity only where two share a name`() {
+        fun computer(id: String, name: String) = Computer(id = id.repeat(64), name = name, addresses = emptyList(), pairedAtMs = 0L)
+        val labels = computerLabels(listOf(computer("a", "Desk"), computer("b", "desk "), computer("c", "Laptop")))
+        assertEquals("Desk · aaaa aaaa aaaa", labels[0])
+        assertEquals("desk  · bbbb bbbb bbbb", labels[1])
+        assertEquals("Laptop", labels[2])
     }
 }

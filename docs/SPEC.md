@@ -19894,6 +19894,15 @@ What I was playing, what changed, who is around, and the way into my library. Ho
   that list. With no game at all it bumps and says "No games yet. Add a folder or get games first." (a bump alone
   told nothing, UI review item 13). The pick is from Home's search pool, so a Retro game with no time to place it
   by on the strip can still be picked.
+- **Computers** (decided 2026-12-11; owner, Mech: "I want us to clean up the WHOLE UI. We mostly want a UX review. The
+  main problem is things not working." then "Yes to 1, 2 and 3" to the declutter picks, "Computers in Gaming: a Home
+  shelf, one tile per paired computer"): after Your library, one large tile per paired computer (`Computers.list`, read
+  off the main thread when Home shows, when Gaming comes back and when a computer's page closes), by its name, with its
+  device identity where two share a name (`computerLabels`, as Settings does). Down from Your library reaches it, Up
+  goes back, Left and Right step the tiles, and A or a tap opens that computer's page over Home: the same page as
+  Settings > Computers and handhelds, deep-linked by the computer's id (`ComputersCatalog`'s `forDeepLink`). Nothing is
+  drawn when no computer is paired, and nothing in Kiosk, Kid and Guest, which hide the places (`Place.reachable`). It is
+  a Home row, never a left-menu row: the left menu is kept short (mytop-project/tracker#621).
 
 **Needs attention** (`needsAttentionScreen`): one row per item, each with one verb as its value. A system that has games in the library and is missing a BIOS file ("PlayStation needs a BIOS") or has one that matches no known good dump ("PlayStation BIOS doesn't match") are separate items with **Set up PlayStation**, which opens that system's settings (its BIOS files); the check reads every game folder's `bios` files against `BiosDatabase`, off the main thread, once per change in the set of systems with games. Games with no artwork are one item, **Find artwork**, which starts the scrape job. A seen item is meant to stay quiet until its state changes (`HomeModel.unseen`, keyed by the item's state).
 

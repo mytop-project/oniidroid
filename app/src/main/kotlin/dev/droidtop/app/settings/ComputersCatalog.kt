@@ -60,6 +60,8 @@ object ComputersCatalog {
         id = SCREEN_ID,
         title = TITLE,
         groups = { context -> groups(context) },
+        // One computer's page, by its id: what Gaming Home's Computers row opens (docs/SPEC.md 7i, "Home").
+        forDeepLink = { id -> computerScreen(id) },
         live = pairingChanges,
     )
 
