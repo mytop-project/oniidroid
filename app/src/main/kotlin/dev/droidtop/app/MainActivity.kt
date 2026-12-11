@@ -188,6 +188,9 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
      */
     private var desktopSetUp by mutableStateOf(true)
 
+    /** Why Desktop can't run on this device, from Desktop setup's check ([DesktopSetupPrefs.cantRunReason]); null when it can. */
+    private var desktopCantRun by mutableStateOf<String?>(null)
+
     // Android's own prompt, after droidtop's reason. The desktop runs
     // either way, so the answer needs no handling here.
     private val notificationPermission =
@@ -426,7 +429,12 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                         windows = connected?.windows,
                         sessionMessage = when (val state = sessionState) {
                             is DesktopSessionState.Idle ->
-                                if (desktopSetUp) DesktopSessionMessage.Idle else DesktopSessionMessage.NeedsSetup
+                                when {
+                                    desktopSetUp -> DesktopSessionMessage.Idle
+                                    // Setup's check said Desktop can't run here: its reason, not the setup button again.
+                                    desktopCantRun != null -> DesktopSessionMessage.CantRun(desktopCantRun.orEmpty())
+                                    else -> DesktopSessionMessage.NeedsSetup
+                                }
                             is DesktopSessionState.Connecting -> DesktopSessionMessage.Connecting(state.detail, state.firstStart)
                             is DesktopSessionState.Connected -> DesktopSessionMessage.Idle
                             is DesktopSessionState.Failed -> DesktopSessionMessage.Failed(state.message, state.stopped, state.lastLine, state.details)
@@ -757,6 +765,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
     private fun startDesktopSessionIfDesktop() {
         if (mode != Mode.DESKTOP) return
         desktopSetUp = DesktopSetupPrefs.isSetUp(this)
+        desktopCantRun = DesktopSetupPrefs.cantRunReason(this)
         if (!desktopSetUp) return
         DesktopSessionService.start(this)
         // The first start asks for the notification the session shows,
