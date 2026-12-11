@@ -44,9 +44,9 @@ Card focus/navigation uses Compose's own default D-pad key handling (every
 controller's face button (A / cross) is handled explicitly since it's a
 distinct keycode from DPAD_CENTER on most Android gamepad mappings.
 
-**Known gap, not silent**: analog left-stick-as-navigation isn't
-implemented. A physical D-pad/hat press arrives as an ordinary `KeyEvent`
-(handled above), but a thumbstick reports raw `MotionEvent` axis data that
-Compose doesn't translate into focus movement on its own — doing that well
-needs deadzone/repeat-rate tuning against a real controller, which wasn't
-available while writing this.
+The left stick navigates like the D-pad. `PadGate` (`ui-shared`, the
+front of the input pipeline) turns the stick and the hat into held D-pad
+keys, with a deadzone and a hysteresis band so a stick resting near the
+edge cannot chatter, and repeats at the platform's key-repeat timing.
+`PadGateTest` covers it, and `GamepadSwapTest` checks that the hint glyphs
+follow an A/B swap.
