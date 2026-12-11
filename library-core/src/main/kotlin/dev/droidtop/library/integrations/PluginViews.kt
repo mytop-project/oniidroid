@@ -767,8 +767,7 @@ private class PluginPage(
                 body = node.subtitle,
                 details = node.details,
                 action = NoticeAction(label) { context ->
-                    val kept = withContext(Dispatchers.IO) { PluginWebAccount.open(context, record, need) }
-                    if (kept && need == PluginWebAccount.Need.SIGN_IN) notifyWebSignedIn(context, record)
+                    val kept = SourceAccess.open(context, record, need)
                     if (kept) {
                         keepChosen = true
                         stale = op != null

@@ -88,7 +88,8 @@ object SourceScreens {
             fallback = { form },
             extraGroups = { context, values ->
                 if (lastValues != values) {
-                    cachedGroups = resultGroups(context, adapter, systemId, systemName, systemFolder, values["query"].orEmpty(), values)
+                    // A kept sign-in asks again: the next read of the page searches with the same values.
+                    cachedGroups = resultGroups(context, adapter, systemId, systemName, systemFolder, values["query"].orEmpty(), values) { lastValues = null }
                     lastValues = values.toMap()
                 }
                 cachedGroups
@@ -98,9 +99,14 @@ object SourceScreens {
         return screen
     }
 
-    private suspend fun resultGroups(context: Context, adapter: PluginGameSource, systemId: String, systemName: String, folder: File?, query: String, values: Map<String, String>): List<CatalogGroup> {
-        if (query.isBlank() && values.values.all(String::isBlank)) return emptyList()
+    private suspend fun resultGroups(context: Context, adapter: PluginGameSource, systemId: String, systemName: String, folder: File?, query: String, values: Map<String, String>, onSignedIn: () -> Unit): List<CatalogGroup> {
         val source = adapter.source
+        if (query.isBlank() && values.values.all(String::isBlank)) {
+            // Before any search here, what the source last needed (SourceAccess), with its Sign in, so the page does not
+            // wait for a search to fail to say so (the UI review, owner, 2026-12-11).
+            val need = SourceAccess.of(source.record.manifest.id) ?: return emptyList()
+            return listOf(CatalogGroup("source_access_${source.id}", null, accessRows(source, need, onSignedIn)))
+        }
         val results = adapter.searchWithValues(context, query.trim(), systemId, values, folder, systemName)
         val settings = adapter.settingsScreen()
         return results.fold(
@@ -109,11 +115,16 @@ object SourceScreens {
             })) },
             onFailure = { error -> listOf(CatalogGroup("source_error_${source.id}", null, buildList {
                 // A plain sentence first; what the source actually reported (a platform exception text, a
-                // stack line) is for its developer and sits one step behind "Technical details".
-                val headline = dev.droidtop.pluginhost.PluginFailureWords.of(null, source.label).title
+                // stack line) is for its developer and sits one step behind "Technical details". Worded by its code, so a
+                // sign-in says so and offers Sign in, as the one search does (the UI review, owner, 2026-12-11).
                 val reply = error as? SourceReplyFailure
+                val need = SourceAccess.accessOf(reply?.code, error.message)
                 val reason = SourceFailures.forCode(reply?.code, error.message)
-                add(ActionItem("source_failure_${source.id}", headline, subtitle = reason))
+                if (need != null) {
+                    addAll(accessRows(source, need, onSignedIn))
+                } else {
+                    add(ActionItem("source_failure_${source.id}", dev.droidtop.pluginhost.PluginFailureWords.of(reply?.code, source.label).title, subtitle = reason))
+                }
                 val technical = SourceFailures.details(
                     call = "library.sources search",
                     headline = reason,
@@ -141,6 +152,46 @@ object SourceScreens {
                 )
                 if (settings != null) add(NestedScreenItem("source_settings_${source.id}", "Open ${source.label} settings", inline = settings))
             })) },
+        )
+    }
+
+    /**
+     * What a source that wants a sign-in or a browser check shows on its page: the notice with droidtop's Sign in or Open
+     * the site when the plugin declares its site, else a line that the sign-in is on its page in Plugins or in its own
+     * app, with that page (never Try again alone). [onSignedIn] runs once a session is kept.
+     */
+    private fun accessRows(source: AcquireContentSource.Plugin, need: dev.droidtop.pluginhost.PluginWebAccount.Need, onSignedIn: () -> Unit): List<dev.droidtop.library.settings.CatalogItem> {
+        val title = dev.droidtop.pluginhost.PluginFailureWords.of(SourceAccess.codeOf(need), source.label).title
+        val record = source.record
+        if (!SourceAccess.siteKnown(record)) {
+            return listOf(
+                ActionItem("source_access_${source.id}", title, subtitle = "Sign in on its page in Plugins or in its own app, then search again."),
+                AcquireContentSources.pluginPageRow("source_access_page_${source.id}", "Open ${source.label}'s page", record.manifest.id),
+            )
+        }
+        val label = if (need == dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN) "Sign in" else "Open the site"
+        return listOf(
+            dev.droidtop.library.settings.NoticeItem(
+                id = "source_access_${source.id}",
+                notice = dev.droidtop.library.settings.Notice(
+                    tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                    title = title,
+                    body = SourceAccess.sentence(need),
+                    action = dev.droidtop.library.settings.NoticeAction(label) { context ->
+                        if (SourceAccess.open(context, record, need)) {
+                            onSignedIn()
+                        } else {
+                            dev.droidtop.library.settings.Notices.flash(
+                                dev.droidtop.pluginhost.PluginWebAccount.notKept(record.manifest.label, need),
+                                tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                                source = record.manifest.label,
+                                context = context,
+                            )
+                        }
+                    },
+                    source = record.manifest.label,
+                ),
+            ),
         )
     }
 

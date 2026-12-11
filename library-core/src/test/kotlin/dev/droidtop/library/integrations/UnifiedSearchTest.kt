@@ -338,9 +338,13 @@ class UnifiedSearchTest {
             SourceStatus(b, null),
             SourceStatus(c, SourceOutcome(c, emptyList(), failure = "unreachable")),
         )
-        assertEquals("Saved lists, not searched online: A, B", UnifiedSearch.sourcesLine(statuses, live = false))
-        assertEquals("Searched online: A 2 found · B searching", UnifiedSearch.sourcesLine(statuses, live = true))
-        assertEquals(null, UnifiedSearch.sourcesLine(emptyList(), live = true))
+        assertEquals("Saved lists, not searched online: A, B", UnifiedSearch.sourcesLine(statuses, live = false) { null })
+        assertEquals("Searched online: A 2 found · B searching", UnifiedSearch.sourcesLine(statuses, live = true) { null })
+        assertEquals(null, UnifiedSearch.sourcesLine(emptyList(), live = true) { null })
+        // A source whose last live answer wanted a sign-in has its own row with Sign in, not a place on the saved line.
+        val signIn: (GameSourceProvider) -> dev.droidtop.pluginhost.PluginWebAccount.Need? = { if (it.id == "b") dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN else null }
+        assertEquals("Saved lists, not searched online: A", UnifiedSearch.sourcesLine(statuses, live = false, needs = signIn))
+        assertEquals("Searched online: A 2 found · B searching", UnifiedSearch.sourcesLine(statuses, live = true, needs = signIn))
     }
 
     @Test

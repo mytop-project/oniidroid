@@ -148,6 +148,8 @@ class PluginGameSource(val source: AcquireContentSource.Plugin) : GameSourceProv
         }
         // A slow site is slow, not broken: a search that misses its budget is "didn't answer in time", not a crash.
         val reply = PluginViews.call(context, source.record, "library.sources", "search", args, timeoutMs = SEARCH_TIMEOUT_MS)
+        // Kept for the saved-list search and the source's page, which call no source (SourceAccess).
+        SourceAccess.note(source.record.manifest.id, if (reply.ok) null else SourceAccess.accessOf(reply.code, reply.message))
         if (!reply.ok) return Result.failure(SourceReplyFailure(reply.code ?: dev.droidtop.pluginhost.PluginErrorCode.FAILED, reply.message, reply.detail))
         remember(context, reply.data)
         return Result.success(dev.droidtop.pluginhost.SourceResultProtocol.results(reply.data).let { rows -> if (limit != null) rows.take(limit) else rows }.map(::resultOf))
@@ -174,6 +176,7 @@ class PluginGameSource(val source: AcquireContentSource.Plugin) : GameSourceProv
         val args = org.json.JSONObject().put("limit", limit).put("context", hostContext)
         platform?.takeIf { it.isNotBlank() }?.let { args.put("platform", it) }
         val reply = PluginViews.call(context, source.record, "library.sources", "featured", args, timeoutMs = SEARCH_TIMEOUT_MS)
+        SourceAccess.note(source.record.manifest.id, if (reply.ok) null else SourceAccess.accessOf(reply.code, reply.message))
         if (!reply.ok) {
             if (reply.code == dev.droidtop.pluginhost.PluginErrorCode.UNSUPPORTED) return Result.success(emptyList())
             return Result.failure(SourceReplyFailure(reply.code ?: dev.droidtop.pluginhost.PluginErrorCode.FAILED, reply.message, reply.detail))

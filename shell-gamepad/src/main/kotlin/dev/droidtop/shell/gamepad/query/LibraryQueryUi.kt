@@ -64,7 +64,6 @@ import dev.droidtop.library.LibraryEntry
 import java.io.File
 import dev.droidtop.library.integrations.GetGamesEntry
 import dev.droidtop.library.integrations.SourceGets
-import dev.droidtop.library.integrations.PluginGameSource
 import dev.droidtop.library.integrations.LocalSearchRow
 import dev.droidtop.library.integrations.SearchRow
 import dev.droidtop.library.integrations.SearchRowKind
@@ -75,6 +74,7 @@ import dev.droidtop.library.integrations.UnavailableSource
 import dev.droidtop.library.integrations.UnifiedSearch
 import dev.droidtop.library.integrations.SourceSelection
 import dev.droidtop.library.integrations.SourceFix
+import dev.droidtop.library.integrations.SourceAccess
 import dev.droidtop.library.settings.StatusMark
 import dev.droidtop.library.settings.Notices
 import dev.droidtop.library.integrations.UnifiedState
@@ -919,56 +919,64 @@ internal fun LibrarySearchDialog(
                         ) { failuresOpen = true },
                     )
                 }
-                if (!offline && (failed.size == 1 || failuresOpen)) failed.forEach { status ->
-                    val source = status.source
-                    val record = (source as? PluginGameSource)?.source?.record
-                    val access = status.access
-                    val runtime = status.runtimeNeed
+                // One source's compact row: "<source>: <sentence>" and the one fix on A (SourceFix). A failed source of this
+                // search uses it, and so, before the press, does a source whose last live answer wanted a sign-in or a
+                // browser check (SourceAccess; the UI review, owner, 2026-12-11), so the saved-list search says why that
+                // source found nothing and offers its Sign in.
+                fun fixRow(key: String, source: dev.droidtop.library.integrations.GameSourceProvider, sentence: String, access: PluginWebAccount.Need?, runtime: dev.droidtop.pluginhost.RuntimeNeed?, permissionOff: Boolean): SearchLine.Entry {
+                    val record = SourceAccess.recordOf(source)
                     val fix = SourceFix.of(
                         access = access,
-                        siteKnown = record != null && PluginWebAccount.checkUrl(record) != null,
-                        permissionOff = status.outcome?.permissionOff == true && record != null,
+                        siteKnown = SourceAccess.siteKnown(record),
+                        permissionOff = permissionOff && record != null,
                         needsRuntime = runtime != null,
                     )
                     val label = if (fix == SourceFix.GET_RUNTIME && runtime != null) runtime.actionLabel else fix.label
-                    add(
-                        SearchLine.Entry(
-                            "failed:${source.id}",
-                            "${source.label}: ${status.failure}",
-                            subtitle = when (fix) {
-                                SourceFix.OPEN_PAGE -> "$label. Allow it there, then search again."
-                                SourceFix.TRY_AGAIN -> label
-                                else -> "$label. OniiDroid retries the search when you’re done."
-                            },
-                            iconFile = record?.let { PluginStore.iconFile(context, it) },
-                            mark = StatusMark.ATTENTION,
-                        ) {
-                            when (fix) {
-                                SourceFix.SIGN_IN, SourceFix.OPEN_SITE -> if (record != null && access != null) {
-                                    coroutineScope.launch {
-                                        val kept = withContext(Dispatchers.IO) { PluginWebAccount.open(context, record, access) }
-                                        if (kept && access == PluginWebAccount.Need.SIGN_IN) dev.droidtop.library.integrations.notifyWebSignedIn(context, record)
-                                        if (kept) searchTick++ else statusLine = PluginWebAccount.notKept(record.manifest.label, access)
-                                    }
-                                }
-                                SourceFix.OPEN_PAGE -> openPlugin(record?.manifest?.id)
-                                SourceFix.GET_RUNTIME -> if (runtime != null) {
-                                    coroutineScope.launch {
-                                        val error = withContext(Dispatchers.IO) {
-                                            PluginRuntimeNeeds.install(context, runtime) { statusLine = it }
-                                        }
-                                        if (error == null) {
-                                            statusLine = null
-                                            searchTick++
-                                        } else {
-                                            statusLine = "The ${runtime.runtime} runtime could not be installed: $error"
-                                        }
-                                    }
-                                }
-                                SourceFix.TRY_AGAIN -> searchTick++
-                            }
+                    return SearchLine.Entry(
+                        key,
+                        "${source.label}: $sentence",
+                        subtitle = when (fix) {
+                            SourceFix.OPEN_PAGE -> "$label. Allow it there, then search again."
+                            SourceFix.SIGN_IN_ON_PAGE -> words(R.string.gamepad_source_sign_in_on_its_page)
+                            SourceFix.TRY_AGAIN -> label
+                            else -> "$label. OniiDroid retries the search when you’re done."
                         },
-                    )
+                        iconFile = record?.let { PluginStore.iconFile(context, it) },
+                        mark = StatusMark.ATTENTION,
+                    ) {
+                        when (fix) {
+                            SourceFix.SIGN_IN, SourceFix.OPEN_SITE -> if (record != null && access != null) {
+                                coroutineScope.launch {
+                                    if (SourceAccess.open(context, record, access)) searchTick++ else statusLine = PluginWebAccount.notKept(record.manifest.label, access)
+                                }
+                            }
+                            SourceFix.OPEN_PAGE, SourceFix.SIGN_IN_ON_PAGE -> openPlugin(record?.manifest?.id)
+                            SourceFix.GET_RUNTIME -> if (runtime != null) {
+                                coroutineScope.launch {
+                                    val error = withContext(Dispatchers.IO) {
+                                        PluginRuntimeNeeds.install(context, runtime) { statusLine = it }
+                                    }
+                                    if (error == null) {
+                                        statusLine = null
+                                        searchTick++
+                                    } else {
+                                        statusLine = "The ${runtime.runtime} runtime could not be installed: $error"
+                                    }
+                                }
+                            }
+                            SourceFix.TRY_AGAIN -> searchTick++
+                        }
+                    }
+                }
+                if (!live && !offline) state.sources.filter { it.failure == null }.forEach { status ->
+                    SourceAccess.of(status.source)?.let { need ->
+                        add(fixRow("needs:${status.source.id}", status.source, SourceAccess.sentence(need), need, runtime = null, permissionOff = false))
+                    }
+                }
+                if (!offline && (failed.size == 1 || failuresOpen)) failed.forEach { status ->
+                    val source = status.source
+                    val record = SourceAccess.recordOf(source)
+                    add(fixRow("failed:${source.id}", source, status.failure.orEmpty(), status.access, status.runtimeNeed, status.outcome?.permissionOff == true))
                     val shown = technicalDetails[source.id]
                     add(
                         SearchLine.Entry(
