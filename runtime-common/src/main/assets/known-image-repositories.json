@@ -47,7 +47,7 @@
       "repository": "library/alpine",
       "officialSource": true,
       "arm64Available": true,
-      "notes": "Same stock image as \"alpine-sway\"; not actually provisionable yet -- CompositorProvisioning has no alpine/hyprland entry, so selecting this fails fast with a clear error rather than silently falling back. Not recommended even if it were: multiple open upstream issues report headless/virtual outputs broken on current Hyprland (hyprwm/Hyprland#7917, #8806) since it forked off wlroots onto its own Aquamarine backend in 2024. Listed for visibility/filtering, not as a working recommendation."
+      "notes": "Same stock image as \"alpine-sway\"; not actually provisionable yet -- CompositorProvisioning has no alpine/hyprland entry, so Desktop setup does not offer it (CompositorProvisioning.desktopChoices), and a choice of it made before that fails fast with a clear error rather than silently falling back. Not recommended even if it were: multiple open upstream issues report headless/virtual outputs broken on current Hyprland (hyprwm/Hyprland#7917, #8806) since it forked off wlroots onto its own Aquamarine backend in 2024. Listed for visibility/filtering, not as a working recommendation."
     },
     {
       "id": "alpine",

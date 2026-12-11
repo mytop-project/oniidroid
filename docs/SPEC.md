@@ -11813,7 +11813,14 @@ line.
    full speed)"), never a backend error string, which goes to the log. When the
    mode cannot run on this device, droidtop says so, presents no list, and the forward action is
    "Continue without Desktop"; a Desktop ticked on such a device stays off. When it can, the Linux
-   systems are the one choice component, each named, with "Official" or "Community build" as its value. droidtop never pre-selects an image the person did not choose (§3a):
+   systems are the one choice component, each named, with "Official" or "Community build" as its value. The list
+   holds only systems OniiDroid can set up (`CompositorProvisioning.desktopChoices`: built for arm64, meant for the
+   primary, and with a provisioning plan). It used to filter on arm64 and role alone, so it offered "alpine with
+   hyprland", which has no plan, and choosing it ended the first start on "This Linux system has no desktop OniiDroid
+   can set up" (UI review 2026-12-11, item 1; owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want
+   a UX review. The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item). A saved
+   choice the list no longer holds is not shown as chosen. The catalog keeps the entry, visible to the code and its
+   tests (§3a). droidtop never pre-selects an image the person did not choose (§3a):
    forward is "Skip this step" until one is chosen, then "Next". Desktop counts as set up only when a
    system was chosen and the check passed.
 6. **Keyboard** (`KEYBOARD`; Desktop only). Body: "Terminals and Windows programs need Ctrl, Alt, Esc and
