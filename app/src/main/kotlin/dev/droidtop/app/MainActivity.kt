@@ -976,9 +976,9 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
         }
         // The other real reason to tear the companion down: MainActivity
         // itself is leaving its mode, not merely losing foreground to a
-        // launched game -- Home pressed to Standard/Alternative, or a mode
-        // switch. HomeTrampolineActivity/AlternativeLauncherActivity/
-        // BackButtonMenu all update Modes.lastMode BEFORE this Activity's
+        // launched game -- Home pressed to Mobile, or a mode
+        // switch. HomeTrampolineActivity/
+        // BackButtonMenu both update Modes.lastMode BEFORE this Activity's
         // onStop runs (the new foreground Activity's own onCreate always
         // precedes the old one's onStop in Android's transition order), so
         // comparing it against the mode THIS instance was showing tells

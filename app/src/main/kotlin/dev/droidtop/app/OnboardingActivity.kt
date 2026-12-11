@@ -2,7 +2,6 @@ package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.shell.gamepad.groundBackground
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -248,14 +247,12 @@ internal data class SetupBefore(
     val enabled: Set<Mode>,
     val defaultMode: Mode?,
     val home: HomeImplementation,
-    val alternative: ComponentName?,
 ) {
     companion object {
         fun read(context: Context) = SetupBefore(
             enabled = Mode.entries.filterTo(mutableSetOf()) { Modes.isEnabledInStorage(context, it) },
             defaultMode = Mode.byId(Modes.defaultMode(context)),
             home = HomeRolePrefs.activeHomeImplementation(context),
-            alternative = HomeRolePrefs.alternativeTarget(context),
         )
     }
 }
@@ -330,7 +327,6 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
             alsoOther.value = appModes.size > 1
             homeChoice.value = before.home
             homeShowsHomeScreen.value = before.home != HomeImplementation.NONE && before.defaultMode == Mode.LAUNCHER
-            homeAlternative.value = before.alternative
         }
         saved?.let(::restore)
     }
@@ -356,7 +352,6 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         put("also", alsoOther.value)
         put("home", homeChoice.value.name)
         put("homeShowsHomeScreen", homeShowsHomeScreen.value)
-        homeAlternative.value?.let { put("homeAlternative", it.flattenToString()) }
         put("desktopImage", desktopImageChosen.value)
         put("desktopCapable", desktopCapable.value)
         put("controllerAtEntry", controllerAttachedAtEntry)
@@ -387,11 +382,12 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
             ?: if (oldDesktop && !oldGaming) Mode.DESKTOP else Mode.GAMING
         alsoOther.value = saved.optBoolean("also", oldGaming && oldDesktop)
         // "STANDARD" is DROIDTOP's name from before mytop-project/tracker#571 row 11, in a run saved by an older build.
+        // "ALTERNATIVE", the forwarder to another launcher removed on 2026-12-11, reads as NONE: that person keeps
+        // their launcher as Home.
         val savedHome = saved.optString("home").let { if (it == "STANDARD") HomeImplementation.DROIDTOP.name else it }
         homeChoice.value = HomeImplementation.entries.firstOrNull { it.name == savedHome }
             ?: HomeImplementation.NONE
         homeShowsHomeScreen.value = saved.optBoolean("homeShowsHomeScreen", oldMode == Mode.LAUNCHER)
-        homeAlternative.value = saved.optString("homeAlternative").ifEmpty { null }?.let(ComponentName::unflattenFromString)
         desktopImageChosen.value = saved.optBoolean("desktopImage")
         desktopCapable.value = saved.optBoolean("desktopCapable")
         controllerAttachedAtEntry = saved.optBoolean("controllerAtEntry", controllerAttachedAtEntry)
@@ -430,9 +426,6 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
      * default mode").
      */
     val homeShowsHomeScreen = mutableStateOf(false)
-
-    /** The launcher Home forwards to when [homeChoice] is Alternative. */
-    val homeAlternative = mutableStateOf<ComponentName?>(null)
 
     /** The mode written as the default when the run finishes. */
     val defaultMode: Mode
@@ -610,7 +603,6 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     var alsoOther by run.alsoOther
     var homeChoice by run.homeChoice
     var homeShowsHomeScreen by run.homeShowsHomeScreen
-    var homeAlternative by run.homeAlternative
     var desktopImageChosen by run.desktopImageChosen
     var desktopCapable by run.desktopCapable
     var unresolvedFolderWarning by run.unresolvedFolderWarning
@@ -744,7 +736,6 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
      */
     fun applyHomeChoice() {
         val choice = homeChoice
-        if (choice == HomeImplementation.ALTERNATIVE) homeAlternative?.let { HomeRolePrefs.setAlternativeTarget(context, it) }
         HomeRolePrefs.setActiveHomeImplementation(context, choice)
         if (choice != HomeImplementation.NONE && !HomeRolePrefs.isDroidtopHome(context)) {
             requestHome.launch(HomeRolePrefs.homeRequestIntent(context))
@@ -838,11 +829,9 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             opensInto = opensInto,
             choice = homeChoice,
             showsHomeScreen = homeShowsHomeScreen,
-            alternative = homeAlternative,
-            onSelect = { choice, showsHomeScreen, alternative ->
+            onSelect = { choice, showsHomeScreen ->
                 homeChoice = choice
                 homeShowsHomeScreen = showsHomeScreen
-                homeAlternative = alternative
             },
             onContinue = {
                 applyHomeChoice()
@@ -953,7 +942,6 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             defaultMode = run.defaultMode,
             homeChoice = homeChoice,
             homeHeld = droidtopIsHome,
-            homeAlternativeLabel = homeAlternative?.let { launcherLabel(context, it) },
             gamingConfigured = run.configureGaming,
             desktopConfigured = run.configureDesktop && desktopImageChosen && desktopCapable,
             desktopOffered = run.configureDesktop,
@@ -1000,14 +988,6 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
 internal fun shouldShowStorageRationale(context: Context): Boolean {
     val activity = context as? android.app.Activity ?: return true
     return androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, LEGACY_STORAGE_PERMISSION)
-}
-
-/** An installed launcher's own application label; never a class name. */
-internal fun launcherLabel(context: Context, component: ComponentName): String? {
-    val pm = context.packageManager
-    return runCatching {
-        pm.getApplicationLabel(pm.getApplicationInfo(component.packageName, 0)).toString()
-    }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
 // ---------------------------------------------------------------------

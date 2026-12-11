@@ -9,8 +9,8 @@ import dev.droidtop.library.settings.LAUNCHER_PREFS_FILE_NAME
  * The one way into onboarding while it is unfinished (docs/SPEC.md 7b,
  * "Onboarding survives becoming Home").
  *
- * Every droidtop entry point asks here first: the HOME activities
- * (`com.android.launcher3.Launcher`, [AlternativeLauncherActivity]),
+ * Every droidtop entry point asks here first: the HOME activity
+ * (`com.android.launcher3.Launcher`, through [HomeTrampolineActivity]),
  * droidtop's one drawer icon (`LauncherGamesActivity`) and `MainActivity`.
  * While setup is unfinished each of them hands over to the onboarding that
  * is already running, at the step it was on, instead of drawing itself.
@@ -57,8 +57,7 @@ object OnboardingGate {
      * Resumes the unfinished onboarding and returns true, or returns false
      * when there is nothing to resume and the caller should draw itself.
      *
-     * [fromHome] is a Home-key arrival (the launcher or the Alternative
-     * forwarder): those respect [leave], an icon tap does not.
+     * [fromHome] is a Home-key arrival (the launcher): those respect [leave], an icon tap does not.
      *
      * One instance, whichever route arrives: CLEAR_TOP with SINGLE_TOP
      * brings the running onboarding to the front of its task (delivering

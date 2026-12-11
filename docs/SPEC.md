@@ -1167,12 +1167,12 @@ surface: droidtop as the thing the Home key reaches, and the place a game
 or a container app appears as an ordinary icon.
 
 Enablement follows the HOME role rather than a switch of its own —
-`HomeRolePrefs` enables exactly one of the fork's two HOME activities (or
-neither), and `Modes` reads that component state rather than a second
+`HomeRolePrefs` enables the fork's one HOME activity, the trampoline, or
+not, and `Modes` reads that component state rather than a second
 flag. It writes a HOME activity's state only when that state changes
 (mytop-project/tracker#736): each write is a package change on which Android
 re-reads the Home candidates, so asking again for the state already in place
-(onboarding, the "droidtop is your home screen" row, the Alternative forwarder)
+(onboarding, the "droidtop is your home screen" row)
 touches nothing. Turning droidtop's home off and on does change the set, and
 Android then asks for a Home again; that is Android's choice to make.
 
@@ -1223,8 +1223,7 @@ kept Pixel Launcher as Home while Global settings read "On"
 candidate. Onboarding's Home step asks Android for the role itself
 (`RoleManager.createRequestRoleIntent(ROLE_HOME)` on 10+, started for a
 result because the request asks who is calling; Android's Default home
-app screen below 10), as its hand-off work with the skip beside it; the
-Alternative choice asks the same way. Settings' "droidtop is your home
+app screen below 10), as its hand-off work with the skip beside it. Settings' "droidtop is your home
 screen" is On only when droidtop's launcher is enabled AND is what Home
 opens, says by name which app Home opens when it is another, and turning it
 on opens Android's Default home app screen. The mode switcher always lists "Mobile", and
@@ -1384,8 +1383,8 @@ build reads its old name. Onboarding's Home step stays the first-run way in and 
 **Home goes to the default mode (decided 2026-09-25).** A Home press goes
 where `ModeGate.homeTarget` says: the default mode the person chose (in
 onboarding, or Settings > Home opens), when it is on; else the
-mode they last used; else the Android home screen. The Launcher3 fork and
-the Alternative forwarder both ask it, on a cold start and on every Home
+mode they last used; else the Android home screen. The Launcher3 fork
+asks it, on a cold start and on every Home
 press. It used to follow the last-used mode alone, so a person who
 answered "Opens into Android" and then opened Gaming once had every later
 Home press land back in Gaming (rig, dq-coordinator-24). An explicit
@@ -1467,9 +1466,11 @@ recreates the trampoline fresh).
 companion's screen, an explicit "Mobile", a crash-looping theme (to Gaming),
 the home target's mode with the display reinit (forced on a double tap within
 600 ms, timed once per press before any branch), else Mobile.
-`HomeTrampolineActivity` and `AlternativeLauncherActivity` both run it, so
-the Alternative forwarder now escapes a theme crash loop, brings the
-companion back on its screen and does the double-tap reinit as Mobile does.
+`HomeTrampolineActivity` and `AlternativeLauncherActivity` both ran it, so
+the Alternative forwarder escaped a theme crash loop, brought the
+companion back on its screen and did the double-tap reinit as Mobile does.
+The forwarder is gone since 2026-12-11 (see "The alternative home launcher is
+removed" below); `HomeTrampolineActivity` is the one HOME activity that runs it.
 On Mobile each does its own step after `HomeEntry.enterStandard`: the
 trampoline starts `com.android.launcher3.Launcher` marked as the explicit
 "Android" (`EXTRA_MODE=launcher`), and the forwarder starts the other
@@ -1481,6 +1482,21 @@ starts the other launcher a second time on the next frame, as farmerbb/Taskbar's
 HSLActivity does, because some launchers move to their default page only on a
 Home intent that reaches them while already in front. Which ones is not
 recorded here; the second start costs nothing on those that ignore it.
+
+**The alternative home launcher is removed (decided 2026-12-11).** The
+"Alternative" home implementation, `AlternativeLauncherActivity` forwarding
+Home to another installed launcher while droidtop held the role, is deleted
+with its manifest entry, `HomeImplementation.ALTERNATIVE`, the saved forward
+target and onboarding's per-launcher rows (owner, Mech, 2026-12-11, approving mytop-project/tracker#826 item 3 and the declutter picks: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working." then "Yes to 1, 2 and 3"). One mechanism per
+job (AGENTS.md): a person who wants another launcher keeps it as Android's
+Home, with onboarding's "Keep my home screen as it is" or Settings' "OniiDroid
+is your home screen" turned off, and opens OniiDroid from its icon. Mobile's
+Home decision is untouched: `HomeTrampolineActivity` and `HomeEntry.route`.
+A device that was on Alternative reads as NONE after the update (its
+trampoline was already disabled), and a saved onboarding run that chose it
+resumes on "Keep my home screen as it is". The second screen follows droidtop's
+Home role as before, so it no longer shows Mobile's content behind another
+launcher.
 
 **The cold-start splash shows droidtop's own icon, not the platform's
 (decided 2026-09-26).** The UX review found droidtop's Android 12+
@@ -7092,6 +7108,10 @@ would only matter in a state nothing can show it in anyway.
 
 ### The Alternative forwarder keeps the second screen (directed 2026-09-27, corrected)
 
+History: the Alternative forwarder was removed on 2026-12-11 (2c, "The alternative home launcher is
+removed"). The fixes below that are not about forwarding (`Modes.setLastMode(LAUNCHER)` on the Home path,
+`reassertSecondaryDisplays`, `SecondaryDisplayActivity.onNewIntent`, `modeDeparted`) still serve Mobile.
+
 Second owner requirement, same pass, relayed wrong the first time and corrected: droidtop
 does not need its second screen to work while some OTHER app holds Home outright -- the real
 ask was the existing **Alternative** home implementation (`HomeRolePrefs.HomeImplementation.
@@ -11646,7 +11666,7 @@ its first successful raw fetch.
 moment it is installed, and a person may make it the Home app before or during setup: in Android's
 chooser, in Settings > Default apps, or through the Home screen step itself. So every droidtop entry
 point asks `OnboardingGate.resumeIfUnfinished` first: the Launcher3 fork (cold start and every Home
-press), the Alternative forwarder, droidtop's icon and `MainActivity`. While setup is unfinished each
+press), droidtop's icon and `MainActivity` (the Alternative forwarder too, until it was removed on 2026-12-11). While setup is unfinished each
 of them hands over to the running onboarding (one instance: `CLEAR_TOP` with `SINGLE_TOP`) instead of
 drawing itself; the rig found the home screen drawn over an unfinished setup with nothing saying so,
 and only Recents (labelled "Games") or the icon (which restarted at step 1) as ways back
@@ -11803,12 +11823,11 @@ line.
    that cause it). Rows, with the chosen mode's name where "Gaming" stands here: **Keep my home
    screen as it is** (title only; preselected, so a straight run through never changes the home
    screen); **droidtop** ("Home opens Gaming. Android asks you to confirm."); **droidtop's home
-   screen** ("Its own app drawer and widgets"); and one row per other installed launcher, by its own
-   application label and icon, title only (never a class name; Android's FallbackHome is not a
-   launcher). More rows than fit scroll, by D-pad or by swipe. Forward: Next. What the rows mean: "droidtop" is Mobile with the chosen mode as
+   screen** ("Its own app drawer and widgets"). The rows for other installed launchers went with the
+   Alternative forwarder on 2026-12-11 (2c, "The alternative home launcher is removed"): a person who
+   wants another launcher keeps it, with the first row. More rows than fit scroll, by D-pad or by swipe. Forward: Next. What the rows mean: "droidtop" is Mobile with the chosen mode as
    the default mode (Home goes to the default mode, §2c); "droidtop's home screen" is Mobile with
-   the home screen as the default mode (the old "Opens into Android" answer, folded in here); a
-   launcher row is Alternative with that launcher as the target. Next enables the matching HOME
+   the home screen as the default mode (the old "Opens into Android" answer, folded in here). Next enables the matching HOME
    activity and, when droidtop does not hold Home, asks Android for the role (§2c, "Holding the
    role"): Android's own screen appears over the next step, and the summary says whether it took.
    droidtop never picks a launcher for anyone; the default is to change nothing.
@@ -26528,7 +26547,7 @@ removes its tasks; on the console (2026-10-14, build 1773 to 1790) neither scree
 until Home was pressed. A Home press is replayed: before the pass asks the installer it records the moment
 (`UpdateRelaunch.arm`), and the new build's `UpdateRelaunchReceiver` (`MY_PACKAGE_REPLACED`) consumes the
 record and starts the same `ACTION_MAIN` + `CATEGORY_HOME` intent addressed to droidtop's own package, which
-resolves to the enabled home implementation (`HomeTrampolineActivity`, or the Alternative forwarder). That
+resolves to droidtop's enabled home activity, `HomeTrampolineActivity`. That
 decides the person's mode and, as on a real Home press, places droidtop on the second screen too
 (`reassertSecondaryDisplays`). Only an update the person or UPDATE_NOW asked for relaunches (the record
 lasts three hours and is cleared when the update fails); an update that arrives any other way never takes
