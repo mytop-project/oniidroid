@@ -13,6 +13,7 @@ class PlaceTest {
     fun `every place is found by its screen id, nothing else is`() {
         Place.entries.forEach { assertEquals(it, Place.byScreenId(it.screenId)) }
         assertEquals(Place.DOWNLOADS, Place.byScreenId("plugin_jobs"))
+        assertEquals(Place.COMPUTERS, Place.byScreenId("computers"))
         assertNull(Place.byScreenId("containers"))
         assertNull(Place.byScreenId(null))
     }

@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
  * plugin. A catalog screen, so both Settings surfaces draw it.
  */
 object ComputersCatalog {
-    const val SCREEN_ID = "computers"
+    const val SCREEN_ID = dev.droidtop.library.settings.Place.ID_COMPUTERS
     private const val TITLE = "Computers and handhelds"
 
     /** How long "Sync now" waits for the library's first scan before it gives up. */
@@ -348,6 +348,20 @@ object ComputersCatalog {
         },
     )
 
+    /** Opens the stream screen on [computer] with no window named, so the person picks its desktop or a window. */
+    private fun showScreen(context: Context, computer: Computer) {
+        val open = dev.droidtop.library.computers.ComputerLaunch.streamIntent(context, computer, null, "")
+        if (open == null) {
+            dev.droidtop.library.settings.Notices.flash(
+                "${computer.name} has no address yet. Connect both devices to the same network, then sync it.",
+                tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                context = context,
+            )
+            return
+        }
+        context.startActivity(open)
+    }
+
     private fun computerScreen(id: String) = CatalogScreen(
         id = "computer_$id",
         title = "Computer",
@@ -365,6 +379,14 @@ object ComputersCatalog {
                 id = "computer_state",
                 title = computer.name,
                 items = listOf(
+                    // The computer itself, not only its games (docs/SPEC.md 7a, "Whole desktop"): the stream screen offers
+                    // its whole desktop first, then its windows.
+                    ActionItem(
+                        id = "computer_show_screen",
+                        title = "Show ${computer.name}",
+                        subtitle = "Its whole desktop or one window, through Windowcast",
+                        run = { ctx -> showScreen(ctx, computer) },
+                    ),
                     ActionItem(
                         id = "computer_last",
                         title = "Last sync attempt",
