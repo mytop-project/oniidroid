@@ -12137,7 +12137,8 @@ point at a real button. Resolution order, strongest first:
 
 1. **The console's own layout switch**, for the pad built into a known console whose toggle reads a value the
    table lists: it alone decides, each time it changes, and no capture overrides it (owner, 2026-11-06,
-   mytop-project/tracker#935: a capture kept confirm on the bottom button in Retro mode).
+   mytop-project/tracker#935: a capture kept confirm on the bottom button in Retro mode). A capture saved for that
+   pad is dropped the first time the switch decides it, so a console that had one recovers without capturing again.
 2. **A capture** the person made for this pad that still holds (below), for a pad droidtop cannot read.
 3. **The console table** without a readable toggle, and **the glyph family of an external pad**, from SDL's
    controller list.
@@ -12205,7 +12206,8 @@ For everything else a capture is invalidated by change triggers: (a) `InputManag
 `onInputDeviceChanged` for that device marks its capture stale; (b) the snapshot of readable properties
 whose names look like a layout toggle (`persist.`, `vendor.` and similar, never `ro.`, matching gamepad,
 joystick, abxy, swap or keymap, taken with `getprop`) is compared with the one the capture was made
-against, and a difference makes it stale. A stale capture is ignored: a pad that something else identifies
+against, and a difference makes it stale. Stale is saved and is for good: properties that change back do not
+make the capture current again (mytop-project/tracker#935, 2026-12-11). A stale capture is ignored: a pad that something else identifies
 falls back to that, and a pad nothing identifies gets a light one-press re-confirm ("Your controller
 changed", press the button labelled A; "Not now" keeps the best guess and stays quiet until something
 changes again), not the onboarding step. A watched property that changed is written to the log (tag

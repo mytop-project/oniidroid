@@ -115,6 +115,9 @@ object ControllerLayouts {
     private var lastHeavyAt = 0L
     private var listening = false
 
+    /** The application context [listen] was given, so a decision can drop a capture it will never use. */
+    private var appContext: Context? = null
+
     private val padOrKeyboardState = MutableStateFlow(false)
 
     /**
@@ -150,6 +153,7 @@ object ControllerLayouts {
     /** Registers for device changes only, without the layout load: what every droidtop window needs for [padOrKeyboard]. */
     fun listen(context: Context) {
         val app = context.applicationContext
+        appContext = app
         if (!listening) {
             listening = true
             val manager = app.getSystemService(Context.INPUT_SERVICE) as InputManager
@@ -391,6 +395,7 @@ object ControllerLayouts {
                     snapshot = fresh
                     signature = LayoutSignals.signature(fresh)
                     recaptureDismissed = false
+                    LayoutResolver.staleAfter(captures, signature).takeIf { it !== captures }?.let { saveCaptures(app, it) }
                     app.getSharedPreferences(LAUNCHER_PREFS_FILE_NAME, Context.MODE_PRIVATE).edit()
                         .putString(KEY_SNAPSHOT, formatSnapshot(fresh)).apply()
                 }
@@ -421,10 +426,14 @@ object ControllerLayouts {
     }
 
     private fun record(app: Context, descriptor: String, capture: PadCapture, activate: Boolean) {
-        captures = captures + (descriptor to capture)
-        app.getSharedPreferences(LAUNCHER_PREFS_FILE_NAME, Context.MODE_PRIVATE).edit()
-            .putString(KEY_CAPTURES, CaptureStore.format(captures)).apply()
+        saveCaptures(app, captures + (descriptor to capture))
         if (activate) recompute()
+    }
+
+    private fun saveCaptures(app: Context, next: Map<String, PadCapture>) {
+        captures = next
+        app.getSharedPreferences(LAUNCHER_PREFS_FILE_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_CAPTURES, CaptureStore.format(next)).apply()
     }
 
     private fun recompute() {
@@ -450,6 +459,10 @@ object ControllerLayouts {
             LayoutResolver.resolve(facts),
             pad?.let { glyphOverrides[it.descriptor] },
         )
+        // The console's switch decided this pad: its saved capture is never used again (mytop-project/tracker#935).
+        if (pad != null && LayoutResolver.dropCapture(facts, resolved)) {
+            appContext?.let { saveCaptures(it, captures - pad.descriptor) }
+        }
         // Equal values do not invalidate a snapshot state, so a repeat check redraws nothing.
         layoutState = resolved
         recaptureState = LayoutResolver.needsRecapture(facts, resolved)

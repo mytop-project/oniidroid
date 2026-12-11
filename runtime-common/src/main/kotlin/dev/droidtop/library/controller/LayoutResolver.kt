@@ -94,6 +94,24 @@ object LayoutResolver {
      */
     fun PadCapture.isCurrent(signature: String): Boolean = !stale && this.signature == signature
 
+    /**
+     * The captures once the watched properties read [signature]: each one made under other values is stale for good,
+     * so properties that change and change back never bring it back (mytop-project/tracker#935, point 2: a capture made
+     * in Xbox mode came back as current when the switch returned to Retro). The same map when nothing changes.
+     */
+    fun staleAfter(captures: Map<String, PadCapture>, signature: String): Map<String, PadCapture> {
+        if (captures.values.none { !it.stale && it.signature != signature }) return captures
+        return captures.mapValues { (_, c) -> if (!c.stale && c.signature != signature) c.copy(stale = true) else c }
+    }
+
+    /**
+     * Whether the capture saved for the active pad should be dropped: the console's own switch decided its layout, so
+     * a capture is never used for it (mytop-project/tracker#935, point 3: the owner's console recovers on update
+     * without capturing again).
+     */
+    fun dropCapture(facts: PadFacts, resolved: FaceLayout): Boolean =
+        facts.capture != null && facts.builtIn && resolved.source == LayoutSource.CONSOLE && facts.console?.toggle != null
+
     fun needsRecapture(facts: PadFacts, resolved: FaceLayout): Boolean {
         val capture = facts.capture ?: return false
         return resolved.source == LayoutSource.UNKNOWN && !capture.isCurrent(facts.signature)
