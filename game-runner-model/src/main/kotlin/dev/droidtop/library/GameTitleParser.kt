@@ -366,7 +366,7 @@ object GameTitleParser {
         )
     }
 
-    private val RUN_TOGETHER = Regex("""(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Z][a-z])""")
+    private val RUN_TOGETHER = Regex("""(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Z][a-z])|(?<=[a-z]{4})(?=of[A-Z])""")
 
     /**
      * A name [GameNaming.derive] gave, as the words a person reads: separators made spaces and a run-together
@@ -380,7 +380,8 @@ object GameTitleParser {
      * made of: a space where a lower-case letter meets a capital, and before the last
      * capital of a capital run that starts a word (`BeingADik` is `Being A Dik`), and where a
      * number meets a capitalised word (`30YearOldVirgin` is `30 Year Old Virgin`; `3DGirl` is
-     * `3D Girl`, a number's own letter staying with it). Only a
+     * `3D Girl`, a number's own letter staying with it), and before a lower-case `of` that four lower-case letters lead
+     * and a capital follows (`CompanionofDarkness` is `Companion of Darkness`). Only a
      * name with no space in it: a spaced title is as its author wrote it, and a name
      * with no lower-case letter (`GTA`, `LUSTACADEMY`) has no word breaks to read
      * (mytop-project/tracker#282).

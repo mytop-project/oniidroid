@@ -30715,3 +30715,9 @@ with nothing Latin left was already its whole UUID and is unchanged. `TitleKeys.
 read by `ComputerLibrary.keysOf`), so favourites and marks stored under it are found. Owner, 2026-12-11: yes to the
 matching and junk-key fix with its migration. An alias is the old, ambiguous key, so two titles that shared it share
 what was stored under it until each is marked again.
+
+A glued "of" (decided 2026-12-11): in a name with no space, a lower-case `of` that four lower-case letters lead
+and a capital follows is a word: `CompanionofDarkness` is "Companion of Darkness", `ThiefofHearts` "Thief of Hearts",
+where each was "Companionof Darkness" and "Thiefof Hearts", a different game from the spaced "Thief of Hearts". Shorter
+stems (`Proof`, `Hereof`) are left. `GameTitleParser` and the computer's `split_run_together` are the one rule. The title
+key follows the title, and marks stored under the glued key are not carried over.
