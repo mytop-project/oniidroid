@@ -180,6 +180,9 @@ object GamingSettingsCatalog {
     const val ID_DISPLAY_GAME_LAUNCH_TARGET = "pref_display_game_launch_target"
     const val ID_DISPLAY_SWAP = "action_display_swap"
     const val ID_DISPLAY_REINIT = "action_display_reinit"
+
+    /** The one Game folders screen (`:app`'s FoldersCatalog); every way in opens it by this id (mytop-project/tracker#571 row 1). */
+    const val GAME_FOLDERS_SCREEN = "rom_folders"
     const val ID_DISPLAY_KEYBOARD = "action_display_keyboard"
     const val ID_DISPLAY_KEYBOARD_ACCESSIBILITY = "action_display_keyboard_accessibility"
     const val ID_DISPLAY_KEYBOARD_PLACEMENT = "pref_display_keyboard_placement"
@@ -453,7 +456,7 @@ object GamingSettingsCatalog {
                         id = ID_GAME_FOLDERS,
                         title = words(R.string.gaming_game_folders),
                         subtitle = words(R.string.gaming_add_or_remove_the_folders_droidtop),
-                        registryId = "rom_folders",
+                        registryId = GAME_FOLDERS_SCREEN,
                         icon = CatalogIcon.GAME_FOLDERS,
                     ),
                 )

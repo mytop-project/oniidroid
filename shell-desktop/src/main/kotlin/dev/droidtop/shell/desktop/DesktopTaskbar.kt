@@ -814,8 +814,8 @@ internal fun openContainers(context: Context) {
 /** `ContainersCatalog.SCREEN_ID` in :app, which this module cannot see. */
 internal const val CONTAINERS_SCREEN_ID = "containers"
 
-/** `AppSettingsCatalogs.SCREEN_ROM_FOLDERS` in :app: the game folders, where an empty library is filled. */
-internal const val GAME_FOLDERS_SCREEN_ID = "rom_folders"
+/** The one Game folders screen (GamingSettingsCatalog.GAME_FOLDERS_SCREEN), where an empty library is filled. */
+internal const val GAME_FOLDERS_SCREEN_ID = dev.droidtop.library.settings.GamingSettingsCatalog.GAME_FOLDERS_SCREEN
 
 internal fun openModes(context: Context) {
     val intent = Intent(Intent.ACTION_MAIN).apply {
