@@ -2,6 +2,9 @@ package dev.droidtop.library.controller
 
 import dev.droidtop.library.controller.LayoutResolver.BuiltInReason
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LayoutResolverTest {
@@ -95,6 +98,31 @@ class LayoutResolverTest {
         // With the switch unreadable, the person's capture is what is known.
         val unread = LayoutResolver.resolve(PadFacts(rp5, true, null, toggleValue = null, capture = capture, signature = "s"))
         assertEquals(LayoutSource.CAPTURED, unread.source)
+    }
+
+    @Test
+    fun aStaleCaptureNeverComesBack() {
+        val made = mapOf("pad" to PadCapture(confirmKeyCodeIsB = true, signature = "retro", stale = false))
+        assertSame(made, LayoutResolver.staleAfter(made, "retro"))
+        val xbox = LayoutResolver.staleAfter(made, "xbox")
+        assertTrue(xbox.getValue("pad").stale)
+        // The properties read as they did when it was made: it stays stale.
+        val back = LayoutResolver.staleAfter(xbox, "retro")
+        assertTrue(back.getValue("pad").stale)
+        with(LayoutResolver) { assertFalse(back.getValue("pad").isCurrent("retro")) }
+    }
+
+    @Test
+    fun aCaptureTheSwitchDecidedIsDropped() {
+        val capture = PadCapture(confirmKeyCodeIsB = true, signature = "s", stale = false)
+        val switched = PadFacts(rp5, true, null, toggleValue = "0", capture = capture, signature = "s")
+        assertTrue(LayoutResolver.dropCapture(switched, LayoutResolver.resolve(switched)))
+        // With the switch unreadable the capture is what is known, and it is kept.
+        val unread = switched.copy(toggleValue = null)
+        assertFalse(LayoutResolver.dropCapture(unread, LayoutResolver.resolve(unread)))
+        // An external pad's capture is kept.
+        val external = switched.copy(builtIn = false)
+        assertFalse(LayoutResolver.dropCapture(external, LayoutResolver.resolve(external)))
     }
 
     @Test
