@@ -514,30 +514,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
 
     override suspend fun check(source: String, externalIds: List<String>): Map<String, dev.droidtop.library.UpdateSources.Answer> {
         val args = JSONObject().put("ids", org.json.JSONArray(externalIds))
-        val reply = call(source, "check", args, CHECK_BUDGET_MS, userInitiated = false)
-            ?: throw java.io.IOException("The source $source is not installed or not running")
-        if (!reply.ok) throw java.io.IOException(reply.message ?: "The source did not answer")
-        val answers = reply.data.optJSONArray("answers")
-            ?: throw java.io.IOException("The source did not return an update results list")
-        val asked = externalIds.toSet()
-        val conflicts = mutableSetOf<String>()
-        return buildMap {
-            for (i in 0 until answers.length()) {
-                val row = answers.optJSONObject(i) ?: continue
-                val id = row.optString("id").takeIf { it in asked } ?: continue
-                if (id in conflicts) continue
-                val answer = if (row.optBoolean("gone", false)) {
-                    dev.droidtop.library.UpdateSources.Answer.Gone
-                } else {
-                    dev.droidtop.library.UpdateSources.Answer.Version(row.optStringOrNull("version"), row.optStringOrNull("url"))
-                }
-                val previous = put(id, answer)
-                if (previous != null && previous != answer) {
-                    remove(id)
-                    conflicts.add(id)
-                }
-            }
-        }
+        return checkAnswers(source, externalIds, call(source, "check", args, CHECK_BUDGET_MS, userInitiated = false))
     }
 
     override suspend fun resolve(source: String, text: String): dev.droidtop.library.UpdateSources.Found? {
@@ -884,6 +861,43 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         const val RECORD_BUDGET_MS = 45_000L
 
         const val MAX_CANDIDATES = 20
+
+        /**
+         * A `check` reply (docs/plugin-api.md 3 A6, `{answers: [{id, version?, url?, gone?}]}`) as answers by id, for
+         * [check]. Only ids that were asked are taken; an id answered twice with two different answers is dropped, since
+         * droidtop cannot tell which is right, and the same answer twice is kept. Throws [java.io.IOException] when there
+         * is no reply, a failed one, or no `answers` list, so the round keeps every last answer. Pure, for the tests.
+         */
+        fun checkAnswers(
+            source: String,
+            externalIds: List<String>,
+            reply: dev.droidtop.pluginhost.PluginReply?,
+        ): Map<String, dev.droidtop.library.UpdateSources.Answer> {
+            if (reply == null) throw java.io.IOException("The source $source is not installed or not running")
+            if (!reply.ok) throw java.io.IOException(reply.message ?: "The source did not answer")
+            val answers = reply.data.optJSONArray("answers")
+                ?: throw java.io.IOException("The source did not return an update results list")
+            fun text(row: JSONObject, name: String): String? = if (row.isNull(name)) null else row.optString(name).trim().takeIf { it.isNotEmpty() }
+            val asked = externalIds.toSet()
+            val conflicts = mutableSetOf<String>()
+            return buildMap {
+                for (i in 0 until answers.length()) {
+                    val row = answers.optJSONObject(i) ?: continue
+                    val id = row.optString("id").takeIf { it in asked } ?: continue
+                    if (id in conflicts) continue
+                    val answer = if (row.optBoolean("gone", false)) {
+                        dev.droidtop.library.UpdateSources.Answer.Gone
+                    } else {
+                        dev.droidtop.library.UpdateSources.Answer.Version(text(row, "version"), text(row, "url"))
+                    }
+                    val previous = put(id, answer)
+                    if (previous != null && previous != answer) {
+                        remove(id)
+                        conflicts.add(id)
+                    }
+                }
+            }
+        }
 
         /** The most links a record's Downloads tab shows (docs/plugin-api.md 3 A6). */
         const val MAX_DOWNLOADS = 200
