@@ -31,6 +31,14 @@ class ImageCatalogTest {
     }
 
     @Test
+    fun `exactly one entry is recommended, and Desktop setup offers it`() {
+        val list = BundledImageRepositories.parse(loadBundledSeedListText())
+        val recommended = list.repositories.filter { it.recommended }
+        assertEquals(listOf("alpine-sway"), recommended.map { it.id })
+        assertTrue(CompositorProvisioning.desktopChoices(list.repositories).any { it.recommended })
+    }
+
+    @Test
     fun `entry ids are unique`() {
         val list = BundledImageRepositories.parse(loadBundledSeedListText())
         val duplicates = list.repositories.groupBy { it.id }.filterValues { it.size > 1 }.keys
