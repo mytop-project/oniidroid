@@ -207,4 +207,7 @@
     <string name="update_check_repo_failed">Could not finish checking trusted plugin repositories. Try again.</string>
     <string name="update_check_repo_running">Trusted plugin repositories are already being checked.</string>
     <string name="onboarding_identify_screens">Identify screens</string>
+    <!-- ModeSwitcherActivity: the Home role request for Mobile mode was answered no. -->
+    <string name="mode_switcher_home_declined">Mobile mode needs OniiDroid as the Home app</string>
+    <string name="mode_switcher_home_ask_again">Ask again</string>
 </resources>
