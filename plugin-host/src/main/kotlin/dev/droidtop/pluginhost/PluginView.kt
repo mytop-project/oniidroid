@@ -289,6 +289,8 @@ sealed interface ViewNode {
          * site in the plugin's session ([PluginWebAccount]), when the plugin declares a `web.session` site.
          */
         val opensAccount: PluginWebAccount.Need? = null,
+        /** Set by the host only (a download with no games folder to go to): the notice opens Game folders. */
+        val opensGameFolders: Boolean = false,
     ) : ViewNode
 
     companion object {
