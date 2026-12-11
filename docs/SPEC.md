@@ -7618,7 +7618,9 @@ broker sheets open on the companion's screen and return to the row; where Androi
 - **Performance.** Processor, memory, battery and heat, a graph each (`PerformanceMonitor`, the one sampler the Quick Menu
   also reads, sampling only while shown), with a value as each headline and what Android hides said, not drawn; the
   top-apps card in Full only; Logs in Full with the developer menu only (filters, Pause, Save, Share); and Send a report.
-  In Kid and Kiosk it is figures only.
+  In Kid and Kiosk it is figures only. The tab has no controls in any mode, so nothing marks it read-only: the restricted
+  modes leave out the Logs card (`ControlRow.LOGS`). The unused read-only declaration and its two rows went
+  (2026-12-11, mytop-project/tracker#826 item 4, the owner: "work on it").
 - **Input.** Fills the screen: the bar becomes a "Show tabs" handle. The header names where keys go (in Desktop the Linux
   desktop's seat; elsewhere the shell's screen by its droidtop name, never the companion's own), with Pin. Chord keys
   (Alt+Tab, Ctrl+C, Ctrl+V, Ctrl+Z) above a whole keyboard's slab (`SlabView(extras = true)`: Esc, Tab, Ctrl, Alt, Super,
