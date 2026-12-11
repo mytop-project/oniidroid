@@ -93,6 +93,8 @@ class DroidtopApplication : LauncherApplication(), SingletonImageLoader.Factory,
         }
         // A restore staged by "Restore droidtop" goes into place before anything opens a database (mytop-project/tracker#625).
         dev.droidtop.app.settings.DroidtopBackup.finishPendingRestore(this)
+        // A different-key transfer option left on when the process died goes off, and its bridge with it.
+        dev.droidtop.app.settings.DifferentKeyMigration.expire(this)
         dev.droidtop.library.scraper.PcScraperSourcePrefs.migrateChoice(
             this,
             dev.droidtop.runtime.prefs.PrefsFile(this, "com.android.launcher3.prefs"),

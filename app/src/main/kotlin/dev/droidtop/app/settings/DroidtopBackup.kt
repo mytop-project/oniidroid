@@ -32,6 +32,14 @@ object DroidtopBackup {
     const val PLUGINS = "plugins.json"
     private const val PLUGIN_DATA = "plugin-data"
 
+    /**
+     * The remote desktop pairing: windowcast's client folder in `filesDir` (its identity seed and the hosts it trusts,
+     * ComputerLaunch.windowcastDir). Only the move between the two installations carries it, and only with sign-ins
+     * (owner, 2026-12-11: "transfer as much of that as possible"); a backup to a file or a share never does, since
+     * the seed is the device's own key to its desktops.
+     */
+    private const val PAIRING = "windowcast"
+
     /** The databases holding the person's own data, by file name. The scan caches and indexes are rebuilt, never copied. */
     val DATABASES = listOf("droidtop-play-history.db", "droidtop-rom-cache.db")
 
@@ -58,6 +66,14 @@ object DroidtopBackup {
         return name.takeIf { FILE_TREES.any { tree -> rest.startsWith("$tree/") && rest.length > tree.length + 1 } }
     }
 
+    /** Where a pairing entry goes ([PAIRING]), or null for any other name or one that climbs out. Pure. */
+    fun pairingDestinationOf(name: String): String? {
+        val parts = name.split('/')
+        if (parts.size < 2 || parts[0] != PAIRING) return null
+        if (parts.drop(1).any { it.isEmpty() || it == "." || it == ".." || '\\' in it }) return null
+        return "files/$name"
+    }
+
     /** Writes the archive to [uri]: [settings] from the settings screen, the rest read here. Disk work. */
     fun write(context: Context, uri: Uri, settings: JSONObject, includePluginData: Boolean = false): String =
         context.contentResolver.openOutputStream(uri)?.use { raw ->
@@ -65,7 +81,13 @@ object DroidtopBackup {
         } ?: error("the file could not be opened")
 
     /** Writes the archive to [out] (a picked file, or a file sent on to a share). Disk work. */
-    fun write(context: Context, out: OutputStream, settings: JSONObject, includePluginData: Boolean = false): String {
+    fun write(
+        context: Context,
+        out: OutputStream,
+        settings: JSONObject,
+        includePluginData: Boolean = false,
+        includePairing: Boolean = false,
+    ): String {
         val files = context.filesDir
         val plugins = runCatching { dev.droidtop.pluginhost.PluginStore.installed(context) }.getOrDefault(emptyList())
         var games = 0
@@ -120,6 +142,12 @@ object DroidtopBackup {
                         }
                     }
                 }
+                if (includePairing) {
+                    val root = File(files, PAIRING)
+                    root.walkTopDown().onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+                        .filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+                        .forEach { file -> put("$PAIRING/" + file.relativeTo(root).invariantSeparatorsPath, file.readBytes()) }
+                }
             }
         }
         return "Backed up droidtop: settings, $games game records, play history, favourites, collections, scraped " +
@@ -153,6 +181,7 @@ object DroidtopBackup {
         context: Context,
         input: InputStream,
         includePluginData: Boolean = false,
+        includePairing: Boolean = false,
         verifyComplete: () -> Unit = {},
     ): Staged {
         val pending = File(context.filesDir, PENDING)
@@ -161,7 +190,7 @@ object DroidtopBackup {
         val work = java.nio.file.Files.createTempDirectory(context.filesDir.toPath(), "$PENDING-import-").toFile()
         try {
             val incoming = File(work, "incoming").apply { mkdir() }
-            val staged = readArchive(input, incoming, includePluginData)
+            val staged = readArchive(input, incoming, includePluginData, includePairing)
             verifyComplete()
             val hadPending = pending.exists()
             if (hadPending) moveRestoreDirectory(pending, previous)
@@ -214,7 +243,7 @@ object DroidtopBackup {
         }
     }
 
-    private fun readArchive(input: InputStream, pending: File, includePluginData: Boolean): Staged {
+    private fun readArchive(input: InputStream, pending: File, includePluginData: Boolean, includePairing: Boolean = false): Staged {
         var settings: JSONObject? = null
         var manifest: JSONObject? = null
         var plugins = emptyList<String>()
@@ -234,7 +263,8 @@ object DroidtopBackup {
                         }
                         else -> {
                             val pluginDestination = if (includePluginData) pluginDataDestination(entry.name) else null
-                            val to = destinationOf(entry.name) ?: pluginDestination ?: continue
+                            val to = destinationOf(entry.name) ?: pluginDestination
+                                ?: (if (includePairing) pairingDestinationOf(entry.name) else null) ?: continue
                             val target = File(pending, to).apply { parentFile?.mkdirs() }
                             if (pluginDestination == null) {
                                 target.outputStream().use { zip.copyTo(it) }
@@ -288,6 +318,12 @@ object DroidtopBackup {
                 target.parentFile?.mkdirs()
                 for (suffix in listOf("-wal", "-shm", "-journal")) File(target.path + suffix).delete()
                 staged.copyTo(target, overwrite = true)
+            }
+            // The pairing replaces this app's whole windowcast folder, so identity and trusted hosts stay one pair.
+            File(pending, "files/$PAIRING").takeIf { it.isDirectory }?.let { staged ->
+                val target = File(context.filesDir, PAIRING)
+                target.deleteRecursively()
+                staged.copyRecursively(target, overwrite = true)
             }
             File(pending, PLUGIN_DATA).listFiles()?.filter { it.isDirectory }?.forEach {
                 PluginStore.stageRestoredData(context, it.name, it)

@@ -199,6 +199,17 @@ object DroidtopWideSettings {
                                 ctx.startActivity(Intent(ctx, BackupMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             },
                         ),
+                        // The emergency option for a lost signing key (owner, 2026-12-11, docs/SPEC.md "Moving to OniiDroid").
+                        ActionItem(
+                            id = "pref_global_app_migration_different_key",
+                            title = "Allow a transfer to an app with a different key",
+                            subtitle = "Only if this app's signing key was lost. Off by default; turns itself off after 10 minutes",
+                            run = { ctx ->
+                                ctx.startActivity(
+                                    Intent(ctx, DifferentKeyMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            },
+                        ),
                         ActionItem(
                             id = "pref_global_rerun_onboarding",
                             title = "Rerun onboarding",
@@ -933,9 +944,20 @@ object DroidtopWideSettings {
             )
         }
 
-    /** Writes a backup's settings into the settings file; credentials only from the backup's encoded section. */
+    /**
+     * The move between the two installations on one device carries as much as an archive can (owner, 2026-12-11:
+     * "Update the migration API to transfer as much of that as possible"): settings, library, play history, plugins'
+     * own data, and with [credentials] the sign-ins, the device sign-in and the remote desktop pairing. Both apps sit
+     * on the same device, so nothing device-bound leaves it.
+     */
     internal fun exportMigration(context: Context, output: java.io.OutputStream, credentials: Boolean) {
-        DroidtopBackup.write(context, output, settingsJson(context, includeCredentials = credentials, allowDeviceSignIn = false))
+        DroidtopBackup.write(
+            context,
+            output,
+            settingsJson(context, includeCredentials = credentials, allowDeviceSignIn = credentials),
+            includePluginData = true,
+            includePairing = credentials,
+        )
     }
 
     internal fun restoreMigration(
@@ -944,8 +966,14 @@ object DroidtopWideSettings {
         credentials: Boolean,
         verifyComplete: () -> Unit,
     ) {
-        val staged = DroidtopBackup.stage(context, input, verifyComplete = verifyComplete)
-        staged.settings?.let { applySettings(context, it, allowCredentials = credentials, allowDeviceSignIn = false) }
+        val staged = DroidtopBackup.stage(
+            context,
+            input,
+            includePluginData = true,
+            includePairing = credentials,
+            verifyComplete = verifyComplete,
+        )
+        staged.settings?.let { applySettings(context, it, allowCredentials = credentials, allowDeviceSignIn = credentials) }
     }
 
     private fun applySettings(
