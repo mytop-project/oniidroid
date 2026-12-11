@@ -24,7 +24,7 @@ another emulator. Read `docs/SPEC.md` (use its headings) before changing behavio
   (`runtime-linux-root`); handheld and launcher features never need it.
 - **Never** build or publish container images (primary and sibling containers are off-the-shelf
   OCI images); never put remote-streaming code in droidtop (that is the separate `windowcast`
-  project); never copy, move or import a user's game files.
+  project); never duplicate a user's game on the device it is already on (into RAM, or from the game drive into another storage such as BlueStacks'). Sending a game to another device (handheld to handheld, computer to handheld) is allowed, and is the person's call.
 - **Performance matters on a handheld.** No file, database or image work on the main thread; no
   per-game disk lookups in list rendering; nothing that grows with the square of the library.
 - **XML:** never write ` -- ` inside an XML comment (it breaks the manifest merger).
