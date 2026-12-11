@@ -29858,6 +29858,16 @@ match" for games Gaming listed (console, 2026-10-17).
   or left off alike, reads "<Source> can't get games yet" and a press asks on the
   first-use sheet (`AcquireContentSources.askSource`); the same ask is Game
   sources' way on for it.
+  Get games with nothing typed and nothing asked yet calls no source but still
+  lists them (`UnifiedSearch.stream`'s `listWhenEmpty`): the source filter's
+  chips, the sources that wait for approval, are denied or off with their
+  action, and a source that last wanted a sign-in with its Sign in. It says
+  neither "Nothing featured right now" (only once the sources were asked what
+  they feature) nor "No download source is installed" while sources are there,
+  and no "Saved lists" line, since nothing was searched (UI review, owner,
+  2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review.
+  The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing
+  every item; item 11).
   One quiet line says whether the search went online (2026-12-11, owner,
   2026-11-15: "I can't see when it is or isn't searching online";
   `UnifiedSearch.sourcesLine`): before the press, "Saved lists, not searched
