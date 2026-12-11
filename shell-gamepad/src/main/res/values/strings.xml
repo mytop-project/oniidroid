@@ -26,6 +26,9 @@
     <string name="no_kids_pc_games">No PC games marked for kids</string>
     <string name="home_no_games_yet">No games yet</string>
     <string name="pc_no_games_yet">No PC games yet</string>
+    <string name="home_add_a_folder">Add a folder</string>
+    <string name="pc_game_sources">Game sources</string>
+    <string name="home_random_no_games">No games yet. Add a folder or get games first.</string>
     <string name="run_with_wine_instead">Run with Wine instead</string>
     <string name="run_with_wine_instead_detail">Play it as a Windows game</string>
     <string name="shelves_empty">Nothing on the shelves yet</string>
