@@ -2640,7 +2640,14 @@ is plain: "Couldn't install the Linux system", "The Linux system didn't start",
 catalog, "No Linux system is chosen yet" or "The Linux system chosen for the desktop isn't offered any more", each
 pointing at Desktop setup. The container, compositor and socket details, the runtime's own error text included, go to
 logcat only (`DesktopSessionService.fail`'s `log`); until 2026-11-05 two reasons still carried that text in brackets
-(mytop-project/tracker#693). A desktop that stopped on its own says "It closed unexpectedly, and the windows that were open
+(mytop-project/tracker#693). Since 2026-12-11 a failed start also says why when the cause has plain words
+(`FailureText.specific`, the clause the terminal shows too: "Couldn't install the Linux system: there is no
+connection."), shows the boot's last line of output small under it ("Last output: ..."), and has Copy details beside
+Try again and Desktop setup, which puts the whole failure (the logcat text, the cause's class, the last line) on the
+clipboard for a bug report (`desktopFailure`). Before, the page said only "Couldn't install the Linux system" or "The
+Linux system didn't start", and the cause reached logcat alone (UI review 2026-12-11, item 2; owner, 2026-12-11: "I
+want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working.", then "Yes to
+1, 2 and 3" to fixing every item). A desktop that stopped on its own says "It closed unexpectedly, and the windows that were open
 on it closed with it.", not that a compositor exited. A view that
 cannot present the output says "Couldn't show the desktop. Restart it from Start,
 under System."

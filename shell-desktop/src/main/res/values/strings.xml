@@ -15,6 +15,11 @@
     <string name="desktop_try_again">Try again</string>
     <string name="desktop_setup">Desktop setup</string>
     <string name="desktop_set_up">Set up the desktop</string>
+    <!-- A failed start's page (UI review 2026-12-11, item 2): the boot's last line of output, and the button that copies the whole failure. -->
+    <string name="desktop_last_output">Last output: %1$s</string>
+    <string name="desktop_copy_details">Copy details</string>
+    <string name="desktop_details_copied">Details copied</string>
+    <string name="desktop_failure_clip_label">OniiDroid desktop failure</string>
     <string name="desktop_not_running">The desktop is not running</string>
     <string name="desktop_start">Start the desktop</string>
     <string name="desktop_start_menu">Start</string>
