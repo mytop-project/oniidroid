@@ -34,6 +34,15 @@ dependencyResolutionManagement {
         // see shell-default/README.md): chickenhook-restrictionbypass and
         // a couple of its other deps are only published there.
         maven { url = uri("https://jitpack.io") }
+        // Murine Launcher's own artifacts (com.github.alesimula: murine-aircompressor, and android-framework-stubs,
+        // which shell-default's SettingsLib resolves) are only on jitpack. Asked of every repository above in turn,
+        // they reached Maven Central first, and its HTTP 429 "Too Many Requests" stopped the build instead of a 404
+        // letting Gradle go on to jitpack (Android build 48839522412 and checks 48839530740, 2026-12-11). So that group
+        // goes straight to jitpack.
+        exclusiveContent {
+            forRepository { maven { url = uri("https://jitpack.io") } }
+            filter { includeGroup("com.github.alesimula") }
+        }
         // Needed by :plugin-host (docs/SPEC.md 12a, flutter_embed kind):
         // Flutter's own Maven repo for the `io.flutter:flutter_embedding_release`
         // artifact -- the Java-only embedding classes (FlutterEngine,
