@@ -31,16 +31,24 @@ internal object InputTarget {
         return screens.firstOrNull { it.id != own }?.id
     }
 
+    /** The header's words: a string resource, and the screen's name where it takes one. */
+    data class Label(val res: Int, val name: String? = null)
+
     /**
      * What the header says: in Desktop the keys and the pointer go to the Linux desktop (the container's input seat,
-     * whichever screen shows it); elsewhere the screen [displayId] picks, "(pinned)" when the person pinned it.
+     * whichever screen shows it); elsewhere the screen [displayId] picks, "(pinned)" when the person pinned it. Pure:
+     * the view reads the words ([text]).
      */
-    fun label(desktop: Boolean, target: Screen?, pinned: Boolean): String = when {
-        desktop -> "Typing to: Linux desktop"
-        target == null -> "Typing to: no other screen"
-        pinned -> "Typing to: ${target.name} (pinned)"
-        else -> "Typing to: ${target.name}"
+    fun label(desktop: Boolean, target: Screen?, pinned: Boolean): Label = when {
+        desktop -> Label(R.string.companion_input_typing_to_desktop)
+        target == null -> Label(R.string.companion_input_typing_to_nothing)
+        pinned -> Label(R.string.companion_input_typing_to_pinned, target.name)
+        else -> Label(R.string.companion_input_typing_to, target.name)
     }
+
+    /** [label]'s words. */
+    fun text(context: Context, label: Label): String =
+        if (label.name == null) context.getString(label.res) else context.getString(label.res, label.name)
 }
 
 /** The trackpad's settings (Companion group > Trackpad) as the gesture engine takes them. Pure. */

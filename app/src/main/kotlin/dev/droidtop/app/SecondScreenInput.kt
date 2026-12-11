@@ -377,7 +377,7 @@ class SecondScreenInputView(
         val pinned = dev.droidtop.library.settings.CompanionPrefs.settings.value.inputPin
         val id = targetId()
         val screen = screens.firstOrNull { it.id == id }
-        target.text = InputTarget.label(desktop, screen, pinned != null && screen?.uniqueId == pinned)
+        target.text = InputTarget.text(context, InputTarget.label(desktop, screen, pinned != null && screen?.uniqueId == pinned))
         pin.visibility = if (desktop || screen?.uniqueId == null) View.INVISIBLE else View.VISIBLE
         pin.text = if (pinned != null) "Unpin" else "Pin"
         pin.contentDescription = if (pinned != null) "Stop typing only to ${screen?.name}" else "Always type to ${screen?.name}"
