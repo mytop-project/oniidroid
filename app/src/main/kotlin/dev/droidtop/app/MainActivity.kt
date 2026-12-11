@@ -435,7 +435,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                                     desktopCantRun != null -> DesktopSessionMessage.CantRun(desktopCantRun.orEmpty())
                                     else -> DesktopSessionMessage.NeedsSetup
                                 }
-                            is DesktopSessionState.Connecting -> DesktopSessionMessage.Connecting(state.detail, state.firstStart)
+                            is DesktopSessionState.Connecting -> DesktopSessionMessage.Connecting(state.detail, state.firstStart, state.downloading)
                             is DesktopSessionState.Connected -> DesktopSessionMessage.Idle
                             is DesktopSessionState.Failed -> DesktopSessionMessage.Failed(state.message, state.stopped, state.lastLine, state.details)
                         },
