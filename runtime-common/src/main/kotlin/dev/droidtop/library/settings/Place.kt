@@ -5,7 +5,7 @@ import android.content.Intent
 
 /**
  * The places things live (docs/SPEC.md 7j "Places", mytop-project/tracker#258, #346): Stores, Social,
- * Downloads and Updates, and Plugins. Each is a registered settings catalog screen ([screenId],
+ * Downloads and Updates, Plugins, and Computers. Each is a registered settings catalog screen ([screenId],
  * registered by `:app`), and this is the one list of them for every mode: Gaming's left menu lists them
  * as sections, Standard's settings root and droidtop's icon shortcuts link to them, Desktop's Start menu
  * lists them. Kiosk and Kid hide them in every mode ([visible]), because they are the device's management
@@ -18,6 +18,7 @@ private const val SOCIAL_SCREEN = "social"
 private const val DOWNLOADS_SCREEN = "plugin_jobs"
 private const val UPDATES_SCREEN = "updates"
 private const val PLUGINS_SCREEN = "plugins"
+private const val COMPUTERS_SCREEN = "computers"
 
 /**
  * [icon] is the place's glyph wherever it is a row that opens it (Standard's settings root, mytop-project/tracker#705: every
@@ -33,6 +34,10 @@ enum class Place(val screenId: String, val title: String, val icon: CatalogIcon,
     // but a shortcut").
     UPDATES(UPDATES_SCREEN, "Updates", CatalogIcon.SYSTEM_UPDATES, listed = false),
     PLUGINS(PLUGINS_SCREEN, "Plugins", CatalogIcon.INTEGRATIONS),
+    // The person's other computers and handhelds, each one's desktop a row away (docs/SPEC.md 7a "Whole desktop",
+    // mytop-project/tracker#346): the computer-in-a-box's way to a PC. The same screen as Settings > Accounts.
+    // Gaming lists no row for it yet (its left menu is kept short, #621); its Settings reach it.
+    COMPUTERS(COMPUTERS_SCREEN, "Computers", CatalogIcon.DESKTOP),
     ;
 
     companion object {
@@ -44,6 +49,7 @@ enum class Place(val screenId: String, val title: String, val icon: CatalogIcon,
         const val ID_DOWNLOADS = DOWNLOADS_SCREEN
         const val ID_UPDATES = UPDATES_SCREEN
         const val ID_PLUGINS = PLUGINS_SCREEN
+        const val ID_COMPUTERS = COMPUTERS_SCREEN
 
         fun byScreenId(screenId: String?): Place? = entries.firstOrNull { it.screenId == screenId }
 
