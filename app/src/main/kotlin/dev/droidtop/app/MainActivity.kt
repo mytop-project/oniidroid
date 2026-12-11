@@ -429,7 +429,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                                 if (desktopSetUp) DesktopSessionMessage.Idle else DesktopSessionMessage.NeedsSetup
                             is DesktopSessionState.Connecting -> DesktopSessionMessage.Connecting(state.detail, state.firstStart)
                             is DesktopSessionState.Connected -> DesktopSessionMessage.Idle
-                            is DesktopSessionState.Failed -> DesktopSessionMessage.Failed(state.message, state.stopped)
+                            is DesktopSessionState.Failed -> DesktopSessionMessage.Failed(state.message, state.stopped, state.lastLine, state.details)
                         },
                         // Programs (the terminal, the Start menu's Linux apps)
                         // run in the session, not in this screen: see

@@ -5,6 +5,7 @@ import java.io.IOException
 import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FailureTextTest {
@@ -26,5 +27,13 @@ class FailureTextTest {
         assertEquals("there is no connection", FailureText.reason(UnknownHostException("api.example")))
         assertEquals("the file could not be found", FailureText.reason(FileNotFoundException("/x")))
         assertEquals("reading or writing failed", FailureText.reason(IOException("EIO")))
+    }
+
+    @Test
+    fun specificIsNullOnlyForFailuresWithNoPlainWords() {
+        assertNull(FailureText.specific(IllegalStateException("the boot script exited with code 1")))
+        assertEquals("there is no connection", FailureText.specific(UnknownHostException("registry")))
+        assertEquals("the file could not be opened", FailureText.specific(PlainFailure("the file could not be opened")))
+        assertEquals("something went wrong (the details are in the log)", FailureText.reason(IllegalStateException("x")))
     }
 }

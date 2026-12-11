@@ -21,6 +21,7 @@ import dev.droidtop.runtime.CraneImageCatalogResolver
 import dev.droidtop.runtime.DisplayOutput
 import dev.droidtop.runtime.DisplayOutputKind
 import dev.droidtop.runtime.DesktopScale
+import dev.droidtop.runtime.FailureText
 import dev.droidtop.runtime.KnownImageRepository
 import dev.droidtop.runtime.PrimaryProvisioning
 import dev.droidtop.runtime.resolveCurrent
@@ -67,8 +68,38 @@ sealed interface DesktopSessionState {
         /** The display the desktop's primary output is drawn for. */
         val primaryOutput: DisplayOutput get() = outputs.first().display
     }
-    /** [stopped]: the desktop was running and its compositor went away, rather than failing to start. */
-    data class Failed(val message: String, val stopped: Boolean = false) : DesktopSessionState
+    /**
+     * [stopped]: the desktop was running and its compositor went away, rather than failing to start. [lastLine]: the
+     * boot's last line of output before a failed start, if it printed any; [details]: the whole failure as text, for
+     * the page's Copy details ([desktopFailure]).
+     */
+    data class Failed(
+        val message: String,
+        val stopped: Boolean = false,
+        val lastLine: String? = null,
+        val details: String? = null,
+    ) : DesktopSessionState
+}
+
+/** What a failed start shows: the sentence, and the text Copy details puts on the clipboard. */
+internal data class DesktopFailure(val message: String, val details: String)
+
+/**
+ * The failed page's words for a start that failed (docs/SPEC.md 3, "The desktop's pages speak plainly"): [message],
+ * with the cause's plain clause when it has one ([FailureText.specific], the clause the terminal shows too), so
+ * "Couldn't install the Linux system: there is no connection." The details hold [log], droidtop's own account of the
+ * failure, the cause's class and the boot's [lastLine] when the log does not already quote it. Pure.
+ */
+internal fun desktopFailure(message: String, cause: Throwable?, log: String, lastLine: String?): DesktopFailure {
+    val why = cause?.let(FailureText::specific)
+    val shown = if (why == null) message else "${message.removeSuffix(".")}: $why."
+    val details = listOfNotNull(
+        shown,
+        log.takeIf { it != message },
+        cause?.javaClass?.name,
+        lastLine?.takeIf { !log.contains(it) }?.let { "Last output: $it" },
+    ).joinToString("\n")
+    return DesktopFailure(shown, details)
 }
 
 /**
@@ -123,6 +154,10 @@ class DesktopSessionService : Service() {
     /** Why the session is ending on its own (its compositor went away), for the page shown after it; null when it was stopped. */
     @Volatile
     private var endedBecause: String? = null
+
+    /** The boot's latest line of output in this session, for the failed page ([fail]); null before it printed any. */
+    @Volatile
+    private var lastBootLine: String? = null
 
     /** Whether this session made its primary container ([findOrCreatePrimary]): its start is the long first one. */
     @Volatile
@@ -260,6 +295,7 @@ class DesktopSessionService : Service() {
             .onFailure { android.util.Log.w(TAG, "Writing the desktop panel's config failed", it) }
         try {
             runtime.start(primary, provisioning) { line ->
+                lastBootLine = line
                 _stateHolder.value = DesktopSessionState.Connecting(line, firstStart)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -462,10 +498,12 @@ class DesktopSessionService : Service() {
     // the shell to read error strings. Every failure now also lands in
     // logcat with its stack trace.
     // [message] is what the page says, in plain words with the one thing to do (mytop-project/tracker#693); [log] is the
-    // same failure in droidtop's own terms (the container, the compositor, the socket) for logcat.
+    // same failure in droidtop's own terms (the container, the compositor, the socket) for logcat. The page adds the
+    // cause's plain clause and the boot's last line, and Copy details carries the rest ([desktopFailure]).
     private fun fail(message: String, cause: Throwable? = null, log: String = message) {
         android.util.Log.e(TAG, "Desktop session failed: $log", cause)
-        _stateHolder.value = DesktopSessionState.Failed(message)
+        val shown = desktopFailure(message, cause, log, lastBootLine)
+        _stateHolder.value = DesktopSessionState.Failed(shown.message, lastLine = lastBootLine, details = shown.details)
     }
 
     private fun buildNotification(): Notification {

@@ -118,8 +118,16 @@ sealed interface DesktopSessionMessage {
      * [firstStart]: this start downloads and sets up the Linux system, so the page says it takes minutes.
      */
     data class Connecting(val detail: String? = null, val firstStart: Boolean = false) : DesktopSessionMessage
-    /** [stopped]: the desktop was running and stopped on its own, rather than failing to start. */
-    data class Failed(val reason: String, val stopped: Boolean = false) : DesktopSessionMessage
+    /**
+     * [stopped]: the desktop was running and stopped on its own, rather than failing to start. [lastLine]: the boot's
+     * last line of output, if it printed any; [details]: the whole failure as text, for Copy details.
+     */
+    data class Failed(
+        val reason: String,
+        val stopped: Boolean = false,
+        val lastLine: String? = null,
+        val details: String? = null,
+    ) : DesktopSessionMessage
     /** No desktop image has been chosen, so there is no session to start until Desktop setup runs. */
     data object NeedsSetup : DesktopSessionMessage
 }
@@ -343,11 +351,30 @@ internal fun BoxScope.DesktopViewport(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    // The boot's last line, small: what a failed install or compositor said last (UI review
+                    // 2026-12-11, item 2). The rest is behind Copy details.
+                    sessionMessage.lastLine?.let { line ->
+                        Text(
+                            stringResource(R.string.desktop_last_output, line),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     // The failure may be the setup itself (an image the catalog no longer has), so the
                     // way to fix it sits beside the retry rather than in the sentence (mytop-project/tracker#370).
+                    val context = LocalContext.current
                     Row(modifier = Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = onStartSession) { Text(stringResource(R.string.desktop_try_again)) }
                         androidx.compose.material3.OutlinedButton(onClick = onOpenSetup) { Text(stringResource(R.string.desktop_setup)) }
+                        sessionMessage.details?.let { details ->
+                            androidx.compose.material3.TextButton(onClick = { copyFailureDetails(context, details) }) {
+                                Text(stringResource(R.string.desktop_copy_details))
+                            }
+                        }
                     }
                 }
                 is DesktopSessionMessage.NeedsSetup -> {
@@ -380,6 +407,13 @@ internal fun BoxScope.DesktopViewport(
             }
         }
     }
+}
+
+/** Puts a failed start's [details] on the clipboard, for a bug report, and says so. */
+private fun copyFailureDetails(context: Context, details: String) {
+    context.getSystemService(android.content.ClipboardManager::class.java)
+        ?.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.desktop_failure_clip_label), details))
+    dev.droidtop.library.settings.Notices.flash(context.getString(R.string.desktop_details_copied), context = context)
 }
 
 /**
