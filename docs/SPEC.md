@@ -12100,6 +12100,11 @@ declines them). Everything the person chose is a plain value, never a banner or 
 - no internal names: a permission or API no registry names reads "Access from another plugin", the Waiting row reads
   "Waiting for another plugin", Activity names the permission in words and "Refused" (the API and op only with the
   Developer menu), and "Provided by" names an API by its offer words.
+- a source whose "Get games from a source" permission is Blocked is never "Running": its state word is "Can't get
+  games", with no glyph, and its page has one Info notice saying why with Allow, the same ask a source's row in Get
+  games makes (`PluginStatus.gamesBlocked`, `AcquireContentSources.askSource`). It used to read "Running" while no
+  search ever asked it (UI review 2026-12-11 item 8; the owner: "The main problem is things not working.", then
+  "Yes to 1, 2 and 3" to fixing every item of the review). Info, not caution, because blocking it was a choice.
 
 **Facets are drawn with all they declare (2026-11-27, mytop-project/tracker#965).** A plugin's facets reach the one
 renderer (`FacetViews`, `PluginViews`, `CatalogNavigator`) with everything docs/plugin-api.md 1.10 gives them, where

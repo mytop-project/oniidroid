@@ -735,6 +735,29 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
                 ),
             )
         }
+        // A source whose Get games permission is Blocked: its state says "Can't get games", and this says why with the
+        // same ask a source's row in Get games makes (UI review 2026-12-11 item 8). Info, never caution: blocking it was
+        // the person's choice (docs/SPEC.md "No standing \"wants access\" flags on plugins").
+        if (record.trust == PluginTrustState.APPROVED && record.enabled && record.disabledReason == null &&
+            dev.droidtop.library.integrations.PluginStatus.gamesBlocked(record, grantSnapshot)
+        ) {
+            add(
+                NoticeItem(
+                    id = "plugin_${m.id}_games_blocked",
+                    notice = Notice(
+                        tone = NoticeTone.Info,
+                        title = "Can't get games",
+                        body = "Its \"Get games from a source\" permission is Blocked, so OniiDroid never asks it for games.",
+                        action = NoticeAction("Allow") { ctx ->
+                            val source = dev.droidtop.library.integrations.UnavailableSource(m.label, "was not allowed to give games", m.id, false, askable = true)
+                            if (dev.droidtop.library.integrations.AcquireContentSources.askSource(ctx, source)) pluginsChanged(ctx)
+                        },
+                        source = m.label,
+                    ),
+                    placement = NoticePlacement.Page,
+                ),
+            )
+        }
         // A pending status used to look like a button but had no action. The approval controls below
         // are the action; keep the trust/status row for plugins that already have a decision.
         if (record.trust != PluginTrustState.PENDING) {
