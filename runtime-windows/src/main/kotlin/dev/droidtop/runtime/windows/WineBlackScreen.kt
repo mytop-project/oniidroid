@@ -105,7 +105,7 @@ internal class WineBlackScreen(
         val density = activity.resources.displayMetrics.density
         val pad = (16 * density).toInt()
         val message = TextView(activity).apply {
-            text = "The game is showing a black screen.\nIt may still be loading. Report a problem saves what droidtop " +
+            text = "The game is showing a black screen.\nIt may still be loading. Report a problem saves what OniiDroid " +
                 "knows about this run and lets you share it."
             // droidtop's own notice over the game, so it follows Light or dark (mytop-project/tracker#561).
             setTextColor(chrome()?.color("onSurface") ?: Color.WHITE)

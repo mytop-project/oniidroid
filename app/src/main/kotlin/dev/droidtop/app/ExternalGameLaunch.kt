@@ -126,7 +126,7 @@ class ExternalGameLaunchActivity : Activity() {
             }
             caller == null -> {
                 dev.droidtop.library.settings.Notices.flash(
-                    "droidtop starts a game for another app only when it can tell which app asked",
+                    "OniiDroid starts a game for another app only when it can tell which app asked",
                     context = app,
                 )
                 finish()

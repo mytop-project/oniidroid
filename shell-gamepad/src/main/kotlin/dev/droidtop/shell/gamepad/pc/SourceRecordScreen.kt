@@ -203,7 +203,7 @@ object SourceRecordScreen {
                 id = id,
                 title = row.title,
                 subtitle = row.subtitle,
-                confirmTitle = "Get the update? droidtop picks the build and the host, and it lands beside your other versions",
+                confirmTitle = "Get the update? OniiDroid picks the build and the host, and it lands beside your other versions",
                 run = { ctx, onStatus -> getBest(library, facet.source, record, facet.gameName, facet.entry, dev.droidtop.library.HostOrder.get(ctx), onStatus) },
             )
             // A build's hosts to choose from, Try in order first (mytop-project/tracker#859), as on the record page.

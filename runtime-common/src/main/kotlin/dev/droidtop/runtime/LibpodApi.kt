@@ -180,7 +180,7 @@ object LibpodApi {
     )
 
     fun notBuilt(what: String): EngineHttp.Response =
-        DockerApi.error(501, "$what is not built in droidtop's engine yet (docs/SPEC.md 3d, \"The libpod API\")")
+        DockerApi.error(501, "$what is not built in OniiDroid's engine yet (docs/SPEC.md 3d, \"The libpod API\")")
 
     /**
      * A create body (`POST /libpod/containers/create`, Podman's SpecGenerator) read into the one request model, or the
@@ -214,7 +214,7 @@ object LibpodApi {
 
         val image = string(o, "image") ?: return refuse(400, "a container needs an image")
         if (!EngineCli.PODMAN.validReference(image)) return refuse(400, "not an image reference: $image")
-        if (bool("privileged")) return refuse(400, "droidtop's containers never run privileged")
+        if (bool("privileged")) return refuse(400, "OniiDroid's containers never run privileged")
         // entrypoint and work_dir are taken (mytop-project/tracker#715).
         val entrypoint = strings("entrypoint").takeIf { o["entrypoint"] is JsonArray }?.let { list -> if (list == listOf("")) emptyList() else list }
         val workdir = string(o, "work_dir")
@@ -250,7 +250,7 @@ object LibpodApi {
         val mounted = mountSpecs.map { spec ->
             mounts.folderName(spec) ?: return refuse(
                 400,
-                "-v and mounts take the name of a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
+                "-v and mounts take the name of a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one OniiDroid can mount",
             )
         }
 
@@ -263,7 +263,7 @@ object LibpodApi {
             val folder = if (options.size <= 1 && options.all { it == "ro" || it == "rw" }) mounts.folderName(spec) else null
             folder ?: return refuse(
                 400,
-                "-v takes the name of a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
+                "-v takes the name of a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one OniiDroid can mount",
             )
         }
 
@@ -431,7 +431,7 @@ object LibpodApi {
     fun headers(version: Version): Map<String, String> = mapOf(
         "Api-Version" to DockerApi.API_VERSION,
         "Libpod-Api-Version" to version.toString(),
-        "Server" to "Libpod/$version (droidtop)",
+        "Server" to "Libpod/$version (OniiDroid)",
     )
 
     /** An image id as Podman writes it: the digest's hex, without `sha256:`. */
@@ -444,7 +444,7 @@ object LibpodApi {
 
     /** `GET /libpod/version`: Docker's version shape with a Podman Engine component, whose APIVersion the client reads. */
     fun version(v: Version, arch: String, kernel: String): String = buildJsonObject {
-        putJsonObject("Platform") { put("Name", "droidtop's container engine") }
+        putJsonObject("Platform") { put("Name", "OniiDroid's container engine") }
         putJsonArray("Components") {
             add(
                 buildJsonObject {

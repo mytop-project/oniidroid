@@ -149,7 +149,7 @@ object DroidtopWideSettings {
                         ChoiceItem(
                             id = AccessibilityPrefs.KEY_COLOR_VISION,
                             title = "Colour vision",
-                            subtitle = "droidtop's own screens only",
+                            subtitle = "OniiDroid's own screens only",
                             options = listOf(
                                 ChoiceOption(AccessibilityPrefs.VISION_NONE, "Off"),
                                 ChoiceOption(AccessibilityPrefs.VISION_PROTAN, "Protanopia (red-weak)"),
@@ -688,7 +688,7 @@ object DroidtopWideSettings {
                             title = "Learn what Wine reaches",
                             subtitle = "No protection while on: each game launched runs under the sandbox broker in " +
                                 "learning mode, which allows everything and records what a lockdown would refuse, " +
-                                "to droidtop's files, wine-sandbox (the newest five launches)",
+                                "to OniiDroid's files, wine-sandbox (the newest five launches)",
                             current = dev.droidtop.runtime.windows.WineSandbox.learning(context),
                             onToggle = { ctx, on -> dev.droidtop.runtime.windows.WineSandbox.setLearning(ctx, on) },
                         ),
@@ -715,7 +715,7 @@ object DroidtopWideSettings {
         return ActionItem(
             id = "pref_global_debug_crash",
             title = "Debug: force a crash",
-            confirmTitle = "Crash droidtop now?",
+            confirmTitle = "Crash OniiDroid now?",
             run = { _ ->
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     throw RuntimeException("Debug: forced crash from Global settings")
@@ -759,13 +759,13 @@ object DroidtopWideSettings {
     }
 
     private fun homeRoleSubtitle(context: Context): String {
-        if (HomeRolePrefs.isDroidtopHome(context)) return "The Home button opens droidtop"
+        if (HomeRolePrefs.isDroidtopHome(context)) return "The Home button opens OniiDroid"
         // Who holds Home now, by name: the Mobile settings row it replaces said "???" when nothing resolved.
         val other = currentHomeLabel(context)
         return if (other != null) {
-            "$other is your home screen. Turn this on to choose droidtop in Android's Default home app screen"
+            "$other is your home screen. Turn this on to choose OniiDroid in Android's Default home app screen"
         } else {
-            "Turn this on to choose droidtop in Android's Default home app screen"
+            "Turn this on to choose OniiDroid in Android's Default home app screen"
         }
     }
 
@@ -866,16 +866,16 @@ object DroidtopWideSettings {
             staged.settings?.let { applySettings(context, it) }
             val plugins = if (staged.plugins.isEmpty()) "" else
                 " Reinstall these plugins from Plugins: ${staged.plugins.joinToString(", ")}."
-            return@runCatching "Restored the settings. The rest (${staged.files} files) is put in place the next time droidtop " +
-                "starts: restart droidtop now.$plugins"
+            return@runCatching "Restored the settings. The rest (${staged.files} files) is put in place the next time OniiDroid " +
+                "starts: restart OniiDroid now.$plugins"
         }
         val text = open()?.use { it.bufferedReader().readText() }
             ?: error("the file could not be opened")
         applySettings(context, JSONObject(text))
-        "Restored. Restart droidtop for every setting to apply."
+        "Restored. Restart OniiDroid for every setting to apply."
     }.getOrElse {
         android.util.Log.w("droidtop.settings", "Restore failed", it)
-        "Restore failed. Check that the file is a droidtop backup and try again."
+        "Restore failed. Check that the file is an OniiDroid backup and try again."
     }
 
     /**
@@ -919,7 +919,7 @@ object DroidtopWideSettings {
                                         dev.droidtop.library.settings.TextBlockItem(id = "${id}_failed", text = backups.line),
                                     )
                                     is ShareBackups.Listed.Found -> if (backups.backups.isEmpty()) {
-                                        listOf(dev.droidtop.library.settings.TextBlockItem(id = "${id}_none", text = "No droidtop backups on ${share.name} yet"))
+                                        listOf(dev.droidtop.library.settings.TextBlockItem(id = "${id}_none", text = "No OniiDroid backups on ${share.name} yet"))
                                     } else {
                                         backups.backups.map { backup ->
                                             AsyncActionItem(

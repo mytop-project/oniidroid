@@ -11,7 +11,7 @@ internal object HostSettingsApis {
     private fun invalid(message: String): Nothing = throw BrokerException(PluginErrorCode.INVALID_ARGS, message)
 
     private fun settingsOf(env: BrokerEnvironment): PluginSettings =
-        env.settings() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop has no declared settings")
+        env.settings() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid has no declared settings")
 
     val ops: List<HostOp> = listOf(
         // The values, and the settings changed since it last asked; asking is hearing them.

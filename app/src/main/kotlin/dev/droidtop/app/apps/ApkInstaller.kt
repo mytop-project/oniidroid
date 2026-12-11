@@ -161,8 +161,8 @@ object ApkInstaller {
                 }
                 if (!context.packageManager.canRequestPackageInstalls()) {
                     error(
-                        "Android has not allowed droidtop to install apps. In Settings > Apps > Special app access > " +
-                            "Install unknown apps > droidtop, turn on \"Allow from this source\", then try again",
+                        "Android has not allowed OniiDroid to install apps. In Settings > Apps > Special app access > " +
+                            "Install unknown apps > OniiDroid, turn on \"Allow from this source\", then try again",
                     )
                 }
                 val session = commit(

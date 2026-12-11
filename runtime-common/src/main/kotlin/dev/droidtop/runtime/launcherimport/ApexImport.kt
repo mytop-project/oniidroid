@@ -20,7 +20,7 @@ object ApexImport {
     )
 
     private val OTHER_GESTURES = mapOf(
-        "swipe_up_action" to "Swipe up (it opens droidtop's app drawer)",
+        "swipe_up_action" to "Swipe up (it opens OniiDroid's app drawer)",
         "double_tap_swipe_up" to "Double tap and swipe up",
         "double_tap_swipe_down" to "Double tap and swipe down",
     )
@@ -34,7 +34,7 @@ object ApexImport {
         val grid = if (cols != null && rows != null) cols.coerceIn(Placement.MIN_GRID, Placement.MAX_GRID) to rows.coerceIn(Placement.MIN_GRID, Placement.MAX_GRID) else null
         val dockOn = prefs.bool("show_dock") ?: true
         val dockIcons = if (!dockOn) 0 else prefs.int("number_of_dock_icons") ?: 5
-        if ((prefs.int("number_of_dock_pages") ?: 1) > 1) notes += ImportNote("Dock pages", "Apex had ${prefs.int("number_of_dock_pages")} dock pages; droidtop's dock has one, so only the first page's icons come across")
+        if ((prefs.int("number_of_dock_pages") ?: 1) > 1) notes += ImportNote("Dock pages", "Apex had ${prefs.int("number_of_dock_pages")} dock pages; OniiDroid's dock has one, so only the first page's icons come across")
         val pages = db?.rows("workspaceScreens").orEmpty()
             .sortedBy { Favorites.long(it, "screenRank") ?: 0L }
             .mapNotNull { Favorites.long(it, "_id") }
@@ -45,13 +45,13 @@ object ApexImport {
         for ((key, slot) in GESTURES) {
             if (!prefs.has(key)) continue
             when (val action = gestureAction(prefs, key)) {
-                null -> notes += ImportNote("Gesture: ${slot.lowercase().replace('_', ' ')}", "Apex's \"${ImportActions.describe(prefs.string(key).orEmpty())}\" has no equivalent in droidtop; droidtop's own setting stays")
+                null -> notes += ImportNote("Gesture: ${slot.lowercase().replace('_', ' ')}", "Apex's \"${ImportActions.describe(prefs.string(key).orEmpty())}\" has no equivalent in OniiDroid; OniiDroid's own setting stays")
                 else -> gestures[slot] = action
             }
         }
         for ((key, name) in OTHER_GESTURES) {
             val value = prefs.string(key) ?: continue
-            if (!value.equals("NONE", ignoreCase = true)) notes += ImportNote("Gesture: $name", "droidtop has no such gesture")
+            if (!value.equals("NONE", ignoreCase = true)) notes += ImportNote("Gesture: $name", "OniiDroid has no such gesture")
         }
         val iconPack = prefs.string("theme_iconpack_pkg")?.let { if (it.isBlank() || it == "default") "" else it }
         return ImportPlan(
@@ -122,7 +122,7 @@ object ApexImport {
             val name = swipes.string("${dir}_$id") ?: return null to null
             if (name.equals("NONE", ignoreCase = true)) return null to null
             val action = ImportActions.droidtop(name)
-            return if (action != null) HomeAction.Droidtop(action) to null else null to "Apex's \"${ImportActions.describe(name)}\" has no equivalent in droidtop"
+            return if (action != null) HomeAction.Droidtop(action) to null else null to "Apex's \"${ImportActions.describe(name)}\" has no equivalent in OniiDroid"
         }
     }
 
@@ -135,7 +135,7 @@ object ApexImport {
             val apps = prefs.string("folder_items_$id").orEmpty().split(';').mapNotNull(IntentUri::normaliseComponent).distinct()
             if (apps.isEmpty()) return@mapNotNull null
             val keep = prefs.bool("folder_keep_in_tab_$id") == true
-            if (keep) notes += ImportNote("Drawer folder \"$name\"", "Its apps also stayed in Apex's main list; droidtop's drawer folders take them out of All, so it is a drawer tab instead", imported = true)
+            if (keep) notes += ImportNote("Drawer folder \"$name\"", "Its apps also stayed in Apex's main list; OniiDroid's drawer folders take them out of All, so it is a drawer tab instead", imported = true)
             PlanDrawerGroup(name, apps, folder = !keep)
         }
     }

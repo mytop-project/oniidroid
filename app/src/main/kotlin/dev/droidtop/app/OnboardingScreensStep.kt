@@ -166,7 +166,7 @@ internal fun ScreensStep(
     }
     OnboardingScaffold(
         title = "Your screens",
-        body = "Which screen should droidtop's menus be on?",
+        body = "Which screen should OniiDroid's menus be on?",
         progress = progress,
         onBack = onBack,
         primary = StepAction(if (isReEntry) "Done" else "Next") {
@@ -192,7 +192,7 @@ internal fun ScreensStep(
     ) {
         screens.forEachIndexed { index, (facts, name) ->
             val kind = if (facts.screenClass == dev.droidtop.runtime.ScreenClass.BUILT_IN) "Built-in" else "External"
-            val here = if (facts.displayId == currentDisplay) " · Where droidtop is now" else ""
+            val here = if (facts.displayId == currentDisplay) " · Where OniiDroid is now" else ""
             SelectableRow(
                 title = "Screen ${index + 1}: $name",
                 supporting = "$kind · ${facts.nativeWidthPx}x${facts.nativeHeightPx}$here",

@@ -175,7 +175,7 @@ class WebViewProvidersTest {
         val untaken = WebViewProviders.register("dev.droidtop.browser", request(WebSessionRequest.Mode.SIGN_IN), emptyMap()) { results += it }
         assertTrue(WebViewProviders.withdrawUntaken(untaken))
         assertFalse("a withdrawn page is refused to the app", call(app(), "take_request", JSONObject().put("token", untaken)).ok)
-        assertTrue("withdrawing answers nobody: droidtop's own view does", results.isEmpty())
+        assertTrue("withdrawing answers nobody: OniiDroid's own view does", results.isEmpty())
 
         val taken = WebViewProviders.register("dev.droidtop.browser", request(WebSessionRequest.Mode.SIGN_IN), emptyMap()) { results += it }
         call(app(), "take_request", JSONObject().put("token", taken))

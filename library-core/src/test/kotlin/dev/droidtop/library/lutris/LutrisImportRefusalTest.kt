@@ -42,12 +42,12 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("execute", obj("command" to "bash install.sh"))),
             "Runs a shell command",
-            "droidtop never runs a program or command a script names",
+            "OniiDroid never runs a program or command a script names",
         )
         assertRefused(
             translate(step("execute", obj("file" to "setup.exe"))),
             "Runs setup.exe",
-            "droidtop never runs a program or command a script names",
+            "OniiDroid never runs a program or command a script names",
         )
     }
 
@@ -56,13 +56,13 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("task", obj("name" to "wineexec", "executable" to "install.exe"))),
             "Runs install.exe in the prefix",
-            "droidtop never runs a program a script names",
+            "OniiDroid never runs a program a script names",
         )
         // Scripts also spell the task with its wine. prefix.
         assertRefused(
             translate(step("task", obj("name" to "wine.wineexec"))),
             "Runs a program in the prefix",
-            "droidtop never runs a program a script names",
+            "OniiDroid never runs a program a script names",
         )
     }
 
@@ -71,7 +71,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("write_file", obj("file" to "\$GAMEDIR/dxvk.conf"))),
             "Writes \$GAMEDIR/dxvk.conf",
-            "droidtop does not change files in a game's folder; make the change by hand if the game needs it",
+            "OniiDroid does not change files in a game's folder; make the change by hand if the game needs it",
         )
     }
 
@@ -80,7 +80,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("write_config", obj("file" to "settings.ini", "section" to "Game"))),
             "Writes settings.ini",
-            "droidtop does not change files in a game's folder; make the change by hand if the game needs it",
+            "OniiDroid does not change files in a game's folder; make the change by hand if the game needs it",
         )
     }
 
@@ -89,7 +89,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("write_json", obj("data" to "{}"))),
             "Writes a file",
-            "droidtop does not change files in a game's folder; make the change by hand if the game needs it",
+            "OniiDroid does not change files in a game's folder; make the change by hand if the game needs it",
         )
     }
 
@@ -98,7 +98,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("extract", obj("file" to "patch.zip"))),
             "Unpacks patch.zip",
-            "The game's files are already in its folder; droidtop does not unpack, copy or move them",
+            "The game's files are already in its folder; OniiDroid does not unpack, copy or move them",
         )
     }
 
@@ -107,7 +107,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("move", obj("src" to "a", "dst" to "b"))),
             "Moves a",
-            "The game's files are already in its folder; droidtop does not unpack, copy or move them",
+            "The game's files are already in its folder; OniiDroid does not unpack, copy or move them",
         )
     }
 
@@ -116,7 +116,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("merge", obj("src" to "data", "dst" to "b"))),
             "Copies data",
-            "The game's files are already in its folder; droidtop does not unpack, copy or move them",
+            "The game's files are already in its folder; OniiDroid does not unpack, copy or move them",
         )
     }
 
@@ -125,13 +125,13 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("copy", obj("src" to "saves", "dst" to "b"))),
             "Copies saves",
-            "The game's files are already in its folder; droidtop does not unpack, copy or move them",
+            "The game's files are already in its folder; OniiDroid does not unpack, copy or move them",
         )
     }
 
     @Test
     fun `mkdir chmodx and rename are refused like the other file verbs`() {
-        val detail = "The game's files are already in its folder; droidtop does not unpack, copy or move them"
+        val detail = "The game's files are already in its folder; OniiDroid does not unpack, copy or move them"
         assertRefused(translate(step("mkdir", obj("file" to "\$GAMEDIR/mods"))), "Makes a folder \$GAMEDIR/mods", detail)
         // A directive may also be a bare string, as Lutris's own YAML spells chmodx.
         assertRefused(translate(step("chmodx", "\$GAMEDIR/tool.sh")), "Makes executable \$GAMEDIR/tool.sh", detail)
@@ -143,7 +143,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("insert-disc", obj("requires" to "setup.exe"))),
             "Asks for the game's disc",
-            "droidtop runs no installer",
+            "OniiDroid runs no installer",
         )
     }
 
@@ -152,7 +152,7 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("input_menu", obj("description" to "Graphics preset", "options" to JSONArray().put("Low").put("High")))),
             "Asks you to choose: Graphics preset",
-            "Only the installer used the answer, and droidtop runs no installer",
+            "Only the installer used the answer, and OniiDroid runs no installer",
         )
     }
 
@@ -175,7 +175,7 @@ class LutrisImportRefusalTest {
                 ),
             ),
             "Registry: HKEY_CURRENT_USER\\Software\\Vendor\\Option = 1",
-            "droidtop does not edit the registry; set it by hand if the game needs it",
+            "OniiDroid does not edit the registry; set it by hand if the game needs it",
         )
     }
 
@@ -184,23 +184,23 @@ class LutrisImportRefusalTest {
         assertRefused(
             translate(step("task", obj("name" to "wine.set_regedit_file", "filename" to "fix.reg"))),
             "Registry change",
-            "droidtop does not edit the registry; make it by hand if the game needs it",
+            "OniiDroid does not edit the registry; make it by hand if the game needs it",
         )
     }
 
     @Test
     fun `an unknown directive is refused, not guessed`() {
-        assertRefused(translate(step("download_certs", obj())), "Step \"download_certs\"", "Not a step droidtop imports")
+        assertRefused(translate(step("download_certs", obj())), "Step \"download_certs\"", "Not a step OniiDroid imports")
     }
 
     @Test
     fun `an unknown task is refused, not guessed`() {
-        assertRefused(translate(step("task", obj("name" to "wine.tweak"))), "Task \"tweak\"", "Not a task droidtop imports")
+        assertRefused(translate(step("task", obj("name" to "wine.tweak"))), "Task \"tweak\"", "Not a task OniiDroid imports")
     }
 
     @Test
     fun `a task without a name is refused`() {
-        assertRefused(translate(step("task", "winetricks")), "Task \"unnamed\"", "Not a task droidtop imports")
+        assertRefused(translate(step("task", "winetricks")), "Task \"unnamed\"", "Not a task OniiDroid imports")
     }
 
     @Test
@@ -244,7 +244,7 @@ class LutrisImportRefusalTest {
         val oneStep = step("execute", obj())
         val installer = JSONArray()
         repeat(LutrisImport.MAX_DIRECTIVES + 1) { installer.put(oneStep) }
-        assertRefusedWhole("The script has more steps than droidtop reads", obj("installer" to installer))
+        assertRefusedWhole("The script has more steps than OniiDroid reads", obj("installer" to installer))
     }
 
     @Test
@@ -261,15 +261,15 @@ class LutrisImportRefusalTest {
         val oneFile = obj("patch" to "N/A")
         val files = JSONArray()
         repeat(LutrisImport.MAX_FILES + 1) { files.put(oneFile) }
-        assertRefusedWhole("The script lists more files than droidtop reads", obj("files" to files))
+        assertRefusedWhole("The script lists more files than OniiDroid reads", obj("files" to files))
     }
 
     @Test
     fun `a value or a key longer than the limit is refused whole`() {
         val longValue = "a".repeat(LutrisImport.MAX_STRING + 1)
-        assertRefusedWhole("The script has a value longer than droidtop reads", obj("game" to obj("args" to longValue)))
+        assertRefusedWhole("The script has a value longer than OniiDroid reads", obj("game" to obj("args" to longValue)))
         val longKey = "k".repeat(LutrisImport.MAX_STRING + 1)
-        assertRefusedWhole("The script has a key longer than droidtop reads", obj(longKey to "value"))
+        assertRefusedWhole("The script has a key longer than OniiDroid reads", obj(longKey to "value"))
     }
 
     @Test

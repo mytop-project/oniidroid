@@ -84,7 +84,7 @@ object PrefixToolsCatalog {
                             subtitle = if (component.native) {
                                 "Windows' own files are in $where. Press to go back to Wine's own"
                             } else {
-                                "Wine's own is in use. Press to install Windows' own files into $where, from droidtop's component catalog (each download checked against its SHA-256)"
+                                "Wine's own is in use. Press to install Windows' own files into $where, from OniiDroid's component catalog (each download checked against its SHA-256)"
                             },
                             value = if (component.native) "Installed" else "Wine's own",
                             run = { ctx, onStatus -> WinePrefixTools.setComponent(ctx, entryId, component.id, !component.native, onStatus) },

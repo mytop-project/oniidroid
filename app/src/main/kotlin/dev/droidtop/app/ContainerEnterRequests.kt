@@ -264,7 +264,7 @@ internal object ContainerEnterRequests {
                     val info = find(target) ?: run { err.append("Error: No such container: $target\n"); null } ?: continue
                     when (val removal = EngineActions.remove(app, runtime, info, command.force)) {
                         EngineActions.Removal.Removed -> out.append(target).append('\n')
-                        EngineActions.Removal.Primary -> err.append("Error: $target is the desktop's own container; droidtop does not remove it\n")
+                        EngineActions.Removal.Primary -> err.append("Error: $target is the desktop's own container; OniiDroid does not remove it\n")
                         EngineActions.Removal.Running -> err.append("Error: $target is running; stop it first or use ${cli.name} rm -f\n")
                         is EngineActions.Removal.Failed -> err.append("Error: $target: ${removal.message}\n")
                     }

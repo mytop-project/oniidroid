@@ -107,10 +107,10 @@ class XboxStore : StoreLibrary {
     override val installUnavailableReason = "Install Xbox games on Windows or an Xbox console."
 
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String =
-        error("Xbox games run only on Windows or an Xbox; droidtop cannot install them")
+        error("Xbox games run only on Windows or an Xbox; OniiDroid cannot install them")
 
     override suspend fun uninstall(context: Context, gameId: String): Result<Unit> =
-        Result.failure(IllegalStateException("droidtop did not install this game"))
+        Result.failure(IllegalStateException("OniiDroid did not install this game"))
 
     override fun changeStamp(context: Context): Long = StoreFiles.stamp(listOf(authFile(context), libraryFile(context)))
 

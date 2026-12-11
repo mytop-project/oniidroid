@@ -275,7 +275,7 @@ class WebSessionActivity : Activity() {
                 // inside this view: no download can fetch it from outside, so it is not taken, and the person is told.
                 if (!url.startsWith("https://", ignoreCase = true) && !url.startsWith("http://", ignoreCase = true)) {
                     dev.droidtop.library.settings.Notices.flash(
-                        "This site builds the file inside the page, so droidtop cannot download it. Go back and pick another mirror",
+                        "This site builds the file inside the page, so OniiDroid cannot download it. Go back and pick another mirror",
                         tone = dev.droidtop.library.settings.NoticeTone.Caution,
                         context = this@WebSessionActivity,
                     )

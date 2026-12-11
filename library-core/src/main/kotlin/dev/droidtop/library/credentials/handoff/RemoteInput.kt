@@ -593,7 +593,7 @@ class RemoteInput(
         const val CLIP_EMPTY = "The console's clipboard is empty"
         const val CLIP_SENSITIVE = "The console's clipboard holds something marked sensitive, so it is not sent"
         const val CLIP_NOT_TEXT = "The console's clipboard holds something other than text"
-        const val CLIP_UNAVAILABLE = "Android did not let droidtop read the console's clipboard. Bring droidtop to the front on the console and try again"
+        const val CLIP_UNAVAILABLE = "Android did not let OniiDroid read the console's clipboard. Bring OniiDroid to the front on the console and try again"
 
         val NOT_FOUND = HandoffReply(404, "")
         private val GONE = HandoffReply(410, page("This session has ended."))

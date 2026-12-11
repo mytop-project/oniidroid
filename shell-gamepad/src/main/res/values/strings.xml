@@ -105,7 +105,7 @@
     <string name="gamepad_your_progress_in_it_shows_on">Shows your progress here</string>
     <string name="gamepad_not_this_game">Not this game</string>
     <string name="gamepad_open_on_retroachievements_org">Open on retroachievements.org</string>
-    <string name="gamepad_include_apps_opened_outside_droidtop">Include apps opened outside droidtop</string>
+    <string name="gamepad_include_apps_opened_outside_droidtop">Include apps opened outside OniiDroid</string>
     <string name="gamepad_needs_usage_access">Needs usage access</string>
     <string name="gamepad_reading_the_queue">Reading the queue...</string>
     <string name="gamepad_nothing_waits_in_x">Nothing waits in %1$s</string>
@@ -114,13 +114,13 @@
     <string name="gamepad_no_game_here_has_a_name">No game here has a name like this one</string>
     <string name="gamepad_needs_attention">Needs attention</string>
     <string name="gamepad_add_your_x_x_collections_as">Add your %1$s %2$s collections as tabs after Updates?</string>
-    <string name="gamepad_use_droidtop_s_default_again">Use droidtop\'s default again</string>
+    <string name="gamepad_use_droidtop_s_default_again">Use OniiDroid\'s default again</string>
     <string name="gamepad_engine">Engine</string>
     <string name="gamepad_detect_it_again">Detect it again</string>
     <string name="gamepad_rescrape_with">Rescrape with</string>
     <string name="gamepad_use_this_copy_for_this_game">Use this copy for this game</string>
     <string name="gamepad_the_button_plays_it_whenever_it">The button plays it whenever it is installed</string>
-    <string name="gamepad_let_droidtop_choose">Let droidtop choose</string>
+    <string name="gamepad_let_droidtop_choose">Let OniiDroid choose</string>
     <string name="gamepad_an_installed_copy_in_the_stores">An installed copy, in the stores\' order</string>
     <string name="gamepad_set_version">Set version</string>
     <string name="gamepad_blank_uses_the_folder_s_name">Blank uses the folder\'s name</string>

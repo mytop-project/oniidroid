@@ -32,7 +32,7 @@ object DesktopAppearance {
      * a picture the person chose (DesktopPanel.BACKGROUND_PICTURE), over droidtop's ground where it does not reach.
      */
     enum class Background(val id: String, val label: String, private val darkColor: String, private val lightColor: String) {
-        MATCH("match", "Match droidtop", "#1E1F24", "#ECEDF1"),
+        MATCH("match", "Match OniiDroid", "#1E1F24", "#ECEDF1"),
         BLACK("black", "Black", "#000000", "#000000"),
         SLATE("slate", "Slate", "#2B3440", "#2B3440"),
         BLUE("blue", "Deep blue", "#14284B", "#14284B"),

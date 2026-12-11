@@ -22,7 +22,7 @@ internal object HostContextApis {
     private fun invalid(message: String): Nothing = throw BrokerException(PluginErrorCode.INVALID_ARGS, message)
 
     private fun contextsOf(env: BrokerEnvironment): PluginContexts =
-        env.contexts() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop has no context sync")
+        env.contexts() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid has no context sync")
 
     /** The point a plugin declares each context's adapter in: the program droidtop-agent needs on the computer. */
     const val ADAPTER_POINT = "computers.context_adapter"

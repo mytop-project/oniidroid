@@ -11,9 +11,9 @@ class SettingsSearchRankTest {
         SettingsSearchResult(screen, screenTitle, id, title, subtitle, null)
 
     private val index = listOf(
-        row("build", "Build channel", "Which builds droidtop installs for them"),
+        row("build", "Build channel", "Which builds OniiDroid installs for them"),
         row("sounds", "Navigation sounds", "Plays them as you move"),
-        row("picker", "Theme", "Pick how droidtop looks"),
+        row("picker", "Theme", "Pick how OniiDroid looks"),
         row("inside", "Bathemed", null),
         row("word", "Choose a theme"),
         row("stem", "Themes everywhere", "unrelated"),
@@ -23,12 +23,12 @@ class SettingsSearchRankTest {
     @Test
     fun `action aliases match at word boundaries below direct titles`() {
         val rows = listOf(
-            row("pair", "Pair a handheld").copy(aliases = listOf("Pair another Droidtop")),
-            row("direct", "Another Droidtop"),
-            row("substring", "Unrelated").copy(aliases = listOf("Pair Todroidtop")),
+            row("pair", "Pair a handheld").copy(aliases = listOf("Pair another OniiDroid")),
+            row("direct", "Another OniiDroid"),
+            row("substring", "Unrelated").copy(aliases = listOf("Pair Tooniidroid")),
         )
-        assertEquals(listOf("direct", "pair"), SettingsSearchIndex.search(rows, "another dro").map { it.itemId })
-        assertEquals(listOf("direct", "pair"), SettingsSearchIndex.search(rows, "droidtop").map { it.itemId })
+        assertEquals(listOf("direct", "pair"), SettingsSearchIndex.search(rows, "another onii").map { it.itemId })
+        assertEquals(listOf("direct", "pair"), SettingsSearchIndex.search(rows, "oniidroid").map { it.itemId })
     }
 
     @Test

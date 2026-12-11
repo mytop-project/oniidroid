@@ -278,7 +278,7 @@ object DownloadJobs {
     /** [path] when it is inside one of [roots] once `..` and links are resolved; throws otherwise. */
     internal fun ownTarget(roots: List<File>, path: String): File {
         val target = File(path).canonicalFile
-        require(roots.map { it.canonicalFile }.any { root -> target.path.startsWith(root.path + File.separator) }) { "a download is moved only into droidtop's own storage" }
+        require(roots.map { it.canonicalFile }.any { root -> target.path.startsWith(root.path + File.separator) }) { "a download is moved only into OniiDroid's own storage" }
         return target
     }
 
@@ -498,7 +498,7 @@ object DownloadJobs {
         try {
             ArchiveExtractor.extract(file, building, onProgress = unpackProgress(JobHandle.current(), targetName))
         } catch (e: java.io.IOException) {
-            throw IllegalStateException("could not unpack $targetName: ${e.message}. The download is kept in droidtop's downloads folder", e)
+            throw IllegalStateException("could not unpack $targetName: ${e.message}. The download is kept in OniiDroid's downloads folder", e)
         }
         // A release usually packs one folder ("Game-0.6-pc/"): as a version folder, that folder's contents are the
         // version, so the game is not one level further down than its other versions.
@@ -561,7 +561,7 @@ object DownloadJobs {
     internal fun newVersionFolder(games: File, name: String): File {
         require(name.isNotBlank() && '/' !in name && name != "." && name != "..") { "the version folder's name is not usable" }
         val folder = File(games, name)
-        require(!folder.exists()) { "${folder.absolutePath} already exists; droidtop does not place a version over another" }
+        require(!folder.exists()) { "${folder.absolutePath} already exists; OniiDroid does not place a version over another" }
         return folder
     }
 
@@ -906,7 +906,7 @@ object DownloadJobs {
         checkpoint: String?,
         report: (percent: Int, statusLine: String, checkpoint: String?) -> Unit,
     ): String {
-        val resolver = resolvers[resolverName] ?: throw IllegalStateException("this version of droidtop cannot finish that download")
+        val resolver = resolvers[resolverName] ?: throw IllegalStateException("this version of OniiDroid cannot finish that download")
         val jobId = JobHandle.current()?.jobId
         val (kept, inner) = ResolvedCheckpoint.decode(checkpoint)
         val known = jobId?.let { resolvedHere[it] } ?: kept?.takeIf { inner == FETCHED }
@@ -994,7 +994,7 @@ object DownloadJobs {
         if (args[ARG_SWARM] != null) return executeSwarm(context, args, checkpoint, report)
         val name = requireNotNull(args[ARG_NAME]) { "the download has no file name" }
         val postName = args[ARG_POST] ?: POST_KEEP
-        val post = posts[postName] ?: throw IllegalStateException("this version of droidtop cannot finish that download")
+        val post = posts[postName] ?: throw IllegalStateException("this version of OniiDroid cannot finish that download")
         val headers = headersOf(context, args)
         val url = requireNotNull(args[ARG_URL]) { "the download has no address" }
         val file = fileFor(context, name)
@@ -1033,7 +1033,7 @@ object DownloadJobs {
     ): String {
         val name = requireNotNull(args[ARG_NAME]) { "the download has no name" }
         val postName = args[ARG_POST] ?: POST_KEEP
-        val post = posts[postName] ?: throw IllegalStateException("this version of droidtop cannot finish that download")
+        val post = posts[postName] ?: throw IllegalStateException("this version of OniiDroid cannot finish that download")
         val folder = fileFor(context, name)
         val area = requireNotNull(folder.parentFile)
         placedBeforeTheProcessEnded(folder, postName, args, checkpoint) { LibraryPaths.report(context, PathChange.added(it)) }?.let { return it }
@@ -1121,7 +1121,7 @@ object DownloadJobs {
                 check(looksLikeMetalink(bytes)) { "that is not a Metalink file" }
                 SwarmSource.Metalink(bytes)
             }
-            else -> throw IllegalStateException("this version of droidtop cannot run that download")
+            else -> throw IllegalStateException("this version of OniiDroid cannot run that download")
         }
     }
 
@@ -1137,7 +1137,7 @@ object DownloadJobs {
         report: (percent: Int, statusLine: String, checkpoint: String?) -> Unit,
     ): String {
         val postName = parts.first()[ARG_POST] ?: POST_KEEP
-        val multi = multiPosts[postName] ?: throw IllegalStateException("this version of droidtop cannot finish that download")
+        val multi = multiPosts[postName] ?: throw IllegalStateException("this version of OniiDroid cannot finish that download")
         val files = parts.map { fileFor(context, requireNotNull(it[ARG_NAME]) { "the download has no file name" }) }
         val done = checkpoint?.takeIf { it.startsWith("$FETCHED:") }?.substringAfter(':')?.toIntOrNull() ?: 0
         placedManyBeforeTheProcessEnded(files, parts, postName, done) { LibraryPaths.report(context, PathChange(added = it.map(File::getAbsolutePath))) }?.let { return it }

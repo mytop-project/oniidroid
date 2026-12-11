@@ -149,7 +149,7 @@ internal fun DoneStep(
             add(
                 when {
                     homeChoice == HomeImplementation.ALTERNATIVE -> "Home button: opens ${homeAlternativeLabel ?: "the launcher you picked"}."
-                    defaultMode == Mode.LAUNCHER -> "Home button: opens droidtop's home screen."
+                    defaultMode == Mode.LAUNCHER -> "Home button: opens OniiDroid's home screen."
                     else -> "Home button: opens ${opensInto.label}."
                 },
             )
@@ -172,7 +172,7 @@ internal fun DoneStep(
         }
         if (desktopConfigured) add("Desktop: Linux system chosen.")
         controllerFacts?.let { add("Controller: $it.") }
-        add("droidtop opens into ${if (defaultMode == Mode.LAUNCHER) "its home screen" else defaultMode.label}.")
+        add("OniiDroid opens into ${if (defaultMode == Mode.LAUNCHER) "its home screen" else defaultMode.label}.")
     }
     // Each line names the Settings section it lives in.
     val skipped = buildList {

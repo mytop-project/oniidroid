@@ -67,7 +67,7 @@ object SteamworksOwnership {
     /** What the warning says, for [appId] and a verdict that [warns]. */
     fun warning(verdict: Verdict, appId: Int): String = when (verdict) {
         Verdict.NOT_SIGNED_IN ->
-            "droidtop can't check that you own Steam app $appId: you're not signed in to Steam. It still starts."
+            "OniiDroid can't check that you own Steam app $appId: you're not signed in to Steam. It still starts."
         else ->
             "Steam app $appId isn't in your signed-in Steam account's games. Steamworks is meant for games you own. It still starts."
     }

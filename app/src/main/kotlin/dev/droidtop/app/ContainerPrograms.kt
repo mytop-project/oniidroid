@@ -240,7 +240,7 @@ internal object ContainerPrograms {
 
     private fun store(context: Context, props: Properties) {
         val file = settingsFile(context).apply { parentFile?.mkdirs() }
-        file.outputStream().use { props.store(it, "droidtop app container programs") }
+        file.outputStream().use { props.store(it, "OniiDroid app container programs") }
     }
 
     /**
@@ -304,7 +304,7 @@ internal object ContainerPrograms {
         props.remove(containerId + KEY_RESTART)
         props.remove(containerId + KEY_AUTOSTART)
         props.remove(containerId + KEY_CREATED)
-        runCatching { settingsFile(context).outputStream().use { props.store(it, "droidtop app container programs") } }
+        runCatching { settingsFile(context).outputStream().use { props.store(it, "OniiDroid app container programs") } }
         ContainerProgram.hostLogFile(context.filesDir, containerId).let { log ->
             log.delete()
             LogTimes.fileFor(log).delete()

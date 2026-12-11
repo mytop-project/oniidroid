@@ -45,7 +45,7 @@ open class PluginSandboxService : PluginProcessService() {
     @Volatile private var softwareRendering: Boolean = true
 
     override fun loadFromFolder(pluginId: String, dir: File, entryClass: String, rootApproved: Boolean, broker: IPluginHostBroker): Boolean =
-        failLoad(pluginId, "a contained plugin is loaded from the files droidtop hands it, never from a folder")
+        failLoad(pluginId, "a contained plugin is loaded from the files OniiDroid hands it, never from a folder")
 
     /** What the system-call filter reported in this process ([PluginSyscallFilter]), for the containment check. */
     @Volatile private var filter: String? = null
@@ -59,7 +59,7 @@ open class PluginSandboxService : PluginProcessService() {
         // paths and turns droidtop's private folder into the plugin's own ([SandboxBroker]), so a process that cannot take
         // it does not run the plugin. Where it cannot be installed nothing is silently best-effort (mytop-project/tracker#481):
         // for the isolated sandbox droidtop asks the person in red whether to run it this time anyway.
-        val brokerFile = files[ContainedFiles.BROKER] ?: return failLoad(pluginId, "droidtop did not hand over its file broker")
+        val brokerFile = files[ContainedFiles.BROKER] ?: return failLoad(pluginId, "OniiDroid did not hand over its file broker")
         // Measure library loading separately from filter installation (tracker #881).
         val beforeLoad = android.os.SystemClock.uptimeMillis()
         System.loadLibrary("droidtoppy")
@@ -73,13 +73,13 @@ open class PluginSandboxService : PluginProcessService() {
         val report = PluginSyscallFilter.install(brokerFile.detachFd(), claims, gpu = gpu, network = PluginTiers.NET_SOCKETS in granted).also { filter = it }
         android.util.Log.i("droidtop.plugin", "$pluginId: system-call filter ${report.substringBefore(':')} in ${android.os.SystemClock.uptimeMillis() - beforeInstall} ms")
         if (PluginSyscallFilter.fileLimitFailed(report)) {
-            return failLoad(pluginId, "Droidtop could not enforce the plugin storage limit ($report)")
+            return failLoad(pluginId, "OniiDroid could not enforce the plugin storage limit ($report)")
         }
         if (requiresIsolation && !PluginSyscallFilter.isOn(report) && pluginId !in runUnprotected) {
             return failLoad(pluginId, PluginDangers.PROTECTION_FAILED + report)
         }
         if (!requiresIsolation && !PluginSyscallFilter.isOn(report)) {
-            return failLoad(pluginId, "its process could not take droidtop's system-call filter ($report), so it is not run outside the sandbox")
+            return failLoad(pluginId, "its process could not take OniiDroid's system-call filter ($report), so it is not run outside the sandbox")
         }
         // The plugin's folder is droidtop's private-folder path, which this process's broker answers with the plugin's own.
         val context = BrokerPluginContext(broker, applicationInfo.dataDir)
@@ -88,7 +88,7 @@ open class PluginSandboxService : PluginProcessService() {
             PluginKind.PYTHON -> loadPython(pluginId, files, context)
             PluginKind.FLUTTER_EMBED -> loadFlutter(pluginId, files, context)
             // Its code is its own app, bound by AppInterfaces; it never loads in a droidtop process.
-            PluginKind.APP_INTERFACE -> failLoad(pluginId, "an app's plugin runs in its own app, not in a droidtop process")
+            PluginKind.APP_INTERFACE -> failLoad(pluginId, "an app's plugin runs in its own app, not in an OniiDroid process")
         }
     }
 

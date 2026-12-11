@@ -211,8 +211,8 @@ object WhatsNew {
                 arrived = "740-home-button-combos",
                 place = null,
                 title = "HOME button combos over games",
-                body = "HOME + R2 now opens the Quick Menu over any game, and HOME + L2 or Start droidtop's other menus. " +
-                    "Allow droidtop to see button presses over other apps to use them",
+                body = "HOME + R2 now opens the Quick Menu over any game, and HOME + L2 or Start OniiDroid's other menus. " +
+                    "Allow OniiDroid to see button presses over other apps to use them",
                 actionLabel = "Allow",
                 action = { context ->
                     val line = dev.droidtop.runtime.keyboard.AccessibilityKeyboard.turnOn(context)
@@ -253,7 +253,7 @@ object WhatsNew {
                 arrived = null,
                 place = dev.droidtop.app.settings.AppSettingsCatalogs.SCREEN_ACCOUNTS_AND_SOURCES,
                 title = "Download sites",
-                body = "droidtop can sign in to file hosts and download sites itself, under Download sites here, so " +
+                body = "OniiDroid can sign in to file hosts and download sites itself, under Download sites here, so " +
                     "downloads from them use your account. With a TorBox account, links it can serve come from TorBox",
             ),
         )

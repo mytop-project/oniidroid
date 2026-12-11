@@ -365,7 +365,7 @@ class PluginCatalogIndexTest {
         val installed = sampleRecord("f".repeat(64)).let { it.copy(manifest = it.manifest.copy(version = "1.6")) }
         val stopped = installed.copy(
             enabled = false,
-            disabledReason = "${dev.droidtop.pluginhost.PluginRecord.SIGNATURE_FAILED}: the chain does not lead to droidtop's signing root",
+            disabledReason = "${dev.droidtop.pluginhost.PluginRecord.SIGNATURE_FAILED}: the chain does not lead to OniiDroid's signing root",
         )
         assertEquals("6".repeat(64), PluginCatalog.updateFor(plugin, stopped, PluginChannel.STABLE)?.manifestSha256)
         assertNull("a working plugin is not offered its own version again", PluginCatalog.updateFor(plugin, installed, PluginChannel.STABLE))

@@ -57,7 +57,7 @@ object LaunchWatchNotification {
             NOTIFICATION_ID,
             Notification.Builder(context, CHANNEL_ID)
                 .setContentTitle(alert.message)
-                .setContentText("Tap to return to droidtop, where you can close ${alert.appName}")
+                .setContentText("Tap to return to OniiDroid, where you can close ${alert.appName}")
                 .setSubText(alert.logPath)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setAutoCancel(true)

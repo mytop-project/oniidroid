@@ -77,7 +77,7 @@ object WineInstalledComponents {
      */
     suspend fun remove(context: Context, entry: String): String = withContext(Dispatchers.IO) {
         val component = list(context).firstOrNull { it.entry == entry } ?: return@withContext "It is no longer on this device"
-        if (component.bundled) return@withContext "${component.name} comes with droidtop and stays"
+        if (component.bundled) return@withContext "${component.name} comes with OniiDroid and stays"
         if (component.inUse) return@withContext "${component.name} is in use, so it stays"
         val manager = ContentsManager(context).apply { syncContents() }
         val profile = ContentProfile.ContentType.values().asSequence()

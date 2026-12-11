@@ -82,7 +82,7 @@ class PluginManifestTest {
     fun `refuses a contract 1 manifest at install, as needing an update (tracker 766)`() {
         val manifest = PluginManifest.fromJson(manifestJson(contractVersion = 1))!!
         assertEquals(
-            listOf("contractVersion 1 is older than this build of droidtop runs ($PLUGIN_MANIFEST_MIN_CONTRACT_VERSION): it needs an update"),
+            listOf("contractVersion 1 is older than this build of OniiDroid runs ($PLUGIN_MANIFEST_MIN_CONTRACT_VERSION): it needs an update"),
             manifest.structuralProblems(),
         )
         assertTrue("its v2 declarations are never derived", manifest.v2.provides.isEmpty() && manifest.v2.permissions.isEmpty())

@@ -691,7 +691,7 @@ class DroidSpacesRuntime(
      * "Keyboard").
      */
     override val windowOwnerUnavailableReason: String =
-        "Each container has its own processes here, so droidtop can't tell which one a window is from"
+        "Each container has its own processes here, so OniiDroid can't tell which one a window is from"
 
     override suspend fun look(container: Container): ContainerLook = withContext(Dispatchers.IO) { readLook(container.id) }
 
@@ -788,7 +788,7 @@ class DroidSpacesRuntime(
             "wayland=${sockets.waylandShared}\naudio=${sockets.audioShared}\nclipboard=${sockets.clipboardShared}\n"
 
         private const val PRIMARY_NAME = "droidtop-primary"
-        private const val NO_ROOT_SHELL = "Reading this container's use needs Shizuku or Sui, which droidtop can't reach right now"
-        private const val NO_ROOT_SIZE = "Measuring this container needs Shizuku or Sui, which droidtop can't reach right now"
+        private const val NO_ROOT_SHELL = "Reading this container's use needs Shizuku or Sui, which OniiDroid can't reach right now"
+        private const val NO_ROOT_SIZE = "Measuring this container needs Shizuku or Sui, which OniiDroid can't reach right now"
     }
 }

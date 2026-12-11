@@ -392,7 +392,7 @@ class PluginStoreLibrary internal constructor(
     }
 
     override suspend fun uninstall(context: Context, gameId: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val install = installs(context)[gameId] ?: return@withContext Result.failure(IllegalStateException("droidtop did not install this game from $label"))
+        val install = installs(context)[gameId] ?: return@withContext Result.failure(IllegalStateException("OniiDroid did not install this game from $label"))
         runCatching {
             val folder = File(install.path)
             val parent = folder.parentFile ?: error("${install.path} is not a game folder")

@@ -171,7 +171,7 @@ suspend fun ImageCatalogResolver.resolveCurrent(repository: KnownImageRepository
     val tag = ImageTags.current(tags)
         ?: error(
             "${repository.registry}/${repository.repository} publishes no \"${ImageTags.LATEST}\" tag and no plain " +
-                "version number, so droidtop cannot tell which is current. Enter the reference you want under Custom.",
+                "version number, so OniiDroid cannot tell which is current. Enter the reference you want under Custom.",
         )
     return resolve(repository, tag)
 }

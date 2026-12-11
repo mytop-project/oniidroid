@@ -473,7 +473,7 @@ internal fun PcGamePage(
         PageFact(
             "Program",
             current.ifEmpty { "Choose" },
-            subtitle = if (current.isEmpty()) "droidtop can't tell which program is the game" else null,
+            subtitle = if (current.isEmpty()) "OniiDroid can't tell which program is the game" else null,
             onActivate = { programScreen = dev.droidtop.library.WindowsPrograms.screen(entry.id, GameNaming.displayName(entry.title), folder) },
             tab = PageTab.DETAILS,
         )

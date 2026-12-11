@@ -77,7 +77,7 @@ object DiagnosticsArchive {
         val send = android.content.Intent(android.content.Intent.ACTION_SEND)
             .setType("application/zip")
             .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            .putExtra(android.content.Intent.EXTRA_SUBJECT, "droidtop diagnostics")
+            .putExtra(android.content.Intent.EXTRA_SUBJECT, "OniiDroid diagnostics")
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(
             android.content.Intent.createChooser(send, "Share diagnostics").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -120,7 +120,7 @@ object DiagnosticsArchive {
     private fun info(context: Context): String = buildString {
         val pm = context.packageManager
         val self = runCatching { pm.getPackageInfo(context.packageName, 0) }.getOrNull()
-        appendLine("droidtop ${self?.versionName ?: "unknown build"}")
+        appendLine("OniiDroid ${self?.versionName ?: "unknown build"}")
         appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ABIs ${Build.SUPPORTED_ABIS.joinToString()}")
         appendLine("Platform database snapshot: ${PlatformDatabaseSnapshot.commit(context) ?: "none recorded"}")
         val enginehost = runCatching { pm.getPackageInfo(EngineHost.PACKAGE_NAME, 0).versionName }.getOrNull()

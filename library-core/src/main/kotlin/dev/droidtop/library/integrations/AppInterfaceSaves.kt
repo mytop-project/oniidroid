@@ -69,12 +69,12 @@ class AppInterfaceSaves(
      * ([dev.droidtop.pluginhost.PluginJobsCenter.startNative] keeps one job per game).
      */
     override fun changed(pluginId: String, args: JSONObject): JSONObject = runBlocking {
-        val entries = entries() ?: return@runBlocking refused("droidtop's library is not ready yet; tell it again in a moment")
+        val entries = entries() ?: return@runBlocking refused("OniiDroid's library is not ready yet; tell it again in a moment")
         val path = args.optString("path")
-        val game = find(entries, path) ?: return@runBlocking refused("droidtop has no game at $path")
+        val game = find(entries, path) ?: return@runBlocking refused("OniiDroid has no game at $path")
         val saveFolder = args.optString("saveFolder")
         if (EnginehostSaves.readableSaveFolder(saveFolder) == null) {
-            return@runBlocking refused("droidtop takes saves only from a folder in shared storage or on a card, and $saveFolder is not one")
+            return@runBlocking refused("OniiDroid takes saves only from a folder in shared storage or on a card, and $saveFolder is not one")
         }
         val saves = ReportedSaves(
             gameId = game.entry.id,
@@ -135,7 +135,7 @@ class AppInterfaceSaves(
         fun reply(handoffs: List<SaveHandoff>): JSONObject {
             val engines = JSONArray()
             handoffs.forEach { engines.put(JSONObject().put("engine", it.engine).put("line", it.line)) }
-            val message = if (handoffs.isEmpty()) "no sync covers this game; droidtop noted where it saved" else handoffs.joinToString("; ") { it.line }
+            val message = if (handoffs.isEmpty()) "no sync covers this game; OniiDroid noted where it saved" else handoffs.joinToString("; ") { it.line }
             return JSONObject().put("accepted", true).put("synced", handoffs.isNotEmpty()).put("engines", engines).put("message", message)
         }
 

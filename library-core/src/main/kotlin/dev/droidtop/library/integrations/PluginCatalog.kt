@@ -244,7 +244,7 @@ object PluginCatalog {
         if (source.official) {
             return if (originOffered(origin.origin, origin.keySha256)) OriginState.Offered else OriginState.Unusable("its origin's key isn't pinned in this build")
         }
-        if (PluginOriginKeys.isOfficial(origin.origin)) return OriginState.Unusable("an unofficial catalog cannot offer droidtop's own plugins")
+        if (PluginOriginKeys.isOfficial(origin.origin)) return OriginState.Unusable("an unofficial catalog cannot offer OniiDroid's own plugins")
         val declared = origin.keySha256?.lowercase() ?: return OriginState.Unusable("the catalog gives no usable key for it")
         val stored = userKeys[origin.origin] ?: return OriginState.NotTrusted
         val storedSha = UserOriginKeys.keySha256(stored.keyBase64)
@@ -645,7 +645,7 @@ object PluginCatalog {
         val text = PlatformDatabaseTransport.getOrNull(url, token(context)) ?: throw NotPublished()
         if (source.official) {
             val parsed = PluginCatalogIndexParser.parse(text)
-                ?: error("the catalog index at $url no longer has a format this build of droidtop reads")
+                ?: error("the catalog index at $url no longer has a format this build of OniiDroid reads")
             PlatformDatabaseTransport.write(cacheFile(context, source), text)
             refreshRevocations(context)
             return parsed
@@ -747,10 +747,10 @@ object PluginCatalog {
         sibling: (String) -> String?,
     ): Checked {
         val index = PluginCatalogIndexParser.parse(text)
-            ?: error("the catalog at $url is not in a format this build of droidtop reads")
+            ?: error("the catalog at $url is not in a format this build of OniiDroid reads")
         val info = index.catalog
             ?: error("$url is a plugin index without a catalog block, so it can't be added as a catalog")
-        if (index.disclaimer == null) error("the catalog at $url has no disclaimer, and droidtop shows one before it lists anything")
+        if (index.disclaimer == null) error("the catalog at $url has no disclaimer, and OniiDroid shows one before it lists anything")
         if (expected != null && info.id != expected.id) {
             error("$url now serves another catalog (\"${info.id}\", not \"${expected.id}\"), so it was not read")
         }
@@ -775,14 +775,14 @@ object PluginCatalog {
             if (info.origin != null) error("the catalog names its origin \"${info.origin}\" but no master key for it")
             return Checked(index, signed = false)
         }
-        val masterSha256 = UserOriginKeys.keySha256(declared) ?: error("the catalog's master key is not a key droidtop can use")
+        val masterSha256 = UserOriginKeys.keySha256(declared) ?: error("the catalog's master key is not a key OniiDroid can use")
         info.origin?.let { own ->
             val listed = index.origins.firstOrNull { it.origin == own }
             if (listed != null && listed.keySha256?.lowercase() != masterSha256) {
                 error("the catalog lists its own origin \"$own\" under a key other than its master, so it was not read")
             }
         }
-        val master = PluginOriginKeys.anchorForKey(declared) ?: error("the catalog's master key is a droidtop root that is no longer trusted")
+        val master = PluginOriginKeys.anchorForKey(declared) ?: error("the catalog's master key is an OniiDroid root that is no longer trusted")
         val signature = sibling(PluginCatalogSources.INDEX_SIGNATURE_FILE)
         if (signature == null) {
             if (expected?.indexSigned == true) error("the catalog's index was signed before and this copy is not, so it was not read")
@@ -822,7 +822,7 @@ object PluginCatalog {
                 "That isn't a catalog address. Use the catalog's GitHub repository (https://github.com/<owner>/<repo>) " +
                     "or the https address of its index.json; plain http is refused",
             )
-        if (url == indexUrl(context)) return@withContext ProposeResult.Failed("That's droidtop's own catalog")
+        if (url == indexUrl(context)) return@withContext ProposeResult.Failed("That's OniiDroid's own catalog")
         val text = try {
             PlatformDatabaseTransport.getOrNull(url, token(context))
         } catch (failure: Exception) {

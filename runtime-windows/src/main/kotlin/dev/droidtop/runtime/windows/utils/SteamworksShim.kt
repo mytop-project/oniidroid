@@ -66,7 +66,7 @@ object SteamworksShim {
      * `steamapps` and one small file; never on the main thread.
      */
     fun detect(entryId: String?, gameRoot: File?): Need? {
-        entryId?.takeIf { it.startsWith("steam:") }?.substringAfter(':')?.toIntOrNull()?.let { return Need(it, "droidtop's Steam") }
+        entryId?.takeIf { it.startsWith("steam:") }?.substringAfter(':')?.toIntOrNull()?.let { return Need(it, "OniiDroid's Steam") }
         if (gameRoot == null) return null
         appIdFromManifest(gameRoot)?.let { return Need(it, "its Steam library's app manifest") }
         // A game that ships its own id beside its program: the id of the game,

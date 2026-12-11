@@ -109,7 +109,7 @@ internal class AndroidClipboard(private val context: Context) : ConsoleClipboard
     override fun write(text: String): Boolean = RemoteTyping.MainThread.call {
         val clipboard = manager ?: return@call false
         try {
-            clipboard.setPrimaryClip(ClipData.newPlainText("droidtop shared clipboard", text))
+            clipboard.setPrimaryClip(ClipData.newPlainText("OniiDroid shared clipboard", text))
         } catch (e: SecurityException) {
             return@call false
         }

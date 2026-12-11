@@ -257,10 +257,10 @@ class ScreenRoleActivity : ComponentActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         private fun whatItDoes(role: ScreenRole): String = when (role) {
-            ScreenRole.MAIN -> "droidtop's menus move there; this screen gets the companion"
+            ScreenRole.MAIN -> "OniiDroid's menus move there; this screen gets the companion"
             ScreenRole.COMPANION -> "The companion shows there; the menus stay here"
-            ScreenRole.MIRROR -> "droidtop leaves it to Android, which shows the same picture"
-            ScreenRole.NOTHING -> "droidtop keeps it dark"
+            ScreenRole.MIRROR -> "OniiDroid leaves it to Android, which shows the same picture"
+            ScreenRole.NOTHING -> "OniiDroid keeps it dark"
         }
     }
 }

@@ -25,7 +25,7 @@ object RiskyActionsCatalog {
     fun screen() = CatalogScreen(
         id = SCREEN_ID,
         title = "Risky actions",
-        subtitle = "What droidtop may change in other apps for you. All of it is off until you turn it on",
+        subtitle = "What OniiDroid may change in other apps for you. All of it is off until you turn it on",
         groups = { context -> groups(context) },
     )
 
@@ -33,7 +33,7 @@ object RiskyActionsCatalog {
     fun linkRow(id: String) = NestedScreenItem(
         id = id,
         title = "Risky actions",
-        subtitle = "Let droidtop give emulators access or write their files, instead of you doing it by hand",
+        subtitle = "Let OniiDroid give emulators access or write their files, instead of you doing it by hand",
         registryId = SCREEN_ID,
         valueLabel = { if (RiskyActions.masterOn()) "On" else "Off" },
         icon = CatalogIcon.ANDROID_SETTINGS,

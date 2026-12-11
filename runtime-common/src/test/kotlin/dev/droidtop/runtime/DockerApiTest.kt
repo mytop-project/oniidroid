@@ -75,7 +75,7 @@ class DockerApiTest {
         assertEquals(DockerApi.Call.NotBuilt("POST /containers/web/pause"), DockerApi.route("POST", "/v1.43/containers/web/pause", emptyMap()))
         assertEquals(DockerApi.Call.NotBuilt("POST /exec/abc/resize"), DockerApi.route("POST", "/exec/abc/resize", emptyMap()))
         assertEquals(DockerApi.Call.NotFound, DockerApi.route("GET", "/nonsense", emptyMap()))
-        assertTrue(String(DockerApi.notBuilt("POST /containers/create").body).contains("not built in droidtop's engine yet"))
+        assertTrue(String(DockerApi.notBuilt("POST /containers/create").body).contains("not built in OniiDroid's engine yet"))
         assertEquals(501, DockerApi.notBuilt("x").status)
     }
 

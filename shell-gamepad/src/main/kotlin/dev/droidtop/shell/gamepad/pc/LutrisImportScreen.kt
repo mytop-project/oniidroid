@@ -166,7 +166,7 @@ internal fun LutrisImportScreen(
         is ImportStage.PickInstaller -> installers.map { installer ->
             ImportRow(
                 installer.version.ifBlank { installer.slug },
-                if (installer.importable) "Wine script" else "For Lutris's ${installer.runner} runner; droidtop imports Wine scripts only",
+                if (installer.importable) "Wine script" else "For Lutris's ${installer.runner} runner; OniiDroid imports Wine scripts only",
                 enabled = installer.importable,
             ) { openInstaller(current.game, installer) }
         }
@@ -249,7 +249,7 @@ private fun PreviewBody(preview: ImportStage.Preview) {
     MenuSectionLabel("For this game")
     val game = preview.game
     if (game == null) {
-        NoticeCard(Notice(NoticeTone.Info, "Nothing changes for this game", body = "droidtop keeps choosing its program itself."), NoticePlacement.Group)
+        NoticeCard(Notice(NoticeTone.Info, "Nothing changes for this game", body = "OniiDroid keeps choosing its program itself."), NoticePlacement.Group)
     } else {
         Lines(
             listOfNotNull(

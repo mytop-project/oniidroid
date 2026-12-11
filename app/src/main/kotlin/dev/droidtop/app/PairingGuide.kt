@@ -111,7 +111,7 @@ object PairingGuide {
                 cornerRadius = dp(12).toFloat()
             }
             addView(TextView(themed).apply {
-                text = "Pair droidtop with wireless debugging"
+                text = "Pair OniiDroid with wireless debugging"
                 setTextColor(ink)
                 textSize = 16f
             })
@@ -186,7 +186,7 @@ object PairingGuide {
                     pairing = false
                     if (outcome.isSuccess) {
                         paired = true
-                        status.text = "Paired. droidtop can use it while Wireless debugging is on"
+                        status.text = "Paired. OniiDroid can use it while Wireless debugging is on"
                         main.postDelayed({ if (root === panel) hide() }, DONE_SHOWN_MS)
                     } else {
                         status.text = outcome.exceptionOrNull()?.message ?: "That code didn't pair. Check it and try again"

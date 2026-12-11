@@ -120,7 +120,7 @@ class StorageSharesTest {
 
     @Test
     fun aServerKeyNotYetAcceptedIsOfferedForThePersonToCheck() {
-        val unknown = JSONObject().put("error", "droidtop doesn't know this server's key yet").put("code", "host_key_unknown")
+        val unknown = JSONObject().put("error", "OniiDroid doesn't know this server's key yet").put("code", "host_key_unknown")
             .put("fingerprint", "SHA256:UN92sNP/UxDHd7Vh05wpQGj7SjlCmZequqTapOwsr8A")
         assertEquals(StorageShares.HOST_KEY_UNKNOWN, StorageShares.outcome(unknown).first)
         assertEquals("SHA256:UN92sNP/UxDHd7Vh05wpQGj7SjlCmZequqTapOwsr8A", StorageShares.offeredKey(unknown))

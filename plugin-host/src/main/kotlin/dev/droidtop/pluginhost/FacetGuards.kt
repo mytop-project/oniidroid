@@ -90,7 +90,7 @@ object FacetGuards {
         val slot = ':' in target
         val spec = TARGETS[target]
         if (spec == null && !slot) {
-            messages += "target \"$target\" is not one droidtop draws"
+            messages += "target \"$target\" is not one OniiDroid draws"
             return emptyList()
         }
         if (target !in plugin.declaredTargets) {
@@ -109,7 +109,7 @@ object FacetGuards {
                 spec != null && facet.kind !in spec.kinds -> drop(messages, facet, "$target does not take ${facet.kind}")
                 spec != null && facet.subject.type !in spec.subjects -> drop(messages, facet, "$target is not about a ${facet.subject.type}")
                 namedByDroidtop(facet.subject) && facet.subject != asked ->
-                    drop(messages, facet, "it is about a ${facet.subject.type} droidtop did not ask about")
+                    drop(messages, facet, "it is about a ${facet.subject.type} OniiDroid did not ask about")
                 else -> guarded(facet, plugin, messages)
             }
         }.mapNotNull { facet -> shown(facet, spec, plugin, messages, target, asked) }.sortedBy { -it.priority.ordinal }
@@ -154,7 +154,7 @@ object FacetGuards {
                         spec != null && child.kind !in spec.kinds -> drop(messages, child, "${spec.name} does not take ${child.kind}")
                         spec != null && child.subject.type !in spec.subjects -> drop(messages, child, "$target is not about a ${child.subject.type}")
                         namedByDroidtop(child.subject) && child.subject != asked ->
-                            drop(messages, child, "it is about a ${child.subject.type} droidtop did not ask about")
+                            drop(messages, child, "it is about a ${child.subject.type} OniiDroid did not ask about")
                         else -> guarded(child, plugin, messages)
                     }
                 }.map { child -> (child.body as? FacetBody.Store)?.let { child.copy(body = cleanStore(it, plugin)) } ?: child }

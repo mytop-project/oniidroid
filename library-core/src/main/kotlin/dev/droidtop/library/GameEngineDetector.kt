@@ -1733,8 +1733,8 @@ class EngineGameProvider(
     private suspend fun launchOnPcRuntime(entryId: String, gameRoot: File, windows: Boolean) {
         val runtime = PcGameRuntimeRegistry.runtime
             ?: throw LaunchRefused(
-                "droidtop's PC runtime isn't registered in this process. Launch from the main " +
-                    "droidtop app rather than a standalone surface.",
+                "OniiDroid's PC runtime isn't registered in this process. Launch from the main " +
+                    "OniiDroid app rather than a standalone surface.",
             )
         // A Linux build has its own container and says by itself what is missing ("set up Linux games first").
         if (windows && !runtime.isAvailable) throw LaunchRefused("The Windows environment isn't set up yet — run \"Set up Windows games\" in Settings.")

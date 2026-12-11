@@ -123,7 +123,7 @@ internal object HostMediaApis {
     private fun invalid(message: String): Nothing = throw BrokerException(PluginErrorCode.INVALID_ARGS, message)
 
     private fun library(env: BrokerEnvironment): MediaLibrary =
-        env.media() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop has no media library to offer")
+        env.media() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid has no media library to offer")
 
     /** The kind asked for, or a refusal naming the kinds. Pure. */
     fun kind(args: JSONObject): MediaKind =

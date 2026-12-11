@@ -56,9 +56,9 @@ object Capture {
     /** What a person reads when no route can take it. Pure. */
     fun noRouteMessage(displayId: Int, providerShell: Boolean): String =
         if (providerShell && displayId != android.view.Display.DEFAULT_DISPLAY) {
-            "Turn on droidtop's accessibility service to take screenshots of this screen"
+            "Turn on OniiDroid's accessibility service to take screenshots of this screen"
         } else {
-            "Needs More controls or droidtop's accessibility service"
+            "Needs More controls or OniiDroid's accessibility service"
         }
 
     /** A saved screenshot: where it is, for Share, and the line to show. */

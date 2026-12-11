@@ -92,7 +92,7 @@ object ContainerLauncher {
         appendLine("Type=Application")
         appendLine("Version=1.5")
         appendLine("Name=${escapeValue(title)}")
-        appendLine("Comment=From the droidtop library")
+        appendLine("Comment=From the OniiDroid library")
         appendLine("Exec=sh $HELPER $token")
         iconPath?.let { appendLine("Icon=${escapeValue(it)}") }
         appendLine("Categories=Game;")
@@ -116,7 +116,7 @@ object ContainerLauncher {
      */
     fun helperScript(): String = buildString {
         appendLine("#!/bin/sh")
-        appendLine("# Asks droidtop to launch one library game (docs/SPEC.md 2a). Installed by droidtop.")
+        appendLine("# Asks OniiDroid to launch one library game (docs/SPEC.md 2a). Installed by droidtop.")
         appendLine("set -eu")
         appendLine("case \"${'$'}{1:-}\" in")
         appendLine("  $START) ;;")
@@ -156,7 +156,7 @@ object ContainerLauncher {
         appendLine("Type=Application")
         appendLine("Version=1.5")
         appendLine("Name=Open on Android")
-        appendLine("Comment=Opens it in an Android app, through droidtop")
+        appendLine("Comment=Opens it in an Android app, through OniiDroid")
         appendLine("Exec=sh $VIEW_HELPER %u")
         appendLine("NoDisplay=true")
         appendLine("Terminal=false")
@@ -180,7 +180,7 @@ object ContainerLauncher {
     /** The view helper: one argument, an http(s) URL, a file:// URI or an absolute path; written whole, then renamed in. */
     fun viewHelperScript(): String = buildString {
         appendLine("#!/bin/sh")
-        appendLine("# Asks droidtop to open one link or shared-storage file in an Android app (docs/SPEC.md 2a). Installed by droidtop.")
+        appendLine("# Asks OniiDroid to open one link or shared-storage file in an Android app (docs/SPEC.md 2a). Installed by droidtop.")
         appendLine("set -eu")
         appendLine("t=\"${'$'}{1:-}\"")
         appendLine("case \"${'$'}t\" in")
@@ -208,7 +208,7 @@ object ContainerLauncher {
 
     private fun commandScript(name: String, helper: String): String = buildString {
         appendLine("#!/bin/sh")
-        appendLine("# $name, installed by droidtop (docs/SPEC.md 2a).")
+        appendLine("# $name, installed by OniiDroid (docs/SPEC.md 2a).")
         appendLine("exec sh $helper \"\$@\"")
     }
 

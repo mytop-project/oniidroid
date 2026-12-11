@@ -677,7 +677,7 @@ private fun CompanionButtonBar(bar: dev.droidtop.library.settings.ButtonBarItem,
 }
 
 /** A folder or document row on a companion that cannot open the system's picker (a Presentation on the second screen). */
-private const val PICK_ON_MAIN_SCREEN = "Choose it from droidtop's Settings on the main screen"
+private const val PICK_ON_MAIN_SCREEN = "Choose it from OniiDroid's Settings on the main screen"
 
 /**
  * The headings of a screen's groups, by the id of each group's first row: a group with a title and rows, except a

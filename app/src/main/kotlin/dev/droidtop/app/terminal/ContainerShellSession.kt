@@ -180,7 +180,7 @@ internal class ContainerShellSession private constructor(
         companion object {
             private const val BUFFER = 4096
             private const val JOIN_MS = 1_000L
-            private const val NO_HELPER = "\r\nThe shell couldn't start: droidtop has no root access right now.\r\n"
+            private const val NO_HELPER = "\r\nThe shell couldn't start: OniiDroid has no root access right now.\r\n"
 
             /** A fresh folder in the cache with the two FIFOs. Disk work: never on the main thread. */
             fun makeFifos(context: Context): File {

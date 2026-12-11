@@ -490,7 +490,7 @@ class StandardTaskbar(private val service: AccessibilityService) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.START
-            title = "droidtop taskbar"
+            title = "OniiDroid taskbar"
         }
         private var added = false
         private var drawn: List<Any>? = null

@@ -546,7 +546,7 @@ internal object EngineApiServer {
     ): EngineHttp.Response = when (val removal = EngineActions.remove(app, runtime, info, force)) {
         EngineActions.Removal.Removed ->
             if (libpod != null) EngineHttp.Response.json(200, LibpodApi.removed(listOf(EngineIds.of(info.container.id)))) else EngineHttp.Response(204, "text/plain", ByteArray(0))
-        EngineActions.Removal.Primary -> DockerApi.error(409, "${info.displayName} is the desktop's own container; droidtop does not remove it")
+        EngineActions.Removal.Primary -> DockerApi.error(409, "${info.displayName} is the desktop's own container; OniiDroid does not remove it")
         EngineActions.Removal.Running -> DockerApi.error(
             409,
             "You cannot remove a running container ${info.displayName}. Stop the container before attempting removal or force remove",

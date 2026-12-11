@@ -99,7 +99,7 @@ class PluginViewNoticeTest {
         val messages = mutableListOf<String>()
         val node = PluginView.parse(view(section("s", notice("n", "caution", "has FULL access"))), messages)!!.sections.single().nodes.single()
         assertTrue(node is ViewNode.Info)
-        assertTrue(messages.single().contains("droidtop's own title"))
+        assertTrue(messages.single().contains("OniiDroid's own title"))
     }
 
     @Test

@@ -220,7 +220,7 @@ object KdeConnect {
     suspend fun unpair(id: String): String? = op("unpair", id)
 
     suspend fun ping(id: String): String? = withContext(Dispatchers.IO) {
-        AgentNative.failure(call("ping", JSONObject().put("id", id).put("message", "Ping from droidtop")))
+        AgentNative.failure(call("ping", JSONObject().put("id", id).put("message", "Ping from OniiDroid")))
     }
 
     /** This device's battery, for paired devices: [charge] 0..100, or null with no battery. */

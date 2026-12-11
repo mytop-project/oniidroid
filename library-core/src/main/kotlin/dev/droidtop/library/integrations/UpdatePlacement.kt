@@ -54,7 +54,7 @@ object UpdatePlacement {
         val beside = args[ARG_SAVES_BESIDE]?.let { text ->
             runCatching { JSONArray(text).let { array -> (0 until array.length()).map { array.getString(it) } } }.getOrNull()
         }.orEmpty()
-        if (from == null || beside.isEmpty()) return "No saves were copied: droidtop knows of none kept in this game's folder"
+        if (from == null || beside.isEmpty()) return "No saves were copied: OniiDroid knows of none kept in this game's folder"
         val copied = copyBeside(from, placed, beside)
         return when (copied) {
             0 -> "No saves were found in ${from.name} to copy"

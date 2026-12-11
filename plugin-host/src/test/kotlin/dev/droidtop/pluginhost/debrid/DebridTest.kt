@@ -53,7 +53,7 @@ class DebridTest {
         )
         val sent = mutableListOf<Map<String, String>>()
         val state = TorBox({ method, url, headers, form -> form?.let { sent += it }; http.call(method, url, headers, form) }).request("key", ref) as DebridState.Ready
-        assertEquals("a torrent droidtop adds is never seeded", "3", sent.first()["seed"])
+        assertEquals("a torrent OniiDroid adds is never seeded", "3", sent.first()["seed"])
         assertEquals(listOf("Game/a.bin", "Game/b.bin"), state.files.map { it.path })
         assertEquals(2, http.calls.count { it.contains("requestdl") })
     }

@@ -129,7 +129,7 @@ class GoFile(
                 is JSONObject -> children.keys().asSequence().mapNotNull { children.optJSONObject(it) }.toList().forEach(::add)
                 is JSONArray -> children.objects().forEach(::add)
                 else -> if (node.optInt("childrenCount") > 0) {
-                    if (++asked > MAX_FOLDER_CALLS) throw Declined("The GoFile folder nests deeper than droidtop follows")
+                    if (++asked > MAX_FOLDER_CALLS) throw Declined("The GoFile folder nests deeper than OniiDroid follows")
                     add(fetch(node.optString("id"), token, headers))
                 }
             }

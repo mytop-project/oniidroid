@@ -221,7 +221,7 @@ object LinuxGames {
         tarball=/tmp/fex-${'$'}${'$'}.tar.xz
         trap 'rm -f "${'$'}tarball"' EXIT
         curl -fsSL -o "${'$'}tarball" "$FEX_RELEASE/fex-${FEX_BUILD.removePrefix("droidtop-")}-${'$'}level.tar.xz"
-        echo "${'$'}want  ${'$'}tarball" | sha256sum -c --quiet - || { echo "droidtop's FEX build does not match its checksum" >&2; exit 1; }
+        echo "${'$'}want  ${'$'}tarball" | sha256sum -c --quiet - || { echo "OniiDroid's FEX build does not match its checksum" >&2; exit 1; }
         tar -C / --no-same-owner --keep-directory-symlink -xJf "${'$'}tarball"
     """.trimIndent()
 
