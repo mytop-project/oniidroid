@@ -199,11 +199,19 @@ object SourceScreens {
     fun noDestination(result: AcquireContentResult, systemName: String? = null) = CatalogScreen(
         "source_no_destination_${result.id}", result.title,
         groups = {
-            listOf(CatalogGroup("info", null, listOf(ActionItem(
-                "destination_missing",
-                if (systemName.isNullOrBlank()) "No games folder to download into yet" else "No games folder for $systemName yet",
-                subtitle = "Add one under Settings, Game folders, then open this result again.",
-            ))))
+            listOf(CatalogGroup("info", null, listOf(
+                ActionItem(
+                    "destination_missing",
+                    if (systemName.isNullOrBlank()) "No games folder to download into yet" else "No games folder for $systemName yet",
+                    subtitle = "Choose one, then open this result again.",
+                ),
+                // The one Game folders screen, as the empty libraries' Add a folder opens (the UI review, 2026-12-11).
+                NestedScreenItem(
+                    "destination_choose_folder",
+                    "Choose a games folder",
+                    registryId = dev.droidtop.library.settings.GamingSettingsCatalog.GAME_FOLDERS_SCREEN,
+                ),
+            )))
         },
     )
 }

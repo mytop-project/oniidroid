@@ -30071,9 +30071,17 @@ match" for games Gaming listed (console, 2026-10-17).
   under Nintendo DS by its own file name, in a folder that resolved as another
   system, left DS without a folder and Get games said "No games folder for
   Nintendo DS yet"). When no games folder exists at all the result
-  still opens, on a page that says which games folder is missing and where to
-  add it, so a row is never a dead end and nothing is sent to `startJob`
-  with an invented path.
+  still opens, on a page that says which games folder is missing and offers
+  Choose a games folder (the one Game folders screen the empty libraries' Add a
+  folder opens), so a row is never a dead end and nothing is sent to `startJob`
+  with an invented path. A download that reaches the queue with no games
+  folder named at all fails as "There is no games folder yet"
+  (`AcquireDownload.NO_GAMES_FOLDER`), and the page that started it shows "No
+  games folder yet" with Choose a games folder (`PluginViews.noGamesFolderNotice`),
+  not "OniiDroid doesn't know the system X" or "the game folder is not
+  available" with nothing to press (UI review, owner, 2026-12-11: "I want us to
+  clean up the WHOLE UI. We mostly want a UX review. The main problem is things
+  not working.", then "Yes to 1, 2 and 3" to fixing every item; item 10).
 - **Paging.** The one search shows ten rows per source, so it asks for ten:
   `library.sources` `search` args carry `limit` (docs/plugin-api.md 1.8), and
   the host cuts a longer answer to it. A source that honours `limit` sends a
