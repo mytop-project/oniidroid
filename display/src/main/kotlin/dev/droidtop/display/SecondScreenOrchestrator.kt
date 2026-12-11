@@ -205,7 +205,7 @@ class SecondScreenOrchestrator(
      * does not reproduce it.
      *
      * @param modeDeparted whether the host Activity itself is leaving the
-     * mode it was showing (Home to Standard/Alternative, a mode switch)
+     * mode it was showing (Home to Mobile, a mode switch)
      * rather than merely losing foreground to a launched game.
      */
     fun onActivityStop(modeDeparted: Boolean) {

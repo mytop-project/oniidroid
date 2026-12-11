@@ -8,7 +8,7 @@ import android.view.Display
 
 /**
  * Places droidtop's own SECONDARY_HOME surface (`dev.droidtop.display.SecondaryDisplayActivity`) on every attached
- * presentation display that does not already show it, from the Home path into Standard or an Alternative launcher.
+ * presentation display that does not already show it, from the Home path into Mobile.
  * Android's own SECONDARY_HOME placement does not re-evaluate a display already mirroring the default one, and on
  * this path no droidtop activity runs the periodic self-heal that would (docs/SPEC.md 4c, "The Alternative forwarder
  * keeps the second screen", which has the rig evidence). A start that fails is logged.

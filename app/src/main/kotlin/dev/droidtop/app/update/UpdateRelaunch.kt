@@ -12,8 +12,7 @@ import android.util.Log
  * Installing the new APK kills the running process and removes its tasks, so on the console (2026-10-14, build
  * 1773 to 1790) neither screen showed droidtop afterwards until Home was pressed. Home is exactly what is
  * replayed here: the same ACTION_MAIN + CATEGORY_HOME intent, addressed to droidtop's own package, which resolves
- * to the enabled home implementation ([dev.droidtop.shell.standard.HomeTrampolineActivity] or the Alternative
- * forwarder). It decides the person's mode and, as on a real Home press, puts droidtop on the second screen too.
+ * to droidtop's enabled home activity, [dev.droidtop.shell.standard.HomeTrampolineActivity]. It decides the person's mode and, as on a real Home press, puts droidtop on the second screen too.
  *
  * Only an update the person (or the UPDATE_NOW trigger) asked for relaunches: the pass [arm]s a short-lived
  * record before it installs, and the new process's MY_PACKAGE_REPLACED receiver consumes it. An update that

@@ -2,7 +2,6 @@ package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.shell.gamepad.groundBackground
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -128,7 +127,6 @@ internal fun DoneStep(
     defaultMode: Mode,
     homeChoice: HomeImplementation,
     homeHeld: Boolean,
-    homeAlternativeLabel: String?,
     gamingConfigured: Boolean,
     desktopConfigured: Boolean,
     desktopOffered: Boolean,
@@ -148,7 +146,6 @@ internal fun DoneStep(
         if (homeChoice != HomeImplementation.NONE && homeHeld) {
             add(
                 when {
-                    homeChoice == HomeImplementation.ALTERNATIVE -> "Home button: opens ${homeAlternativeLabel ?: "the launcher you picked"}."
                     defaultMode == Mode.LAUNCHER -> "Home button: opens OniiDroid's home screen."
                     else -> "Home button: opens ${opensInto.label}."
                 },

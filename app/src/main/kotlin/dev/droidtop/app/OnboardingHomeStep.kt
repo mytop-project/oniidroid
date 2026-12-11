@@ -2,7 +2,6 @@ package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.shell.gamepad.groundBackground
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -116,10 +115,12 @@ import java.io.File
 /**
  * HOME. One list for everything the Home button can do (docs/SPEC.md 7b,
  * "The Home button"): leave it alone, make droidtop the Home app and go
- * straight to the chosen mode, make droidtop's own home screen the Home
- * screen, or keep an installed launcher with droidtop underneath it. It
- * replaced three pages: the behaviour question, a page about droidtop's
- * launcher with nothing to decide, and the launcher list.
+ * straight to the chosen mode, or make droidtop's own home screen the Home
+ * screen. It replaced three pages: the behaviour question, a page about
+ * droidtop's launcher with nothing to decide, and the launcher list. The
+ * rows for keeping another launcher with droidtop underneath it went with
+ * the Alternative forwarder (owner, 2026-12-11, tracker#826 item 3): a
+ * person who wants another launcher keeps it, with the first row.
  *
  * Making droidtop the Home app is Android's to confirm (SPEC 2c, "Holding
  * the role"): Next asks Android, whose own screen appears over the next
@@ -133,15 +134,9 @@ internal fun HomeStep(
     opensInto: Mode,
     choice: HomeImplementation,
     showsHomeScreen: Boolean,
-    alternative: ComponentName?,
-    onSelect: (HomeImplementation, showsHomeScreen: Boolean, alternative: ComponentName?) -> Unit,
+    onSelect: (HomeImplementation, showsHomeScreen: Boolean) -> Unit,
     onContinue: () -> Unit,
 ) {
-    val context = LocalContext.current
-    // The installed launchers, read off the main thread once per visit.
-    val launchers by produceState<List<InstalledLauncher>?>(initialValue = null) {
-        value = withContext(Dispatchers.IO) { installedLaunchers(context) }
-    }
     val mode = opensInto.label
     OnboardingScaffold(
         title = "The Home button",
@@ -159,56 +154,19 @@ internal fun HomeStep(
             title = "Keep my home screen as it is",
             supporting = null,
             selected = choice == HomeImplementation.NONE,
-            onClick = { onSelect(HomeImplementation.NONE, false, null) },
+            onClick = { onSelect(HomeImplementation.NONE, false) },
         )
         SelectableRow(
             title = "OniiDroid",
             supporting = "Home opens $mode. Android asks you to confirm.",
             selected = choice == HomeImplementation.DROIDTOP && !showsHomeScreen,
-            onClick = { onSelect(HomeImplementation.DROIDTOP, false, null) },
+            onClick = { onSelect(HomeImplementation.DROIDTOP, false) },
         )
         SelectableRow(
             title = "OniiDroid's home screen",
             supporting = "Its own app drawer and widgets",
             selected = choice == HomeImplementation.DROIDTOP && showsHomeScreen,
-            onClick = { onSelect(HomeImplementation.DROIDTOP, true, null) },
+            onClick = { onSelect(HomeImplementation.DROIDTOP, true) },
         )
-        launchers?.forEach { launcher ->
-            SelectableRow(
-                title = launcher.label,
-                supporting = null,
-                selected = choice == HomeImplementation.ALTERNATIVE && alternative == launcher.component,
-                icon = launcher.icon,
-                onClick = { onSelect(HomeImplementation.ALTERNATIVE, true, launcher.component) },
-            )
-        }
     }
-}
-
-internal class InstalledLauncher(val component: ComponentName, val label: String, val icon: android.graphics.drawable.Drawable?)
-
-/**
- * Every other installed home activity, with its application label (never a
- * class name, never a label that names nothing: the host launcher's
- * activity label on the rig was the single word "Home") and its icon.
- * Android's own placeholder home (Settings' FallbackHome, priority -1000)
- * answers the HOME query but is not a launcher.
- */
-internal fun installedLaunchers(context: Context): List<InstalledLauncher> {
-    val pm = context.packageManager
-    val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    return pm.queryIntentActivities(homeIntent, 0)
-        .filter { it.activityInfo.packageName != context.packageName }
-        .filter { it.priority > -1000 && !it.activityInfo.name.endsWith("FallbackHome") }
-        .map { info ->
-            InstalledLauncher(
-                ComponentName(info.activityInfo.packageName, info.activityInfo.name),
-                runCatching { pm.getApplicationLabel(info.activityInfo.applicationInfo).toString() }
-                    .getOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: info.loadLabel(pm).toString(),
-                runCatching { info.loadIcon(pm) }.getOrNull(),
-            )
-        }
-        .distinctBy { it.component }
 }

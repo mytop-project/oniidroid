@@ -110,9 +110,8 @@ enum class ModePiece(vararg owners: Mode) {
 object ModeGate {
     /**
      * Which modes are live. LAUNCHER is on exactly when droidtop's own
-     * HOME activity is the enabled one -- "Alternative" forwards to
-     * somebody else's launcher and runs none of the fork, and "neither"
-     * runs none of it either.
+     * HOME activity is enabled; with it off droidtop runs none of the
+     * fork.
      */
     fun enabledModes(
         launcherIsDroidtopHome: Boolean,
@@ -389,8 +388,7 @@ object Modes {
 
     /**
      * Where a Home press goes, as a mode id; see [ModeGate.homeTarget].
-     * Read by the HOME activities (the Launcher3 fork and the Alternative
-     * forwarder), which is why it answers in the wire id Java can compare.
+     * Read by the HOME path (the Launcher3 fork), which is why it answers in the wire id Java can compare.
      */
     @JvmStatic
     fun homeTarget(context: Context): String = ModeGate.homeTarget(
