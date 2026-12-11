@@ -14944,7 +14944,13 @@ sets, so an added mode fails until its sets are written.
   pins only), Game (Resume and Quit, both always asking) and Performance
   read-only (stats, no controls); no notifications, Now playing, recent
   apps, Social, plugin pins, long-press, Open on the companion screen or
-  provider line. The Quick Menu keeps every section Full shows. On every
+  provider line. The Quick Menu keeps every section Full shows, and its
+  Performance section keeps the overlay rows but leaves out the performance
+  mode control (`ControlRow.GAME_PERFORMANCE_MODE`, the one rule for that
+  control on the companion's Game tab and in the Quick Menu; the same in
+  Guest). Source: the owner, 2026-12-11, "Yes to 1, 2 and 3" to the
+  declutter pick "Kid, Kiosk and Guest: hide Performance mode in the Quick
+  Menu, keep the overlay". On every
   surface the items that control the restriction itself are hidden: the
   companion's own preferences (the Companion catalog group), Kid's volume
   cap, the passkey and the UI mode choice. The way out (Leave Kid, Leave
