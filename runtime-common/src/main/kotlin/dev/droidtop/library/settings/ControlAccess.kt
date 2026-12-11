@@ -43,8 +43,8 @@ enum class ControlRow {
     // Game
     GAME_RESUME, GAME_QUIT, GAME_RESTART, GAME_KILL, GAME_EMULATOR, GAME_OVERLAY, GAME_PERFORMANCE_MODE,
     GAME_PLUGIN_ROWS, GAME_SCREENSHOT,
-    // Performance
-    STATS, PERFORMANCE_CONTROLS, LOGS,
+    // Performance: the companion's tab draws figures only, in every mode; the developer Logs card is the one row it gates.
+    LOGS,
     // Home: today's and this week's play against the play-time limits (Kid and Full)
     PLAY_TIME,
 }
@@ -53,8 +53,6 @@ enum class ControlRow {
 data class ControlRules(
     val companionPanels: Set<ControlPanel>,
     val quickMenuPanels: Set<ControlPanel>,
-    /** Panels shown but not changeable: their controls draw as values only. */
-    val readOnlyPanels: Set<ControlPanel>,
     val rows: Set<ControlRow>,
     /** Catalog ids a person may pin on Home; null allows every pinnable item. */
     val pinIds: Set<String>?,
@@ -98,7 +96,6 @@ object ControlAccess {
             ControlPanel.DEVICE, ControlPanel.DROIDTOP,
         ),
         quickMenuPanels = ControlPanel.entries.toSet() - COMPANION_ONLY,
-        readOnlyPanels = emptySet(),
         rows = ControlRow.entries.toSet(),
         pinIds = null,
         settings = true,
@@ -112,7 +109,8 @@ object ControlAccess {
 
     /**
      * Kiosk and Kid: a handheld handed to somebody else. The companion keeps Home (volume and
-     * brightness only), Game (Resume and Quit, both asking) and Performance as figures only. The Quick
+     * brightness only), Game (Resume and Quit, both asking) and Performance, which is figures only in every mode
+ * (the companion's Performance tab has no controls) and here also loses the developer Logs card. The Quick
      * Menu keeps its sections as before, but Profile, which is the owner's. The items that control the restriction itself (the Companion
      * group, the volume cap, the passkey, the UI mode) are hidden on every surface, so the person it
      * restricts cannot undo it from inside.
@@ -120,8 +118,7 @@ object ControlAccess {
     private val RESTRICTED = ControlRules(
         companionPanels = setOf(ControlPanel.HOME, ControlPanel.GAME, ControlPanel.PERFORMANCE),
         quickMenuPanels = ControlPanel.entries.toSet() - COMPANION_ONLY - ControlPanel.PROFILE,
-        readOnlyPanels = setOf(ControlPanel.PERFORMANCE),
-        rows = setOf(ControlRow.PINS, ControlRow.GAME_RESUME, ControlRow.GAME_QUIT, ControlRow.STATS),
+        rows = setOf(ControlRow.PINS, ControlRow.GAME_RESUME, ControlRow.GAME_QUIT),
         pinIds = setOf(GamingSettingsCatalog.ID_SYSTEM_VOLUME, GamingSettingsCatalog.ID_SYSTEM_BRIGHTNESS),
         settings = false,
         kidGamesOnly = false,
@@ -164,8 +161,6 @@ object ControlAccess {
         ControlSurface.COMPANION -> rules(mode).companionPanels
         ControlSurface.QUICK_MENU -> rules(mode).quickMenuPanels
     }
-
-    fun readOnly(mode: UiMode, panel: ControlPanel): Boolean = panel in rules(mode).readOnlyPanels
 
     fun shows(mode: UiMode, row: ControlRow): Boolean = row in rules(mode).rows
 

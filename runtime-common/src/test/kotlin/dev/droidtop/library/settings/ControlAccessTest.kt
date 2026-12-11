@@ -9,7 +9,7 @@ import org.junit.Test
 class ControlAccessTest {
 
     private val restrictedCompanion = setOf(ControlPanel.HOME, ControlPanel.GAME, ControlPanel.PERFORMANCE)
-    private val restrictedRows = setOf(ControlRow.PINS, ControlRow.GAME_RESUME, ControlRow.GAME_QUIT, ControlRow.STATS)
+    private val restrictedRows = setOf(ControlRow.PINS, ControlRow.GAME_RESUME, ControlRow.GAME_QUIT)
 
     /**
      * Every mode's sets, written out. A mode added to [UiMode] is missing here and fails this test until its
@@ -50,12 +50,12 @@ class ControlAccessTest {
     }
 
     @Test
-    fun `Kid and Kiosk show Performance read-only, Full does not`() {
-        assertTrue(ControlAccess.readOnly(UiMode.KID, ControlPanel.PERFORMANCE))
-        assertTrue(ControlAccess.readOnly(UiMode.KIOSK, ControlPanel.PERFORMANCE))
-        assertFalse(ControlAccess.readOnly(UiMode.FULL, ControlPanel.PERFORMANCE))
-        assertFalse(ControlAccess.shows(UiMode.KID, ControlRow.PERFORMANCE_CONTROLS))
-        assertTrue(ControlAccess.shows(UiMode.KID, ControlRow.STATS))
+    fun `Kid and Kiosk keep Performance's figures and lose its Logs card, Full keeps both`() {
+        for (mode in listOf(UiMode.KID, UiMode.KIOSK, UiMode.GUEST)) {
+            assertTrue(ControlPanel.PERFORMANCE in ControlAccess.panels(mode, ControlSurface.COMPANION))
+            assertFalse(ControlAccess.shows(mode, ControlRow.LOGS))
+        }
+        assertTrue(ControlAccess.shows(UiMode.FULL, ControlRow.LOGS))
     }
 
     @Test
