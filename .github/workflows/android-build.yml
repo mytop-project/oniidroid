@@ -10,6 +10,14 @@ on:
   push:
     branches: [unstable, testing, stable]
   workflow_dispatch:
+    inputs:
+      legacy_identity:
+        # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code under the old app ID
+        # dev.droidtop.app and the label Droidtop, so it installs over an existing Droidtop and carries the migration
+        # provider OniiDroid imports from. Uploaded as droidtop-bridge-apk and never published by this workflow.
+        description: Build the last Droidtop update under the old app ID
+        type: boolean
+        default: false
 
 # Read-only by default. Only the publish job, which runs no build code, gets
 # a token that can write releases: Gradle, its plugins and the vendor-deps
@@ -105,6 +113,7 @@ jobs:
 
       - name: Build release and debug APKs
         env:
+          DROIDTOP_LEGACY_IDENTITY: ${{ inputs.legacy_identity && '1' || '' }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
@@ -159,7 +168,7 @@ jobs:
         # APK: docs/SPEC.md 10b); the channel publishes them.
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: droidtop-apk
+          name: ${{ inputs.legacy_identity && 'droidtop-bridge-apk' || 'droidtop-apk' }}
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/debug/app-debug.apk
@@ -271,7 +280,7 @@ jobs:
     # Unstable keeps versioned history, while Testing and Stable keep their updater tags.
     needs: [build, checks]
     if: >-
-      ${{ !cancelled() && needs.build.result == 'success' &&
+      ${{ !cancelled() && needs.build.result == 'success' && !inputs.legacy_identity &&
           (github.ref == 'refs/heads/unstable' ||
            (needs.checks.result == 'success' &&
             (github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'))) }}

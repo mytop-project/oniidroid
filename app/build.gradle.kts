@@ -27,6 +27,10 @@ android {
     // fall back to "0" since there's no meaningful revision counter
     // outside CI.
     val versionRevision = System.getenv("VERSION_REVISION") ?: "0"
+    // The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code built under the old app ID and
+    // label, so it installs over the Droidtop already on a device and carries the migration provider OniiDroid imports
+    // from. Set DROIDTOP_LEGACY_IDENTITY=1 (android-build.yml's "Old app ID" input); every other build is OniiDroid.
+    val legacyIdentity = System.getenv("DROIDTOP_LEGACY_IDENTITY") == "1"
 
     androidResources {
         // Must match shell-gamepad's own override (see that module's
@@ -47,7 +51,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.oniimediaworks.oniidroid"
+        applicationId = if (legacyIdentity) "dev.droidtop.app" else "com.oniimediaworks.oniidroid"
+        resValue("string", "droidtop_app_name", if (legacyIdentity) "Droidtop" else "OniiDroid")
         minSdk = 26
         targetSdk = 34
         // The commit's revision number (VERSION_REVISION): a plain monotonic integer,
@@ -162,7 +167,12 @@ android {
 
     buildFeatures {
         compose = true
+        // droidtop_app_name comes from defaultConfig, so the last Droidtop build can carry its own label.
+        resValues = true
     }
+
+    // The app-shortcut file names its app ID, so each identity has its own copy (legacyIdentity above).
+    sourceSets["main"].res.srcDir(if (legacyIdentity) "src/main/res-identity/droidtop" else "src/main/res-identity/oniidroid")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -6,6 +6,10 @@
   Social, Downloads and Updates open those places in droidtop's screen
   host (CatalogScreenActivity, by its OPEN_SCREEN action and a screen id),
   so they are one long press away in every mode (docs/SPEC.md 7j).
+
+  This copy is the last Droidtop build's: a shortcut names its app ID, so each identity has
+  its own (res-identity/oniidroid and res-identity/droidtop, chosen in
+  app/build.gradle.kts). Keep the two the same apart from targetPackage.
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
@@ -15,7 +19,7 @@
         android:shortcutShortLabel="@string/shortcut_games">
         <intent
             android:action="dev.droidtop.app.action.SHOW_GAMES"
-            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetPackage="dev.droidtop.app"
             android:targetClass="dev.droidtop.app.LauncherGamesActivity" />
     </shortcut>
     <shortcut
@@ -25,7 +29,7 @@
         android:shortcutShortLabel="@string/shortcut_social">
         <intent
             android:action="dev.droidtop.app.action.OPEN_SCREEN"
-            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetPackage="dev.droidtop.app"
             android:targetClass="dev.droidtop.app.CatalogScreenActivity">
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="social" />
         </intent>
@@ -37,7 +41,7 @@
         android:shortcutShortLabel="@string/shortcut_downloads">
         <intent
             android:action="dev.droidtop.app.action.OPEN_SCREEN"
-            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetPackage="dev.droidtop.app"
             android:targetClass="dev.droidtop.app.CatalogScreenActivity">
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="plugin_jobs" />
         </intent>
@@ -49,7 +53,7 @@
         android:shortcutShortLabel="@string/shortcut_updates">
         <intent
             android:action="dev.droidtop.app.action.OPEN_SCREEN"
-            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetPackage="dev.droidtop.app"
             android:targetClass="dev.droidtop.app.CatalogScreenActivity">
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="updates" />
         </intent>
