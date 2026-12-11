@@ -24,6 +24,12 @@ import org.json.JSONObject
  * where it says instead: its new version folder beside the game's newest, with the saves to bring along.
  */
 internal object AcquireDownload {
+    /**
+     * The failure of a download that has nowhere to go because the person has named no games folder yet (the UI review,
+     * owner, 2026-12-11): the page that started it offers Choose a games folder ([PluginViews.noGamesFolderNotice]).
+     */
+    const val NO_GAMES_FOLDER = "There is no games folder yet"
+
     suspend fun run(
         context: Context,
         record: PluginRecord,
@@ -57,8 +63,14 @@ internal object AcquireDownload {
             return PluginResult.failure("the download from ${record.manifest.label}'s web page is no longer waiting; open it again")
         }
         if (destination == null) {
+            // No folder named at all is said as that, with the way to add one, before any guess about the system.
+            val noRoot = withContext(Dispatchers.IO) { GamesRoots.configured(context).isEmpty() }
             return PluginResult.failure(
-                if (systemHint != null) "OniiDroid doesn't know the system $systemHint, so it has no folder for it; add one under Settings > Game folders" else "the game folder is not available",
+                when {
+                    noRoot -> NO_GAMES_FOLDER
+                    systemHint != null -> "OniiDroid doesn't know the system $systemHint, so it has no folder for it. Add one under Settings > Game folders"
+                    else -> "the game folder is not available"
+                },
             )
         }
         // A BIOS file goes to the games folder's bios folder under the database's name, not among the games (#558).
