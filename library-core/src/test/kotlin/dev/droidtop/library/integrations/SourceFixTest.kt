@@ -13,8 +13,10 @@ class SourceFixTest {
     }
 
     @Test
-    fun `a site droidtop does not know falls through to the next fix`() {
-        assertEquals(SourceFix.TRY_AGAIN, SourceFix.of(PluginWebAccount.Need.SIGN_IN, siteKnown = false, permissionOff = false, needsRuntime = false))
+    fun `a sign-in on a site droidtop does not know opens the source's page, never Try again`() {
+        // The UI review (owner, 2026-12-11): a source with no declared site offered only an endless "Try again".
+        assertEquals(SourceFix.SIGN_IN_ON_PAGE, SourceFix.of(PluginWebAccount.Need.SIGN_IN, siteKnown = false, permissionOff = false, needsRuntime = false))
+        assertEquals(SourceFix.SIGN_IN_ON_PAGE, SourceFix.of(PluginWebAccount.Need.BROWSER_CHECK, siteKnown = false, permissionOff = false, needsRuntime = true))
         assertEquals(SourceFix.OPEN_PAGE, SourceFix.of(PluginWebAccount.Need.SIGN_IN, siteKnown = false, permissionOff = true, needsRuntime = false))
     }
 
