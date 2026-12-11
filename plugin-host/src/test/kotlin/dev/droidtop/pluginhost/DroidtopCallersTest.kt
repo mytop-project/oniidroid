@@ -34,7 +34,7 @@ class DroidtopCallersTest {
     @Test
     fun `a non-isolated plugin process serves only the pid the system names droidtop's`() {
         val caller = AppCaller(isolated = false, appUid = app) { pid -> pid == 100 }
-        assertFalse("a plugin process of droidtop's own uid", caller.allows(app, 200))
+        assertFalse("a plugin process of OniiDroid's own uid", caller.allows(app, 200))
         assertTrue(caller.allows(app, 100))
         assertFalse("another uid", caller.allows(10_999, 100))
         assertFalse(caller.allows(app, 200))
@@ -54,10 +54,10 @@ class DroidtopCallersTest {
     @Test
     fun `an isolated plugin process keeps the first caller of droidtop's uid`() {
         val caller = AppCaller(isolated = true, appUid = app) { error("an isolated process cannot ask the system") }
-        assertFalse("not droidtop's uid: not kept", caller.allows(99_100, 5))
+        assertFalse("not OniiDroid's uid: not kept", caller.allows(99_100, 5))
         assertTrue(caller.allows(app, 100))
         assertTrue(caller.allows(app, 100))
-        assertFalse("a second process of droidtop's uid", caller.allows(app, 200))
+        assertFalse("a second process of OniiDroid's uid", caller.allows(app, 200))
     }
 
     @Test
@@ -67,7 +67,7 @@ class DroidtopCallersTest {
         assertFalse("a one-way call's pid is 0, whoever made it", caller.allows(app, 0))
         val secret = 0x5eed_1234_abcdL
         assertTrue(AppCaller.tokenAllows(app, app, secret, secret))
-        assertFalse("droidtop's uid without the token: another plugin of that uid", AppCaller.tokenAllows(app, app, 7L, secret))
+        assertFalse("OniiDroid's uid without the token: another plugin of that uid", AppCaller.tokenAllows(app, app, 7L, secret))
         assertFalse("another uid with the token", AppCaller.tokenAllows(10_999, app, secret, secret))
         assertFalse("no token made yet", AppCaller.tokenAllows(app, app, 0L, 0L))
     }

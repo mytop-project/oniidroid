@@ -104,7 +104,7 @@ object EmulatorsCatalog {
             return AsyncActionItem(
                 id = id,
                 title = RiskyPrompts.allFilesTitle(name),
-                subtitle = "$name can't open your games by their path yet. droidtop can give it All files access. " +
+                subtitle = "$name can't open your games by their path yet. OniiDroid can give it All files access. " +
                     "Android's All files access screen takes it back",
                 value = "Give access",
                 confirmTitle = RiskyPrompts.allFilesConfirm(name, packageName),
@@ -361,7 +361,7 @@ object EmulatorsCatalog {
                                     openEmulatorRow(
                                         id = "emulator_open_${system.id}",
                                         title = "${player.name} settings",
-                                        subtitle = "Graphics, controls and BIOS files, in ${player.name}. droidtop doesn't change them",
+                                        subtitle = "Graphics, controls and BIOS files, in ${player.name}. OniiDroid doesn't change them",
                                         name = player.name,
                                         packageName = player.packageName,
                                     )
@@ -475,7 +475,7 @@ object EmulatorsCatalog {
                     ActionItem(
                         id = "emulator_known_none_${system.id}",
                         title = "No known emulators",
-                        subtitle = "droidtop's platform database has none for ${system.displayName}. " +
+                        subtitle = "OniiDroid's platform database has none for ${system.displayName}. " +
                             "Add a custom player below.",
                     ),
                 )
@@ -564,8 +564,8 @@ object EmulatorsCatalog {
             id = "emulator_bios_${system.id}",
             title = "BIOS files for ${system.displayName}",
             subtitle = when {
-                missing == null -> "Needs $shown in $folder. droidtop cannot look in that folder to check"
-                missing.isEmpty() -> "Every file droidtop knows of is in $folder"
+                missing == null -> "Needs $shown in $folder. OniiDroid cannot look in that folder to check"
+                missing.isEmpty() -> "Every file OniiDroid knows of is in $folder"
                 else -> "Missing ${missing.take(4).joinToString(", ")} in $folder"
             } + when {
                 writable -> ""
@@ -587,7 +587,7 @@ object EmulatorsCatalog {
             ours.takeIf { it.isNotEmpty() }?.let { found ->
                 AsyncActionItem(
                     id = "emulator_bios_copy_${system.id}",
-                    title = "Use droidtop's BIOS files",
+                    title = "Use OniiDroid's BIOS files",
                     subtitle = "Copy " + found.joinToString(", ") { EmulatorSetup.biosTarget(spec, it.first) } +
                         " from ${found.first().second.parent} into $name's BIOS folder",
                     confirmTitle = if (reach == EmulatorSetup.Reach.HELPER) RiskyPrompts.addFileConfirm(name, folder) else null,
@@ -595,7 +595,7 @@ object EmulatorsCatalog {
                         withContext(Dispatchers.IO) {
                             val sync = EmulatorSetup.syncBios(spec, configText, bios, roots)
                             when {
-                                sync == null -> "Not copied: droidtop cannot look in $folder"
+                                sync == null -> "Not copied: OniiDroid cannot look in $folder"
                                 sync.missing.isEmpty() -> "Copied ${sync.copied.joinToString(", ")} into $name's BIOS folder"
                                 else -> "Copied ${sync.copied.size}; still missing ${sync.missing.joinToString(", ")} in ${sync.folder}"
                             }
@@ -644,7 +644,7 @@ object EmulatorsCatalog {
         } ?: throw PlainFailure("the file could not be opened")
         val target = EmulatorSetup.biosTarget(bios, picked, EmulatorSetup.md5(bytes))
             .let { if (spec.biosFlat) it.substringAfterLast('/') else it }
-        if (EmulatorSetup.write("$folder/$target", bytes)) "Added $target to $name's BIOS folder" else "Not added: droidtop could not write to $folder"
+        if (EmulatorSetup.write("$folder/$target", bytes)) "Added $target to $name's BIOS folder" else "Not added: OniiDroid could not write to $folder"
     }.getOrElse { "Not added: ${FailureText.of("Emulators", it)}" }
 
     private fun settingItem(player: Player.AmStart, name: String, config: ConfigSpec, setting: ConfigSetting, configText: String?): CatalogItem {
@@ -671,7 +671,7 @@ object EmulatorsCatalog {
             run = { _, _ ->
                 withContext(Dispatchers.IO) {
                     val text = EmulatorSetup.read(config.file)
-                        ?: return@withContext "Not changed: droidtop could not read $name's settings. To change it: ${setting.manual}"
+                        ?: return@withContext "Not changed: OniiDroid could not read $name's settings. To change it: ${setting.manual}"
                     val now = ConfigText.get(text, config.format, setting.section, setting.key)
                     val index = setting.options.indexOfFirst { it.value.equals(now, ignoreCase = true) }
                     val next = setting.options[(index + 1).mod(setting.options.size)]
@@ -679,7 +679,7 @@ object EmulatorsCatalog {
                     if (EmulatorSetup.write(config.file, changed.toByteArray())) {
                         "${next.label}. $name uses it the next time it starts"
                     } else {
-                        "Not changed: droidtop could not write $name's settings. To change it: ${setting.manual}"
+                        "Not changed: OniiDroid could not write $name's settings. To change it: ${setting.manual}"
                     }
                 }
             },

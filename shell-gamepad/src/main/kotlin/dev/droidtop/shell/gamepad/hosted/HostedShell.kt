@@ -96,7 +96,7 @@ fun MenuPickerStandalone(
             rows = listOf(
                 dev.droidtop.shell.gamepad.ActionRow("Quick Menu", "What R2 opens: running apps, notifications, settings", onSelect = onQuickMenu),
                 dev.droidtop.shell.gamepad.ActionRow(contextTitle, "What L2 opens for what is on screen", onSelect = onContextMenu),
-                dev.droidtop.shell.gamepad.ActionRow("Start menu", "What Start opens: droidtop's places", onSelect = onStartMenu),
+                dev.droidtop.shell.gamepad.ActionRow("Start menu", "What Start opens: OniiDroid's places", onSelect = onStartMenu),
                 dev.droidtop.shell.gamepad.ActionRow("Switch mode", "Gaming, Mobile or Desktop", onSelect = onSwitchMode),
             ),
             onDismiss = onDismiss,

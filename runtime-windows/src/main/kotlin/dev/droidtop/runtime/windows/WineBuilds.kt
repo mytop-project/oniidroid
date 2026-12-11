@@ -129,7 +129,7 @@ object WineBuilds {
             starts(0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00) || starts(0x28, 0xB5, 0x2F, 0xFD) -> null
             starts(0x1f, 0x8b) ->
                 "This is a .tar.gz, the way Linux Wine builds (GE-Proton, Kron4ek, Steam's Proton) ship. " +
-                    "Linux builds need droidtop's Linux engine, which is not available yet; builds packed for Winlator or GameNative (.wcp) run here"
+                    "Linux builds need OniiDroid's Linux engine, which is not available yet; builds packed for Winlator or GameNative (.wcp) run here"
             starts('P'.code, 'K'.code) -> "This is a zip; a Wine build is a .wcp package. Driver packages are added under Driver build"
             starts('<'.code) -> "That link is a web page, not a file; a Wine build is a .wcp package. Use the link of the file itself"
             else -> "That is not a .wcp package; a Wine build is a tar.xz or tar.zst archive"
@@ -160,7 +160,7 @@ object WineBuilds {
             return when (reason) {
                 ContentsManager.InstallFailedReason.ERROR_NOPROFILE ->
                     "It has no profile.json, so it is not a Winlator/GameNative package (.wcp). " +
-                        "A plain Linux Wine folder needs droidtop's Linux engine, which is not available yet."
+                        "A plain Linux Wine folder needs OniiDroid's Linux engine, which is not available yet."
                 ContentsManager.InstallFailedReason.ERROR_BADTAR -> "It is not a .wcp package (a tar.xz or tar.zst archive)"
                 ContentsManager.InstallFailedReason.ERROR_MISSINGFILES -> "It is missing files its profile.json names"
                 ContentsManager.InstallFailedReason.ERROR_UNTRUSTPROFILE -> "Its profile.json writes outside its own folders"

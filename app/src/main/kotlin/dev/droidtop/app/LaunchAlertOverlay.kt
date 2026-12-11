@@ -84,7 +84,7 @@ internal object LaunchAlertOverlay {
             }
             setOnClickListener { onClick() }
         }
-        val back = button("Back to droidtop", primary = true) {
+        val back = button("Back to OniiDroid", primary = true) {
             hide()
             LaunchWatchdog.returnToShell(app)
         }

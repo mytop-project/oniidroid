@@ -25,7 +25,7 @@ object NovaImport {
 
     /** Nova gestures droidtop has no slot for. Swipe up stays droidtop's drawer. */
     private val OTHER_GESTURES = mapOf(
-        "gesture_swipe_up" to "Swipe up (it opens droidtop's app drawer)",
+        "gesture_swipe_up" to "Swipe up (it opens OniiDroid's app drawer)",
         "gesture_rotate_cw" to "Rotate clockwise",
         "gesture_rotate_ccw" to "Rotate anticlockwise",
         "gesture_double_tap_swipe_up" to "Double tap and swipe up",
@@ -50,20 +50,20 @@ object NovaImport {
         val (groups, hidden) = db?.let { drawerGroups(it, notes) } ?: (emptyList<PlanDrawerGroup>() to emptySet())
         val titles = db?.rows("allapps").orEmpty().mapNotNull { row ->
             val component = IntentUri.normaliseComponent(Favorites.str(row, "componentName")) ?: return@mapNotNull null
-            if (Favorites.str(row, "customIconSource") != null) notes += ImportNote(component.substringBefore('/'), "A custom icon chosen in Nova's drawer is not brought across; droidtop's icon choices are per home-screen icon")
+            if (Favorites.str(row, "customIconSource") != null) notes += ImportNote(component.substringBefore('/'), "A custom icon chosen in Nova's drawer is not brought across; OniiDroid's icon choices are per home-screen icon")
             Favorites.str(row, "title")?.takeIf { it.isNotBlank() }?.let { component to it }
         }.toMap()
         val gestures = LinkedHashMap<String, HomeAction>()
         for ((key, slot) in GESTURES) {
             val value = prefs.string(key) ?: continue
             when (val action = action(value)) {
-                null -> notes += ImportNote("Gesture: ${slot.lowercase().replace('_', ' ')}", "Nova's \"${describe(value)}\" has no equivalent in droidtop; droidtop's own setting stays")
+                null -> notes += ImportNote("Gesture: ${slot.lowercase().replace('_', ' ')}", "Nova's \"${describe(value)}\" has no equivalent in OniiDroid; OniiDroid's own setting stays")
                 else -> gestures[slot] = action
             }
         }
         for ((key, name) in OTHER_GESTURES) {
             val value = prefs.string(key) ?: continue
-            if (action(value) != HomeAction.Droidtop("NONE")) notes += ImportNote("Gesture: $name", "droidtop has no such gesture")
+            if (action(value) != HomeAction.Droidtop("NONE")) notes += ImportNote("Gesture: $name", "OniiDroid has no such gesture")
         }
         return ImportPlan(
             source = SourceLauncher.NOVA,
@@ -153,7 +153,7 @@ object NovaImport {
         override fun swipe(row: Map<String, Any?>, up: Boolean): Pair<HomeAction?, String?> {
             val value = Favorites.str(row, if (up) "flingUpIntent" else "flingDownIntent")?.takeIf { it.isNotBlank() } ?: return null to null
             val action = action(value)
-            return if (action != null) action to null else null to "Nova's \"${describe(value)}\" has no equivalent in droidtop"
+            return if (action != null) action to null else null to "Nova's \"${describe(value)}\" has no equivalent in OniiDroid"
         }
         private fun flags(row: Map<String, Any?>) = Favorites.long(row, "novaFlags") ?: 0L
     }
@@ -186,7 +186,7 @@ object NovaImport {
                 "TAB_APP_GROUP" -> PlanDrawerGroup(name, apps(id), folder = false)
                 "FOLDER_APP_GROUP" -> {
                     val hides = Favorites.long(row, "hideApps")?.let { it != 0L } ?: (Favorites.str(row, "hideApps") == "true")
-                    if (!hides) notes += ImportNote("Drawer folder \"$name\"", "Its apps also stayed in Nova's main list; droidtop's drawer folders take them out of All, so it is a drawer tab instead", imported = true)
+                    if (!hides) notes += ImportNote("Drawer folder \"$name\"", "Its apps also stayed in Nova's main list; OniiDroid's drawer folders take them out of All, so it is a drawer tab instead", imported = true)
                     PlanDrawerGroup(name, apps(id), folder = hides)
                 }
                 else -> null

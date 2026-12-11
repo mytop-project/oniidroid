@@ -151,7 +151,7 @@ object RetroArchCores {
             return Outcome.Failed("Couldn’t open RetroArch. Open it to check ${need.core} in Core Downloader.")
         }
         if (current == State.UNKNOWN) return Outcome.Manual(
-            "Droidtop couldn’t check ${need.core}. Check it in RetroArch: Online Updater > Core Downloader.",
+            "OniiDroid couldn’t check ${need.core}. Check it in RetroArch: Online Updater > Core Downloader.",
         )
         return Outcome.Manual("Install or repair ${need.core} in RetroArch: Online Updater > Core Downloader.")
     }
@@ -180,7 +180,7 @@ object RetroArchCores {
         val cores = needs.filter { it.packageName == target }.map { it.core }.joinToString(", ")
         val otherBuilds = needs.filter { it.packageName != target }.map { it.core }.distinct()
         val remaining = if (otherBuilds.isEmpty()) "" else " Check these cores in other RetroArch builds: ${otherBuilds.joinToString(", ")}."
-        val unknown = if (checks.any { it.second == State.UNKNOWN }) " Droidtop couldn’t verify all installed cores." else ""
+        val unknown = if (checks.any { it.second == State.UNKNOWN }) " OniiDroid couldn’t verify all installed cores." else ""
         val setup = if (openRetroArch(context, target)) "Use RetroArch's Core Downloader for $cores."
         else "Couldn’t open RetroArch. Open it and install $cores in Core Downloader."
         return setup + remaining + unknown

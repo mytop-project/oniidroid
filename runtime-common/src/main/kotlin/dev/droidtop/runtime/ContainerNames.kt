@@ -59,7 +59,7 @@ class ContainerNames(private val file: File) {
     }
 
     private fun save(properties: Properties) {
-        AtomicWrite.stream(file) { properties.store(it, "droidtop container names, by container id") }
+        AtomicWrite.stream(file) { properties.store(it, "OniiDroid container names, by container id") }
     }
 
     companion object {

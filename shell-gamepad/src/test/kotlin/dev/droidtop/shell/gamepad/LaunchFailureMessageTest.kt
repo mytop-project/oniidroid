@@ -12,7 +12,7 @@ class LaunchFailureMessageTest {
             systemId = "n64",
             systemName = "Nintendo 64",
             suggestions = listOf("RetroArch"),
-            message = "No emulator for Nintendo 64 is installed. droidtop can use RetroArch",
+            message = "No emulator for Nintendo 64 is installed. OniiDroid can use RetroArch",
         )
         assertEquals(
             "No Nintendo 64 emulator is installed yet.",
@@ -48,10 +48,10 @@ class LaunchFailureMessageTest {
     fun anUnidentifiedProgramSaysSoAndNamesNoEmulator() {
         val cause = dev.droidtop.library.ProgramNotIdentified("folder:1", "Sample Game", "/games/Sample Game")
         val sentence = LaunchFailureMessage.userMessage("Sample Game", cause)
-        assertEquals("droidtop can't tell which program starts \"Sample Game\".", sentence)
+        assertEquals("OniiDroid can't tell which program starts \"Sample Game\".", sentence)
         assertFalse(sentence.contains("mulator"))
         assertEquals(
-            "droidtop can't tell which program starts \"Sample Game\".",
+            "OniiDroid can't tell which program starts \"Sample Game\".",
             LaunchFailureMessage.userMessage(null, cause),
         )
     }

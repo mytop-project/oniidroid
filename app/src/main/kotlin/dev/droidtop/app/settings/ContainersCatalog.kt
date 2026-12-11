@@ -472,7 +472,7 @@ object ContainersCatalog {
                 TextInputItem(
                     id = "container_name",
                     title = "Name",
-                    subtitle = renameProblems[id] ?: "What droidtop calls this container everywhere",
+                    subtitle = renameProblems[id] ?: "What OniiDroid calls this container everywhere",
                     value = info.displayName,
                     onChange = { _, value ->
                         runCatching { runtime.rename(container, value) }
@@ -875,8 +875,8 @@ object ContainersCatalog {
             ),
             ToggleItem(
                 id = "container_look_theme",
-                title = "Light or dark as droidtop",
-                subtitle = "Its GTK programs follow droidtop",
+                title = "Light or dark as OniiDroid",
+                subtitle = "Its GTK programs follow OniiDroid",
                 current = look.followTheme,
                 onToggle = { _, on ->
                     withContext(Dispatchers.IO) { runCatching { runtime.setLook(container, look.copy(followTheme = on)) } }
@@ -1274,7 +1274,7 @@ object ContainersCatalog {
                 val root = dev.droidtop.runtime.ContainerUser.Spec("root", null)
                 val found = runtime.exec(container, listOf("/bin/sh", "-c", PackageUpgrade.FIND_SCRIPT), emptyMap(), root)
                 val manager = PackageUpgrade.byId(found.stdout)
-                    ?: error("it has none droidtop knows (apk, apt, dnf, pacman or zypper)")
+                    ?: error("it has none OniiDroid knows (apk, apt, dnf, pacman or zypper)")
                 var last = ""
                 // What it upgraded changes its size, even when a step fails part way (mytop-project/tracker#911).
                 try {
@@ -1535,7 +1535,7 @@ object ContainersCatalog {
         val status = when {
             on && cupsUp -> "CUPS is running, for every container."
             on && desktopUp -> "CUPS is not running (yet). The desktop does not wait for it; if this stays, the reason is " +
-                "in droidtop's desktop log and in ${ContainerLayout.daemonLog(CompositorProvisioning.PRINTING_DAEMON)} " +
+                "in OniiDroid's desktop log and in ${ContainerLayout.daemonLog(CompositorProvisioning.PRINTING_DAEMON)} " +
                 "in the desktop's container."
             on -> "CUPS is installed and started with the desktop."
             else -> "Off. On installs CUPS and starts it with the desktop."

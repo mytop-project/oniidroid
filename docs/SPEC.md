@@ -11327,6 +11327,17 @@ app-drawer icon or a floating switcher button:
 
 ### Moving to OniiDroid
 
+**User text says OniiDroid, and the modes are Gaming, Mobile and Desktop (2026-12-11).** The owner approved
+the UI plan's item 2 ("One name per mode and OniiDroid in user text") with "As for ui/ux, fix them in order"
+(2026-12-11). Every label, row, notice, error and script message a person reads says OniiDroid where it said
+droidtop (or Droidtop), and the one Android-named mode is Mobile everywhere (the Desktop Start menu's "Switch mode"
+subtitle and the Home requirement were the last two that said Android). What stays: the `dev.droidtop.*` packages
+and every id, key, file name, link scheme (`droidtop://`), header, container and network name and the user agent
+(none of them is read as text); the agent's own names (droidtop-agent, Droidtop Agent, Pythia) and the Droidtop
+Browser plugin's name, until those rename themselves; and "Droidtop" where it names the older installation (this
+section's import, the backup chooser). Quotes of on-screen text elsewhere in this file that still say droidtop
+now read OniiDroid on screen.
+
 OniiDroid has its own app ID (`com.oniimediaworks.oniidroid`), so it installs
 beside Droidtop (`dev.droidtop.app`) rather than over it, and the person's data
 moves across once, on the device, through the migration provider

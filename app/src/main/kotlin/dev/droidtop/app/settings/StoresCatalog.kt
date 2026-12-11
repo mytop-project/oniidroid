@@ -489,7 +489,7 @@ internal object StoresCatalog {
                         subtitle = "A Windows, engine or HTML game, in its own folder",
                         onPicked = { ctx, uri ->
                             val folder = GamesRootPrefs.resolveStoragePath(uri)
-                                ?: return@FolderPickItem "droidtop cannot reach that folder. Pick a folder on this device's storage"
+                                ?: return@FolderPickItem "OniiDroid cannot reach that folder. Pick a folder on this device's storage"
                             AddGame.add(ctx, folder)
                         },
                     ),
@@ -500,7 +500,7 @@ internal object StoresCatalog {
                         mimeType = "*/*",
                         onPicked = { ctx, uri ->
                             val file = OpenWithSource.resolve(ctx, uri)
-                                ?: return@DocumentPickItem "droidtop cannot reach that file. Pick a file on this device's storage"
+                                ?: return@DocumentPickItem "OniiDroid cannot reach that file. Pick a file on this device's storage"
                             AddGame.add(ctx, file)
                         },
                     ),

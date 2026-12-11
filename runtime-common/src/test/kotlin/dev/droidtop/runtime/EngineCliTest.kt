@@ -62,7 +62,7 @@ class EngineCliTest {
     fun `anything else is an answer, never a request`() {
         assertEquals(0, answer(emptyList()).code)
         assertTrue(answer(listOf("--help")).text.contains("exec"))
-        assertTrue(answer(listOf("compose", "up")).text.contains("not built in droidtop yet"))
+        assertTrue(answer(listOf("compose", "up")).text.contains("not built in OniiDroid yet"))
         assertTrue(answer(listOf("build", ".")).text.contains("do not have this"))
         assertTrue(answer(listOf("frobnicate")).text.contains("not a docker command"))
         assertEquals(1, answer(listOf("ps", "--format", "{{.Nope}}")).code)
@@ -166,7 +166,7 @@ class EngineCliTest {
         // -d in any of its spellings detaches; without it the front stays attached.
         assertEquals(true, (EngineCli.DOCKER.parse(listOf("run", "-dit", "redis")) as EngineRequest.Run).detach)
         // Known flags droidtop has not built say so; a command after the image is refused, not ignored.
-        assertTrue(answer(listOf("run", "-p", "8080:80", "nginx")).text.contains("-p is not built in droidtop yet"))
+        assertTrue(answer(listOf("run", "-p", "8080:80", "nginx")).text.contains("-p is not built in OniiDroid yet"))
         // -u is who the program runs as (#715), on run, create and exec; one that is not a user or uid is refused.
         assertEquals("nginx:www-data", (EngineCli.DOCKER.parse(listOf("run", "-u", "nginx:www-data", "nginx")) as EngineRequest.Run).user)
         assertEquals("1000", (EngineCli.PODMAN.parse(listOf("create", "--user=1000", "nginx")) as EngineRequest.Run).user)
@@ -269,7 +269,7 @@ class EngineCliTest {
         assertEquals(EngineRequest.Ps(all = true, quiet = false), podman.parse(listOf("ps", "-a")))
         // Its words are its own.
         assertTrue((podman.parse(listOf("frobnicate")) as EngineRequest.Answer).text.contains("'frobnicate' is not a podman command"))
-        assertTrue((podman.parse(listOf("generate", "kube", "web")) as EngineRequest.Answer).text.contains("podman generate: not built in droidtop yet"))
+        assertTrue((podman.parse(listOf("generate", "kube", "web")) as EngineRequest.Answer).text.contains("podman generate: not built in OniiDroid yet"))
         assertTrue((EngineCli.DOCKER.parse(listOf("pod")) as EngineRequest.Answer).text.contains("not a docker command"))
         assertTrue((podman.parse(listOf("run", "--memory", "1g", "alpine")) as EngineRequest.Answer).text.startsWith("podman run: --memory"))
         assertTrue(podman.usage.startsWith("Usage: podman COMMAND"))
@@ -286,12 +286,12 @@ class EngineCliTest {
         val podman = EngineCli.PODMAN
         assertEquals(EngineRequest.PodCreate("web"), podman.parse(listOf("pod", "create", "--name", "web")))
         assertEquals(EngineRequest.PodCreate(null), podman.parse(listOf("pod", "create")))
-        assertTrue((podman.parse(listOf("pod", "create", "-p", "8080:80")) as EngineRequest.Answer).text.contains("-p is not built in droidtop yet"))
+        assertTrue((podman.parse(listOf("pod", "create", "-p", "8080:80")) as EngineRequest.Answer).text.contains("-p is not built in OniiDroid yet"))
         assertEquals(EngineRequest.PodList(quiet = true), podman.parse(listOf("pod", "ps", "-q")))
         assertEquals(EngineRequest.PodRemove(listOf("web"), force = true), podman.parse(listOf("pod", "rm", "-f", "web")))
         assertEquals(EngineRequest.PodStart(listOf("web")), podman.parse(listOf("pod", "start", "web")))
         assertEquals(EngineRequest.PodStop(listOf("web", "db")), podman.parse(listOf("pod", "stop", "web", "db")))
-        assertTrue((podman.parse(listOf("pod", "top", "web")) as EngineRequest.Answer).text.contains("podman pod top: not built in droidtop yet"))
+        assertTrue((podman.parse(listOf("pod", "top", "web")) as EngineRequest.Answer).text.contains("podman pod top: not built in OniiDroid yet"))
         val joined = podman.parse(listOf("run", "--pod", "web", "nginx")) as EngineRequest.Run
         assertEquals("web" to false, joined.pod to joined.newPod)
         val made = podman.parse(listOf("run", "--pod=new:api", "nginx")) as EngineRequest.Run
@@ -345,8 +345,8 @@ class EngineCliTest {
         assertEquals(EngineRequest.Restart(listOf("a", "b")), EngineCli.DOCKER.parse(listOf("restart", "a", "b")))
         assertEquals(1, answer(listOf("restart", "-t", "3", "a")).code)
         assertEquals(EngineRequest.Inspect(listOf("web")), EngineCli.PODMAN.parse(listOf("inspect", "--type", "container", "web")))
-        assertTrue(answer(listOf("inspect", "-f", "{{.Id}}", "web")).text.contains("--format is not built in droidtop yet"))
-        assertTrue(answer(listOf("inspect", "--type=image", "nginx")).text.contains("not built in droidtop yet"))
+        assertTrue(answer(listOf("inspect", "-f", "{{.Id}}", "web")).text.contains("--format is not built in OniiDroid yet"))
+        assertTrue(answer(listOf("inspect", "--type=image", "nginx")).text.contains("not built in OniiDroid yet"))
         assertEquals(1, answer(listOf("inspect")).code)
     }
 

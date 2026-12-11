@@ -43,7 +43,7 @@ class PluginImagesTest {
             PluginImages.place(page, other)
             org.junit.Assert.fail("a page is not a picture")
         } catch (e: java.io.IOException) {
-            assertEquals("not a picture droidtop shows", e.message)
+            assertEquals("not a picture OniiDroid shows", e.message)
         }
         assertFalse(other.exists())
     }

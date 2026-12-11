@@ -159,7 +159,7 @@ object ActionLinks {
      */
     fun parse(link: String, lookup: (String) -> Spec?): Parsed {
         if (link.length > MAX_LENGTH) return Parsed.Refused("The link is longer than $MAX_LENGTH characters")
-        if (!isActionLink(link)) return Parsed.Refused("That isn't a droidtop action link")
+        if (!isActionLink(link)) return Parsed.Refused("That isn't an OniiDroid action link")
         PluginCatalogSources.installFromLink(link)?.let { install ->
             val args = JSONObject().put("id", install.pluginId).apply { install.catalog?.let { put("catalog", it) } }
             return parseSteps(listOf(RawCall(PLUGIN_INSTALL, args)), lookup)
@@ -167,11 +167,11 @@ object ActionLinks {
         PluginCatalogSources.addressFromLink(link)?.let { address ->
             return parseSteps(listOf(RawCall(CATALOG_ADD, JSONObject().put("address", address))), lookup)
         }
-        val rawQuery = callQuery(link) ?: return Parsed.Refused("The link names no catalog or plugin droidtop can read")
+        val rawQuery = callQuery(link) ?: return Parsed.Refused("The link names no catalog or plugin OniiDroid can read")
         val query = percentDecode(rawQuery) ?: return Parsed.Refused("The link is not readable text")
         val version = "v=$VERSION"
         if (query != version && !query.startsWith("$version&")) {
-            return Parsed.Refused("The link is for another version of droidtop's links (it must start with v=$VERSION)")
+            return Parsed.Refused("The link is for another version of OniiDroid's links (it must start with v=$VERSION)")
         }
         val calls = when (val read = readCalls(query.removePrefix(version).removePrefix("&"), allowBase64 = true)) {
             is CallsRead.Ok -> read.calls
@@ -446,7 +446,7 @@ object ActionLinks {
     suspend fun prepare(context: Context, link: String): LinkRouter.Result = withContext(Dispatchers.IO) {
         val plugins by lazy { pluginSpecs(context) }
         when (val parsed = parse(link) { id -> hostOps[id] ?: plugins[id] }) {
-            is Parsed.Refused -> LinkRouter.Result.Message("droidtop did not open this link: ${parsed.reason}. Nothing was changed")
+            is Parsed.Refused -> LinkRouter.Result.Message("OniiDroid did not open this link: ${parsed.reason}. Nothing was changed")
             is Parsed.Ok -> {
                 val reviews = HashMap<Int, Review>()
                 for (step in parsed.steps) reviews[step.number] = review(context, step, parsed.steps)
@@ -467,8 +467,8 @@ object ActionLinks {
                         title = "Add the plugin catalog \"${proposal.info.name}\"",
                         lines = listOfNotNull(
                             "From ${proposal.indexUrl}",
-                            "Not part of droidtop and not checked by it",
-                            if (proposal.signed) "The catalog is signed" else "The catalog is not signed: droidtop can only check it came from this address",
+                            "Not part of OniiDroid and not checked by it",
+                            if (proposal.signed) "The catalog is signed" else "The catalog is not signed: OniiDroid can only check it came from this address",
                             proposal.origins.takeIf { it.isNotEmpty() }?.let { o ->
                                 "It lists plugins from " + o.joinToString(", ") { "\"${it.origin}\"" } + ". This step trusts none of their keys"
                             },
@@ -477,7 +477,7 @@ object ActionLinks {
                         proposal = proposal,
                     )
                 }
-                is PluginCatalog.ProposeResult.Failed -> if (result.reason.contains("already one of your catalogs") || result.reason.contains("droidtop's own catalog")) {
+                is PluginCatalog.ProposeResult.Failed -> if (result.reason.contains("already one of your catalogs") || result.reason.contains("OniiDroid's own catalog")) {
                     Review("Add the plugin catalog at ${p.getValue("address")}", listOf(result.reason), done = true)
                 } else {
                     Review("Add the plugin catalog at ${p.getValue("address")}", emptyList(), problem = result.reason)
@@ -492,7 +492,7 @@ object ActionLinks {
                         "In the catalog at $catalog",
                         "Key SHA-256 ${AppCatalogScreen.grouped(p.getValue("sha256"))}",
                         "Plugins this publisher signs can then be installed from that catalog, marked Unofficial. " +
-                            "droidtop trusts it only if the catalog names exactly this key",
+                            "OniiDroid trusts it only if the catalog names exactly this key",
                     ),
                     problem = if (known) null else "That catalog is not added, and this link does not add it",
                 )
@@ -506,8 +506,8 @@ object ActionLinks {
                     title = "Install the plugin " + (listed?.label?.let { "\"$it\"" } ?: p.getValue("id")),
                     lines = listOfNotNull(
                         listed?.description,
-                        "From " + (catalog ?: "droidtop's own catalog"),
-                        "droidtop checks its signature and every file. It does not run until you approve it on its page, which opens when it is installed",
+                        "From " + (catalog ?: "OniiDroid's own catalog"),
+                        "OniiDroid checks its signature and every file. It does not run until you approve it on its page, which opens when it is installed",
                     ),
                     problem = if (source != null || addedEarlier(catalogKey(catalog))) null else "That catalog is not added, and this link does not add it",
                 )
@@ -592,7 +592,7 @@ object ActionLinks {
                     ?: return false to "the catalog does not list ${p.getValue("id")}"
                 val plugin = origin.plugins.first { it.id == p.getValue("id") }
                 val state = PluginCatalog.originState(source, origin, UserOriginKeys.load(UserOriginKeys.storeFile(context)))
-                if (state != PluginCatalog.OriginState.Offered) return false to "its publisher's key is not trusted, so droidtop does not install it"
+                if (state != PluginCatalog.OriginState.Offered) return false to "its publisher's key is not trusted, so OniiDroid does not install it"
                 val release = PluginCatalog.latestStable(plugin) ?: return false to "it has no stable release"
                 val outcome = PluginCatalog.installOutcome(context, plugin, release, onStatus)
                 outcome.installed to outcome.line
@@ -639,7 +639,7 @@ object ActionLinks {
     /** The review: every step with its own Approve switch, what it needs, any notice in full, and Run. Registered for the router. */
     fun screen(): CatalogScreen = CatalogScreen(
         id = SCREEN_ID,
-        title = "Open a droidtop link",
+        title = "Open an OniiDroid link",
         subtitle = "Approve or deny each step. Nothing runs before Run",
         groups = { _ ->
             val current = plan

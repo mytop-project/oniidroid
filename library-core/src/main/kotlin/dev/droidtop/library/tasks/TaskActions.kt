@@ -19,7 +19,7 @@ object TaskActions {
      */
     fun bringTo(context: Context, packageName: String, displayId: Int): String? {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return "$packageName has no screen droidtop can open."
+            ?: return "$packageName has no screen OniiDroid can open."
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         LaunchDisplay.startOnDisplay(context, intent, displayId, LaunchContext(packageName, null))
         return null

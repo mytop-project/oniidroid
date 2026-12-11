@@ -107,7 +107,7 @@ object ComputerLaunch {
             )
             "steam_not_running" -> Outcome(false, "Steam isn't running on $computer. Start Steam there and sign in, then try again.")
             "failed" -> Outcome(false, "$computer couldn't start $game: ${reply.optString("message").ifBlank { "no reason given" }}")
-            else -> Outcome(false, "$computer answered in a way this version of droidtop doesn't know. Update droidtop and droidtop-agent.")
+            else -> Outcome(false, "$computer answered in a way this version of OniiDroid doesn't know. Update OniiDroid and droidtop-agent.")
         }
     }
 
@@ -157,14 +157,14 @@ object ComputerLaunch {
      */
     fun stream(context: Context, computer: Computer, key: String, title: String, entryId: String?): String {
         if (resumeIntent(context).resolveActivity(context.packageManager) == null) {
-            return "This build of Droidtop couldn’t open the Windowcast stream screen."
+            return "This build of OniiDroid couldn’t open the Windowcast stream screen."
         }
         val viewer = try {
             viewerId(context)
         } catch (error: Exception) {
             Timber.w(error, "Could not open the local Windowcast identity")
             null
-        } ?: return "Droidtop couldn’t open this device’s Windowcast identity. Check that local storage is available and try again."
+        } ?: return "OniiDroid couldn’t open this device’s Windowcast identity. Check that local storage is available and try again."
         val (_, outcome) = start(context, listOf(computer), key, title, viewer) ?: return "${computer.name} could not be asked."
         if (!outcome.started) {
             Timber.w("Stream from %s (%s): %s", computer.name, key, outcome.line)
@@ -272,9 +272,9 @@ object ComputerLaunch {
      */
     fun openWindowcast(context: Context, computer: Computer, answered: String?, title: String, started: String, entryId: String?): String {
         val open = streamIntent(context, computer, answered, title)
-            ?: return "$started Droidtop has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computers and handhelds."
+            ?: return "$started OniiDroid has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computers and handhelds."
         if (open.resolveActivity(context.packageManager) == null) {
-            return "$started This build of Droidtop couldn’t open the Windowcast stream screen."
+            return "$started This build of OniiDroid couldn’t open the Windowcast stream screen."
         }
         // The stream is the running game, as a Windows game's screen is (mytop-project/tracker#428): it goes through the one
         // launch path, so the companion's Game tab and the Quick Menu name it and Quit is Disconnect.
@@ -283,7 +283,7 @@ object ComputerLaunch {
         val failure = runCatching { LaunchDisplay.start(context, open, ctx) }.exceptionOrNull()
             ?: return "$started Opening ${computer.name} in windowcast."
         Timber.w(failure, "Could not open the Windowcast stream screen")
-        return "$started Droidtop couldn’t open the stream screen. Try opening the stream again."
+        return "$started OniiDroid couldn’t open the stream screen. Try opening the stream again."
     }
 
     /** The running stream screen to the front, without connecting again: opening a stream that runs resumes it. */

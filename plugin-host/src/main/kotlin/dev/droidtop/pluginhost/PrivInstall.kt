@@ -36,7 +36,7 @@ object PrivInstall {
             fail(PluginErrorCode.PERMISSION_DENIED, "An app is installed only when you start it.")
         }
         val name = args.optString("name").trim().ifEmpty { fail(PluginErrorCode.INVALID_ARGS, "name must be an APK in the plugin's data") }
-        val store = env.dataStore(caller.manifest.id) ?: fail(PluginErrorCode.UNSUPPORTED, "This droidtop keeps no plugin data.")
+        val store = env.dataStore(caller.manifest.id) ?: fail(PluginErrorCode.UNSUPPORTED, "This OniiDroid keeps no plugin data.")
         val file = store.resolve(name)
         if (!file.isFile) fail(PluginErrorCode.NOT_FOUND, "There is no file \"$name\" in ${caller.manifest.label}'s data.")
         if (file.length() > MAX_BYTES) fail(PluginErrorCode.INVALID_ARGS, "The app package is larger than droidtop installs.")
@@ -50,7 +50,7 @@ object PrivInstall {
             source = caller.manifest.label,
         )
         if (!env.confirm(notice, "Install", "Cancel")) fail(PluginErrorCode.CANCELLED, "You chose not to install ${apk.label}.")
-        val staged = env.stageApk(file) ?: fail(PluginErrorCode.FAILED, "droidtop could not prepare the app package.")
+        val staged = env.stageApk(file) ?: fail(PluginErrorCode.FAILED, "OniiDroid could not prepare the app package.")
         return JSONObject().put(
             "staged",
             JSONObject()

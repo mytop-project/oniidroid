@@ -227,7 +227,7 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText(pluginLabel, uri))
             true
         }.getOrDefault(false)
-        val sentence = if (copied) "$why. droidtop copied the link: paste it where you want it" else "$why. The link is: $uri"
+        val sentence = if (copied) "$why. OniiDroid copied the link: paste it where you want it" else "$why. The link is: $uri"
         dev.droidtop.library.settings.Notices.flash(sentence, tone = dev.droidtop.library.settings.NoticeTone.Caution, context = appContext)
         return copied
     }
@@ -627,7 +627,7 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
     }.getOrNull()
 
     override fun installRefusal(packageName: String): String? {
-        if (packageName == appContext.packageName) return "droidtop does not replace itself through a plugin."
+        if (packageName == appContext.packageName) return "OniiDroid does not replace itself through a plugin."
         val home = runCatching {
             appContext.packageManager.resolveActivity(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),

@@ -50,6 +50,6 @@ class SiteChecksTest {
 
     @Test
     fun `the plugin gets one plain sentence, never the page`() {
-        assertEquals("f95zone.to checks the browser first; open it in droidtop to continue", SiteChecks.refusal("f95zone.to"))
+        assertEquals("f95zone.to checks the browser first; open it in OniiDroid to continue", SiteChecks.refusal("f95zone.to"))
     }
 }

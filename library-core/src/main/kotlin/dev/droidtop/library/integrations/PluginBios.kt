@@ -91,9 +91,9 @@ object PluginBios {
         val folder = requireNotNull(args["biosFolder"]) { "the BIOS folder is missing" }
         val target = requireNotNull(args["biosTarget"]) { "the BIOS file name is missing" }
         check(known.isEmpty() || EmulatorSetup.md5(bytes) in known) {
-            "the downloaded file is not a $target dump droidtop knows of. It is kept at ${file.absolutePath}"
+            "the downloaded file is not a $target dump OniiDroid knows of. It is kept at ${file.absolutePath}"
         }
-        check(write("$folder/$target", bytes)) { "droidtop could not write to $folder. The download is kept at ${file.absolutePath}" }
+        check(write("$folder/$target", bytes)) { "OniiDroid could not write to $folder. The download is kept at ${file.absolutePath}" }
         return "Added $target to ${args["biosApp"] ?: "the emulator"}'s BIOS folder"
     }
 
@@ -135,7 +135,7 @@ object PluginBios {
         val have = EmulatorSetup.listFolder(folder).orEmpty()
         val missing = EmulatorSetup.missingBios(setup, bios, have)
         if (missing.isEmpty()) {
-            return listOf(CatalogGroup("bios_none", null, listOf(ActionItem("bios_none_row", "Every file droidtop knows of is already in $folder"))))
+            return listOf(CatalogGroup("bios_none", null, listOf(ActionItem("bios_none_row", "Every file OniiDroid knows of is already in $folder"))))
         }
         return providers.map { record ->
             val label = record.manifest.label

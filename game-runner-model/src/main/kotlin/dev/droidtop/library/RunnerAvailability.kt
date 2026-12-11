@@ -347,7 +347,7 @@ object RunnerAvailability {
                 // the reason says "this engine" instead of repeating it.
                 best.strategy == GameLaunchStrategy.ENGINEHOST && engine != null -> "the default for this engine"
                 defaultLabel != null -> "default for $defaultLabel"
-                else -> "droidtop's default"
+                else -> "OniiDroid's default"
             }
             return resolved(best, engine, reason)
         }

@@ -75,7 +75,7 @@ object FrontendImportCatalog {
                         TextBlockItem(
                             id = "frontend_import_note_text",
                             text = "A game is found by its file: the same path, the same path inside a games folder, or " +
-                                "the only game with that file name. Games droidtop has not found yet are listed as not " +
+                                "the only game with that file name. Games OniiDroid has not found yet are listed as not " +
                                 "in your library; scan your game folders first.",
                         ),
                     ),

@@ -470,5 +470,5 @@ internal fun missingFolderLine(entry: LibraryEntry): String =
     if (entry.groupingPath() != null) {
         "${entry.groupingPath()} is not there any more. Its history, favourite and collections are kept."
     } else {
-        "Nothing droidtop scanned still has this game. Its history, favourite and collections are kept."
+        "Nothing OniiDroid scanned still has this game. Its history, favourite and collections are kept."
     }

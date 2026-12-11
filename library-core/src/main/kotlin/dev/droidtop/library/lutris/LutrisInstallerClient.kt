@@ -42,7 +42,7 @@ object LutrisInstallerClient {
         val response = try {
             Http.request("https://lutris.net/api/installers/$gameSlug", maxBytes = MAX_BYTES.toLong())
         } catch (_: Http.TooLarge) {
-            throw LutrisScriptRefused("lutris.net sent more than droidtop reads for one game")
+            throw LutrisScriptRefused("lutris.net sent more than OniiDroid reads for one game")
         }
         return when (response.status) {
             200 -> parse(JSONObject(response.text()))

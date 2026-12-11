@@ -157,14 +157,14 @@ object PluginConsent {
         return buildList {
             v2.provides.filter { !ExtensionPoints.supports(it.point, it.version) }.forEach {
                 val title = it.label?.takeIf { l -> l.isNotBlank() }?.let { l -> "A part named \"$l\"" } ?: "A part of the plugin"
-                val why = if (ExtensionPoints.find(it.point) == null) "This droidtop doesn't have it yet" else "It is made for a newer droidtop"
+                val why = if (ExtensionPoints.find(it.point) == null) "This OniiDroid doesn't have it yet" else "It is made for a newer OniiDroid"
                 add(ConsentLine(title, sentences(why, "What it asked for: ${it.point} ${it.version}")))
             }
             v2.permissions.filter { !PluginPermissions.isSupported(it.id) && it.id !in ownPermissions }.forEach {
-                add(ConsentLine("Access this droidtop doesn't have yet", sentences(it.reason, "What it asked for: ${it.id}")))
+                add(ConsentLine("Access this OniiDroid doesn't have yet", sentences(it.reason, "What it asked for: ${it.id}")))
             }
             v2.subscribes.filter { PluginEvent.fromId(it.event) == null && it.event != "library.default_player_changed" }.forEach {
-                add(ConsentLine("News this droidtop doesn't send yet", sentences("What it asked for: ${it.event}")))
+                add(ConsentLine("News this OniiDroid doesn't send yet", sentences("What it asked for: ${it.event}")))
             }
         }
     }

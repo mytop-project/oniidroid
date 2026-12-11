@@ -22,7 +22,7 @@ object HostDecryption {
     fun split(headers: Map<String, String>): Pair<Map<String, String>, String?> {
         val key = headers[SECRET]
         check(key != null || PENDING !in headers) {
-            "droidtop keeps the key to decrypt this download in memory only, and it is gone after a restart; start the download again"
+            "OniiDroid keeps the key to decrypt this download in memory only, and it is gone after a restart; start the download again"
         }
         return (headers - SECRET - PENDING) to key
     }
@@ -35,7 +35,7 @@ object HostDecryption {
     fun decrypt(spec: String, file: File, alive: () -> Unit) {
         val key = spec.removePrefix("mega:").takeIf { it != spec }
             ?.let { MegaCrypto.decode(it) }?.let { MegaCrypto.fileKey(it) }
-            ?: throw IllegalStateException("droidtop cannot read the key to decrypt this download")
+            ?: throw IllegalStateException("OniiDroid cannot read the key to decrypt this download")
         check(MegaCrypto.decryptFile(file, key, alive)) { "The file from Mega does not match its checksum, so it was thrown away" }
     }
 }

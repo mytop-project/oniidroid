@@ -188,7 +188,7 @@ class ProotRuntime(
             config[KEY_ROLE] = role.name
             config[KEY_IMAGE] = image.reference
             image.digest?.let { config[KEY_DIGEST] = it }
-            configOf(name).outputStream().use { config.store(it, "droidtop proot container") }
+            configOf(name).outputStream().use { config.store(it, "OniiDroid proot container") }
             // A new container shares the home; a recreated one is handed
             // the home and folders it had ([recreateFromImage]).
             writeMounts(name, mounts)
@@ -327,7 +327,7 @@ class ProotRuntime(
         config[KEY_SOCKET_AUDIO] = sockets.audioShared.toString()
         config[KEY_SOCKET_CLIPBOARD] = sockets.clipboardShared.toString()
         if (sockets.clipboardShared) ClipboardFilters.stop(container.id)
-        configOf(container.id).outputStream().use { config.store(it, "droidtop proot container") }
+        configOf(container.id).outputStream().use { config.store(it, "OniiDroid proot container") }
         Unit
     }
 
@@ -344,7 +344,7 @@ class ProotRuntime(
         config[KEY_LOOK_SCALE] = look.scale.toString()
         config[KEY_LOOK_THEME] = look.followTheme.toString()
         config[KEY_LOOK_KEYBOARD] = look.keyboardLayout.orEmpty()
-        configOf(container.id).outputStream().use { config.store(it, "droidtop proot container") }
+        configOf(container.id).outputStream().use { config.store(it, "OniiDroid proot container") }
         Unit
     }
 
@@ -361,7 +361,7 @@ class ProotRuntime(
      * namespace, which needs root (docs/SPEC.md 3d "Network").
      */
     override val networkUnavailableReason: String =
-        "Its programs run as droidtop itself, with droidtop's network. Taking it away needs the root backend (droidspaces)"
+        "Its programs run as OniiDroid itself, with OniiDroid's network. Taking it away needs the root backend (droidspaces)"
 
     /** Real now (mytop-project/tracker#95): see [HostAudioServer]. */
     override val audioSharingUnavailableReason: String? = null
@@ -482,7 +482,7 @@ class ProotRuntime(
                     remove(KEY_COMPOSITOR)
                     remove(KEY_DAEMONS)
                 }
-                configOf(id).outputStream().use { config.store(it, "droidtop proot container") }
+                configOf(id).outputStream().use { config.store(it, "OniiDroid proot container") }
                 names.set(id, chosen)
             } catch (e: Throwable) {
                 TreeDelete.delete(containerDir(id), containersDir)
@@ -650,8 +650,8 @@ class ProotRuntime(
         }
         val deviceAbi = android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() ?: return null
         if (installedAbi == deviceAbi) return null
-        return "droidtop is installed as $installedAbi, but this device's own ABI is $deviceAbi: Android " +
-            "chose to run droidtop's native code through ARM translation, which cannot start the Linux " +
+        return "OniiDroid is installed as $installedAbi, but this device's own ABI is $deviceAbi: Android " +
+            "chose to run OniiDroid's native code through ARM translation, which cannot start the Linux " +
             "container tools. droidtop ships one universal APK, so this device's package manager picked " +
             "the other ABI's libraries; Desktop mode cannot run here."
     }
@@ -941,7 +941,7 @@ class ProotRuntime(
         config[KEY_INSTALL] = provisioning.installCommand
         config[KEY_COMPOSITOR] = provisioning.compositorCommand
         config[KEY_DAEMONS] = provisioning.daemons.joinToString("\n")
-        configOf(name).outputStream().use { config.store(it, "droidtop proot container") }
+        configOf(name).outputStream().use { config.store(it, "OniiDroid proot container") }
     }
 
     private suspend fun readProvisioning(name: String): PrimaryProvisioning? = withContext(Dispatchers.IO) {
@@ -993,7 +993,7 @@ class ProotRuntime(
     private fun writeResolvConf(properties: LinkProperties?) {
         val servers = properties?.dnsServers.orEmpty().mapNotNull { it.hostAddress }
         if (servers.isEmpty()) log.line("no DNS servers reported by Android for the active network")
-        val text = "# Written by droidtop from Android's active network.\n" + servers.joinToString("") { "nameserver $it\n" }
+        val text = "# Written by OniiDroid from Android's active network.\n" + servers.joinToString("") { "nameserver $it\n" }
         val file = File(etcDir, "resolv.conf")
         if (file.isFile && file.readText() == text) return
         file.writeText(text)

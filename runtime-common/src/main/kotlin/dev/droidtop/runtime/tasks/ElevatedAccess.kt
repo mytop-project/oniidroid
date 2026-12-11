@@ -95,7 +95,7 @@ object ElevatedAccess {
     /** Where plugins are approved, the Shizuku plugin among them. */
     private const val PLUGINS_PLACE = "Settings > Accounts > Plugins"
 
-    private const val NOT_ALLOWED = "droidtop is not allowed in Shizuku yet: $SETTINGS_PLACE > Allow droidtop in Shizuku"
+    private const val NOT_ALLOWED = "OniiDroid is not allowed in Shizuku yet: $SETTINGS_PLACE > Allow OniiDroid in Shizuku"
 
     /** Paired, but Android's switch is off: it turns itself off on another network and after a restart. */
     const val WIRELESS_OFF = "Wireless debugging is off: turn it on in Developer options, then try again"
@@ -135,7 +135,7 @@ object ElevatedAccess {
         ElevatedChoice.WIRELESS_DEBUGGING -> when (wireless) {
             BackendState.READY -> null
             BackendState.NEEDS_PERMISSION -> WIRELESS_OFF
-            BackendState.ABSENT, BackendState.UNBACKED -> "droidtop isn't paired with wireless debugging yet: $SETTINGS_PLACE > Wireless debugging"
+            BackendState.ABSENT, BackendState.UNBACKED -> "OniiDroid isn't paired with wireless debugging yet: $SETTINGS_PLACE > Wireless debugging"
         }
         ElevatedChoice.AUTO -> when {
             app == BackendState.READY || plugin == BackendState.READY || wireless == BackendState.READY -> null
@@ -144,7 +144,7 @@ object ElevatedAccess {
             wireless == BackendState.NEEDS_PERMISSION -> WIRELESS_OFF
             plugin == BackendState.UNBACKED -> PLUGIN_UNBACKED
             appInstalled -> "Shizuku is installed but not running: open the Shizuku app and start it"
-            else -> "droidtop can only ask Android to close apps. Install Shizuku, or add the Shizuku plugin in $PLUGINS_PLACE"
+            else -> "OniiDroid can only ask Android to close apps. Install Shizuku, or add the Shizuku plugin in $PLUGINS_PLACE"
         }
     }
 

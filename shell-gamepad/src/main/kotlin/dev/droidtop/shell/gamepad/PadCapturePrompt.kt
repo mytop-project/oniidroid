@@ -52,9 +52,9 @@ internal fun PadCapturePrompt(light: Boolean, onDone: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                (if (light) "Press the button labelled A again so droidtop keeps confirm and cancel on the right buttons. " else "") +
+                (if (light) "Press the button labelled A again so OniiDroid keeps confirm and cancel on the right buttons. " else "") +
                     (pad?.let { "Using $it. " } ?: "") +
-                    "Not sure? Touch Not now and droidtop keeps its best guess.",
+                    "Not sure? Touch Not now and OniiDroid keeps its best guess.",
                 color = MenuTokens.OnSurfaceMuted,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp),

@@ -94,7 +94,7 @@ class PluginConsentTest {
         // #516: which sites is a sentence under the title, never part of it.
         assertEquals("Only the site api.acme.example.", view.can.single { it.id == "net.domains" }.detail)
         // #516: never the raw id as the title; it stays in the detail for reference.
-        assertEquals(listOf("A part of the plugin", "Access this droidtop doesn't have yet"), view.unsupported.map { it.title })
+        assertEquals(listOf("A part of the plugin", "Access this OniiDroid doesn't have yet"), view.unsupported.map { it.title })
         assertTrue(view.unsupported.none { it.title.contains("future.point") || it.title.contains("made.up") })
         assertTrue(view.unsupported[1].detail!!.endsWith("What it asked for: made.up."))
 

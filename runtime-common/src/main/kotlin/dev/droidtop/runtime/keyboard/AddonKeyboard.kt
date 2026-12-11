@@ -66,7 +66,7 @@ enum class KeyboardPlacement(val key: String, val label: String) {
     COMPANION("companion", "Companion"),
 
     /** droidtop draws no keyboard and changes no display's keyboard policy: Android decides. */
-    NOT_CONTROLLED("android", "Not controlled by droidtop"),
+    NOT_CONTROLLED("android", "Not controlled by OniiDroid"),
     ;
 
     companion object {
@@ -79,9 +79,9 @@ enum class KeyboardPlacement(val key: String, val label: String) {
 
 /** What typing into other apps on the second screen runs on right now: the value of the Displays row. */
 enum class AppsKeyboard(val label: String) {
-    NOT_CONTROLLED("Not controlled by droidtop"),
+    NOT_CONTROLLED("Not controlled by OniiDroid"),
     ANDROID("Android keyboard"),
-    DROIDTOP("droidtop keyboard"),
+    DROIDTOP("OniiDroid keyboard"),
     ACCESSIBILITY("Accessibility"),
     NEEDS_OVERLAY("Needs display over apps"),
     OFF("Off"),

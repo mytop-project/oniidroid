@@ -33,7 +33,7 @@ object DeveloperMenu {
         return when (val left = taps.tap(now)) {
             0 -> {
                 set(context, true)
-                "The Developer menu is on: Settings, About droidtop, Developer"
+                "The Developer menu is on: Settings, About OniiDroid, Developer"
             }
             in 1..3 -> if (left == 1) "1 more tap to turn on the Developer menu" else "$left more taps to turn on the Developer menu"
             else -> null

@@ -236,7 +236,7 @@ internal fun savesScreen(
         val turnedOff = report.status is SaveStatus.TurnedOff
         listOfNotNull(
             CatalogGroup("saves_about", null, listOf(ActionItem(id = "saves_summary", title = SaveLines.value(report.status, nowMs), subtitle = SaveLines.subtitle(report, nowMs, volumes)))),
-            CatalogGroup("saves_facts", "Where droidtop looked", facts).takeIf { facts.isNotEmpty() },
+            CatalogGroup("saves_facts", "Where OniiDroid looked", facts).takeIf { facts.isNotEmpty() },
         ) + copying?.let { copyGroups(entry, it, nowMs, volumes) }.orEmpty() + listOfNotNull(
             CatalogGroup(
                 "saves_fix",
@@ -246,10 +246,10 @@ internal fun savesScreen(
                         AsyncActionItem(
                             id = "saves_again",
                             title = words(R.string.gamepad_look_for_this_game_s_saves),
-                            subtitle = "droidtop goes back to working out where they are",
+                            subtitle = "OniiDroid goes back to working out where they are",
                             run = { ctx, _ ->
                                 SaveDetector.matchAgain(ctx, entry.id)
-                                "droidtop will look for this game's saves again"
+                                "OniiDroid will look for this game's saves again"
                             },
                         )
                     } else {
@@ -259,7 +259,7 @@ internal fun savesScreen(
                             subtitle = words(R.string.gamepad_for_a_game_whose_rule_is),
                             run = { ctx, _ ->
                                 SaveDetector.turnOff(ctx, entry.id)
-                                "droidtop will not look for this game's saves"
+                                "OniiDroid will not look for this game's saves"
                             },
                         )
                     },
@@ -428,10 +428,10 @@ internal fun raProposalScreen(entryId: String, game: dev.droidtop.library.achiev
                     AsyncActionItem(
                         id = "ra_not_this",
                         title = words(R.string.gamepad_not_this_game),
-                        subtitle = "droidtop does not ask about it again",
+                        subtitle = "OniiDroid does not ask about it again",
                         run = { ctx, _ ->
                             dev.droidtop.library.achievements.RaChoices.notThis(ctx, entryId, game.id)
-                            "droidtop will not show ${game.title}'s achievements on this game"
+                            "OniiDroid will not show ${game.title}'s achievements on this game"
                         },
                     ),
                 ),

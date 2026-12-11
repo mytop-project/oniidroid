@@ -153,7 +153,7 @@ object PluginCatalogSources {
             id = "gamegrab-sources/catalog",
             name = "gamegrab-sources",
             address = "https://github.com/gamegrab-sources/catalog",
-            about = "Plugins that reach content on sites that are not part of droidtop",
+            about = "Plugins that reach content on sites that are not part of OniiDroid",
         ),
     )
 

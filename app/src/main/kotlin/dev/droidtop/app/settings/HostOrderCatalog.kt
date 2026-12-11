@@ -22,7 +22,7 @@ object HostOrderCatalog {
     fun screen() = CatalogScreen(
         id = SCREEN_ID,
         title = "Host order",
-        subtitle = "Tried first when droidtop picks a download. Debrid always comes first",
+        subtitle = "Tried first when OniiDroid picks a download. Debrid always comes first",
         groups = { context ->
             val order = withContext(Dispatchers.IO) { HostOrder.get(context) }
             listOf(

@@ -105,7 +105,7 @@ class PrivPackagesRigTest {
     @Test
     fun throwawayAppThroughShizuku() {
         assertTrue(
-            "the Shizuku plugin is installed, on and running, and droidtop is allowed in Shizuku",
+            "the Shizuku plugin is installed, on and running, and OniiDroid is allowed in Shizuku",
             env.resolution().providers["priv.packages"].orEmpty().isNotEmpty(),
         )
         if (installed(THROWAWAY)) call("uninstall", JSONObject().put("package", THROWAWAY))
@@ -117,7 +117,7 @@ class PrivPackagesRigTest {
         val done = finish(call("install", JSONObject().put("name", "throwaway.apk")))
         assertTrue("install: $done", done.optBoolean("ok"))
         assertTrue(installed(THROWAWAY))
-        assertEquals(listOf("Install droidtop rig throwaway 1.0?"), confirms)
+        assertEquals(listOf("Install OniiDroid rig throwaway 1.0?"), confirms)
 
         // grant, then revoke.
         assertTrue(call("grant_permission", JSONObject().put("package", THROWAWAY).put("permission", CAMERA)).ok)

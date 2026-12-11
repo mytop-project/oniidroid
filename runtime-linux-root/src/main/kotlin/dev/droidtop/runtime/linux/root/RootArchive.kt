@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * so it is left out. The container must be stopped; the runtime sees to that.
  */
 internal object RootArchive {
-    const val NO_ROOT_SHELL = "This needs Shizuku or Sui, which droidtop can't reach right now"
+    const val NO_ROOT_SHELL = "This needs Shizuku or Sui, which OniiDroid can't reach right now"
 
     /** Writes [rootfs] to [out] as a tar archive. Throws with tar's own words when it fails. */
     suspend fun export(rootfs: String, out: OutputStream) {

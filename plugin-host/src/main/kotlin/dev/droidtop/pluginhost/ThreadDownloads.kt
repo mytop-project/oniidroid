@@ -25,7 +25,7 @@ object ThreadDownloads {
         CHECK("browser_check", "The page is a browser check, not the thread"),
         MEMBERS("members_only", "The thread shows its links to members only"),
         NO_DOWNLOADS("no_downloads", "The thread's first post has no download section"),
-        LAYOUT("layout", "The page has no thread post in a layout droidtop knows"),
+        LAYOUT("layout", "The page has no thread post in a layout OniiDroid knows"),
     }
 
     enum class Role(val id: String) { BUILD("build"), PATCH("patch"), EXTRA("extra") }

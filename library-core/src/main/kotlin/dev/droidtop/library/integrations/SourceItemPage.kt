@@ -228,7 +228,7 @@ object SourceItemPage {
          * again, from the record, once. Blocks: never on the main thread.
          */
         suspend fun open(context: Context, url: String, onStatus: (String) -> Unit, picked: UpdateSources.Download? = null): String {
-            if (!NetScope.isHttps(url)) return "${record.manifest.label} gave a link droidtop does not open"
+            if (!NetScope.isHttps(url)) return "${record.manifest.label} gave a link OniiDroid does not open"
             onStatus("Opening the link from ${record.manifest.label}")
             val refresh = picked?.let { d ->
                 {

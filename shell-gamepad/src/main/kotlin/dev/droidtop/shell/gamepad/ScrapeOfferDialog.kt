@@ -17,7 +17,7 @@ internal fun ScrapeOfferDialog(
 ) {
     OfferDialog(
         title = stringResource(R.string.scrape_offer_title),
-        body = "droidtop will look your games up online and download covers, descriptions and ratings. " +
+        body = "OniiDroid will look your games up online and download covers, descriptions and ratings. " +
             "It runs in the background, can be paused under Downloads and installs, and carries on after a restart. " +
             "You can change this later in Settings.",
         action = "Fetch now",

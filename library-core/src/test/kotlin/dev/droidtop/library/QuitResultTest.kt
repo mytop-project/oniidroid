@@ -34,8 +34,8 @@ class QuitResultTest {
         // quit runs, message is the outcome's own words.
         assertEquals("Ended", QuitResult.Ended.message)
         assertEquals(
-            "Couldn't end the emulator's task; it may have been started outside droidtop",
-            QuitResult.NotEnded("Couldn't end the emulator's task; it may have been started outside droidtop").message,
+            "Couldn't end the emulator's task; it may have been started outside OniiDroid",
+            QuitResult.NotEnded("Couldn't end the emulator's task; it may have been started outside OniiDroid").message,
         )
         assertEquals(
             "No emulator is installed for that system",

@@ -29,7 +29,7 @@ object DesktopFonts {
         """
             set -e
             m=/var/lib/droidtop-fonts-installed
-            if [ -f "${'$'}m" ]; then echo 'droidtop: fonts already installed'; exit 0; fi
+            if [ -f "${'$'}m" ]; then echo 'OniiDroid: fonts already installed'; exit 0; fi
             if command -v apk >/dev/null 2>&1; then
               c=/var/cache/droidtop-fonts
               mkdir -p "${'$'}c"
@@ -50,7 +50,7 @@ object DesktopFonts {
                 for url in ${'$'}urls; do
                   f="${'$'}c/${'$'}{url##*/}"
                   [ -f "${'$'}f.done" ] && break
-                  echo "droidtop: downloading ${'$'}url"
+                  echo "OniiDroid: downloading ${'$'}url"
                   if wget -c -q -O "${'$'}f" "${'$'}url" 2>/dev/null; then touch "${'$'}f.done"; break; fi
                   [ -s "${'$'}f" ] || rm -f "${'$'}f"
                 done
@@ -64,11 +64,11 @@ object DesktopFonts {
               apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji
               apt-get clean
             else
-              echo 'droidtop: this container has neither apk nor apt-get' >&2
+              echo 'OniiDroid: this container has neither apk nor apt-get' >&2
               exit 3
             fi
             mkdir -p /var/lib
             touch "${'$'}m"
-            echo 'droidtop: fonts installed'
+            echo 'OniiDroid: fonts installed'
         """.trimIndent() + "\n"
 }

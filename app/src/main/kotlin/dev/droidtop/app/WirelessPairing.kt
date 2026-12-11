@@ -29,12 +29,12 @@ object WirelessPairing {
 
     /** Opens Wireless debugging in Developer options and posts the notification the code is typed into. */
     fun start(context: Context): String {
-        if (!canNotify(context)) return "Allow droidtop's Wireless debugging notifications first so you can enter the code"
+        if (!canNotify(context)) return "Allow OniiDroid's Wireless debugging notifications first so you can enter the code"
         if (!openDeveloperOptions(context)) return "Turn on Developer options first: Settings > About > tap Build number seven times"
         notify(context, "Pair with wireless debugging", "In Wireless debugging, tap Pair device with pairing code, then reply here with the six digits", withReply = true)
         // Over Settings, a guide the pad can reach takes the code too (mytop-project/tracker#363).
-        return if (PairingGuide.show(context)) "Type the code into droidtop's guide over Settings, or reply to its notification"
-        else "Reply to droidtop's notification with the code"
+        return if (PairingGuide.show(context)) "Type the code into OniiDroid's guide over Settings, or reply to its notification"
+        else "Reply to OniiDroid's notification with the code"
     }
 
     /**
@@ -50,7 +50,7 @@ object WirelessPairing {
 
     /** Paired some other way than the notification (the guide): the notification says so instead of asking. */
     fun paired(context: Context) {
-        notify(context.applicationContext, "Paired with wireless debugging", "droidtop can now use it while Wireless debugging is on", withReply = false)
+        notify(context.applicationContext, "Paired with wireless debugging", "OniiDroid can now use it while Wireless debugging is on", withReply = false)
     }
 
     private fun canNotify(context: Context): Boolean {

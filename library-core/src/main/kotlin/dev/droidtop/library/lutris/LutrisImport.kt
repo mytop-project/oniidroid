@@ -95,13 +95,13 @@ object LutrisImport {
                     "working_dir" -> workingDir = gamePath(value, notImported, "Working folder", requireExe = false)
                     "prefix" -> covered += ImportLine(
                         "Prefix location",
-                        "droidtop uses its own prefix for this game; a script does not choose where it is",
+                        "OniiDroid uses its own prefix for this game; a script does not choose where it is",
                     )
                     "arch" -> when (value?.toString()?.lowercase()) {
-                        "win64" -> covered += ImportLine("64-bit prefix", "droidtop's prefix is 64-bit already")
+                        "win64" -> covered += ImportLine("64-bit prefix", "OniiDroid's prefix is 64-bit already")
                         "win32" -> covered += ImportLine(
                             "32-bit prefix",
-                            "droidtop's prefix is 64-bit and runs 32-bit programs through WoW64, so nothing changes",
+                            "OniiDroid's prefix is 64-bit and runs 32-bit programs through WoW64, so nothing changes",
                         )
                         else -> notImported += ImportLine("Prefix architecture \"$value\"", "Not a value Lutris documents")
                     }
@@ -112,7 +112,7 @@ object LutrisImport {
                     // Store identifiers, not settings: what Lutris uses to
                     // find the game in a store, which droidtop already has.
                     in IDENTIFIER_KEYS -> Unit
-                    else -> notImported += ImportLine("Game option \"$key\"", "droidtop has no setting for this")
+                    else -> notImported += ImportLine("Game option \"$key\"", "OniiDroid has no setting for this")
                 }
             }
         }
@@ -132,7 +132,7 @@ object LutrisImport {
                         "DXVK version \"$value\"",
                         "Choose the DXVK version under Wine and graphics",
                     )
-                    else -> notImported += ImportLine("Wine option \"$key\"", "droidtop has no setting for this")
+                    else -> notImported += ImportLine("Wine option \"$key\"", "OniiDroid has no setting for this")
                 }
             }
         }
@@ -149,10 +149,10 @@ object LutrisImport {
                     "single_cpu" -> if (boolean(value, "Single CPU", notImported) == true) {
                         notImported += ImportLine(
                             "Run on one CPU core",
-                            "droidtop's Windows launch has no CPU pinning",
+                            "OniiDroid's Windows launch has no CPU pinning",
                         )
                     }
-                    else -> notImported += ImportLine("System option \"$key\"", "droidtop has no setting for this")
+                    else -> notImported += ImportLine("System option \"$key\"", "OniiDroid has no setting for this")
                 }
             }
         }
@@ -184,15 +184,15 @@ object LutrisImport {
                 )
                 "require-binaries" -> notImported += ImportLine(
                     "Needs the programs \"${script.opt(key)}\"",
-                    "Only the installer used them, and droidtop runs no installer",
+                    "Only the installer used them, and OniiDroid runs no installer",
                 )
                 "variables" -> notImported += ImportLine(
                     "Script variables",
-                    "droidtop does not fill in Lutris variables; anything using one is not imported",
+                    "OniiDroid does not fill in Lutris variables; anything using one is not imported",
                 )
                 // Text Lutris shows when its own installer finishes.
                 "install_complete_text" -> Unit
-                else -> notImported += ImportLine("Section \"$key\"", "droidtop has no setting for this")
+                else -> notImported += ImportLine("Section \"$key\"", "OniiDroid has no setting for this")
             }
         }
 
@@ -279,7 +279,7 @@ object LutrisImport {
             else -> unixy
         }
         if ('$' in relative) {
-            notImported += ImportLine("$label $raw", "It uses a Lutris variable droidtop does not fill in")
+            notImported += ImportLine("$label $raw", "It uses a Lutris variable OniiDroid does not fill in")
             return null
         }
         val parts = relative.split('/').filter { it.isNotEmpty() && it != "." }
@@ -304,7 +304,7 @@ object LutrisImport {
         val raw = value?.toString()?.trim().orEmpty()
         if (raw.isEmpty()) return null
         if ('$' in raw) {
-            notImported += ImportLine("Arguments $raw", "They use a Lutris variable droidtop does not fill in")
+            notImported += ImportLine("Arguments $raw", "They use a Lutris variable OniiDroid does not fill in")
             return null
         }
         if (raw.any { it.isISOControl() }) {
@@ -360,26 +360,26 @@ object LutrisImport {
             "task" -> task(args, prefix, covered, notImported)
             "execute" -> notImported += ImportLine(
                 if (arg("command") != null) "Runs a shell command" else "Runs ${arg("file") ?: "a program"}",
-                "droidtop never runs a program or command a script names",
+                "OniiDroid never runs a program or command a script names",
             )
-            "insert-disc" -> notImported += ImportLine("Asks for the game's disc", "droidtop runs no installer")
+            "insert-disc" -> notImported += ImportLine("Asks for the game's disc", "OniiDroid runs no installer")
             "write_file", "write_config", "write_json" -> notImported += ImportLine(
                 "Writes ${arg("file") ?: "a file"}",
-                "droidtop does not change files in a game's folder; make the change by hand if the game needs it",
+                "OniiDroid does not change files in a game's folder; make the change by hand if the game needs it",
             )
             "extract", "move", "merge", "copy", "mkdir", "chmodx", "rename" -> notImported += ImportLine(
                 "${STEP_VERBS.getValue(name)} ${arg("file") ?: arg("src") ?: (value as? String) ?: ""}".trim(),
-                "The game's files are already in its folder; droidtop does not unpack, copy or move them",
+                "The game's files are already in its folder; OniiDroid does not unpack, copy or move them",
             )
             "input_menu" -> notImported += ImportLine(
                 "Asks you to choose: ${arg("description") ?: "an option"}",
-                "Only the installer used the answer, and droidtop runs no installer",
+                "Only the installer used the answer, and OniiDroid runs no installer",
             )
             "gogdl_setup" -> notImported += ImportLine(
                 "Downloads the game from GOG",
                 "Sign in to GOG under Stores and folders to install it there",
             )
-            else -> notImported += ImportLine("Step \"$name\"", "Not a step droidtop imports")
+            else -> notImported += ImportLine("Step \"$name\"", "Not a step OniiDroid imports")
         }
     }
 
@@ -400,31 +400,31 @@ object LutrisImport {
                 } else {
                     notImported += ImportLine(
                         "Winetricks: $verb",
-                        "Not one of the Windows components droidtop can switch on; install it by hand if the game needs it",
+                        "Not one of the Windows components OniiDroid can switch on; install it by hand if the game needs it",
                     )
                 }
             }
             "create_prefix" -> {
-                covered += ImportLine("Create the prefix", "droidtop's prefix is made by Set up Windows games")
+                covered += ImportLine("Create the prefix", "OniiDroid's prefix is made by Set up Windows games")
                 args?.opt("overrides")?.let { prefix.overrides(it) }
             }
             "winekill", "eject_disc", "eject_disk" -> covered += ImportLine(
                 "Stop Wine or eject a disc",
-                "Nothing to do: droidtop runs no installer",
+                "Nothing to do: OniiDroid runs no installer",
             )
             "wineexec" -> notImported += ImportLine(
                 "Runs ${arg("executable") ?: "a program"} in the prefix",
-                "droidtop never runs a program a script names",
+                "OniiDroid never runs a program a script names",
             )
             "set_regedit" -> notImported += ImportLine(
                 "Registry: ${arg("path") ?: ""}\\${arg("key") ?: ""} = ${arg("value") ?: ""}",
-                "droidtop does not edit the registry; set it by hand if the game needs it",
+                "OniiDroid does not edit the registry; set it by hand if the game needs it",
             )
             "set_regedit_file", "delete_registry_key" -> notImported += ImportLine(
                 "Registry change",
-                "droidtop does not edit the registry; make it by hand if the game needs it",
+                "OniiDroid does not edit the registry; make it by hand if the game needs it",
             )
-            else -> notImported += ImportLine("Task \"${taskName.ifEmpty { "unnamed" }}\"", "Not a task droidtop imports")
+            else -> notImported += ImportLine("Task \"${taskName.ifEmpty { "unnamed" }}\"", "Not a task OniiDroid imports")
         }
     }
 
@@ -436,7 +436,7 @@ object LutrisImport {
         val detail = when {
             url.startsWith("N/A") -> "The installer asked for a file; this game's files are already in its folder"
             url.startsWith("\$STEAM") -> "Steam data is not imported"
-            else -> "droidtop downloads nothing a script names" +
+            else -> "OniiDroid downloads nothing a script names" +
                 (runCatching { java.net.URI(url).host }.getOrNull()?.let { " (from $it)" } ?: "")
         }
         return ImportLine("File \"$id\"", detail)
@@ -463,16 +463,16 @@ object LutrisImport {
     private fun checkLimits(value: Any?, depth: Int) {
         if (depth > 16) throw LutrisScriptRefused("The script is nested too deeply")
         when (value) {
-            is String -> if (value.length > MAX_STRING) throw LutrisScriptRefused("The script has a value longer than droidtop reads")
+            is String -> if (value.length > MAX_STRING) throw LutrisScriptRefused("The script has a value longer than OniiDroid reads")
             is JSONObject -> {
                 (value.opt("installer") as? JSONArray)?.let {
-                    if (depth == 0 && it.length() > MAX_DIRECTIVES) throw LutrisScriptRefused("The script has more steps than droidtop reads")
+                    if (depth == 0 && it.length() > MAX_DIRECTIVES) throw LutrisScriptRefused("The script has more steps than OniiDroid reads")
                 }
                 (value.opt("files") as? JSONArray)?.let {
-                    if (depth == 0 && it.length() > MAX_FILES) throw LutrisScriptRefused("The script lists more files than droidtop reads")
+                    if (depth == 0 && it.length() > MAX_FILES) throw LutrisScriptRefused("The script lists more files than OniiDroid reads")
                 }
                 for (key in value.keys()) {
-                    if (key.length > MAX_STRING) throw LutrisScriptRefused("The script has a key longer than droidtop reads")
+                    if (key.length > MAX_STRING) throw LutrisScriptRefused("The script has a key longer than OniiDroid reads")
                     checkLimits(value.opt(key), depth + 1)
                 }
             }
@@ -516,7 +516,7 @@ object LutrisImport {
                 name == "WINEESYNC" -> esync = value.trim() != "0"
                 !GameLaunchOptions.isAllowedEnvName(name) -> notImported += ImportLine(
                     "Environment $name",
-                    "Not one of the variables droidtop imports",
+                    "Not one of the variables OniiDroid imports",
                 )
                 !GameLaunchOptions.isAllowedEnvValue(value) -> notImported += ImportLine(
                     "Environment $name=$value",

@@ -204,7 +204,7 @@ object AppInterfaces {
         val target = record.manifest.app ?: return PluginInstallError("it names no app")
         val found = inspect(context, target.packageName, target.service)
         (found.verdict as? AppInterfaceTrust.Verdict.Refused)?.let { return PluginInstallError(it.reason) }
-        if (found.verdict is AppInterfaceTrust.Verdict.NotTrusted) return PluginInstallError("droidtop no longer trusts the key ${record.manifest.label}'s app is signed with")
+        if (found.verdict is AppInterfaceTrust.Verdict.NotTrusted) return PluginInstallError("OniiDroid no longer trusts the key ${record.manifest.label}'s app is signed with")
         val cert = AppInterfaceTrust.certOf(found.verdict)
         if (!cert.equals(record.approvedKeySha256, ignoreCase = true)) return PluginInstallError("its app is now signed by a different key; approve it again")
         val bytes = found.manifestBytes ?: return PluginInstallError(PluginRecord.FILES_MISSING)

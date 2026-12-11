@@ -186,8 +186,8 @@ internal object PluginProcesses {
         byPlugin[pluginId]?.let {
             val where = when (it.tier) {
                 PluginTier.CONTAINED -> "sealed, in a process of its own"
-                PluginTier.OPEN -> "an open process of its own, sharing droidtop's user id, with only the holes it was granted"
-                PluginTier.FULL_TRUST -> "a process of its own, sharing droidtop's user id"
+                PluginTier.OPEN -> "an open process of its own, sharing OniiDroid's user id, with only the holes it was granted"
+                PluginTier.FULL_TRUST -> "a process of its own, sharing OniiDroid's user id"
             }
             "${it.key} ($where)"
         }

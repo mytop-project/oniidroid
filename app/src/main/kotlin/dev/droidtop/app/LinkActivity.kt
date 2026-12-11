@@ -32,7 +32,7 @@ class LinkActivity : ComponentActivity() {
         }
         val link = linkOf(intent)
         if (link == null) {
-            dev.droidtop.library.settings.Notices.flash("That isn't a link droidtop can open", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = this)
+            dev.droidtop.library.settings.Notices.flash("That isn't a link OniiDroid can open", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = this)
             finish()
             return
         }

@@ -47,7 +47,7 @@ object PluginHub {
             release(token)
             if (error !is ActivityNotFoundException && error !is SecurityException) throw error
             Handler(Looper.getMainLooper()).post {
-                Notices.flash("Droidtop couldn't open the plugin page. Try opening it again.", tone = NoticeTone.Caution, context = context)
+                Notices.flash("OniiDroid couldn't open the plugin page. Try opening it again.", tone = NoticeTone.Caution, context = context)
             }
         }
     }

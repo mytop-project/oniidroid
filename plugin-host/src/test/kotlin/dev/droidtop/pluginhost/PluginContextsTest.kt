@@ -114,7 +114,7 @@ class PluginContextsTest {
         contexts.publish("droidtop.f95", "f95checker", records("1" to "0.5"))
         reply = { JSONObject().put("error", "unknown op sync_context_copy") }
         val line = contexts.sync("droidtop.f95", "f95checker").getJSONArray("lines").getString(0)
-        assertEquals("Desk PC: this droidtop's sync library is older than this context's sync; update droidtop", line)
+        assertEquals("Desk PC: this OniiDroid's sync library is older than this context's sync; update OniiDroid", line)
     }
 
     @Test

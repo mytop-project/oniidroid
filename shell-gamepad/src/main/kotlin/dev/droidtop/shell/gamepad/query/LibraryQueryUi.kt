@@ -938,7 +938,7 @@ internal fun LibrarySearchDialog(
                             subtitle = when (fix) {
                                 SourceFix.OPEN_PAGE -> "$label. Allow it there, then search again."
                                 SourceFix.TRY_AGAIN -> label
-                                else -> "$label. Droidtop retries the search when you’re done."
+                                else -> "$label. OniiDroid retries the search when you’re done."
                             },
                             iconFile = record?.let { PluginStore.iconFile(context, it) },
                             mark = StatusMark.ATTENTION,

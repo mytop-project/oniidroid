@@ -224,7 +224,7 @@ object AmStartCommandToIntentConverter {
      * template's choosing, which nothing legitimate needs.
      */
     private fun requireOtherApp(context: Context, packageName: String) {
-        require(packageName != context.packageName) { "am start command targets droidtop itself" }
+        require(packageName != context.packageName) { "am start command targets OniiDroid itself" }
     }
 
     /** Whether [file] resolves into droidtop's credential- or device-protected app data. */
@@ -278,7 +278,7 @@ object AmStartCommandToIntentConverter {
             // The provider's root-path reaches droidtop's own private
             // storage too; a game never lives there, so a URI for it is
             // never issued, whatever path a caller or template supplies.
-            require(!isPrivateStorage(context, file)) { "Refusing to share droidtop's private file ${file.path}" }
+            require(!isPrivateStorage(context, file)) { "Refusing to share OniiDroid's private file ${file.path}" }
             FileProvider.getUriForFile(context, fileProviderAuthority(context), file)
         } else {
             null
@@ -305,7 +305,7 @@ object AmStartCommandToIntentConverter {
                     // launched, never a URI a template wrote by hand.
                     if (uri.scheme == "content" && uri.authority == fileProviderAuthority(context)) {
                         require(uri.toString() == fileUri?.toString()) {
-                            "am start command names a droidtop content URI other than {file.uri}"
+                            "am start command names an OniiDroid content URI other than {file.uri}"
                         }
                     }
                 }

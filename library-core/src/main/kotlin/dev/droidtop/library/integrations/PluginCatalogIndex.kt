@@ -37,9 +37,9 @@ data class PluginCatalogRelease(
         val contract = contractVersion ?: return null
         return when {
             contract < dev.droidtop.pluginhost.PLUGIN_MANIFEST_MIN_CONTRACT_VERSION ->
-                "it was made for an older droidtop (plugin contract $contract) and needs an update from its maker"
+                "it was made for an older OniiDroid (plugin contract $contract) and needs an update from its maker"
             contract > dev.droidtop.pluginhost.PLUGIN_MANIFEST_CONTRACT_VERSION ->
-                "it needs a newer droidtop (plugin contract $contract); update droidtop"
+                "it needs a newer OniiDroid (plugin contract $contract); update OniiDroid"
             else -> null
         }
     }

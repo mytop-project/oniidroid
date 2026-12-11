@@ -87,7 +87,7 @@ internal fun CompanionPerformanceTab() {
                     // own share, else the clock. What Android hides is a small note, never the headline.
                     Text(
                         latest.deviceCpuPercent?.let { "$it% in use" }
-                            ?: latest.ownCpuPercent?.let { "droidtop: $it% of all cores" }
+                            ?: latest.ownCpuPercent?.let { "OniiDroid: $it% of all cores" }
                             ?: latest.cpuMhz?.let { "Fastest core: $it MHz" }
                             ?: "Reading the processor...",
                         style = MaterialTheme.typography.titleMedium,
@@ -98,7 +98,7 @@ internal fun CompanionPerformanceTab() {
                         0f, 100f, colors.primary,
                     )
                     if (latest.deviceCpuPercent != null) {
-                        CompanionNote("droidtop: ${latest.ownCpuPercent ?: 0}%")
+                        CompanionNote("OniiDroid: ${latest.ownCpuPercent ?: 0}%")
                     }
                     if (latest.deviceCpuPercent != null || latest.ownCpuPercent != null) {
                         latest.cpuMhz?.let { CompanionNote("Fastest core: $it MHz") }

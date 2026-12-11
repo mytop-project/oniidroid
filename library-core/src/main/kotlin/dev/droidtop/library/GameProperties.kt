@@ -140,7 +140,7 @@ object GameProperties {
         )
         val launch = WindowsLaunchResolver.forEntry(context, entryId, gameRoot)
         val show = if (launch == null) {
-            listOf(ActionItem("properties_command_none", "Program", "droidtop can't tell which program is the game here; choose one under Program"))
+            listOf(ActionItem("properties_command_none", "Program", "OniiDroid can't tell which program is the game here; choose one under Program"))
         } else {
             listOf(
                 ActionItem("properties_command_program", "Program", launch.executable.path.removePrefix(gameRoot.path).trimStart('/').ifEmpty { launch.executable.name }),

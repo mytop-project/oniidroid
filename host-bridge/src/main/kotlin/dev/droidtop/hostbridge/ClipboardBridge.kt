@@ -224,7 +224,7 @@ class ClipboardBridge(
 
     companion object {
         private const val TAG = "droidtop.Clipboard"
-        private const val CLIP_LABEL = "droidtop desktop"
+        private const val CLIP_LABEL = "OniiDroid desktop"
 
         // ClipDescription.EXTRA_IS_SENSITIVE, by its value: the constant is API 33, the key is read on any version.
         private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"

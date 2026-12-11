@@ -44,11 +44,11 @@ object AppInterfaceTrust {
     /** The manifest's place in the APK. */
     const val ASSET_PATH = "assets/droidtop-plugin.json"
 
-    const val UNCHECKABLE = "Its app's signature could not be checked, so droidtop won't use it"
-    const val SIGNED_OLD_WAY = "Its app is signed the old way droidtop cannot check, so droidtop won't use it"
-    const val MANY_SIGNERS = "Its app is signed by more than one key, which droidtop doesn't accept for a plugin"
-    const val NOT_OUR_HOST = "This provider host was not made by this droidtop, so droidtop won't use it. Remove it, and droidtop sets up its own"
-    const val NOT_ITS_SIGNER = "Its app's files are not signed by the key Android reports for it, so droidtop won't use it"
+    const val UNCHECKABLE = "Its app's signature could not be checked, so OniiDroid won't use it"
+    const val SIGNED_OLD_WAY = "Its app is signed the old way OniiDroid cannot check, so OniiDroid won't use it"
+    const val MANY_SIGNERS = "Its app is signed by more than one key, which OniiDroid doesn't accept for a plugin"
+    const val NOT_OUR_HOST = "This provider host was not made by this OniiDroid, so OniiDroid won't use it. Remove it, and OniiDroid sets up its own"
+    const val NOT_ITS_SIGNER = "Its app's files are not signed by the key Android reports for it, so OniiDroid won't use it"
 
     /**
      * The official app certificates, by package: the SHA-256 of each one's signing certificate (lowercase hex). An app
@@ -128,11 +128,11 @@ object AppInterfaceTrust {
      * droidtop's own origin.
      */
     fun manifestProblem(manifest: PluginManifest?, packageName: String, serviceName: String?): String? = when {
-        manifest == null -> "its droidtop-plugin.json is not a plugin manifest droidtop can read"
+        manifest == null -> "its droidtop-plugin.json is not a plugin manifest OniiDroid can read"
         manifest.kind != PluginKind.APP_INTERFACE -> "its droidtop-plugin.json is not an app_interface manifest"
         manifest.app?.packageName != packageName -> "its manifest names ${manifest.app?.packageName ?: "no app"}, not $packageName"
         serviceName != null && manifest.app?.service != serviceName -> "its manifest names the service ${manifest.app?.service}, not $serviceName"
-        PluginOriginKeys.isOfficial(manifest.origin) -> "an app cannot claim droidtop's own origin"
+        PluginOriginKeys.isOfficial(manifest.origin) -> "an app cannot claim OniiDroid's own origin"
         else -> manifest.structuralProblems().firstOrNull()
     }
 
@@ -150,14 +150,14 @@ object AppInterfaceTrust {
         val contract = manifestBytes?.let { bytes ->
             runCatching { org.json.JSONObject(String(bytes, Charsets.UTF_8)).optInt("contractVersion", -1) }.getOrNull()
         }?.takeIf { it >= 0 }
-        val speaks = "this droidtop speaks $MIN_APP_CONTRACT to $PLUGIN_MANIFEST_CONTRACT_VERSION"
+        val speaks = "this OniiDroid speaks $MIN_APP_CONTRACT to $PLUGIN_MANIFEST_CONTRACT_VERSION"
         return when {
             contract != null && contract > PLUGIN_MANIFEST_CONTRACT_VERSION ->
-                "$label is made for a newer droidtop (its plugin is contract $contract; $speaks). Update droidtop to use it"
+                "$label is made for a newer OniiDroid (its plugin is contract $contract; $speaks). Update OniiDroid to use it"
             contract != null && contract < MIN_APP_CONTRACT ->
-                "$label needs an update to work with this droidtop (its plugin is contract $contract; $speaks)"
+                "$label needs an update to work with this OniiDroid (its plugin is contract $contract; $speaks)"
             manifestBytes != null && manifest == null ->
-                "$label needs an update to work with this droidtop (droidtop can't read its plugin's manifest)"
+                "$label needs an update to work with this OniiDroid (OniiDroid can't read its plugin's manifest)"
             else -> null
         }
     }

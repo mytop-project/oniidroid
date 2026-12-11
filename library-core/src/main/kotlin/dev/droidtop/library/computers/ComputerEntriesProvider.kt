@@ -89,7 +89,7 @@ class ComputerEntriesProvider(private val context: Context) : LibraryProvider {
                 return
             } catch (error: RuntimeException) {
                 Timber.w(error, "Could not resume the Windowcast stream")
-                "Droidtop couldn’t reopen the stream screen. Try opening the stream again."
+                "OniiDroid couldn’t reopen the stream screen. Try opening the stream again."
             }
         } else withContext(Dispatchers.IO) { answerFor(entry) }
         Handler(Looper.getMainLooper()).post { dev.droidtop.library.settings.Notices.flash(text, context = context) }

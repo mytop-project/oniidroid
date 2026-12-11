@@ -151,13 +151,13 @@ object LinkRouter {
     /** Routes [link]. Off the main thread (it reads the plugin store and may call a plugin). */
     suspend fun route(context: Context, link: String): Result = withContext(Dispatchers.IO) {
         for (handler in builtIns) handler(context, link)?.let { return@withContext it }
-        val uri = PluginLinks.parse(link) ?: return@withContext Result.Message("That isn't a link droidtop can open")
+        val uri = PluginLinks.parse(link) ?: return@withContext Result.Message("That isn't a link OniiDroid can open")
         val found = matching(uri, handlers(context), kinds.keys)
         when {
             found.isEmpty() -> if (uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) {
                 Result.Browser(link)
             } else {
-                Result.Message("Nothing in droidtop opens this link. A plugin that does can be added in Plugins > Add")
+                Result.Message("Nothing in OniiDroid opens this link. A plugin that does can be added in Plugins > Add")
             }
             found.size == 1 -> handOver(context, found.single(), link)
             else -> {
@@ -277,7 +277,7 @@ object LinkRouter {
     )
 
     private fun kindLabel(kind: String): String = when (kind) {
-        KIND_PLUGIN -> "A droidtop plugin"
+        KIND_PLUGIN -> "An OniiDroid plugin"
         KIND_ANDROID -> "An Android app"
         "container" -> "An app in a Linux container"
         "wine" -> "A Windows app"
@@ -295,7 +295,7 @@ object LinkRouter {
     fun handlersScreen(): CatalogScreen = CatalogScreen(
         id = HANDLERS_ID,
         title = "Link handlers",
-        subtitle = "Which plugin or app opens which kind of link. droidtop receives the link and hands it on",
+        subtitle = "Which plugin or app opens which kind of link. OniiDroid receives the link and hands it on",
         groups = { context -> withContext(Dispatchers.IO) { handlersGroups(context) } },
     )
 

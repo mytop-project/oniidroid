@@ -93,7 +93,7 @@ object LauncherImport {
                 }.associateWith { table -> db.query(table, null, null, null, null, null, null, (MAX_ROWS + 1).toString()).use(::rows) }
                 tables.entries.firstOrNull { it.value.size > MAX_ROWS }?.let { (table, _) ->
                     Log.w(TAG, "the backup's $table table has more than $MAX_ROWS rows")
-                    throw BackupReader.NotABackup("This backup holds more than $MAX_ROWS items in one list, more than droidtop reads")
+                    throw BackupReader.NotABackup("This backup holds more than $MAX_ROWS items in one list, more than OniiDroid reads")
                 }
                 return DbTables(tables, db.version)
             }

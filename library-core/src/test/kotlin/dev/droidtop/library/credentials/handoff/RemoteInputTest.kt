@@ -433,7 +433,7 @@ class RemoteInputTest {
         val code = input.pair()
         val reply = input.send("code=$code&text=a")
         assertTrue(reply.body.contains("\"ok\":false"))
-        assertTrue(reply.body.contains("Switch to droidtop's keyboard"))
+        assertTrue(reply.body.contains("Switch to OniiDroid's keyboard"))
         assertEquals(RemoteInputState.Paired(null, RemoteInputRouter.SWITCH_KEYBOARD), input.state.value)
     }
 

@@ -43,7 +43,7 @@ class PluginDangersTest {
         assertEquals("Protection didn't start", one.notice.title)
         assertEquals("Run anyway", one.proceedLabel)
         assertTrue(one.notice.details.orEmpty().contains("no TSYNC"))
-        assertTrue(one.notice.details.orEmpty().contains("this run of droidtop only"))
+        assertTrue(one.notice.details.orEmpty().contains("this run of OniiDroid only"))
 
         val all = PluginDangers.protectionFailedAll(listOf(PluginDangers.Failure("a", "A", "old kernel"), PluginDangers.Failure("b", "B", "no TSYNC")))
         assertRedAndPlain(all)

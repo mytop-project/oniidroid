@@ -128,7 +128,7 @@ class DroidtopVpnService : VpnService() {
                     .onFailure { Log.w(TAG, "$app is not installed; left out of the VPN") }
             }
         }
-        val fd = builder.establish() ?: error("Android has not given droidtop permission to be the VPN")
+        val fd = builder.establish() ?: error("Android has not given OniiDroid permission to be the VPN")
         tun = fd
         val newRelay = SocksUnixRelay(socket, getSystemService(ConnectivityManager::class.java))
         relay = newRelay

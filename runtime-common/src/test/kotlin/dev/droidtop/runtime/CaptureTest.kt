@@ -17,6 +17,6 @@ class CaptureTest {
 
     @Test fun `without a route the line says what would make it work`() {
         assertTrue(Capture.noRouteMessage(0, providerShell = false).contains("accessibility service"))
-        assertTrue(Capture.noRouteMessage(2, providerShell = true).startsWith("Turn on droidtop's accessibility service"))
+        assertTrue(Capture.noRouteMessage(2, providerShell = true).startsWith("Turn on OniiDroid's accessibility service"))
     }
 }

@@ -164,7 +164,7 @@ object DownloadRulesCatalog {
     /** What each pool holds, and what Automatic does for it ([DownloadPools.automaticLimit]). */
     private val POOL_SUBTITLES = mapOf(
         DownloadCategory.GAMES to "Games from your sources. Automatic: one at a time",
-        DownloadCategory.UPDATES to "New versions of games, and droidtop's own update. Automatic: one at a time",
+        DownloadCategory.UPDATES to "New versions of games, and OniiDroid's own update. Automatic: one at a time",
         DownloadCategory.PLUGINS to "Plugins and their updates. Automatic: two, one while you play or in battery saver",
         DownloadCategory.SYSTEM to "Windows support, runtimes, apps and BIOS files. Automatic: two, one while you play or in battery saver",
         DownloadCategory.ART to "Covers, screenshots and game details. Automatic: six on Wi-Fi, two on mobile data, one while you play or in battery saver",

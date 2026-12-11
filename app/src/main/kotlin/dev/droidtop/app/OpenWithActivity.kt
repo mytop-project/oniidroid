@@ -284,10 +284,10 @@ private suspend fun resolveState(context: Context, uri: Uri?, desktopConnected: 
     val file = uri?.let { OpenWithSource.resolve(context, it) }
     val name = file?.name ?: uri?.let { OpenWithSource.displayName(context, it) }
     val kind = name?.let { OpenWithKind.of(it) }
-        ?: return OpenWithState.Unreadable("droidtop opens .exe, .msi, .deb, .rpm and .AppImage files.")
+        ?: return OpenWithState.Unreadable("OniiDroid opens .exe, .msi, .deb, .rpm and .AppImage files.")
     if (file == null || !file.canRead()) {
         return OpenWithState.Unreadable(
-            "droidtop couldn't read this file. Save it to your Download folder first, then open it from there.",
+            "OniiDroid couldn't read this file. Save it to your Download folder first, then open it from there.",
         )
     }
     val own = if (kind.runsInWine) wineChoices(context, file, kind) else containerChoices(context, file, kind, desktopConnected)
@@ -321,7 +321,7 @@ private fun wineChoices(context: Context, file: File, kind: OpenWithKind): OpenW
         OpenWithChoice(
             key = "wine:${prefix.id}",
             title = prefix.name,
-            supporting = if (index == 0) "droidtop's Windows environment" else "A game's own Windows environment",
+            supporting = if (index == 0) "OniiDroid's Windows environment" else "A game's own Windows environment",
             available = true,
             open = { ctx ->
                 val result = WinePrefixes.open(ctx, prefix.id, file)

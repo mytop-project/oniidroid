@@ -176,7 +176,7 @@ class CompositorProvisioningTest {
             .filter { it.contains("cupsd -f") || it.contains("dbus-daemon --session") || it.contains("kill -0") }
         assertEquals(4, jobs.size)
         jobs.forEach { line -> assertTrue(line, line.trimEnd().endsWith("&")) }
-        assertTrue(script.contains("droidtop: cupsd is running"))
-        assertTrue(script.contains("droidtop: cupsd stopped"))
+        assertTrue(script.contains("OniiDroid: cupsd is running"))
+        assertTrue(script.contains("OniiDroid: cupsd stopped"))
     }
 }

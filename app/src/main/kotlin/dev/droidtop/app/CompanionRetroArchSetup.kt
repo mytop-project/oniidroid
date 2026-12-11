@@ -207,7 +207,7 @@ private suspend fun turnOnNetworkCommands(context: android.content.Context, entr
     val reach = withContext(Dispatchers.IO) { EmulatorSetup.writeReach(file) }
     when (reach) {
         EmulatorSetup.Reach.LOCKED -> return "Not turned on. " + RiskyPrompts.turnOnHint(RiskyClass.OTHER_APP_FILES)
-        EmulatorSetup.Reach.NONE -> return "Not turned on: droidtop cannot reach RetroArch's settings. In RetroArch: Settings, Network, Network Commands"
+        EmulatorSetup.Reach.NONE -> return "Not turned on: OniiDroid cannot reach RetroArch's settings. In RetroArch: Settings, Network, Network Commands"
         else -> Unit
     }
     val current = LaunchDisplay.running.value
@@ -229,8 +229,8 @@ private suspend fun turnOnNetworkCommands(context: android.content.Context, entr
     }
     if (LaunchDisplay.running.value == null) CompanionState.onLaunchEntry?.invoke(entry)
     return when (written) {
-        null -> "Not turned on: droidtop could not read RetroArch's settings"
-        false -> "Not turned on: droidtop could not write RetroArch's settings"
+        null -> "Not turned on: OniiDroid could not read RetroArch's settings"
+        false -> "Not turned on: OniiDroid could not write RetroArch's settings"
         true -> "Done"
     }
 }

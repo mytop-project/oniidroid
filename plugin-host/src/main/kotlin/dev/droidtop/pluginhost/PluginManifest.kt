@@ -228,10 +228,10 @@ data class PluginManifest(
      */
     fun structuralProblems(): List<String> = buildList {
         if (contractVersion > PLUGIN_MANIFEST_CONTRACT_VERSION) {
-            add("contractVersion $contractVersion is newer than this build of droidtop understands ($PLUGIN_MANIFEST_CONTRACT_VERSION)")
+            add("contractVersion $contractVersion is newer than this build of OniiDroid understands ($PLUGIN_MANIFEST_CONTRACT_VERSION)")
         }
         if (contractVersion < PLUGIN_MANIFEST_MIN_CONTRACT_VERSION) {
-            add("contractVersion $contractVersion is older than this build of droidtop runs ($PLUGIN_MANIFEST_MIN_CONTRACT_VERSION): it needs an update")
+            add("contractVersion $contractVersion is older than this build of OniiDroid runs ($PLUGIN_MANIFEST_MIN_CONTRACT_VERSION): it needs an update")
         }
         if (kind == PluginKind.NATIVE_BUNDLE && entryClass == null) {
             add("a native_bundle plugin must declare entryClass")
@@ -242,7 +242,7 @@ data class PluginManifest(
             if (contractVersion < AppInterfaceTrust.MIN_APP_CONTRACT) add("an app_interface plugin must be contract ${AppInterfaceTrust.MIN_APP_CONTRACT} or later")
             // docs/plugin-api.md 1.3: the app never runs in a droidtop process, so nothing that reaches past one applies.
             v2.permissions.filter { it.id == PluginTiers.FULL_TRUST || it.id == "gpu.render" }.forEach {
-                add("an app_interface plugin cannot ask for ${it.id}: its app never runs in droidtop's process")
+                add("an app_interface plugin cannot ask for ${it.id}: its app never runs in OniiDroid's process")
             }
         } else if (app != null) {
             add("only an app_interface plugin names an app")

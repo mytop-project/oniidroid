@@ -97,10 +97,10 @@ class BattleNetStore : StoreLibrary {
     override val installUnavailableReason = "Battle.net games install through the Battle.net app."
 
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String =
-        error("Battle.net games install through Blizzard's own Battle.net app, which droidtop does not run")
+        error("Battle.net games install through Blizzard's own Battle.net app, which OniiDroid does not run")
 
     override suspend fun uninstall(context: Context, gameId: String): Result<Unit> =
-        Result.failure(IllegalStateException("droidtop did not install this game; the Battle.net app did"))
+        Result.failure(IllegalStateException("OniiDroid did not install this game; the Battle.net app did"))
 
     override fun changeStamp(context: Context): Long = StoreFiles.stamp(listOf(authFile(context), libraryFile(context)))
 

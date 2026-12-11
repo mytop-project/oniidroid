@@ -38,7 +38,7 @@ object PluginDangers {
             details = buildString {
                 append("Permissions: ").append(permissionIds.joinToString(", "))
                 append("\nSource: ").append(origin)
-                append("\nWith full access the plugin runs as droidtop does, outside the sandbox: it can read and change droidtop's files and use the network without droidtop's checks.")
+                append("\nWith full access the plugin runs as OniiDroid does, outside the sandbox: it can read and change OniiDroid's files and use the network without OniiDroid's checks.")
             },
             source = label,
         ),
@@ -53,7 +53,7 @@ object PluginDangers {
             title = "Protection didn't start",
             body = "This time it would run with full access to your files and the internet.",
             recommendation = "We recommend Cancel.",
-            details = "Layer: the system-call filter (sandbox lockdown).\nReason: $report\n\"Run anyway\" applies to this run of droidtop only; next time protection is tried again.",
+            details = "Layer: the system-call filter (sandbox lockdown).\nReason: $report\n\"Run anyway\" applies to this run of OniiDroid only; next time protection is tried again.",
             source = label,
         ),
         proceedLabel = "Run anyway",
@@ -68,7 +68,7 @@ object PluginDangers {
             body = "${failures.size} plugins would run with full access on this device.",
             recommendation = "We recommend Cancel.",
             details = failures.joinToString("\n") { "${it.label}: the system-call filter (sandbox lockdown) did not start: ${it.report}" } +
-                "\n\"Run all anyway\" applies to this run of droidtop only; next time protection is tried again.",
+                "\n\"Run all anyway\" applies to this run of OniiDroid only; next time protection is tried again.",
         ),
         proceedLabel = "Run all anyway",
         items = failures.map { it.label },

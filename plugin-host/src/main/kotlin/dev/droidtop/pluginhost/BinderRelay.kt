@@ -101,7 +101,7 @@ object ShizukuRelayPolicy {
         codeRefusal(code, exports) ?: if (code == code(NEW_PROCESS)) {
             data.enforceInterface(DESCRIPTOR)
             val argv = data.createStringArray()?.toList().orEmpty()
-            if (namesPackage(argv, packageName)) "a command may not name droidtop's own package" else null
+            if (namesPackage(argv, packageName)) "a command may not name OniiDroid's own package" else null
         } else {
             null
         }

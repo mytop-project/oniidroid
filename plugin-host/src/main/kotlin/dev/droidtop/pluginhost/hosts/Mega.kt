@@ -71,7 +71,7 @@ class Mega(
         failure(listing)?.let { throw it }
         val files = (listing as? JSONObject)?.optJSONArray("f")?.objects().orEmpty().filter { it.optInt("t", -1) == 0 }
         if (files.isEmpty()) throw Refuse("The Mega folder has no files")
-        if (files.any { it.optString("p") != link.handle }) throw Refuse("The Mega folder has folders inside it, which droidtop does not download yet")
+        if (files.any { it.optString("p") != link.handle }) throw Refuse("The Mega folder has folders inside it, which OniiDroid does not download yet")
         if (files.size > DownloadJobs.MAX_FILES) throw Refuse("The Mega folder has more files than one download takes")
         // A node's key is kept AES-ECB encrypted under the folder key: the part of `k` after the owner's handle.
         val keys = files.map { node ->
@@ -140,7 +140,7 @@ class Mega(
     )
 
     /** Mega has no account in droidtop yet (its login is a scheme of its own, a follow-up): nothing to test. */
-    override fun check(account: String): String? = "droidtop does not sign in to Mega yet; its downloads are anonymous"
+    override fun check(account: String): String? = "OniiDroid does not sign in to Mega yet; its downloads are anonymous"
 
     private companion object {
         const val API = "https://g.api.mega.co.nz/cs"

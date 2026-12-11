@@ -399,7 +399,7 @@ object GitHubAccountCatalog {
                     id = "repos_proposal_info",
                     title = "REFUSED: $repo now publishes a different key",
                     subtitle = "You trusted ${decision.trustedFingerprint}. It now publishes ${decision.publishedFingerprint}. That can mean the owner rotated it, " +
-                        "or that the repository was taken over. droidtop doesn't replace it from here. If you are sure, remove the repository " +
+                        "or that the repository was taken over. OniiDroid doesn't replace it from here. If you are sure, remove the repository " +
                         "and add it again. Plugins signed with the old key stop running when you remove it.",
                 ),
             )
@@ -431,7 +431,7 @@ object GitHubAccountCatalog {
             title = "Trust the plugin repository $repo?",
             subtitle = "Origin \"${published.origin}\", key fingerprint ${fingerprintOf(published.keyBase64)}. Where the key comes from: $sources. Trusting means: plugins signed with this key can be " +
                 "installed and are updated automatically from $repo, and they show \"Verified by: $repo\". Each plugin still runs only after you " +
-                "approve it, and anything an update newly asks for asks you first. droidtop has not vetted this repository and cannot tell whose key it " +
+                "approve it, and anything an update newly asks for asks you first. OniiDroid has not vetted this repository and cannot tell whose key it " +
                 "is; compare the fingerprint with one the author published if you can.",
         ),
         AsyncActionItem(

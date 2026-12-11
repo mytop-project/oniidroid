@@ -36,7 +36,7 @@ object ProviderHostSetup {
     fun setUp(context: Context): String {
         val app = context.applicationContext
         return when (val plan = ProviderHost.plan(app)) {
-            ProviderHost.Plan.NONE -> "This build of droidtop carries no provider host"
+            ProviderHost.Plan.NONE -> "This build of OniiDroid carries no provider host"
             ProviderHost.Plan.FOREIGN -> {
                 removeForeign(app)
                 NOT_OURS
@@ -60,12 +60,12 @@ object ProviderHostSetup {
 
     private fun install(app: Context, plan: ProviderHost.Plan, silent: Boolean): String {
         if (!app.packageManager.canRequestPackageInstalls()) {
-            return "Android has not allowed droidtop to install apps. In Settings > Apps > Special app access > " +
-                "Install unknown apps > droidtop, turn on \"Allow from this source\", then try again"
+            return "Android has not allowed OniiDroid to install apps. In Settings > Apps > Special app access > " +
+                "Install unknown apps > OniiDroid, turn on \"Allow from this source\", then try again"
         }
         val signed = runCatching { ProviderHost.signed(app) }.getOrElse {
             Log.w(TAG, "signing the provider host failed", it)
-            return "droidtop couldn't sign its provider host: ${it.message ?: it::class.java.simpleName}"
+            return "OniiDroid couldn't sign its provider host: ${it.message ?: it::class.java.simpleName}"
         }
         return try {
             val session = ApkInstaller.commit(
@@ -91,7 +91,7 @@ object ProviderHostSetup {
         AppInterfaces.recheck(ProviderHost.PACKAGE)
         val found = AppInterfaces.inspect(app, ProviderHost.PACKAGE, ProviderHost.SERVICE)
         if (AppInterfaces.isAdded(app, found)) return null
-        val record = AppInterfaces.install(app, found).getOrElse { return "The $LABEL is installed, but droidtop can't add it: ${it.message}" }
+        val record = AppInterfaces.install(app, found).getOrElse { return "The $LABEL is installed, but OniiDroid can't add it: ${it.message}" }
         return if (record.trust == dev.droidtop.pluginhost.PluginTrustState.APPROVED) {
             "The $LABEL is updated"
         } else {
@@ -105,6 +105,6 @@ object ProviderHostSetup {
         runCatching { app.startActivity(intent) }
     }
 
-    private const val NOT_OURS = "A provider host droidtop didn't make is installed (droidtop was reinstalled, which deletes its key). " +
+    private const val NOT_OURS = "A provider host OniiDroid didn't make is installed (OniiDroid was reinstalled, which deletes its key). " +
         "Remove it on Android's screen, then set up the provider host again"
 }

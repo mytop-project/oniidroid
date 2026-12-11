@@ -47,7 +47,7 @@ object PluginPermissions {
         PluginPermission("library.folders.write", PermissionTier.DANGEROUS, "Add files to your game folders"),
         PluginPermission("saves.read", PermissionTier.DANGEROUS, "Read save data of your games"),
         PluginPermission("saves.write", PermissionTier.DANGEROUS, "Replace save data of your games"),
-        PluginPermission("saves.exchange", PermissionTier.NORMAL, "Ask where your games' saves go, and tell droidtop when it saved"),
+        PluginPermission("saves.exchange", PermissionTier.NORMAL, "Ask where your games' saves go, and tell OniiDroid when it saved"),
         PluginPermission("media.read", PermissionTier.DANGEROUS, "See your music, videos and pictures"),
         PluginPermission("perf.read", PermissionTier.NORMAL, "See performance readings (CPU, temperature, battery)"),
         PluginPermission("perf.profile.set", PermissionTier.DANGEROUS, "Change performance and fan settings"),
@@ -72,9 +72,9 @@ object PluginPermissions {
         ),
         // D21 (mytop-project/tracker#556, #553): the computers and handhelds the person paired, and what the same plugin
         // announced on each; never an address, a key or another plugin's value.
-        PluginPermission("devices.paired", PermissionTier.DANGEROUS, "See and reach the devices you paired with droidtop"),
+        PluginPermission("devices.paired", PermissionTier.DANGEROUS, "See and reach the devices you paired with OniiDroid"),
         // D22 (mytop-project/tracker#645): a VPN plugin's devices, which droidtop announces itself to (KDE Connect).
-        PluginPermission("peers.addresses", PermissionTier.DANGEROUS, "Tell droidtop where your other devices can be reached"),
+        PluginPermission("peers.addresses", PermissionTier.DANGEROUS, "Tell OniiDroid where your other devices can be reached"),
         PluginPermission("storage.volumes", PermissionTier.NORMAL, "See your storage devices and free space"),
         PluginPermission("files.picker", PermissionTier.NORMAL, "Ask you to choose files or folders"),
         PluginPermission("files.shared.read", PermissionTier.DANGEROUS, "Read all files on shared storage"),
@@ -119,12 +119,12 @@ object PluginPermissions {
         PluginPermission("github.token.read", PermissionTier.DANGEROUS, "See your GitHub sign-in"),
         // docs/plugin-api.md 3 G8 (mytop-project/tracker#379): through droidtop's own Steam session, never its secrets.
         PluginPermission("steam.account", PermissionTier.DANGEROUS, "Use your Steam account: claim free games, redeem keys and show games as played"),
-        PluginPermission("diagnostics.read", PermissionTier.DANGEROUS, "Read droidtop's logs", officialOnly = true),
+        PluginPermission("diagnostics.read", PermissionTier.DANGEROUS, "Read OniiDroid's logs", officialOnly = true),
         PluginPermission("telemetry.send", PermissionTier.DANGEROUS, "Send usage data"),
         PluginPermission("plugins.export", PermissionTier.NORMAL, "Offer features to other plugins"),
         PluginPermission("plugins.export_privileged", PermissionTier.CRITICAL, "Give other plugins full control of the device"),
         PluginPermission("host.full_trust", PermissionTier.CRITICAL, "Full access"),
-        PluginPermission("os.shizuku", PermissionTier.CRITICAL, "Use system access through droidtop"),
+        PluginPermission("os.shizuku", PermissionTier.CRITICAL, "Use system access through OniiDroid"),
         PluginPermission("priv.shell.adb", PermissionTier.CRITICAL, "Run system commands"),
         PluginPermission("priv.shell.root", PermissionTier.CRITICAL, "Full control of the device"),
         PluginPermission("priv.packages", PermissionTier.CRITICAL, "Install and remove apps without asking"),
@@ -144,7 +144,7 @@ object PluginPermissions {
     fun isSupported(id: String): Boolean = find(id) != null || providedPoint(id)?.let { ExtensionPoints.find(it) != null } == true
 
     /** The plain-language label for [id] (a `provide:` item reads "Provide <point>"), or null when unsupported. */
-    fun labelFor(id: String): String? = find(id)?.label ?: providedPoint(id)?.takeIf { ExtensionPoints.find(it) != null }?.let { "Add to droidtop: ${ExtensionPoints.find(it)!!.label}" }
+    fun labelFor(id: String): String? = find(id)?.label ?: providedPoint(id)?.takeIf { ExtensionPoints.find(it) != null }?.let { "Add to OniiDroid: ${ExtensionPoints.find(it)!!.label}" }
 
     /**
      * The tier the approval screen shows. A `provide:` item is dangerous
@@ -188,7 +188,7 @@ object AndroidPermissions {
     /** One line per Android permission [manifest] names that droidtop's own manifest, [held], does not request. */
     fun installProblems(manifest: PluginManifest, held: Set<String>): List<String> =
         manifest.v2.permissions.mapNotNull { declaredName(it) }.distinct().filter { it !in held }.map {
-            "it asks for the Android permission ${it.removePrefix(PREFIX)}, which droidtop itself does not have, so no plugin can use it through droidtop"
+            "it asks for the Android permission ${it.removePrefix(PREFIX)}, which OniiDroid itself does not have, so no plugin can use it through OniiDroid"
         }
 
     /** The permissions droidtop's own manifest requests. */

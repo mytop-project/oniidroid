@@ -78,13 +78,13 @@ object Placement {
         val taken = BooleanArray(maxOf(dockIcons, 0))
         for (item in raw.filter { it.container == PlanContainer.DOCK }.sortedBy { it.x }) {
             if (dockIcons <= 0) {
-                notes += ImportNote(item.label, "The dock was off in your launcher, so nothing goes in droidtop's dock")
+                notes += ImportNote(item.label, "The dock was off in your launcher, so nothing goes in OniiDroid's dock")
                 continue
             }
             var x = floor(item.x).toInt()
             if (x !in taken.indices || taken[x]) x = taken.indexOfFirst { !it }
             if (x < 0) {
-                notes += ImportNote(item.label, "droidtop's dock has $dockIcons places and they were full")
+                notes += ImportNote(item.label, "OniiDroid's dock has $dockIcons places and they were full")
                 continue
             }
             taken[x] = true

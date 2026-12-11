@@ -166,9 +166,9 @@ object WineOptionsCatalog {
                 ActionItem(
                     id = "wine_options_sources",
                     title = "Where these come from",
-                    subtitle = "Wine, DXVK, VKD3D, FEXCore, Box64 and drivers from droidtop's component catalog " +
+                    subtitle = "Wine, DXVK, VKD3D, FEXCore, Box64 and drivers from OniiDroid's component catalog " +
                         "(github.com/mytop-project/droidtop-components): re-hosted unmodified, or linked where their makers publish them, " +
-                        "each download checked against its SHA-256; software Vulkan and the x86_64 libraries built by droidtop's CI",
+                        "each download checked against its SHA-256; software Vulkan and the x86_64 libraries built by OniiDroid's CI",
                 ),
             )
         }

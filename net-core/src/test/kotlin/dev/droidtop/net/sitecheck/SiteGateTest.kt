@@ -72,7 +72,7 @@ class SiteGateTest {
         SiteGate(store(), solver, asker, isForeground = { true }).run("https://example.org/", emptyMap(), site())
         SiteGate(store(), solver, asker, isForeground = { true }).let { gate -> SiteGate.asUser { gate.run("https://example.org/", emptyMap(), site()) } }
         SiteGate(store(), solver, asker, isForeground = { false }).let { gate -> SiteGate.asUser { gate.run("https://example.org/", emptyMap(), site()) } }
-        assertEquals("a background request is never asked in place; a user's is only when droidtop is in front", listOf(false, true, false), inPlace)
+        assertEquals("a background request is never asked in place; a user's is only when OniiDroid is in front", listOf(false, true, false), inPlace)
         var asked = 0
         SiteGate(store(), { _, _ -> CheckOutcome.Passed(clearanceFor("example.org")) }, { _, _ -> asked++; CheckOutcome.NeedsPerson }).run("https://example.org/", emptyMap(), site())
         assertEquals("a check the browser passed does not ask anyone", 0, asked)
@@ -89,7 +89,7 @@ class SiteGateTest {
                 fail("expected the check to be required")
             } catch (e: SiteCheckRequired) {
                 assertEquals("example.org", e.host)
-                assertEquals("example.org checks the browser first; open it in droidtop to continue", e.message)
+                assertEquals("example.org checks the browser first; open it in OniiDroid to continue", e.message)
             }
         }
         assertEquals("one ask for the whole burst", 1, asked)

@@ -221,7 +221,7 @@ internal fun noEmulatorInstalledMessage(context: Context, system: ConsoleSystemD
     return if (suggestions.isEmpty()) {
         base
     } else {
-        "$base. droidtop can use ${suggestions.take(3).joinToString(", ")}" +
+        "$base. OniiDroid can use ${suggestions.take(3).joinToString(", ")}" +
             (if (suggestions.size > 3) ", among others." else ".")
     }
 }

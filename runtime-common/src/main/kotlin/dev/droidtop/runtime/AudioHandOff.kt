@@ -106,7 +106,7 @@ object AudioHandOff {
         val wasQuiet = quietReasons.isNotEmpty()
         val changed = if (quiet) quietReasons.add(reason) else quietReasons.remove(reason)
         if (!changed) return
-        mark("droidtop sounds ${if (quiet) "silenced" else "restored"} ($reason)")
+        mark("OniiDroid sounds ${if (quiet) "silenced" else "restored"} ($reason)")
         val nowQuiet = quietReasons.isNotEmpty()
         if (nowQuiet == wasQuiet) return
         for (holder in holders) {

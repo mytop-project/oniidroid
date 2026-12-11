@@ -526,7 +526,7 @@ internal fun CompanionLowBatteryLine(reading: dev.droidtop.runtime.systemstatus.
 
 /** The next step the helper-app page offers: get Shizuku, open it to start it, allow droidtop in it, or nothing left. */
 internal enum class HelperStep(val button: String?) {
-    GET("Get Shizuku"), OPEN("Open Shizuku"), ALLOW("Allow droidtop"), DONE(null);
+    GET("Get Shizuku"), OPEN("Open Shizuku"), ALLOW("Allow OniiDroid"), DONE(null);
 
     companion object {
         /** Pure, so the order is tested. */
@@ -579,7 +579,7 @@ internal fun CompanionProviderLine() {
             ) {
                 Text(stringResource(R.string.companion_pins_more_controls), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
                 Text(
-                    "They let droidtop switch Wi-Fi, Bluetooth and airplane mode here, put the console to sleep, " +
+                    "They let OniiDroid switch Wi-Fi, Bluetooth and airplane mode here, put the console to sleep, " +
                         "open the power menu and close apps for good.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurface,
                 )

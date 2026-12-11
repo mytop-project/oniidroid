@@ -114,7 +114,7 @@ class LocalPassTest {
             EngineFetch.fetch(engine, request("https://nas.tailnet.ts.net/a.zip"), { }, size, passThrough, Dispatchers.Unconfined, nas) { it }
             org.junit.Assert.fail("refused")
         } catch (e: TransferException) {
-            assertEquals("droidtop could not reach nas.tailnet.ts.net on your local network", e.message)
+            assertEquals("OniiDroid could not reach nas.tailnet.ts.net on your local network", e.message)
         }
         assertEquals("revoke 100.101.5.6:443", engine.calls.last())
     }
@@ -123,7 +123,7 @@ class LocalPassTest {
     fun aSiteThatSendsADownloadOntoTheLocalNetworkIsNamed() {
         val lan: (String) -> List<InetAddress> = { host -> listOf(InetAddress.getByName(if (host == "cdn.example.org") "93.184.216.34" else "192.168.1.10")) }
         assertEquals(
-            "cdn.example.org sent this download on to 192.168.1.10, an address on your local network, and droidtop does not follow a site onto your own network",
+            "cdn.example.org sent this download on to 192.168.1.10, an address on your local network, and OniiDroid does not follow a site onto your own network",
             EngineFetch.refusal("https://cdn.example.org/a.zip", hadPass = false, lookup = lan, follow = { "https://192.168.1.10:8443/a.zip" }),
         )
         // An unknown error on the internet stays the engine's own: nothing local was involved.

@@ -39,7 +39,7 @@ class HostApiCallerTest {
         caller.call("priv.shell", 1, "stream_write", obj("session" to "s1"))
         caller.call("priv.shell", 1, "stream_kill", obj("session" to "s1"))
         assertEquals("adb", env.forwards.first().second.caller.getString("level"))
-        assertEquals(listOf("served exec_stream for droidtop", "served stream_kill for droidtop"), env.audits.map { it.second.op })
+        assertEquals(listOf("served exec_stream for OniiDroid", "served stream_kill for OniiDroid"), env.audits.map { it.second.op })
         // No root export: a root request finds no provider and nothing is forwarded.
         assertEquals(PluginErrorCode.PROVIDER_UNAVAILABLE, caller.call("priv.shell", 1, "exec_stream", obj(), minLevel = "root").code)
         assertFalse(caller.hasProvider("priv.shell", 1, "root"))
@@ -52,7 +52,7 @@ class HostApiCallerTest {
         val (plugin, entry) = env.audits.single()
         assertEquals("droidtop.shizuku", plugin)
         assertEquals("priv.packages", entry.permission)
-        assertEquals("served force_stop for droidtop", entry.op)
+        assertEquals("served force_stop for OniiDroid", entry.op)
         assertEquals("org.example.emulator", entry.target)
         assertEquals("ok", entry.result)
     }

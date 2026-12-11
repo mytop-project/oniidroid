@@ -46,7 +46,7 @@ internal object AudioProbe {
         val dynamics = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) emptyList()
         else effects.filter { it.type == AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING }
         note("effects ${effects.size}; DynamicsProcessing ${if (dynamics.isEmpty()) "absent" else dynamics.joinToString { "${it.name} (${it.implementor})" }}")
-        note("DUMP held by droidtop itself: ${context.checkSelfPermission("android.permission.DUMP") == android.content.pm.PackageManager.PERMISSION_GRANTED}")
+        note("DUMP held by OniiDroid itself: ${context.checkSelfPermission("android.permission.DUMP") == android.content.pm.PackageManager.PERMISSION_GRANTED}")
 
         val shell = TaskManager.shell
         fun dump(service: String, name: String): String? {
