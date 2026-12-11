@@ -6506,7 +6506,7 @@ had not moved.
   - no live shell while Gaming or Desktop (set up) is the mode in use: it starts the shell (`ModeReturn`) on the main
     screen of the arrangement and closes, so the shell comes back first and starts the companion where it belongs;
   - on the main screen while the shell is on another: it closes and the screens are reinitialized
-    (`MainActivity.reinitializeDisplays`), and a notice says "The screens were mixed up, so droidtop set them up
+    (`DisplayArrangement.reinitialize`), and a notice says "The screens were mixed up, so droidtop set them up
     again";
   - covered by the shell on its own screen it finishes by itself, as before; in Mobile it stays.
   Either action at most once in five seconds, so a shell that cannot start is not started in a loop.
@@ -6885,6 +6885,18 @@ shortcut (chord) was considered and dropped for this pass: everywhere this menu 
 opens from is reachable without inventing new key-combo plumbing to audit against every
 bundled emulator's own hotkeys first.
 
+**One reinitialize (2026-12-11, mytop-project/tracker#571 row 8):** the menu audit found three
+implementations behind one name: the settings row's soft refresh (`DisplayArrangement.reinitialize`, which
+bumped the arrangement and so already cleared the parked display, the covers and the cooldown), the mode
+switcher's force intent, and `MainActivity.reinitializeDisplays` (the shell's pill, the companion's mixed-up
+check). Now there is one, `DisplayArrangement.reinitialize`, and every way in ends there: the settings row, the
+companion's Displays card and pill, the shell's pill, the companion's mixed-up check, and, through the force
+intent (`BackButtonMenu.reinitializeDisplaysIntent`, which only adds starting the shell when it isn't running),
+a double tap of Home, the mode switcher's row and the companion widget. `SecondScreenOrchestrator.reinitialize`
+is gone: its reset is the arrangement change's. One difference a person can notice: a reinitialize from the mode
+switcher or a double tap of Home now also re-runs the desktop's own screens (`DesktopScreens`), as the settings row
+already did. The owner asked for the audit's fixes in order ("As for ui/ux, fix them in order", 2026-12-11).
+
 ### Self-detection, built (2026-09-25): a pill, and a periodic self-heal
 
 The self-detection recorded as open scope above is now built, alongside the companion
@@ -6921,8 +6933,8 @@ read on `Dispatchers.IO`.
 `ReinitializeDisplaysPill` (app module) reads `CompanionState.dualScreenBroken` and draws
 itself, over whichever shell is showing (Gaming or Desktop -- both put the addon in play
 by default per this section's "External screen priority"), only while the state reads
-broken; a tap calls the same `reinitializeDisplays()` the mode switcher's row and the
-double-tap-Home gesture already call. It is the backstop the design brief asked for, not
+broken; a tap calls the same `DisplayArrangement.reinitialize()` the mode switcher's row and the
+double-tap-Home gesture end in (see "One reinitialize, 2026-12-11" below). It is the backstop the design brief asked for, not
 the fix: the periodic self-heal above is the fix, and in the common case the pill either
 never appears or clears itself within one health-check tick. Drawn by `MainActivity`
 itself, over both shells' own content, rather than inside either shell's chrome (the

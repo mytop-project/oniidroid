@@ -36,7 +36,6 @@ class ModeBoundaryTest {
     /** The reviewed places, by file under the repository, with how many there are and why they may. */
     private val allowed: Map<String, Pair<Int, String>> = mapOf(
         "app/src/main/kotlin/dev/droidtop/app/CatalogScreenActivity.kt" to (1 to "Back from the screen host returns to Standard only when it was opened in Standard"),
-        "app/src/main/kotlin/dev/droidtop/app/CompanionWidgetProvider.kt" to (1 to "a home-screen widget's own button, the person's tap"),
         "app/src/main/kotlin/dev/droidtop/app/DesktopWidgetProvider.kt" to (2 to "the Desktop widget's own buttons, the person's tap"),
         "app/src/main/kotlin/dev/droidtop/app/DroidtopShortcuts.kt" to (4 to "the app icon's shortcuts, which the person picks"),
         "app/src/main/kotlin/dev/droidtop/app/ExportLaunch.kt" to (2 to "an exported launch, an entry from outside droidtop"),

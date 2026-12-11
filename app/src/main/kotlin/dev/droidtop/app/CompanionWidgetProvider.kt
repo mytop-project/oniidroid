@@ -80,9 +80,7 @@ class CompanionWidgetProvider : AppWidgetProvider() {
                     ),
                 )
             }
-            val reinit = Intent(Intent.ACTION_MAIN)
-                .setClassName(context.packageName, MainActivity::class.java.name)
-                .putExtra(BackButtonMenu.EXTRA_DISPLAY_REINIT_FORCE, true)
+            val reinit = BackButtonMenu.reinitializeDisplaysIntent(context)
             return DroidtopWidgets.rows(
                 context,
                 DroidtopWidgets.look(context),
