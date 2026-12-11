@@ -28,11 +28,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * blank search bar: Search first, a row like the rest, then what each source features under its name, with its box
  * art, then the person's games a source names a newer version of (each opens Updates, where updates live), then what
  * the sources answer for the games they play most ([NewGames]). A picked game opens the one search on its title, where getting it works as it always does. The
- * Search row shows at once; the rest joins as the sources answer. Drawn by the settings list, so the D-pad, the
+ * Search row shows at once; the rest joins as the sources answer. Gaming draws it in place; outside Gaming the app
+ * draws it over the screen in front (LauncherSearchActivity), with the same rows. Drawn by the settings list, so the D-pad, the
  * scrolling and the hint bar are the ones every list has.
  */
 @Composable
-internal fun GetNewGamesPage(entries: List<LibraryEntry>, onOpenUpdates: () -> Unit, onBack: () -> Unit) {
+fun GetNewGamesPage(entries: List<LibraryEntry>, onOpenUpdates: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     // Null while the sources are asked; the page is drawn again when the answer arrives.
     val loaded = remember { MutableStateFlow<NewGames.Loaded?>(null) }

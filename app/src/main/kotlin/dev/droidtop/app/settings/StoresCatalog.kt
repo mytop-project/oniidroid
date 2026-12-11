@@ -416,7 +416,7 @@ internal object StoresCatalog {
                     ),
                     // Get new games and Get apps were Updates' rows; updates have their own page, and getting things is
                     // this place's (owner, 2026-10-29, mytop-project/tracker#749).
-                    UpdatesPage.getNewGamesRow(context),
+                    UpdatesPage.getNewGamesRow(),
                     NestedScreenItem(
                         id = "updates_get_apps",
                         title = "Get apps",

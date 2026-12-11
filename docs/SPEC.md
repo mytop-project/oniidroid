@@ -1359,7 +1359,8 @@ counts every start of a mode's screen by file, now including Mobile's launcher n
 - Mobile's games screen goes Back to Mobile's home only when opened in Mobile;
 - a job row's game opens Mobile's games screen only in Mobile, Gaming's own page in Gaming, nothing in Desktop;
 - a store's library row in Settings opens Mobile's games screen only in Mobile;
-- Updates lists Get new games only in Gaming;
+- Updates lists Get new games in every mode (it listed it only in Gaming until 2026-12-11): outside Gaming its row opens
+  the same page over the screen in front (`LauncherSearchActivity.newGamesIntent`), so it switches no mode;
 - the Containers screen's Terminal row no longer switches to Desktop (it says the terminal is on the desktop), and
   "Start the desktop" became "Open Desktop", which says it switches;
 - the play-time and launch-problem notifications return to the mode in use (`ModeReturn`), and an ended app leaves
@@ -30689,6 +30690,12 @@ without its runtime said "Running". Decisions:
   download sources and the sites to search on, under the heading **Get new games** (`SearchRow.isNew`). Updates has a
   **Get new games** row (`GetGamesEntry.UPDATES_ROW_ID`), beside Get apps, that opens the Get new games page
   (`GamingSection.NEW_GAMES`, `GetNewGamesPage`); Back returns to Updates, and the left menu marks Updates meanwhile.
+  **In every mode (owner, 2026-12-11, "Yes to 1, 2 and 3" to the UI review's declutter pick "Get new games row on
+  Updates in every mode").** The row was listed only in Gaming, because in another mode it opened Gaming over that mode
+  (#639). It is listed in Mobile and Desktop too, and there it opens the same `GetNewGamesPage` over the screen in front
+  (`LauncherSearchActivity`, the host Get games already uses outside Gaming), on the library as first read; its
+  updates rows open the Updates place in the screen host, and Back closes it. Gaming still opens it in place by the
+  row's id.
   **The page opens on a list, never on a blank search bar** (owner, 2026-10-23, mytop-project/tracker#612: "The 'get new
   games' page should NOT open to a blank search bar. It should open to a recommendations list, with the ability to
   search at the top"). Everything on it comes from the library and the person's sources (`NewGames`):
