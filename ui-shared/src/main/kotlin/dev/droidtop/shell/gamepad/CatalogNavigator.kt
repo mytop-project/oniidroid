@@ -1461,6 +1461,7 @@ private fun SettingsCategoryColumn(
                     label = category.label,
                     icon = category.icon,
                     iconFile = category.iconFile,
+                    iconLetter = category.iconLetter,
                     current = index == current,
                     cursor = cursor == index + offset,
                     onClick = { onPick(index) },
@@ -1477,7 +1478,7 @@ private fun SettingsCategoryColumn(
  * not the pad is in the column, and its name in the full text colour.
  */
 @Composable
-private fun CategoryEntry(label: String, icon: CatalogIcon?, current: Boolean, cursor: Boolean, onClick: () -> Unit, iconFile: String? = null) {
+private fun CategoryEntry(label: String, icon: CatalogIcon?, current: Boolean, cursor: Boolean, onClick: () -> Unit, iconFile: String? = null, iconLetter: String? = null) {
     val shown = cursor && PadModality.showsFocus
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1491,12 +1492,13 @@ private fun CategoryEntry(label: String, icon: CatalogIcon?, current: Boolean, c
             .padding(start = LocalShellWindow.current.edgePadding, end = Space.Md, top = Space.Sm, bottom = Space.Sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null || iconFile != null) {
+            if (icon != null || iconFile != null || iconLetter != null) {
                 CatalogGlyph(
                     icon,
                     iconFile,
                     tint = if (current || cursor) MenuTokens.OnSurface else MenuTokens.OnSurfaceMuted,
                     modifier = Modifier.size(SettingsLayout.CategoryIcon),
+                    letter = iconLetter,
                 )
             } else {
                 Spacer(Modifier.size(SettingsLayout.CategoryIcon))
@@ -1763,6 +1765,7 @@ private fun CatalogMenuRow(
         icon = item.icon,
         iconFile = item.iconFile,
         glyphName = item.glyphName,
+        iconLetter = item.iconLetter,
         onClick = onClick,
         onLongClick = onLongClick,
         onAdjust = onAdjust,

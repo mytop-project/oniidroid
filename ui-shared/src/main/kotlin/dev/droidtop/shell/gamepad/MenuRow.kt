@@ -179,6 +179,8 @@ fun MenuRow(
     iconFile: String? = null,
     // A plugin facet's icon name, drawn with droidtop's glyph for it where there is no [icon] or [iconFile].
     glyphName: String? = null,
+    // A letter on a plate in place of [icon] while [iconFile] is missing (a store's initial, CatalogItem.iconLetter).
+    iconLetter: String? = null,
     onClick: (() -> Unit)? = null,
     // Long-press is the touch route to Y on a row (the same convention
     // the shell's cards use for their detail).
@@ -338,13 +340,14 @@ fun MenuRow(
                     .background(accent),
             )
             Spacer(Modifier.width(12.dp))
-        } else if (icon != null || iconFile != null || facetGlyph(glyphName) != null) {
+        } else if (icon != null || iconFile != null || iconLetter != null || facetGlyph(glyphName) != null) {
             CatalogGlyph(
                 icon,
                 iconFile,
                 tint = if (selected) MenuTokens.OnSurface else MenuTokens.OnSurfaceMuted,
                 modifier = Modifier.size(24.dp),
                 glyphName = glyphName,
+                letter = iconLetter,
             )
             Spacer(Modifier.width(16.dp))
         } else if (leading != null) {

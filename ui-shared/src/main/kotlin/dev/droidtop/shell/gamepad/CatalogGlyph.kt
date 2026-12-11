@@ -62,6 +62,7 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideogameAsset
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.droidtop.library.settings.CatalogIcon
 
@@ -153,7 +154,8 @@ fun facetGlyph(name: String?): ImageVector? = when (name) {
 
 /**
  * A catalog row's leading picture: [iconFile] (a store's cached mark, mytop-project/tracker#503) when there is one, drawn
- * by the image loader off the main thread and in its own colours; else [icon]'s glyph, tinted. Nothing for neither.
+ * by the image loader off the main thread and in its own colours; else [letter] on a plate (a store's initial before
+ * its mark is cached, CatalogItem.iconLetter); else [icon]'s glyph, tinted. Nothing for none.
  */
 @androidx.compose.runtime.Composable
 fun CatalogGlyph(
@@ -162,8 +164,9 @@ fun CatalogGlyph(
     tint: androidx.compose.ui.graphics.Color,
     modifier: androidx.compose.ui.Modifier,
     glyphName: String? = null,
+    letter: String? = null,
 ) {
-    val named = if (icon == null && iconFile == null) facetGlyph(glyphName) else null
+    val named = if (icon == null && iconFile == null && letter == null) facetGlyph(glyphName) else null
     when {
         iconFile != null -> coil3.compose.AsyncImage(
             // A file in droidtop's storage, or a picture's address (CatalogItem.iconFile), which Coil fetches and caches.
@@ -172,6 +175,18 @@ fun CatalogGlyph(
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = modifier,
         )
+        letter != null -> androidx.compose.foundation.layout.Box(
+            modifier.background(MenuTokens.Card, Corners.Icon),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.material3.Text(
+                letter,
+                color = tint,
+                style = TypeRole.value,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
         icon != null -> androidx.compose.material3.Icon(icon.glyph(), contentDescription = null, tint = tint, modifier = modifier)
         named != null -> androidx.compose.material3.Icon(named, contentDescription = null, tint = tint, modifier = modifier)
     }

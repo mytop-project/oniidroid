@@ -29,6 +29,8 @@ data class SettingsCategory(
     val link: NestedScreenItem?,
     /** A picture in place of [icon] (a store's mark, [dev.droidtop.library.settings.CatalogItem.iconFile]). */
     val iconFile: String? = null,
+    /** A letter on a plate while [iconFile] is missing ([dev.droidtop.library.settings.CatalogItem.iconLetter]). */
+    val iconLetter: String? = null,
 )
 
 /**
@@ -92,6 +94,7 @@ fun settingsCategories(
                         groupIds = emptyList(),
                         link = item as NestedScreenItem,
                         iconFile = item.iconFile,
+                        iconLetter = item.iconLetter,
                     ),
                 )
             }

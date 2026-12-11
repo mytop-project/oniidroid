@@ -148,6 +148,17 @@ internal suspend fun syncAllStores(context: Context): String {
 /** One store's games as the library has them. */
 internal data class StoreCounts(val total: Int, val installed: Int, val family: Int = 0, val free: Int = 0)
 
+/**
+ * The letter a store's row draws on a plate until its own mark is cached (UI review 2026-12-11, item 23): the name's
+ * first letter or digit, or both letters of a two-letter name ("EA"), so EA and Epic differ. Null for a name with
+ * neither.
+ */
+internal fun storeInitial(label: String): String? {
+    val name = label.trim()
+    if (name.length == 2 && name.all { it.isUpperCase() }) return name
+    return name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString()
+}
+
 /** The account's own games of [source]; a family's and unplayed free ones are counted apart. */
 internal fun storeCounts(games: List<PcLibrary.Game>, storeId: String): StoreCounts {
     val all = games.filter { it.source == PcSource.Store(storeId) }
@@ -349,8 +360,10 @@ internal object StoresCatalog {
             inline = storePage(store),
             valueLabel = { sourceValue(signedIn, games) },
             icon = CatalogIcon.GLOBAL,
-            // The store's own mark once it was cached at sign-in (#503); the globe until then.
+            // The store's own mark once it was cached at sign-in (#503). Until then its initial on a plate, so stores
+            // that are not signed in are told apart at a glance; they all showed the same globe (UI review item 23).
             iconFile = store.own?.let { dev.droidtop.library.stores.StoreMarks.cached(context, it.id)?.path },
+            iconLetter = storeInitial(store.label),
             // A status row says it with the glyph alone; the bar is Game sources'.
             progress = busy.takeIf { !mark },
             // Signed in or not is drawn too, beside the words (show, then say: mytop-project/tracker#738).
