@@ -139,7 +139,7 @@ build. Testing and Stable publish after their Android checks pass.
 OniiDroid is in early development. Builds are named `0.2.0-dev.<number>`, where the number counts commits.
 
 - **Working today:** the Gaming shell, the Launcher, the library and its providers, engine launching, plugins and the updater.
-- **Partly built:** Desktop mode. The rooted DroidSpaces container backend runs. The non-root proot backend is a stub. The native Wayland bridge builds but has not been run against a live compositor.
+- **Partly built:** Desktop mode. The non-root proot backend is built and has run on the Retroid Pocket 5 since October 2026: Alpine Linux with Sway boots, the Wayland bridge draws the desktop with touch reaching windows, Start opens apps, and most typed keys reach its terminal. The rooted DroidSpaces backend, the Debian and labwc desktops, sound on the console, the clipboard, rotation and the second screen have not been verified on a device yet. The [verified table in docs/SPEC.md](docs/SPEC.md#3-containers) ("Desktop mode on hardware") has the details.
 - **Not complete:** scraping of artwork and metadata.
 - **Root:** nothing in the handheld or launcher features needs it. Only the rooted desktop container stack does.
 
