@@ -231,7 +231,12 @@ object DisplayArrangement {
         refresh.value++
     }
 
-    /** Re-runs detection and orchestration from scratch. */
+    /**
+     * Re-runs detection and orchestration from scratch: the one "Reinitialize displays" (docs/SPEC.md 4c). The settings
+     * row, the companion's card and pill, the shell's pill, a double tap of Home, the mode switcher's row and the
+     * companion widget all end here. The second-screen orchestration drops the parked display, the covers and the
+     * relocation cooldown on the change, and the desktop's own screens re-run too.
+     */
     fun reinitialize(): String {
         changed()
         return "Displays reinitialized."

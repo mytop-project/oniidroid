@@ -146,19 +146,6 @@ class SecondScreenOrchestrator(
         lastRelocationAttemptMs = 0L
     }
 
-    /**
-     * Re-runs orchestration from scratch: drops the parked display and the
-     * relocation cooldown so the next pass really acts rather than being
-     * suppressed as a repeat attempt.
-     */
-    fun reinitialize() {
-        host.clearParkedDisplayId()
-        giveScreensBack()
-        lastRelocationAttemptMs = 0L
-        relocationAttempts = 0
-        lastDisplayIds = emptySet()
-        roleRefresh.value++
-    }
 
     /** The user asked for the screens back: neither the idle cover nor the companion counts as covered any more. */
     private fun giveScreensBack() {
@@ -291,6 +278,9 @@ class SecondScreenOrchestrator(
             DesktopExtension.displays,
         ) { outputs, _, arrangement, _, desktopOn -> Triple(outputs, arrangement, desktopOn) }
             .collectLatest { (outputs, arrangementSeq, desktopOn) ->
+                // A display preference changed, or someone asked to reinitialize the displays (DisplayArrangement.reinitialize,
+                // the one way to do that, docs/SPEC.md 4c): start from scratch, so the pass really acts rather than being
+                // suppressed as a repeat attempt.
                 if (arrangementSeq != lastArrangementSeq) {
                     lastArrangementSeq = arrangementSeq
                     host.clearParkedDisplayId()

@@ -197,17 +197,6 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
     // can identity-check before clearing the process-wide hook.
     private var companionLaunchSeam: ((dev.droidtop.library.LibraryEntry) -> Unit)? = null
 
-    /**
-     * Re-runs orchestration from scratch: drops the parked display and the
-     * relocation cooldown so the next pass really acts rather than being
-     * suppressed as a repeat attempt. Called by the double-tap-home hard
-     * reinit and by [dev.droidtop.runtime.DisplayArrangement]'s own
-     * swap/reinitialize actions.
-     */
-    fun reinitializeDisplays() {
-        displayOrchestrator.reinitialize()
-    }
-
     /** When the Gaming shell stopped with a game running (elapsed realtime), or null: see [ShellReturn]. */
     private var stoppedWithGameAtMs: Long? = null
 
@@ -522,7 +511,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             }
             if (mode == Mode.GAMING || mode == Mode.DESKTOP) {
                 ReinitializeDisplaysPill(
-                    onClick = { reinitializeDisplays() },
+                    onClick = { dev.droidtop.runtime.DisplayArrangement.reinitialize() },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = 72.dp),
@@ -639,7 +628,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
         // display AND the relocation cooldown so the orchestration acts
         // immediately instead of waiting out the guard window.
         if (intent.getBooleanExtra(BackButtonMenu.EXTRA_DISPLAY_REINIT_FORCE, false)) {
-            reinitializeDisplays()
+            dev.droidtop.runtime.DisplayArrangement.reinitialize()
         } else {
             // Switch mode > Gaming or Desktop after Android: the companion's screen was taken by the launcher, and
             // the person asked for droidtop back (mytop-project/tracker#522).
