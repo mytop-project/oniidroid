@@ -22298,7 +22298,12 @@ menu still list every `listed` place.
     droidtop's row keeps its own Update. The press says "Updating all" and nothing more; each row shows its own
     progress and result (owner, 2026-11-15, mytop-project/tracker#153: "it should be simple, like 'updating all' to
     confirm"). A disabled Update all gives no explanation beyond "Updating" (the old "Each one opens its own page"
-    and "droidtop updates from its own row" are gone).
+    and "droidtop updates from its own row" are gone). It takes the rows of the view the strip shows, every kind's on
+    All, and its label names the kind on a kind's view ("Update all games"): it took every view's rows, so Update all
+    on Games also updated plugins (UI review 2026-12-11 item 9; the owner: "The main problem is things not working.",
+    then "Yes to 1, 2 and 3" to fixing every item of the review). The renderer tells the page which view it shows
+    (`CatalogScreen.onStripView`), and leaving the page puts it back on All; a surface that draws only All (the
+    companion) tells it nothing.
   - **One row per update**, each naming both versions in words (owner, 2026-10-24, mytop-project/tracker#639: "the
     updates page should show current and newest available version, in a way that makes it obvious which is which"):
     the version on offer in the value column, emphasised ("Available: v0.38"), and the version here first on the

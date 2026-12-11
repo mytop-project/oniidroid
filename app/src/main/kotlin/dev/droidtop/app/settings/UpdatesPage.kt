@@ -113,6 +113,14 @@ object UpdatesPage {
         // Live (mytop-project/tracker#748): a kind that finished reading, an update that started or ended, each rebuilds
         // the rows at once.
         live = kotlinx.coroutines.flow.combine(changes, dev.droidtop.pluginhost.PluginJobsCenter.entries()) { _, _ -> },
+        // The view on the strip decides what Update all takes (UI review 2026-12-11 item 9); the page opens on All.
+        onStripView = { id ->
+            if (id != openView) {
+                openView = id
+                changes.value++
+            }
+        },
+        onLeave = { openView = null },
     )
 
     private fun settingsRow() = NestedScreenItem(
@@ -204,6 +212,22 @@ object UpdatesPage {
                 }
             }
 
+    /** The id of [kind]'s view on the strip; All's for null. */
+    internal fun viewId(kind: Kind?): String = "updates_view_${kind?.name?.lowercase() ?: "all"}"
+
+    /** The kind whose view has [id], or null for All (and for an id the page did not draw). */
+    internal fun kindOfView(id: String?): Kind? = Kind.entries.firstOrNull { viewId(it) == id }
+
+    /**
+     * What Update all starts from the view of [kind]: the [installable] updates of that kind, every kind on All. It
+     * took every row from every view, so Update all on Games also updated plugins (UI review 2026-12-11 item 9).
+     */
+    internal fun updateAllTakes(installable: List<Update>, kind: Kind?): List<Update> =
+        installable.filter { kind == null || it.kind == kind }
+
+    /** Update all's label in the view of [kind]: it names what it updates when that is one kind. */
+    internal fun updateAllLabel(kind: Kind?): String = if (kind == null) "Update all" else "Update all ${kind.label.lowercase()}"
+
     /**
      * One update. [install] runs it (Update, Retry and Update all) and returns its line; null for a row that opens a page
      * instead (a folder game's source) or explains why it cannot be installed ([own] draws those). [job] finds the
@@ -251,6 +275,8 @@ object UpdatesPage {
 
     /** Check now's line, drawn in place at the top of the page: its live status while it runs, then what it found (#837). */
     @Volatile private var checkLine: String? = null
+    /** The id of the view the strip shows ([viewId]); null before the renderer said, which is All. */
+    @Volatile private var openView: String? = null
     @Volatile private var checkRunning = false
     @Volatile private var checkFailed = false
     private val scope = dev.droidtop.runtime.util.AppScopes.io
@@ -368,6 +394,8 @@ object UpdatesPage {
         val installable = updates.filter { update ->
             update.install != null && update.kind != Kind.DROIDTOP && stateOf(update, jobs).first.let { it == State.AVAILABLE || it == State.FAILED }
         }
+        val openKind = kindOfView(openView)
+        val takes = updateAllTakes(installable, openKind)
         val checkingRows = unread.associate { section ->
             section.kind to ActionItem(id = "updates_checking_${section.name.lowercase()}", title = section.checking, progress = -1f)
         }
@@ -390,7 +418,7 @@ object UpdatesPage {
         val views = viewTitles(counts, withStatus).map { (kind, title) ->
             val shown = updates.filter { it.kind != Kind.DROIDTOP && (kind == null || it.kind == kind) }
             CatalogGroup(
-                id = "updates_view_${kind?.name?.lowercase() ?: "all"}",
+                id = viewId(kind),
                 title = title,
                 items = buildList {
                     if (kind == null) {
@@ -468,10 +496,10 @@ object UpdatesPage {
                 },
                 PageButton(
                     id = "updates_all",
-                    label = "Update all",
-                    enabled = installable.isNotEmpty(),
+                    label = updateAllLabel(openKind),
+                    enabled = takes.isNotEmpty(),
                     // Short, or nothing (owner, 2026-11-15, mytop-project/tracker#153): the rows say the rest.
-                    disabledReason = if (updates.any { it.install != null && it.kind != Kind.DROIDTOP }) "Updating" else null,
+                    disabledReason = if (updates.any { it.install != null && it.kind != Kind.DROIDTOP && (openKind == null || it.kind == openKind) }) "Updating" else null,
                 ) { ctx ->
                     // Every update starts at once as its own job; their pools decide the order, and each row shows its
                     // job's place in it (Waiting, then its bar) (#833). Not one after the other from here.
@@ -481,7 +509,7 @@ object UpdatesPage {
                     // An update that failed before any job existed (a store this build cannot update, a refused plugin)
                     // has no row of its own to say so: once the batch is done, its line is flashed (review of #153).
                     scope.launch {
-                        val said = installable.map { update -> async { update to update.install!!(ctx) { } } }.awaitAll()
+                        val said = takes.map { update -> async { update to update.install!!(ctx) { } } }.awaitAll()
                         val now = DownloadJobs.updateJobs()
                         val failed = said.filter { (update, line) -> line.isNotBlank() && update.job(now) == null && update.id !in pressed }
                             .map { it.second }
