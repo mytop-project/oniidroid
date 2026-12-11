@@ -133,14 +133,20 @@ object BackButtonMenu {
      * orchestration to re-run and re-assert droidtop's surfaces.
      */
     fun reinitializeDisplays(context: Context) {
-        context.startActivity(
-            Intent(Intent.ACTION_MAIN).apply {
-                setClassName(context.packageName, StandardComponents.MAIN)
-                putExtra(EXTRA_DISPLAY_REINIT_FORCE, true)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
+        context.startActivity(reinitializeDisplaysIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /**
+     * The intent behind [reinitializeDisplays], for a caller outside the shell that needs it as a PendingIntent (the
+     * companion widget). The shell turns it into DisplayArrangement.reinitialize, the one reinitialize every way in
+     * shares (docs/SPEC.md 4c), so this only adds starting the shell when it isn't running.
+     */
+    @JvmStatic
+    fun reinitializeDisplaysIntent(context: Context): Intent =
+        Intent(Intent.ACTION_MAIN).apply {
+            setClassName(context.packageName, StandardComponents.MAIN)
+            putExtra(EXTRA_DISPLAY_REINIT_FORCE, true)
+        }
 
     /**
      * Opens the Android home screen droidtop holds -- its own launcher, or
