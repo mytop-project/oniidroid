@@ -382,7 +382,7 @@ private enum class PerfRow { OVERLAY, CORNER, SIZE, MODE }
  *
  * Two rows lead. "Overlay" cycles Off, FPS, Basic and Full on A (or Left and Right), and with no way to draw
  * over a game yet A opens the one grant that gives it instead. "Performance mode" is drawn only with a
- * running `priv.shell` provider and a game in front. Up and Down walk the rows, then scroll the readouts.
+ * running `priv.shell` provider and a game in front, and never in Kid, Kiosk or Guest. Up and Down walk the rows, then scroll the readouts.
  */
 @Composable
 private fun PerformanceSection(onDismiss: () -> Unit) {
@@ -403,11 +403,18 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
     val canDraw = remember(resumes.value) { PerformanceOverlay.canDraw(context) }
     val hasShell = remember { PerformanceOverlay.hasShell() }
     // Performance mode is the one catalog item the companion's System > Power card and Game tab draw too
-    // (GamingSettingsCatalog.performanceModeItem): built off the main thread, rebuilt after each press.
+    // (GamingSettingsCatalog.performanceModeItem): built off the main thread, rebuilt after each press. Kid, Kiosk and
+    // Guest leave it out and keep the overlay rows (owner, 2026-12-11; ControlRow.GAME_PERFORMANCE_MODE).
+    val uiMode by dev.droidtop.library.settings.UiModeRefresh.mode.collectAsState()
+    val modeAllowed = dev.droidtop.library.settings.ControlAccess.shows(uiMode, dev.droidtop.library.settings.ControlRow.GAME_PERFORMANCE_MODE)
     var modeVersion by remember { mutableStateOf(0) }
-    val modeItem by androidx.compose.runtime.produceState<dev.droidtop.library.settings.AsyncActionItem?>(null, modeVersion) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            dev.droidtop.library.settings.GamingSettingsCatalog.performanceModeItem()
+    val modeItem by androidx.compose.runtime.produceState<dev.droidtop.library.settings.AsyncActionItem?>(null, modeVersion, modeAllowed) {
+        value = if (!modeAllowed) {
+            null
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.droidtop.library.settings.GamingSettingsCatalog.performanceModeItem()
+            }
         }
     }
     var modeNote by remember { mutableStateOf<String?>(null) }

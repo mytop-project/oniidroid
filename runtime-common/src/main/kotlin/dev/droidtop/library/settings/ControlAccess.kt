@@ -40,7 +40,8 @@ enum class ControlPanel {
 enum class ControlRow {
     // Home
     PINS, NOW_PLAYING, NOTIFICATIONS, RECENT_APPS, SOCIAL, PLUGIN_PINS, LIBRARY, PROVIDER_LINE,
-    // Game
+    // Game. GAME_PERFORMANCE_MODE is the performance mode control wherever it is drawn: the companion's Game tab and the
+    // Quick Menu's Performance section, whose overlay rows stay in every mode (owner, 2026-12-11).
     GAME_RESUME, GAME_QUIT, GAME_RESTART, GAME_KILL, GAME_EMULATOR, GAME_OVERLAY, GAME_PERFORMANCE_MODE,
     GAME_PLUGIN_ROWS, GAME_SCREENSHOT,
     // Performance: the companion's tab draws figures only, in every mode; the developer Logs card is the one row it gates.
@@ -110,8 +111,9 @@ object ControlAccess {
     /**
      * Kiosk and Kid: a handheld handed to somebody else. The companion keeps Home (volume and
      * brightness only), Game (Resume and Quit, both asking) and Performance, which is figures only in every mode
- * (the companion's Performance tab has no controls) and here also loses the developer Logs card. The Quick
-     * Menu keeps its sections as before, but Profile, which is the owner's. The items that control the restriction itself (the Companion
+     * (the companion's Performance tab has no controls) and here also loses the developer Logs card. The Quick
+     * Menu keeps its sections as before, but Profile, which is the owner's; its Performance section keeps the overlay
+     * and leaves out the performance mode control ([ControlRow.GAME_PERFORMANCE_MODE]). The items that control the restriction itself (the Companion
      * group, the volume cap, the passkey, the UI mode) are hidden on every surface, so the person it
      * restricts cannot undo it from inside.
      */
