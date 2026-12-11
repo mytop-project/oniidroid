@@ -1,10 +1,15 @@
 name: Library specs
 
-# Would moving vendor/mytop-plugins to its newest release break droidtop? Answered from mytop-plugins' interface specs
-# (its Kotlin API dump and AIDL files) and droidtop's sources, with no build (the owner, 2026-12-11: "use library specs
-# so we know if things will break or not without needing a whole build"). It fails only when a breaking change touches
-# what droidtop uses, or when an AIDL interface droidtop implements gained a method; the run's summary lists every change.
-# The comparison lives once, in droidtop-platforms (tools/library_specs.py); keep the two commits below the same.
+# Would moving any shared library droidtop uses to its newest release break droidtop? Answered from each library's
+# published spec (its Kotlin API dumps, AIDL files and Rust API listings) and droidtop's sources, with no build (the
+# owner, 2026-12-11: "use library specs so we know if things will break or not without needing a whole build", then
+# "implement that library spec in EVERY library, so anything that uses them can compare against the spec before
+# deciding to change"). With no library named, the shared workflow finds every mytop-project library droidtop pins
+# (submodules under vendor/ and Cargo git dependencies) and compares each pin with that library's newest vX.Y.Z tag.
+# It fails only when a breaking change touches what droidtop uses, or when an AIDL interface droidtop implements
+# gained a method; the run's summary lists every change. A library whose pinned release predates its spec reads
+# "can't tell" until its next release. The comparison lives once, in droidtop-platforms (tools/library_specs.py);
+# keep the two commits below the same.
 on:
   schedule:
     - cron: "23 7 * * *"
@@ -12,16 +17,16 @@ on:
   push:
     branches: [develop]
     paths:
-      - "vendor/mytop-plugins"
+      - "vendor/**"
+      - "**/Cargo.toml"
+      - ".gitmodules"
       - ".github/workflows/library-specs.yml"
 
 permissions:
   contents: read
 
 jobs:
-  mytop-plugins:
-    uses: mytop-project/droidtop-platforms/.github/workflows/library-specs.yml@63d91a043d7a20bb67685759471b8bd9b3b82000
+  libraries:
+    uses: mytop-project/droidtop-platforms/.github/workflows/library-specs.yml@fc5db06a4668f1db4860e363585e871db2a6a0e8
     with:
-      library: mytop-project/mytop-plugins
-      submodule: vendor/mytop-plugins
-      platforms-ref: 63d91a043d7a20bb67685759471b8bd9b3b82000
+      platforms-ref: fc5db06a4668f1db4860e363585e871db2a6a0e8
