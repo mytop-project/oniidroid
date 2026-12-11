@@ -22376,8 +22376,12 @@ menu still list every `listed` place.
     repositories under its one origin, and F95zone's manifest names no repository of its own. So on a device that
     trusts another gamegrab repository and has not added the catalog, F95zone's own releases are not read at all.
     That is a decision for the owner, and the rig's state decides whether it is the cause.
-    Enginehost's engine cores ("update … waiting" on its plugin page) are not listed: droidtop can only read that
-    list (`engines.cores@1` has no install operation), so the update is Enginehost's own to install.
+    Enginehost's engine cores are listed too, under their own view ("Engine cores"): one row per installed core
+    whose app last listed a newer version (`EngineCoreList`, the one record of every app's cores; #792: "Enginehost
+    and its cores"). droidtop can only read that list (`engines.cores@1` has no install operation), so the update is
+    Enginehost's own to install: the row says "Open Enginehost" and opens the app, and Update all leaves it out
+    (UI review 2026-12-11 item 24; the owner: "The main problem is things not working.", then "Yes to 1, 2 and 3"
+    to fixing every item of the review). Windowcast has no row: it is a library inside OniiDroid and updates with it.
   - **Update settings**: how often droidtop checks, the build channel, debug builds, and
     Update apps without asking (on by default; the owner's setting of 2026-10-01: it only matters where Android or a
     privilege allows a silent install), after the jobs. Get apps and Get new games are Downloads and Updates' Get games
