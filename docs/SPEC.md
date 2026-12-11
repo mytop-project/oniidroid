@@ -29790,6 +29790,19 @@ match" for games Gaming listed (console, 2026-10-17).
   or left off alike, reads "<Source> can't get games yet" and a press asks on the
   first-use sheet (`AcquireContentSources.askSource`); the same ask is Game
   sources' way on for it.
+  One quiet line says whether the search went online (2026-12-11, owner,
+  2026-11-15: "I can't see when it is or isn't searching online";
+  `UnifiedSearch.sourcesLine`): before the press, "Saved lists, not searched
+  online:" and the sources whose indexes were read; after it, "Searched
+  online:" and each source's state (searching, starting, no match, N found). A
+  failed source has its own row and is left out of the line.
+- **One row per game, on one system** (2026-12-11, mytop-project/tracker#988: a
+  title alone is no evidence of the same game). Rows whose titles fold to the
+  same key are one row only when they are for the same system
+  (`UnifiedSearch.platformKey`: folded, with Windows and Steam as PC; a library
+  game's system from `UnifiedSearch.platformOf`). A PC game and a console game
+  called the same stay two rows, each naming its system in its detail. A row
+  that names no system joins the first row of its title.
 - **Streaming, off the main thread.** The device's rows are emitted at once.
   Once asked, the sources answer after the text has rested 350 ms, concurrently,
   each bounded by `PER_SOURCE_TIMEOUT_MS`, and a source's rows join the list
