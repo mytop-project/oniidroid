@@ -11,9 +11,8 @@ import dev.droidtop.runtime.HomeDisplays
 import dev.droidtop.runtime.ShellPlacement
 
 /**
- * The one Home decision (docs/SPEC.md 2c, mytop-project/tracker#771), for both of droidtop's HOME activities: Standard's
- * trampoline ([HomeTrampolineActivity]) and the forwarder to another launcher ([AlternativeLauncherActivity]). In
- * order:
+ * The one Home decision (docs/SPEC.md 2c, mytop-project/tracker#771), for droidtop's HOME activity, Standard's
+ * trampoline ([HomeTrampolineActivity]). In order:
  *
  * 1. unfinished setup comes first ([OnboardingGate], docs/SPEC.md 7b);
  * 2. Home on the companion's screen brings the companion back there (the owner, 2026-10-17: "Companion if it's that
@@ -92,9 +91,9 @@ internal object HomeEntry {
     }
 
     /**
-     * Standard is the surface in use now, whichever launcher draws it: recorded for the second screen, which reads
-     * it to show Standard's content (docs/SPEC.md 4c, "The Alternative forwarder keeps the second screen"), and the
-     * secondary displays' home placement re-asserted ([reassertSecondaryDisplays]).
+     * Standard is the surface in use now: recorded for the second screen, which reads it to show Standard's content
+     * (docs/SPEC.md 4c, "The second screen is per-mode"), and the secondary displays' home placement re-asserted
+     * ([reassertSecondaryDisplays]).
      */
     fun enterStandard(activity: Activity) {
         Modes.setLastMode(activity, Mode.LAUNCHER)

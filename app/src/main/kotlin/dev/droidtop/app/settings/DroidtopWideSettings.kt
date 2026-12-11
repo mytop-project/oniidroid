@@ -76,9 +76,6 @@ object DroidtopWideSettings {
                     title = "Home screen",
                     category = "Modes",
                     items = listOf(
-                        // DROIDTOP <-> NONE only: a person on ALTERNATIVE
-                        // (another launcher droidtop forwards to) chose that
-                        // in onboarding, and leaves it there too.
                         // On means droidtop's launcher IS what Home opens, as
                         // Android says, not only that it is enabled: on the
                         // Android 14 rig this row read "On" while Pixel

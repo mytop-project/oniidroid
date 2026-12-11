@@ -12,25 +12,22 @@ import android.util.Log
 import dev.droidtop.library.settings.LAUNCHER_PREFS_FILE_NAME
 
 /**
- * Owns which of droidtop's own two `CATEGORY_HOME` activities is actually
- * enabled — [HomeTrampolineActivity] (Standard; forwards into
+ * Owns whether droidtop's own `CATEGORY_HOME` activity,
+ * [HomeTrampolineActivity] (Standard; forwards into
  * `com.android.launcher3.Launcher` once it decides Standard is the
- * target, docs/SPEC.md 2c) or [AlternativeLauncherActivity] (Alternative,
- * which forwards to a different installed launcher). Exactly one is ever
- * enabled at a time, as `farmerbb/Taskbar` toggles its own
- * `HomeActivity`/`HSLActivity` — `PackageManager.setComponentEnabledSetting` overrides
- * the manifest's default `android:enabled` value at runtime, so both real
- * activities stay declared normally in the manifest and this is the only
- * thing that decides which one Android actually offers as a HOME
- * candidate.
+ * target, docs/SPEC.md 2c), is enabled: `PackageManager.setComponentEnabledSetting`
+ * overrides the manifest's default `android:enabled` value at runtime, so
+ * this is the only thing that decides whether Android offers droidtop as
+ * a HOME candidate. The forwarder to another launcher ("Alternative") was
+ * removed on 2026-12-11 (mytop-project/tracker#826 item 3, the owner's
+ * declutter pick): a person who wants another launcher keeps it as Home.
  *
- * [HomeImplementation.NONE] means droidtop claims no HOME role at all —
- * both disabled — matching onboarding's "decide later" option (see
+ * [HomeImplementation.NONE] means droidtop claims no HOME role at all,
+ * matching onboarding's "Keep my home screen as it is" (see
  * `docs/SPEC.md`'s Onboarding section).
  */
 object HomeRolePrefs {
     private const val PREFS_NAME = LAUNCHER_PREFS_FILE_NAME
-    private const val KEY_ALTERNATIVE_TARGET = "droidtop_alternative_launcher_target"
     private const val KEY_ICON_PENDING = "droidtop_home_icon_pending"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -56,18 +53,16 @@ object HomeRolePrefs {
         return roles?.createRequestRoleIntent(RoleManager.ROLE_HOME)
     }
 
-    enum class HomeImplementation { DROIDTOP, ALTERNATIVE, NONE }
+    enum class HomeImplementation { DROIDTOP, NONE }
 
     fun setActiveHomeImplementation(context: Context, implementation: HomeImplementation) {
-        val pm = context.packageManager
-        setHomeComponent(pm, context.packageName, StandardComponents.HOME_TRAMPOLINE, implementation == HomeImplementation.DROIDTOP)
-        setHomeComponent(pm, context.packageName, StandardComponents.ALTERNATIVE, implementation == HomeImplementation.ALTERNATIVE)
+        setHomeComponent(context.packageManager, context.packageName, StandardComponents.HOME_TRAMPOLINE, implementation == HomeImplementation.DROIDTOP)
     }
 
     /**
      * Changes a HOME activity's state only when it really changes (mytop-project/tracker#736). Every write is a package
-     * change Android re-reads the Home candidates on, and onboarding, the "droidtop is your home screen" row and the
-     * Alternative forwarder all called this with the state already in place: the trampoline written ENABLED over its
+     * change Android re-reads the Home candidates on, and onboarding and the "droidtop is your home screen" row both
+     * called this with the state already in place: the trampoline written ENABLED over its
      * manifest default of enabled. Reading first keeps those calls from touching the HOME set at all, so only turning
      * droidtop's home off and on again asks Android to choose a Home anew.
      */
@@ -82,28 +77,19 @@ object HomeRolePrefs {
     /** Reads real current component state -- not a separately-tracked flag that could drift from it. */
     fun activeHomeImplementation(context: Context): HomeImplementation {
         val pm = context.packageManager
-        return when {
-            isEnabled(pm, context.packageName, StandardComponents.ALTERNATIVE) -> HomeImplementation.ALTERNATIVE
-            isEnabled(pm, context.packageName, StandardComponents.HOME_TRAMPOLINE) -> HomeImplementation.DROIDTOP
-            else -> HomeImplementation.NONE
-        }
+        return if (isEnabled(pm, context.packageName, StandardComponents.HOME_TRAMPOLINE)) HomeImplementation.DROIDTOP else HomeImplementation.NONE
     }
 
     private fun isEnabled(pm: PackageManager, packageName: String, activity: String): Boolean {
         val state = pm.getComponentEnabledSetting(ComponentName(packageName, activity))
-        // DEFAULT means "whatever the manifest says" -- Standard's own
-        // manifest default is android:enabled="true", Alternative's is
-        // "false", matching pre-onboarding/legacy behavior.
+        // DEFAULT means "whatever the manifest says": the trampoline's
+        // manifest default is android:enabled="true".
         return when (state) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
             else -> activity == StandardComponents.HOME_TRAMPOLINE
         }
     }
-
-    /** The launcher [AlternativeLauncherActivity] forwards to -- null if never configured. */
-    fun alternativeTarget(context: Context): ComponentName? =
-        prefs(context).getString(KEY_ALTERNATIVE_TARGET, null)?.let { ComponentName.unflattenFromString(it) }
 
     /**
      * Whether droidtop is the app Android opens on Home -- the real
@@ -173,9 +159,5 @@ object HomeRolePrefs {
             com.android.launcher3.model.ItemInstallQueue.INSTANCE.get(context)
                 .queueItem(context.packageName, Process.myUserHandle())
         }.onFailure { Log.w("droidtop.HomeRole", "Could not queue droidtop's icon", it) }
-    }
-
-    fun setAlternativeTarget(context: Context, component: ComponentName) {
-        prefs(context).edit().putString(KEY_ALTERNATIVE_TARGET, component.flattenToString()).apply()
     }
 }

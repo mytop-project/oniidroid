@@ -74,7 +74,6 @@ class OnboardingRunTest {
                 enabled = setOf(Mode.GAMING, Mode.DESKTOP, Mode.LAUNCHER),
                 defaultMode = Mode.LAUNCHER,
                 home = HomeRolePrefs.HomeImplementation.DROIDTOP,
-                alternative = null,
             ),
         )
         assertEquals(Mode.GAMING, rerun.opensInto.value)
