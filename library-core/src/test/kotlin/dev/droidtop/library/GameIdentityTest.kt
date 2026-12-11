@@ -84,6 +84,23 @@ class GameIdentityTest {
     }
 
     @Test
+    fun `an ampersand reads as and, and the PC names search used are PC`() {
+        assertEquals(Verdict.SAME, verdict(Subject("Love & Sex: Second Base", "Windows PC"), Subject("Love and Sex: Second Base", "pc")))
+    }
+
+    @Test
+    fun `rows are grouped in the order they first appear, whatever their titles`() {
+        val subjects = listOf(
+            Subject("Sonic", "pc"),
+            Subject("Doom", "pc"),
+            Subject("Sonic", "Windows"),
+            Subject("Doom", "SNES"),
+            Subject("Doom", "Windows"),
+        )
+        assertEquals(listOf(listOf(0, 2), listOf(1, 4), listOf(3)), GameIdentity.groups(subjects))
+    }
+
+    @Test
     fun `a row is never chained through a record that only resembles its members`() {
         val subjects = listOf(
             Subject("Doom", "pc", 1993),
