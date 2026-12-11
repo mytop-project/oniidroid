@@ -2647,7 +2647,13 @@ it; on the start that makes the Linux system (`DesktopSessionState.Connecting.fi
 set where the primary container is created) it also says the first start downloads a
 Linux system and sets up the desktop, which takes several minutes. A restart or a later
 start, which reuses the system and is back in seconds, does not say so (rig 2026-11-04,
-build 2852, #687 and #693: Restart desktop showed the first-start sentence). It no longer tells a rooted device to grant root when
+build 2852, #687 and #693: Restart desktop showed the first-start sentence). On that first start the page also names
+the phase in plain words, "Downloading the Linux system" while the image is pulled
+(`DesktopSessionState.Connecting.downloading`) and then "Installing the desktop" through the first boot, with the
+boot's raw line (apk or apt output) small under it and cut to two lines. Until 2026-12-11 the download read
+"Downloading library/alpine" and the raw line was the only text (UI review 2026-12-11, item 19; owner, 2026-12-11: "I
+want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working.", then "Yes to
+1, 2 and 3" to fixing every item). It no longer tells a rooted device to grant root when
 asked: droidtop never asks for root itself (root goes through Shizuku). A failed
 start reads "The desktop didn't start", with Try again and Desktop setup (worded
 once #688's "The desktop stopped" beside it in the same file had landed). Its reason
@@ -11837,7 +11843,11 @@ line.
    mode cannot run on this device, droidtop says so, presents no list, and the forward action is
    "Continue without Desktop"; a Desktop ticked on such a device stays off, and its reason is kept for Desktop
    mode's page (§3, `DesktopSetupPrefs.cantRunReason`, cleared when a later check passes). When it can, the Linux
-   systems are the one choice component, each named, with "Official" or "Community build" as its value. The list
+   systems are the one choice component, each named in plain words ("Alpine Linux with the Sway desktop",
+   `desktopChoiceName`; until 2026-12-11 the catalog's ids, "alpine with sway"), with "Official" or "Community build"
+   as its value. The catalog's one `recommended` entry, Alpine with Sway, reads "Recommended · Official": a label,
+   not a pre-selection. No download size is shown, because the catalog carries none and droidtop does not guess one
+   (UI review 2026-12-11, item 19, which asked for a size only where the catalog knows it). The list
    holds only systems OniiDroid can set up (`CompositorProvisioning.desktopChoices`: built for arm64, meant for the
    primary, and with a provisioning plan). It used to filter on arm64 and role alone, so it offered "alpine with
    hyprland", which has no plan, and choosing it ended the first start on "This Linux system has no desktop OniiDroid

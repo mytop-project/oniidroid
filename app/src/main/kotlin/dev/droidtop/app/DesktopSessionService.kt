@@ -44,9 +44,14 @@ sealed interface DesktopSessionState {
     /**
      * [detail] is the latest thing the container reported while booting (a first boot installs the desktop), if any.
      * [firstStart]: this start made the Linux system, so it downloads and installs, which takes minutes; a restart or
-     * a later start reuses it (mytop-project/tracker#687, #693).
+     * a later start reuses it (mytop-project/tracker#687, #693). [downloading]: the Linux system is being downloaded,
+     * before its first boot.
      */
-    data class Connecting(val detail: String? = null, val firstStart: Boolean = false) : DesktopSessionState
+    data class Connecting(
+        val detail: String? = null,
+        val firstStart: Boolean = false,
+        val downloading: Boolean = false,
+    ) : DesktopSessionState
     data class Connected(
         val hostBridge: HostBridge,
         /**
@@ -417,7 +422,8 @@ class DesktopSessionService : Service() {
             return existing
         }
         firstStart = true
-        _stateHolder.value = DesktopSessionState.Connecting("Downloading ${repository.repository}", firstStart = true)
+        // The page names the phase in plain words; the repository's path ("library/alpine") is for the log.
+        _stateHolder.value = DesktopSessionState.Connecting(firstStart = true, downloading = true)
         val image = CraneImageCatalogResolver(applicationContext).resolveCurrent(repository)
         android.util.Log.i(
             TAG,

@@ -188,12 +188,40 @@ internal fun DesktopSetupStep(
             StepSectionLabel("Linux systems")
             repositories.forEach { repo ->
                 SelectableRow(
-                    title = repo.desktopEnvironment?.let { "${repo.os} with $it" } ?: repo.os,
-                    supporting = if (repo.officialSource) "Official" else "Community build",
+                    title = desktopChoiceName(repo.os, repo.desktopEnvironment),
+                    supporting = desktopChoiceValue(recommended = repo.recommended, official = repo.officialSource),
                     selected = repo.id == selectedId,
                     onClick = { selectedId = repo.id },
                 )
             }
         }
     }
+}
+
+/**
+ * A Linux system's name in Desktop setup, in plain words ("Alpine Linux with the Sway desktop"), not the catalog's
+ * ids ("alpine with sway"; UI review 2026-12-11, item 19). An id with no name here is shown capitalised. Pure.
+ */
+internal fun desktopChoiceName(os: String, desktopEnvironment: String?): String {
+    val system = when (os) {
+        "alpine" -> "Alpine Linux"
+        "debian" -> "Debian"
+        "ubuntu" -> "Ubuntu"
+        "fedora" -> "Fedora"
+        else -> os.replaceFirstChar { it.uppercaseChar() }
+    }
+    val desktop = when (desktopEnvironment) {
+        null -> return system
+        // labwc writes its own name in lower case.
+        "labwc" -> "labwc"
+        "sway" -> "Sway"
+        else -> desktopEnvironment.replaceFirstChar { it.uppercaseChar() }
+    }
+    return "$system with the $desktop desktop"
+}
+
+/** A Linux system's value in Desktop setup: "Recommended" on the catalog's one pick, then where it comes from. Pure. */
+internal fun desktopChoiceValue(recommended: Boolean, official: Boolean): String {
+    val source = if (official) "Official" else "Community build"
+    return if (recommended) "Recommended · $source" else source
 }

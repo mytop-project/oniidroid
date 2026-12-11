@@ -11,6 +11,7 @@
       "repository": "library/alpine",
       "officialSource": true,
       "arm64Available": true,
+      "recommended": true,
       "notes": "Same real, stock image as the plain \"alpine\" SIBLING entry below -- no droidtop-published image needed. sway isn't preinstalled; DroidSpacesRuntime provisions it into the pulled rootfs on first boot via this distro's own package manager (see CompositorProvisioning, keyed on os+desktopEnvironment), matching docs/SPEC.md §2a's \"OCI images stay stock, injected at runtime\" -- not baked into a custom image. sway's headless backend (WLR_BACKENDS=headless) is well-documented (ArchWiki, Gentoo wiki) and is already droidtop's own reference compositor (vendor/sway)."
     },
     {

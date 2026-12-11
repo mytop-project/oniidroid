@@ -116,8 +116,13 @@ sealed interface DesktopSessionMessage {
     /**
      * [detail]: the latest line the booting container reported (a first boot installs the desktop), if any.
      * [firstStart]: this start downloads and sets up the Linux system, so the page says it takes minutes.
+     * [downloading]: the Linux system is being downloaded, before its first boot.
      */
-    data class Connecting(val detail: String? = null, val firstStart: Boolean = false) : DesktopSessionMessage
+    data class Connecting(
+        val detail: String? = null,
+        val firstStart: Boolean = false,
+        val downloading: Boolean = false,
+    ) : DesktopSessionMessage
     /**
      * [stopped]: the desktop was running and stopped on its own, rather than failing to start. [lastLine]: the boot's
      * last line of output, if it printed any; [details]: the whole failure as text, for Copy details.
@@ -334,13 +339,32 @@ internal fun BoxScope.DesktopViewport(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+                    // The phase in plain words (UI review 2026-12-11, item 19): the download, then the first boot's
+                    // install. A later start has no phase to name.
+                    val phase = when {
+                        sessionMessage.downloading -> R.string.desktop_phase_downloading
+                        sessionMessage.firstStart -> R.string.desktop_phase_installing
+                        else -> null
+                    }
+                    phase?.let {
+                        Text(
+                            stringResource(it),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                    // The boot's own latest line (raw apk or apt output), small and cut to two lines under the phase.
                     sessionMessage.detail?.let { detail ->
                         Text(
                             detail,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 16.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = if (phase != null) 4.dp else 16.dp),
                         )
                     }
                 }
