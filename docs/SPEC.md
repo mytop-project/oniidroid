@@ -22051,8 +22051,11 @@ menu still list every `listed` place.
   stores first (registry order), then **Folders**, then the stores not signed
   in, then **Imported** once a game came through another launcher
   (`PcLaunchers.viaByEntry`); a store row reads "Signed in · 1,193 games" or
-  "Not signed in", Folders "3 folders · 412 games". The column can be scanned by glyph: the
-  stores keep the globe, Folders the folder, Add a game and Imported the game controller, Storage the
+  "Not signed in", Folders "3 folders · 412 games". The column can be scanned by glyph: a
+  store with no mark yet shows its initial on a small plate ("S", "G"; both letters of a two-letter name, "EA", so it
+  differs from Epic; `storeInitial`, `CatalogItem.iconLetter`), since every store not signed in used to show the same
+  globe (UI review item 23; the owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review.
+  The main problem is things not working." and "Yes to 1, 2 and 3"). Folders shows the folder, Add a game and Imported the game controller, Storage the
   disk (mytop-project/tracker#503); the store's own mark is the rule (owner, 2026-10-14, mytop-project/tracker#503: "yep. we should always be able to show it even when we can't bundle it, by caching it on login"): each store shows its own mark; where the mark cannot be bundled, droidtop caches it from the store when the user logs in; the generic glyphs above are only the fallback before login. Marks are never drawn from memory. Built (`StoreMarks`, `:library-core`): each store names its own site (`StoreLibrary.siteUrl`). Right after a sign-in, and in the background when Game sources lists a store already signed in without a mark, droidtop reads the site's home page for the icon it declares (a touch icon first, then icons by declared size, then `/favicon.ico`; `StoreMarks.iconCandidates`, tested), keeps it as a 96 px PNG in its own files (`store-marks/<store>.png`), and draws it in the store's row and category entry (`CatalogItem.iconFile`, drawn by both surfaces off the main thread). A fetch is tried once per process. **Get games moved to Downloads and Updates (2026-10-24,
   mytop-project/tracker#644 slice 3; owner: game sources "Split, plus a status list"):** this page is where a source is set
   up, and getting games is a use, so its Get games group and Add a game lead Downloads and Updates

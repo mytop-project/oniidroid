@@ -104,4 +104,15 @@ class StoresCatalogTest {
         assertEquals("1,412 games (1,380 ROMs) · not scanned yet", FoldersCatalog.rootValue(mixed, 0L))
         assertEquals(null, FoldersCatalog.systemsLine(RootCount("/sd/Pc", 3, true, null)))
     }
+
+    @Test
+    fun `a store with no cached mark gets its own initial, not the shared globe`() {
+        assertEquals("S", storeInitial("Steam"))
+        assertEquals("G", storeInitial("GOG"))
+        assertEquals("I", storeInitial("itch.io"))
+        // EA and Epic Games would both read "E" by first letter alone.
+        assertEquals("EA", storeInitial("EA"))
+        assertEquals("E", storeInitial("Epic Games"))
+        assertEquals(null, storeInitial(" "))
+    }
 }
