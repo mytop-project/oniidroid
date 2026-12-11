@@ -143,6 +143,19 @@ object CompositorProvisioning {
     }
 
     /**
+     * The catalog entries Desktop setup offers (docs/SPEC.md 7b, step 5): built for arm64, meant for the primary,
+     * and with a plan here. The list used to filter on arm64 and role alone, so it offered "alpine with hyprland",
+     * which has no plan: choosing it ended the first start on "This Linux system has no desktop OniiDroid can set
+     * up". Pure.
+     */
+    fun desktopChoices(repositories: List<KnownImageRepository>): List<KnownImageRepository> =
+        repositories.filter { repo ->
+            repo.arm64Available &&
+                (repo.role == ImageCatalogRole.PRIMARY || repo.role == ImageCatalogRole.BOTH) &&
+                repo.desktopEnvironment?.let { basePlan(repo.os, it) } != null
+        }
+
+    /**
      * [DesktopPanel.NONE] and [DesktopPanel.WAYBAR] start sway with droidtop's config ([DesktopPanel.swayConfig]);
      * Waybar also adds its package to the plan. Like Printing a change of panel changes the plan, so a desktop made
      * before installs what it needs on its next start. Sway's own bar, and labwc, are the plan as it is.
