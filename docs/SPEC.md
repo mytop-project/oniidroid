@@ -30675,3 +30675,31 @@ EA uses offer metadata only for the game offer requested by the installer. The d
 EA snapshots the cached catalog while holding the same lock that changes the account and writes the catalog. Install preparation also requires that snapshot to belong to the account that started the operation. Installed files remain tracked independently.
 
 EA verifies the starting account under the token lock when obtaining initial credentials and before retrying an unauthorized install or library request.
+
+### Same game, decided on evidence (decided 2026-12-11, mytop-project/tracker#870, #988, #133, #745)
+
+`GameIdentity` (`game-runner-model`, beside `TitleKeys`) is the one place that answers "are these two records the
+same game". `TitleKeys` folds a title into a key; two different games can share a key and one game can carry two, so a
+title alone is never enough to merge. `GameIdentity.compare` reads what else each record says and returns:
+
+- `SAME`: the same game and edition. Only this may share a search row, a library entry or a cross-device link.
+- `EDITION`: the same game, another edition (remastered, GOTY, anniversary). Related, not merged.
+- `UNCONFIRMED`: the titles agree and nothing contradicts them, but a platform, a year or a subtitle is missing. A
+  screen may offer it as "might be the same game"; it must not merge it. This is what a source row with no platform
+  gets against a library game.
+- `DIFFERENT`: another store id, core title, subtitle, platform family or release year (more than one year apart).
+
+Rules, in order: a shared id (`steam:220`) is `SAME`; another id from the same store is `DIFFERENT`. Core titles must
+fold equal, after reading roman numerals II to IX (not a bare V or X, not the first word) as numbers, and after taking
+the platform tag ("(MS-DOS)", "[PC]"), the year, the edition words and the subtitle off. Two subtitles must agree; one
+side having none needs a matching platform and year to confirm. Platforms compare by family (every PC OS and
+launcher is `pc`; each console is its own). Search (`UnifiedSearch.merge`), the library's grouping and the agent's and
+Pythia's links are to call this rather than fold titles themselves; `GameIdentity.groups` returns rows in which every
+member is `SAME` as every other, so a record that only resembles a member never chains rows together.
+
+**Game files and devices (owner, 2026-12-11).** Sending a game from one device to another (handheld to handheld,
+computer to handheld, either way) is allowed and is the person's call; nothing in droidtop forbids moving the person's
+own games between their devices. The standing rule is narrower: never duplicate a game on the device it is already on
+(into RAM, or from the game drive into another storage such as BlueStacks'). Sync of game updates and versions between
+devices (mytop-project/tracker#469 point 3, #863 gaps 1 and 2) is therefore unblocked, and a copy keeps the previous
+version for rollback where space allows.
