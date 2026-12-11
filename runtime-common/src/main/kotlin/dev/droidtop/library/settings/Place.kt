@@ -36,7 +36,8 @@ enum class Place(val screenId: String, val title: String, val icon: CatalogIcon,
     PLUGINS(PLUGINS_SCREEN, "Plugins", CatalogIcon.INTEGRATIONS),
     // The person's other computers and handhelds, each one's desktop a row away (docs/SPEC.md 7a "Whole desktop",
     // mytop-project/tracker#346): the computer-in-a-box's way to a PC. The same screen as Settings > Accounts.
-    // Gaming lists no row for it yet (its left menu is kept short, #621); its Settings reach it.
+    // Gaming lists no left-menu row for it (its left menu is kept short, #621): Home has a Computers row instead, one
+    // tile per paired computer opening that computer's page (owner, 2026-12-11), and its Settings reach it.
     COMPUTERS(COMPUTERS_SCREEN, "Computers", CatalogIcon.DESKTOP),
     ;
 
