@@ -11347,7 +11347,7 @@ installation**, approved on the sending app each time).
   9 and later one app's signing lineage vouching for the other's (key
   rotation). When they don't, Import shows a red warning with both keys'
   SHA-256 fingerprints and asks for a code. The code comes from Settings >
-  Data > **Allow a transfer to an app with a different key** on the sending
+  Data > **Allow a transfer with a different key** on the sending
   app: off by default, two red confirmations (the second shows the other
   app's fingerprint beside its own and a separate box for sign-ins and the
   pairing), then a six-digit code. While it is on, a second provider
