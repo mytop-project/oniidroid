@@ -56,7 +56,6 @@ class ModeBoundaryTest {
         "app/src/main/kotlin/dev/droidtop/app/settings/ContainersCatalog.kt" to (2 to "the Open Desktop row, which says it switches"),
         "app/src/main/kotlin/dev/droidtop/app/settings/DroidtopWideSettings.kt" to (1 to "asks which app is the home screen, to name it; starts nothing"),
         "app/src/main/kotlin/dev/droidtop/app/settings/StoresCatalog.kt" to (1 to "a store's library row opens Standard's games screen only in Standard"),
-        "app/src/main/kotlin/dev/droidtop/app/settings/UpdatesPage.kt" to (2 to "Get new games is listed only in Gaming, and opens Gaming's own page"),
         "app/src/main/kotlin/dev/droidtop/app/update/UpdateRelaunch.kt" to (1 to "after OniiDroid updates itself, it starts again where Home goes"),
         "plugin-host/src/main/kotlin/dev/droidtop/pluginhost/BrokerAskActivity.kt" to (1 to "its own extra of the same name, not a mode"),
         "plugin-host/src/main/kotlin/dev/droidtop/pluginhost/PluginBrokers.kt" to (1 to "asks which app is the home screen, starts nothing"),
