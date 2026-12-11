@@ -34,6 +34,8 @@ import dev.droidtop.library.settings.ToggleItem
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -60,20 +62,11 @@ object SourceRecordScreen {
     )
 
     private suspend fun groups(context: Context, library: Library, entryId: String): List<CatalogGroup> {
-        val facet = withContext(Dispatchers.IO) { facetOf(library, entryId) }
-            ?: return listOf(
-                CatalogGroup(
-                    id = "update_record_none",
-                    title = null,
-                    items = listOf(
-                        ActionItem(
-                            id = "update_record_no_page",
-                            title = words(R.string.gamepad_no_source_page_for_this_update),
-                            subtitle = words(R.string.gamepad_the_source_naming_the_newer_version),
-                        ),
-                    ),
-                ),
-            )
+        // Waiting for the library to be read is the page's loading state (the host shows a loading row meanwhile).
+        val facet = when (val found = withContext(Dispatchers.IO) { lookUp(library, entryId) }) {
+            is FacetLookup.Found -> found.facet
+            else -> return listOf(CatalogGroup(id = "update_record_none", title = null, items = missingItems(found, library)))
+        }
         val answer = library.sourceRecord(facet.source.key, facet.externalId)
         val record = answer.record
         val retry = answer.failure?.takeUnless { answer.unsupported }?.let { failure ->
@@ -284,6 +277,36 @@ object SourceRecordScreen {
             null -> ActionItem(id = id, title = row.title, subtitle = row.subtitle, value = row.value)
         }
 
+    /**
+     * Why there is no update page, and the way on (the UI review, owner, 2026-12-11: "No source page for this update"
+     * with nothing to press): the library still being read waits again, a game gone from the library leads to Game
+     * folders, a source that is gone leads to Plugins, and a game that links no source now says where it is linked.
+     */
+    private fun missingItems(found: FacetLookup, library: Library): List<CatalogItem> = when (found) {
+        FacetLookup.StillReading -> listOf(
+            ActionItem(id = "update_record_reading", title = words(R.string.gamepad_update_library_still_read), subtitle = words(R.string.gamepad_update_opens_once_read)),
+            AsyncActionItem(
+                id = "update_record_reading_retry",
+                title = words(R.string.gamepad_try_again),
+                // The host builds the page again after this, and that waits for the library once more.
+                run = { _, _ -> if (waitForLibrary(library) != null) words(R.string.gamepad_update_library_read) else words(R.string.gamepad_update_library_still_read) },
+            ),
+        )
+        FacetLookup.NotInLibrary -> listOf(
+            ActionItem(id = "update_record_gone", title = words(R.string.gamepad_update_game_gone), subtitle = words(R.string.gamepad_update_game_gone_line)),
+            NestedScreenItem(id = "update_record_folders", title = words(R.string.gamepad_game_folders), registryId = dev.droidtop.library.settings.GamingSettingsCatalog.GAME_FOLDERS_SCREEN),
+        )
+        FacetLookup.SourceGone -> listOf(
+            ActionItem(id = "update_record_no_page", title = words(R.string.gamepad_no_source_page_for_this_update), subtitle = words(R.string.gamepad_update_source_gone)),
+            NestedScreenItem(id = "update_record_plugins", title = words(R.string.gamepad_open_plugins), registryId = dev.droidtop.library.integrations.AcquireContentSources.PLUGINS_SCREEN_ID),
+        )
+        FacetLookup.NoLink -> listOf(
+            ActionItem(id = "update_record_no_page", title = words(R.string.gamepad_no_source_page_for_this_update), subtitle = words(R.string.gamepad_the_source_naming_the_newer_version)),
+            AsyncActionItem(id = "update_record_relook", title = words(R.string.gamepad_try_again), run = { _, _ -> words(R.string.gamepad_update_looked_again) }),
+        )
+        is FacetLookup.Found -> emptyList()
+    }
+
     private fun signInItem(id: String, row: RecordRow, library: Library, sourceKey: String) = AsyncActionItem(
         id = id,
         title = row.title,
@@ -308,13 +331,48 @@ internal class UpdateFacet(
     val installed: String?,
 )
 
-/** [entryId]'s game, the source its update comes from and the record, or null when no source page can show it. IO. */
-internal suspend fun facetOf(library: Library, entryId: String): UpdateFacet? {
-    val entries = library.backgroundScanState(LibraryKinds.GAMES).value ?: return null
+/** What [lookUp] found for an update's page: the page's facts, or why there is none. */
+internal sealed interface FacetLookup {
+    class Found(val facet: UpdateFacet) : FacetLookup
+
+    /** The library was not read within [LIBRARY_WAIT_MS]. */
+    data object StillReading : FacetLookup
+
+    /** The game is not in the library now (removed, or its folder moved). */
+    data object NotInLibrary : FacetLookup
+
+    /** The game links no source with an update page now. */
+    data object NoLink : FacetLookup
+
+    /** The source the game links is not installed or not on. */
+    data object SourceGone : FacetLookup
+}
+
+/** How long the update page waits for the library to be read before it says so. */
+private const val LIBRARY_WAIT_MS = 20_000L
+
+/** The library's games, read first when no read has finished yet (it joins a read already running); null when it took too long. */
+private suspend fun waitForLibrary(library: Library): List<LibraryEntry>? {
+    val state = library.backgroundScanState(LibraryKinds.GAMES)
+    return state.value ?: run {
+        library.scanInBackground(LibraryKinds.GAMES)
+        kotlinx.coroutines.withTimeoutOrNull(LIBRARY_WAIT_MS) { state.filterNotNull().first() }
+    }
+}
+
+/**
+ * [entryId]'s game, the source its update comes from and the record, or why no source page can show it. Waits for the
+ * library when it is still being read, as Computers does: an update opened before the read finished said "No source
+ * page for this update" (the UI review, 2026-12-11). IO.
+ */
+internal suspend fun lookUp(library: Library, entryId: String): FacetLookup {
+    val entries = waitForLibrary(library) ?: return FacetLookup.StillReading
     val group = LibraryGrouping.group(entries).firstOrNull { group -> group.displayEntry.id == entryId || entryId in group.entriesByPath }
-        ?: return null
-    val links: GameLinks = library.gameLinks(group.entriesByPath.keys) ?: return null
-    val link = links.updateLink ?: return null
-    val source = library.updateSources().firstOrNull { it.key == link.source } ?: return null
-    return UpdateFacet(group.displayEntry, GameNaming.displayName(group.game.name), source, link.externalId, group.game.defaultVersion?.version)
+        ?: return FacetLookup.NotInLibrary
+    val links: GameLinks = library.gameLinks(group.entriesByPath.keys) ?: return FacetLookup.NoLink
+    val link = links.updateLink ?: return FacetLookup.NoLink
+    val source = library.updateSources().firstOrNull { it.key == link.source } ?: return FacetLookup.SourceGone
+    return FacetLookup.Found(
+        UpdateFacet(group.displayEntry, GameNaming.displayName(group.game.name), source, link.externalId, group.game.defaultVersion?.version),
+    )
 }

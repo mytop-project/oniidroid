@@ -15996,8 +15996,14 @@ it over the screen it is on and never navigates away to reach it:
   page): Available and Installed first, then Downloads (a System choice when the links differ by system, sign-in and
   the site's check when it asks, each link asking once more before it is got), the changelog, the overview and the
   details. Its rows are the record page's own (`recordRows`, `downloadRows`) and a download is the record page's one
-  sequence (`getDownload`). A game with no source page says so; it does not open anything. Change link is the game
-  page's, where its sources are.
+  sequence (`getDownload`). A game with no source page says why, with a way on, and still opens nothing else (UI
+  review, owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is
+  things not working.", then "Yes to 1, 2 and 3" to fixing every item; item 12, where an update opened before the
+  library was read said "No source page for this update" with nothing to press). `SourceRecordScreen.lookUp` waits
+  for the library to be read (up to 20 seconds, the page's loading row meanwhile, joining a read already running);
+  still unread, it says so with Try again; a game no longer in the library leads to Game folders; a linked source
+  that is gone leads to Plugins; a game that links no source now says to link one under Sources on its page, with
+  Try again. Change link is the game page's, where its sources are.
 - **A source's item page** (mytop-project/tracker#737, handed over from the plugins lane on #602: four source plugins'
   moves wait on it, Nyaa, LewdCorner, Repacks and BIOS). A source result's detail (`library.sources` `detail`) whose
   reply is the item's facets is drawn the way the update screen draws a record, not as a plugin view
