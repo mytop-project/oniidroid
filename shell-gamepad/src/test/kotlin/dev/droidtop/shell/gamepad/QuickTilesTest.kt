@@ -277,10 +277,10 @@ class QuickTilesTest {
 
     @Test
     fun `Kid and Kiosk sections come from ControlAccess and match Full's, without the restriction's own items`() {
-        // Full's sections less the owner's Profile (mytop-project/tracker#586).
+        // Full's sections: Profile, the owner's, is a tile on Power and mode now, and Kid and Kiosk leave it out there.
         for (mode in listOf(dev.droidtop.library.settings.UiMode.KID, dev.droidtop.library.settings.UiMode.KIOSK)) {
             assertEquals(
-                QuickTiles.visibleSections(hasPlugins = true) - QuickSection.PROFILE,
+                QuickTiles.visibleSections(hasPlugins = true),
                 QuickTiles.visibleSections(hasPlugins = true, mode = mode),
             )
         }
@@ -297,6 +297,35 @@ class QuickTilesTest {
             QuickTiles.sectionGroups(groups, QuickSection.SYSTEM, mode).single().items.map { it.id }
         assertEquals(listOf(GamingSettingsCatalog.ID_SYSTEM_LEAVE_UI_MODE), ids(dev.droidtop.library.settings.UiMode.KID))
         assertEquals(2, ids(dev.droidtop.library.settings.UiMode.FULL).size)
+    }
+
+    @Test
+    fun `the declutter cut leaves nine sections, eight while Notifications holds nothing`() {
+        // Owner, 2026-12-11: Downloads is the left menu's place, Profile a tile on Power and mode.
+        val names = QuickSection.entries.map { it.panel.name }
+        assertFalse("DOWNLOADS" in names)
+        assertFalse("PROFILE" in names)
+        assertEquals(9, QuickTiles.visibleSections(hasPlugins = true).size)
+        assertEquals(8, QuickTiles.visibleSections(hasPlugins = true, hasNotifications = false).size)
+        assertFalse(QuickSection.NOTIFICATIONS in QuickTiles.visibleSections(hasPlugins = true, hasNotifications = false))
+        assertTrue(QuickSection.NOTIFICATIONS in QuickTiles.visibleSections(hasPlugins = true, hasNotifications = true))
+        // A stored order from before the cut still works: the sections it names that are gone are dropped.
+        val stored = listOf(dev.droidtop.library.settings.ControlPanel.DOWNLOADS, dev.droidtop.library.settings.ControlPanel.DISPLAY)
+        assertEquals(QuickSection.DISPLAY, QuickTiles.visibleSections(hasPlugins = true, order = stored).first())
+    }
+
+    @Test
+    fun `Profile is a tile at the end of Power and mode, only where the owner's Profile is allowed`() {
+        val screen = dev.droidtop.library.settings.CatalogScreen(id = "profile", title = "Profile", groups = { emptyList() })
+        val groups = listOf(CatalogGroup("quick_system", null, listOf(ActionItem(id = "a", title = "A", run = {}))))
+        val full = QuickTiles.withProfile(groups, dev.droidtop.library.settings.UiMode.FULL) { screen }
+        val tile = full.single().items.last() as NestedScreenItem
+        assertEquals(QuickTiles.ID_PROFILE, tile.id)
+        assertEquals(screen, tile.resolve())
+        assertEquals(QuickGlyph.PROFILE, QuickTiles.glyphFor(tile))
+        for (mode in listOf(dev.droidtop.library.settings.UiMode.KID, dev.droidtop.library.settings.UiMode.KIOSK, dev.droidtop.library.settings.UiMode.GUEST)) {
+            assertEquals(groups, QuickTiles.withProfile(groups, mode) { screen })
+        }
     }
 
     @Test

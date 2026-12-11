@@ -5160,6 +5160,10 @@ the `ContainerRuntime` interface that already exists (§3):
   place ("1st", "2nd"), and picking a section for a place swaps it with the one there (`QuickMenuOrder`, the one list in
   preferences the rail and that screen both read, with the section names). A section droidtop adds later comes in at
   its own place.
+  **Nine sections at most, eight while Notifications is empty (owner, 2026-12-11, "Sure" to the declutter cut):** the Downloads section went (the left
+  menu's Downloads place holds everything it did, the Updates shortcut row and the jobs, and that place's badge
+  stays; the status cluster's activity spot opens it there), Profile became a tile on Power and mode, and
+  Notifications shows only when it holds something. A stored order that names a section that went drops it.
   - **No Game section (moved to L2, 2026-10-30, mytop-project/tracker#740;** the owner: "r2 is the global menu. L2 is
     everything we can do contextually for this app/game/etc", answering "6: Yes" to moving it). What it held (Resume,
     Emulator, Report a problem, Mouse mode, Controls, the console's search, Quit, Restart and Kill) is the running
@@ -5172,7 +5176,10 @@ the `ContainerRuntime` interface that already exists (§3):
     not part of it: the power policy ("Power policy", mytop-project/tracker#841: its rules, the game's first, and its journal
     that puts a package's mode back) is the one mechanism for it.
   - **Running apps**: the task manager's list with Close and Clear all (`AppsTab`, #245, #252).
-  - **Notifications**: unchanged (`NotificationsTab`, grant row when access is missing, #180).
+  - **Notifications** (`NotificationsTab`, grant row when access is missing, #180): shown only while it holds a
+    notification or a recent notice (2026-12-11), and once shown it stays until the sheet closes, so clearing the last
+    one does not pull it from under the cursor. With access missing and nothing recent it is hidden; the grant step is
+    also in Settings > Social.
   - **Social** (moved off the left menu 2026-10-24, mytop-project/tracker#644 slice 3; owner: "Game sources go into the
     qam, as does social", and "Its own section", Steam's Friends model): the Social place (`SocialCatalog`, below)
     drawn in the sheet by `PlaceCatalogView`, so friends who are online and what they play lead, then the
@@ -5190,7 +5197,7 @@ the `ContainerRuntime` interface that already exists (§3):
     game, `QuickMenuStandalone(onSearch)`), so the companion's System card and Desktop's tray, which have no search,
     never draw it, and Kiosk and Kid leave it out. There is no Social or Updates tile (M5, owner 2026-10-23:
     "yeah, let's do all nine of those proposals"): Social is a section of this rail, and Updates a page of Downloads and
-    Updates, which the Downloads section hosts. Android gives an ordinary app
+    Updates, the left menu's place. A Profile tile ends the grid (2026-12-11, `QuickTiles.withProfile`). Android gives an ordinary app
     no write to airplane mode and no call that opens the power menu, so Airplane mode shows the
     real state and opens the system screen, and Power menu is a tile marked "Needs privilege"
     that says so when pressed (a privilege helper plugin is the route that could do it); nothing
@@ -5210,18 +5217,17 @@ the `ContainerRuntime` interface that already exists (§3):
     shell's orientation (`GamingSettingsCatalog.ID_ORIENTATION`, the current mode's own per-mode
     setting; Mobile and Desktop keep theirs on their own screens) and the screen assignment
     rows (shell display, game launch display, swap, reinitialize).
-  - **Downloads** (was "Downloads and jobs", one name with the left menu's place): the one jobs screen (`PluginJobsScreen`, the same as Settings'
-    "Downloads and installs") hosted in the sheet by `CatalogNavigator`, without its own heading
-    (`PluginJobsScreen.screen(headed = false)`: the rail header already names it). Its empty state is
-    one short row, "Nothing running", with the longer sentence as its HintTip.
-  - **Profile** (owner, 2026-10-28, mytop-project/tracker#586: "a, but autofill from all the profiles we have and let users
+  - **No Downloads section** (2026-12-11, the declutter cut): it was the jobs screen with the Updates shortcut row
+    (`UpdatesPage.quickMenuScreen`), all of which the left menu's Downloads place already shows.
+  - **Profile, a tile on Power and mode** (a section until the 2026-12-11 declutter cut, `QuickTiles.withProfile`;
+    owner, 2026-10-28, mytop-project/tracker#586: "a, but autofill from all the profiles we have and let users
     pick/override"): droidtop's own name and picture for the person (`ProfileStore`, `:library-core`). Name is "From
     your accounts" by default, the first name droidtop knows (a social provider's own name, Steam's persona among them,
     then a store that keeps an account name: itch, Epic), or any one of them picked, or the person's own typed name.
     No account gives droidtop a picture (avatars are not read from any service), so the picture is an image the
     person picks from their files, copied into droidtop's storage (8 MB at most), and removable. Home's top band
     shows the picture, or the name's first letter, and the name on its left; a tap opens the Quick Menu. Only Full
-    has it: Kiosk, Kid and Guest leave the owner's profile out.
+    has the tile: Kiosk, Kid and Guest leave the owner's profile out.
   - **Plugins** (whenever a plugin is installed or plugins can be managed from here; Decky-style since
     2026-10-07, mytop-project/tracker#316, 12a "Plugin UI, Decky-style"; the one home of plugin menus since
     2026-10-24, mytop-project/tracker#644): every installed plugin, one row each with its icon, its name and one
@@ -19745,7 +19751,7 @@ Alternative Android runners remain an open part of #965 until a real launch mech
 What I was playing, what changed, who is around, and the way into my library. Home is not a list, so it has no Filter, no Sort By and no List options: Select does nothing there, **Y is Search**, L1/R1 step the strip, L2 (or a long press) is the focused game's Options, A opens and X plays (mytop-project/tracker#641). Top to bottom:
 
 - **The top band** (48 dp, `HomeTopBand`): touch only, in the accessibility tree, never a stop of the pad. Only what carries state (owner, 2026-10-29, mytop-project/tracker#742: "2 is my choice. Have a contextual spot that shows an icon for whatever's currently happening"). Over a scrim from the ground at 60 percent to clear, right to left: the status pill (`StatusPill`: `StatusCluster` on a solid plate in full ink, tapping it opens the Quick Menu) with the activity spot leading it, a divider, Friends while a social service reports the person's presence (the avatar in a ring, green unless Offline), and the bell while something is unread, with the count (opens the Quick Menu). Search is gone from the band: Y is Search everywhere, and the icon carried no state. On the band's left, the person (mytop-project/tracker#586, decided 2026-10-28): the Quick Menu's Profile picture, or the name's first letter, and the name; a tap opens the Quick Menu, and nothing is drawn while droidtop knows neither. Every target is 48 dp with a content description. The floating status cluster is not drawn on Home: the band carries the facts.
-- **The activity spot** (`ActivitySpot`, on `StatusPill`, so Home's band and the pill floating over every other page carry the same one): the icon of what is happening now, in a `JobRing` that fills as it goes and turns while it does not know, with a small count when more than one thing runs; nothing while nothing runs. What is happening is read from the one jobs center and nothing else (`HappeningNow`): a download or install (every download kind), a save sync (`store_saves`), a library scan (`library_rescan`), a scrape (`library_scrape`), an update check (`update_check`: Check now and the scheduled check now run as a job, `UpdateChecks.checkAll` starting or following it) and a plugin's job, the first of those that runs leading. A tap opens the Quick Menu's Downloads tab, where the jobs are. Its TalkBack label says what is happening and how many things run. Syncthing-style folder sync has no running state droidtop can read, so it has no icon until it does.
+- **The activity spot** (`ActivitySpot`, on `StatusPill`, so Home's band and the pill floating over every other page carry the same one): the icon of what is happening now, in a `JobRing` that fills as it goes and turns while it does not know, with a small count when more than one thing runs; nothing while nothing runs. What is happening is read from the one jobs center and nothing else (`HappeningNow`): a download or install (every download kind), a save sync (`store_saves`), a library scan (`library_rescan`), a scrape (`library_scrape`), an update check (`update_check`: Check now and the scheduled check now run as a job, `UpdateChecks.checkAll` starting or following it) and a plugin's job, the first of those that runs leading. A tap opens the left menu's Downloads place, where the jobs are (the Quick Menu's Downloads tab until the 2026-12-11 declutter cut). Its TalkBack label says what is happening and how many things run. Syncthing-style folder sync has no running state droidtop can read, so it has no icon until it does.
 - **Recent games**, headed: Continue playing, else Recently added, across every library (`homeShelves`, one row, id `recent-games`). Up from it does nothing.
 - **The strip** (`HomeStripRow`): What's new, Friends · n and Downloads · n, stepped with L1/R1 from anywhere on Home; the pills are not a stop, Down from Recent games goes to the active tab's first card, and Up goes back. What's new is always there ("You're up to date" when empty); Friends while a social service is on; Downloads while a job runs or is paused.
   - **What's new** (`HomeModel.whatsNew`): at most 12 cards, newest first: a game update ("v0.9.6", opens the game's page), games one scan added to one place ("212 games added to SNES", counted as the library counts, hidden games left out; one game reads by its name, "Added 2 days ago"; opens that library), one card for plugin updates, "+N more" past the cap (opens Updates), and **last, at most one Needs attention card** ("3 things need attention"). Chores are never news.
