@@ -14,8 +14,15 @@ on:
       legacy_identity:
         # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code under the old app ID
         # dev.droidtop.app and the label Droidtop, so it installs over an existing Droidtop and carries the migration
-        # provider OniiDroid imports from. Uploaded as droidtop-bridge-apk and never published by this workflow.
+        # provider OniiDroid imports from. Uploaded as droidtop-bridge-apk; published only with publish_bridge.
         description: Build the last Droidtop update under the old app ID
+        type: boolean
+        default: false
+      publish_bridge:
+        # Publishes that build to Droidtop's update feed (this repository's per-build releases, which
+        # AppSelfUpdate's legacy feed reads), after publish-bridge checks its app ID, version and signing key. The
+        # owner said yes to publishing it on 2026-12-11 ("yeah, push the bridge"). Ignored without legacy_identity.
+        description: Publish the last Droidtop update to Droidtop's update feed
         type: boolean
         default: false
 
@@ -316,3 +323,62 @@ jobs:
           else
             echo "A newer commit has been promoted to $CHANNEL. Keeping this APK as a workflow artifact."
           fi
+
+  publish-bridge:
+    # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"), published to the same per-build release list as
+    # every Droidtop build, so an installed Droidtop's updater offers it. Like publish, it runs no build code and is
+    # the only job here besides publish with a token that can write releases. Before publishing it checks that the
+    # APK really is the old app ID at this run's versionCode and is signed with the same certificate as the newest
+    # Droidtop build already published, since a wrong ID or key would leave every Droidtop install unable to take it.
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.legacy_identity && inputs.publish_bridge }}
+    concurrency:
+      group: android-release-bridge
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (release script only)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Download the bridge build's APKs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: droidtop-bridge-apk
+          path: outputs
+
+      - name: Check the app ID, version and signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          code=$(jq -r .versionCode outputs/release-info.json)
+          for apk in outputs/apk/release/app-release.apk outputs/apk/debug/app-debug.apk; do
+            "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+            badging=$(head -n 1 "$RUNNER_TEMP/badging.txt")
+            echo "$apk: $badging"
+            grep -q "name='dev.droidtop.app'" <<<"$badging" || { echo "::error::$apk is not dev.droidtop.app"; exit 1; }
+            grep -q "versionCode='$code'" <<<"$badging" || { echo "::error::$apk is not versionCode $code"; exit 1; }
+          done
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.tag_name | startswith("v0.2.0-dev."))][0].tag_name')
+          gh release download "$newest" --repo "$GITHUB_REPOSITORY" --pattern droidtop.apk --dir "$RUNNER_TEMP/published"
+          cert() { local out; out=$("$tools/apksigner" verify --print-certs "$1"); grep -m1 'certificate SHA-256 digest' <<<"$out"; }
+          published=$(cert "$RUNNER_TEMP/published/droidtop.apk")
+          bridge=$(cert outputs/apk/release/app-release.apk)
+          echo "Published $newest: $published"
+          echo "Bridge: $bridge"
+          [ "$published" = "$bridge" ] || { echo "::error::The bridge is not signed with $newest's certificate"; exit 1; }
+          gh release download "$newest" --repo "$GITHUB_REPOSITORY" --pattern release-info.json --dir "$RUNNER_TEMP/published"
+          old=$(jq -r .versionCode "$RUNNER_TEMP/published/release-info.json")
+          [ "$code" -gt "$old" ] || { echo "::error::versionCode $code is not newer than $newest's $old"; exit 1; }
+
+      - name: Publish the bridge build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 build-scripts/release_channel.py publish-build outputs

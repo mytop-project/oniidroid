@@ -11336,8 +11336,12 @@ installation**, approved on the sending app each time).
   update under the old app ID** input): app ID `dev.droidtop.app`, label
   Droidtop, its own copy of the app shortcuts (`res-identity/droidtop`),
   signed with the same key so it installs over the Droidtop already there.
-  The workflow uploads it as `droidtop-bridge-apk` and never publishes it;
-  publishing it is the owner's call.
+  The workflow uploads it as `droidtop-bridge-apk`. Publishing it is the
+  owner's call (2026-12-11: "yeah, push the bridge"): with the **Publish the
+  last Droidtop update** input too, the publish-bridge job checks the APK's app
+  ID, versionCode and signing certificate against the newest published
+  Droidtop build, then publishes it as the next per-build release, where an
+  installed Droidtop's updater finds it.
 - **A different signing key (the owner, 2026-12-11: an emergency "allow
   different key" toggle, "in case an agent nukes my keys again"; "It presents
   a big warning box with scary bright red letters that makes you confirm
