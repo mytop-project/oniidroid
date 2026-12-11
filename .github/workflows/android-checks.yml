@@ -25,15 +25,18 @@ jobs:
       # first; with the flag only on the test step those compiles were up to date and wrote no report.
       ORG_GRADLE_PROJECT_composeReports: "true"
     steps:
-      - name: Checkout (with submodules)
+      - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          submodules: recursive
           # Vendored upstream sources (DroidSpaces, sway,
           # wlroots, moonlight-common-c, mbedtls, libffi, ...) are large;
           # we only ever need their current tip, not history.
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Fetch the vendored sources
+        # Recursive, minus two dead Droidspaces submodules; see the script.
+        run: ./build-scripts/fetch-submodules.sh
 
       - name: Set up the Android build
         uses: ./.github/actions/android-setup
