@@ -33,7 +33,7 @@ env:
   # The guest libraries this driver is loaded beside; libraries they already
   # provide are left out of the archive (see build.sh).
   GUEST_LIBS_TAG: x86_64-guest-libs-20261008-8a05a54d
-  GUEST_LIBS_REPO: mytop-project/droidtop
+  GUEST_LIBS_REPO: mytop-project/oniidroid
   # termux-packages at the commit whose package builder and x86_64 packages the
   # Mesa builds use; their Mesa patches are commits on mytop-project/mesa since
   # mytop-project/tracker#921 (vendor/mesa-lavapipe, vendor/mesa-venus).

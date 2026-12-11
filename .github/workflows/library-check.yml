@@ -6,7 +6,7 @@ name: Library check
 # droidtop builds; a library only names its submodule and its commit:
 #
 #   droidtop:
-#     uses: mytop-project/droidtop/.github/workflows/library-check.yml@main
+#     uses: mytop-project/oniidroid/.github/workflows/library-check.yml@develop
 #     with:
 #       submodule: vendor/mytop-net
 #       ref: ${{ github.sha }}
@@ -56,8 +56,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Called from a library, github.repository is the library's, so name droidtop and its main.
-          repository: mytop-project/droidtop
-          ref: ${{ github.repository == 'mytop-project/droidtop' && github.ref || 'main' }}
+          repository: mytop-project/oniidroid
+          ref: ${{ github.repository == 'mytop-project/oniidroid' && github.ref || 'develop' }}
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -75,7 +75,7 @@ jobs:
           echo "pinned: $(git -C "$SUBMODULE" rev-parse HEAD)"
           from=origin
           if [ -n "$REPOSITORY" ]; then
-            case "$REPOSITORY" in Droidtop/*|bi0shacker001/*) ;; *) echo "repository must be Droidtop's or bi0shacker001's" >&2; exit 1;; esac
+            case "$REPOSITORY" in mytop-project/*|Droidtop/*|bi0shacker001/*) ;; *) echo "repository must be mytop-project's or bi0shacker001's" >&2; exit 1;; esac
             from="https://github.com/$REPOSITORY"
           fi
           git -C "$SUBMODULE" fetch --depth=1 "$from" "$REF"
