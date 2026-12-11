@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 /**
  * droidtop's dynamic app shortcuts (docs/SPEC.md, "Widgets on any launcher"; mytop-project/tracker#563): what a long press on
- * droidtop's icon offers on any launcher, beside the static ones in `res/xml/shortcuts.xml` (Games, Social, Downloads,
+ * droidtop's icon offers on any launcher, beside the static ones in `res-identity/*/xml/shortcuts.xml` (Games, Social, Downloads,
  * Updates, SPEC 7j). Rebuilt whole by [refresh]:
  * - the last few games played, newest first, each playing through [GameLaunchActivity] as a pinned game does;
  * - Search (the one search), the Quick Menu and Switch mode;
@@ -86,6 +86,6 @@ internal object DroidtopShortcuts {
     private fun ShortcutInfoCompat.withRank(rank: Int): ShortcutInfoCompat =
         ShortcutInfoCompat.Builder(this).setRank(rank).build()
 
-    /** The static shortcuts in res/xml/shortcuts.xml, which count against the same cap. */
+    /** The static shortcuts in res-identity/*/xml/shortcuts.xml, which count against the same cap. */
     private const val STATIC_COUNT = 4
 }
