@@ -4,6 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import dev.droidtop.shell.gamepad.LocalShellWindow
+import dev.droidtop.shell.gamepad.currentShellWindow
+import dev.droidtop.shell.gamepad.groundBackground
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +57,36 @@ class LauncherSearchActivity : ComponentActivity() {
             setContent {
                 dev.droidtop.app.ui.DroidtopTheme {
                     dev.droidtop.shell.gamepad.GetGamesSearch(onDismiss = { finish() })
+                }
+            }
+            return
+        }
+        // Get new games, outside Gaming (Downloads and Updates' row in every mode; owner, 2026-12-11): the same page Gaming
+        // opens in place, over the screen in front, on the library as first read, so the sources are asked once.
+        // Updates, its one link, opens in the screen host.
+        if (intent?.getBooleanExtra(EXTRA_NEW_GAMES, false) == true) {
+            setContent {
+                dev.droidtop.app.ui.DroidtopTheme(gamingThemed = dev.droidtop.app.ui.rememberGamingThemed()) {
+                    val firstRead by androidx.compose.runtime.produceState<List<dev.droidtop.library.LibraryEntry>?>(null) {
+                        value = games.filterNotNull().first()
+                    }
+                    CompositionLocalProvider(LocalShellWindow provides currentShellWindow()) {
+                        Box(Modifier.fillMaxSize().groundBackground()) {
+                            val entries = firstRead
+                            if (entries == null) {
+                                dev.droidtop.shell.gamepad.ShellLoading()
+                            } else {
+                                dev.droidtop.shell.gamepad.GetNewGamesPage(
+                                    entries = entries,
+                                    onOpenUpdates = {
+                                        startActivity(PlaceLinks.intent(this@LauncherSearchActivity, dev.droidtop.library.settings.Place.UPDATES))
+                                        finish()
+                                    },
+                                    onBack = { finish() },
+                                )
+                            }
+                        }
+                    }
                 }
             }
             return
@@ -124,6 +163,13 @@ class LauncherSearchActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_GET_GAMES = "dev.droidtop.app.extra.GET_GAMES"
+        private const val EXTRA_NEW_GAMES = "dev.droidtop.app.extra.NEW_GAMES"
+
+        /** Get new games over whatever is in front: what the sources have for the person, with Search first. */
+        fun newGamesIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, LauncherSearchActivity::class.java)
+                .putExtra(EXTRA_NEW_GAMES, true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Get games over whatever is in front: the one search, opened on what the sources feature. */
         fun getGamesIntent(context: android.content.Context): android.content.Intent =

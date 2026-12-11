@@ -2,7 +2,6 @@ package dev.droidtop.app.settings
 
 import android.content.Context
 import android.content.Intent
-import dev.droidtop.app.MainActivity
 import dev.droidtop.app.LibraryCore
 import dev.droidtop.app.update.AppSelfUpdate
 import dev.droidtop.app.update.UpdateChecks
@@ -30,8 +29,6 @@ import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogScreen
-import dev.droidtop.library.settings.Mode
-import dev.droidtop.library.settings.Modes
 import dev.droidtop.library.settings.ChoiceItem
 import dev.droidtop.library.settings.ChoiceOption
 import dev.droidtop.library.settings.NestedScreenItem
@@ -45,7 +42,6 @@ import dev.droidtop.pluginhost.JobState
 import dev.droidtop.pluginhost.PluginJobsCenter
 import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.UserOriginKeys
-import dev.droidtop.shell.standard.BackButtonMenu
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -131,25 +127,16 @@ object UpdatesPage {
     )
 
     /**
-     * Get new games, in Gaming only: the page is Gaming's, which opens it in place by the row's id; in another mode the
-     * row is not listed, since it would open Gaming over that mode (mytop-project/tracker#639). Under Downloads and Updates'
-     * Get games (mytop-project/tracker#749).
+     * Get new games, in every mode (owner, 2026-12-11, "Yes to 1, 2 and 3" to the declutter pick "Get new games row on
+     * Updates in every mode"). Gaming opens its page in place by the row's id; anywhere else the row opens the same page
+     * over the screen in front ([dev.droidtop.app.LauncherSearchActivity.newGamesIntent]), so it never switches the mode
+     * (mytop-project/tracker#639). Under Downloads and Updates' Get games (mytop-project/tracker#749).
      */
-    fun getNewGamesRow(context: Context): CatalogItem? {
-        if (Modes.lastMode(context) != Mode.GAMING.id) return null
-        return ActionItem(
-            id = GetGamesEntry.UPDATES_ROW_ID,
-            title = GetGamesEntry.NEW_GAMES,
-            run = { ctx ->
-                ctx.startActivity(
-                    Intent(ctx, MainActivity::class.java)
-                        .putExtra(BackButtonMenu.EXTRA_MODE, Mode.GAMING.id)
-                        .putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, GAMING_NEW_GAMES)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            },
-        )
-    }
+    fun getNewGamesRow(): CatalogItem = ActionItem(
+        id = GetGamesEntry.UPDATES_ROW_ID,
+        title = GetGamesEntry.NEW_GAMES,
+        run = { ctx -> ctx.startActivity(dev.droidtop.app.LauncherSearchActivity.newGamesIntent(ctx)) },
+    )
 
     /** The kinds the page's strip names after All, in this order. */
     private const val SELF_UPDATE_ROW_ID = "updates_droidtop"
@@ -522,8 +509,6 @@ object UpdatesPage {
         )
     }
 
-    // Gaming's section name for Get new games (GamingSection is internal to the shell; its names are the deep link's).
-    private const val GAMING_NEW_GAMES = "NEW_GAMES"
 
     /** droidtop itself, while a check has seen a newer build: Update installs it (Android asks). */
     private fun droidtop(context: Context): List<Update> {
