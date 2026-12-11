@@ -64,6 +64,12 @@ sealed interface DesktopSessionState {
         /** The running primary container + the runtime that created it — what a native Linux game needs to run as a Wayland client sharing this same desktop (Windows games go through `:runtime-windows`'s own `WineEngine` and need neither). */
         val runtime: ContainerRuntime,
         val container: Container,
+        /**
+         * Whether the desktop can have an output on another display ([DesktopSessionService.extendTo]): only sway makes
+         * a headless output on demand ([SwayOutputs]). Under labwc nothing extends, so no screen is offered the desktop
+         * or asked about it (UI review 2026-12-11, item 4).
+         */
+        val extendable: Boolean = false,
     ) : DesktopSessionState {
         /** The display the desktop's primary output is drawn for. */
         val primaryOutput: DisplayOutput get() = outputs.first().display
@@ -318,20 +324,21 @@ class DesktopSessionService : Service() {
         android.util.Log.i(TAG, "HostBridge connected to $socketPath — desktop session up")
 
         val windows = DesktopWindows(hostBridge, provisioning.compositorCommand, runtime.hostSocketDir())
+        // Outputs for other displays (mytop-project/tracker#908, step D2): sway alone can make a headless output on demand.
+        // Set before the session is published, so the first extendTo that follows it finds them.
+        val extendable = provisioning.compositorCommand.substringBefore(' ') == "sway"
+        if (extendable) swayOutputs = SwayOutputs(hostBridge, runtime.hostSocketDir())
         _stateHolder.value = DesktopSessionState.Connected(
             hostBridge,
             listOf(DesktopOutput(primaryDisplayOutput(), hostBridge.outputNames().firstOrNull().orEmpty())),
             windows,
             runtime,
             primary,
+            extendable,
         )
         pluginWindows = DesktopPluginWindows(applicationContext, hostBridge, windows).also { it.start(scope) }
         scope.launch { watchCompositor(hostBridge) }
-        // Outputs for other displays (mytop-project/tracker#908, step D2): sway alone can make a headless output on demand.
-        if (provisioning.compositorCommand.substringBefore(' ') == "sway") {
-            swayOutputs = SwayOutputs(hostBridge, runtime.hostSocketDir())
-            watchDisplayRemovals()
-        }
+        if (extendable) watchDisplayRemovals()
         libraryEntries = DesktopLibraryEntries(applicationContext, LibraryCore.library(applicationContext)).also { it.start(scope) }
         // The Docker Engine API on docker.sock and the libpod API on podman.sock, for clients that talk to a daemon
         // (docs/SPEC.md 3d, D14, D15).
@@ -605,10 +612,13 @@ class DesktopSessionService : Service() {
          * the surface it is shown on; nothing decides to show it yet (D5).
          *
          * Idempotent: a display that already has an output keeps it, sized and placed again. The primary's own
-         * display is never given a second one. Runs on the session's IO scope; returns false when no session is up.
+         * display is never given a second one. Runs on the session's IO scope; returns false when no session is up or
+         * its compositor cannot make another output ([DesktopSessionState.Connected.extendable]: it used to return
+         * true under labwc, and the other screen opened a window with no desktop in it).
          */
         fun extendTo(display: DisplayOutput): Boolean {
-            if (_stateHolder.value !is DesktopSessionState.Connected) return false
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
+            if (!session.extendable) return false
             val scope = sessionScope ?: return false
             scope.launch { extendNow(display) }
             return true
