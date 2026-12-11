@@ -130,4 +130,14 @@ class UpdatesPageRowsTest {
         assertNull(UpdatesPage.kindOfView(UpdatesPage.viewId(null)))
         assertNull(UpdatesPage.kindOfView("something_else"))
     }
+
+    @Test
+    fun `an engine core's row opens its app, which installs it`() {
+        // UI review 2026-12-11 item 24: engines.cores@1 has no install operation, so the row is never an Update.
+        val row = UpdatesPage.coreRow("updates_core_x", "Ren'Py 8", "v8.2 → v8.3", "Enginehost", null, null)
+        assertTrue(row is AsyncActionItem)
+        assertEquals("v8.2 → v8.3 · from Enginehost", row.subtitle)
+        assertEquals("Open Enginehost", (row as AsyncActionItem).value)
+        assertEquals("Engine cores", UpdatesPage.Kind.CORES.label)
+    }
 }

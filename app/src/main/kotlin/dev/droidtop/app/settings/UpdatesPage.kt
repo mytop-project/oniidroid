@@ -13,6 +13,7 @@ import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.LibraryKinds
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.integrations.AppCatalogs
+import dev.droidtop.library.integrations.EngineCoreList
 import dev.droidtop.library.integrations.GetGamesEntry
 import dev.droidtop.library.integrations.PluginCatalog
 import dev.droidtop.library.integrations.PluginCatalogScreen
@@ -153,7 +154,7 @@ object UpdatesPage {
     /** The kinds the page's strip names after All, in this order. */
     private const val SELF_UPDATE_ROW_ID = "updates_droidtop"
 
-    internal enum class Kind(val label: String) { DROIDTOP("OniiDroid"), PLUGINS("Plugins"), APPS("Apps"), GAMES("Games") }
+    internal enum class Kind(val label: String) { DROIDTOP("OniiDroid"), PLUGINS("Plugins"), CORES("Engine cores"), APPS("Apps"), GAMES("Games") }
 
     /** Where one update stands, the value its row shows: one model for every kind. */
     internal enum class State(val label: String) {
@@ -336,7 +337,7 @@ object UpdatesPage {
             refresh(context, section, force = attemptedAt < checkedAt)
         }
         val slow = Section.entries.associateWith { kept[it]?.second }
-        val updates = droidtop(context) + plugins(context) + slow[Section.APPS].orEmpty() + games(context)
+        val updates = droidtop(context) + plugins(context) + cores(context) + slow[Section.APPS].orEmpty() + games(context)
         return updates to Section.entries.filter { slow[it] == null && (it !in readFailedAt.keys || it in reading) }
     }
 
@@ -682,6 +683,48 @@ object UpdatesPage {
         }
         return held + newKey + catalogs
     }
+
+    /**
+     * Engine cores with a newer version, as each app (Enginehost) last listed them ([EngineCoreList], docs/plugin-api.md 3
+     * A7b; mytop-project/tracker#792 names "Enginehost and its cores"). `engines.cores@1` has no install operation, so a
+     * core's row opens its app, which installs it; it is not part of Update all.
+     */
+    private fun cores(context: Context): List<Update> {
+        val installed = PluginStore.installed(context).associateBy { it.manifest.id }
+        return EngineCoreList.answers(context).flatMap { (pluginId, answer) ->
+            val record = installed[pluginId] ?: return@flatMap emptyList()
+            answer.cores.filter { it.installed && it.updateAvailable }.map { core ->
+                val id = "updates_core_${pluginId}_${core.id}"
+                val step = GameUpdates.step(core.installedVersion, core.availableVersion ?: GameUpdates.NEWER_BUILD)
+                Update(
+                    kind = Kind.CORES,
+                    id = id,
+                    title = core.label,
+                    step = step,
+                    own = coreRow(id, core.label, step, record.manifest.label, record.manifest.app?.packageName, PluginStore.iconFile(context, record)),
+                )
+            }
+        }.sortedBy { it.title.lowercase() }
+    }
+
+    /** An engine core's row ([cores]): the one row line, and A opens [appLabel], where the core is updated. */
+    internal fun coreRow(id: String, title: String, step: String, appLabel: String, packageName: String?, iconFile: String?): CatalogItem =
+        AsyncActionItem(
+            id = id,
+            title = title,
+            subtitle = line(step, null, appLabel),
+            value = "Open $appLabel",
+            iconFile = iconFile,
+            run = { ctx, _ ->
+                val launch = packageName?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+                if (launch == null) {
+                    "Couldn't open $appLabel"
+                } else {
+                    withContext(Dispatchers.Main) { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    "Update $title in $appLabel"
+                }
+            },
+        )
 
     /** Android apps (emulators among them) with a newer version in an app catalog, as last fetched. */
     private fun apps(context: Context): List<Update> {
