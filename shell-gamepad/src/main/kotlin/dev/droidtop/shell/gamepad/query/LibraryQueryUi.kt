@@ -840,11 +840,14 @@ internal fun LibrarySearchDialog(
                     },
                 )
             }
-            // Whether the sources were asked online, and how each stands (mytop-project/tracker#937): one quiet line.
-            dev.droidtop.library.integrations.UnifiedSearch.sourcesLine(state.sources, live)?.let { add(SearchLine.Note(it)) }
+            // Whether the sources were asked online, and how each stands (mytop-project/tracker#937): one quiet line. Get
+            // games with nothing typed and nothing asked yet searched nothing, so it says nothing about where it searched.
+            val askedAnything = text.isNotBlank() || state.featured
+            if (askedAnything) dev.droidtop.library.integrations.UnifiedSearch.sourcesLine(state.sources, live)?.let { add(SearchLine.Note(it)) }
             when {
                 !state.settled -> add(SearchLine.Note(if (text.isBlank()) "Asking your sources" else "Searching", busy = true))
-                state.rows.isEmpty() && settingsHits.isEmpty() && !(offline && text.isBlank()) ->
+                // "Nothing featured" only once the sources were asked what they feature (the UI review, owner, 2026-12-11).
+                askedAnything && state.rows.isEmpty() && settingsHits.isEmpty() && !(offline && text.isBlank()) ->
                     add(SearchLine.Note(if (text.isBlank()) "Nothing featured right now" else "No match"))
             }
             if (state.settled) {
