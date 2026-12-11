@@ -840,6 +840,8 @@ internal fun LibrarySearchDialog(
                     },
                 )
             }
+            // Whether the sources were asked online, and how each stands (mytop-project/tracker#937): one quiet line.
+            dev.droidtop.library.integrations.UnifiedSearch.sourcesLine(state.sources, live)?.let { add(SearchLine.Note(it)) }
             when {
                 !state.settled -> add(SearchLine.Note(if (text.isBlank()) "Asking your sources" else "Searching", busy = true))
                 state.rows.isEmpty() && settingsHits.isEmpty() && !(offline && text.isBlank()) ->

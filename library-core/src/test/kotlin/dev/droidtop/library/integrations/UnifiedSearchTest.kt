@@ -267,6 +267,51 @@ class UnifiedSearchTest {
     }
 
     @Test
+    fun `a game is merged only with the same game on the same system`() {
+        // mytop-project/tracker#988: a title alone is no evidence of the same game.
+        fun on(id: String, platform: String?) = AcquireContentResult(
+            id = id, title = "Doom", subtitle = null, sizeLabel = null, platform = platform, artUrl = null, raw = "{}",
+        )
+        val rows = UnifiedSearch.rank(
+            "doom",
+            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Doom", "PC · Installed", platform = "pc") {}),
+            listOf(SourceOutcome(source("s"), listOf(on("win", "Windows"), on("snes", "SNES"), on("plain", null)))),
+            emptyList(),
+            listOf(source("s")),
+        )
+        assertEquals(2, rows.size)
+        val pc = rows.single { it.key == "lib" }
+        assertEquals(listOf("lib", "s/win", "s/plain"), pc.choices.map { it.key })
+        val snes = rows.single { it.key == "s/snes" }
+        assertTrue(snes.others.isEmpty())
+    }
+
+    @Test
+    fun `the sources line says whether the search went online`() {
+        // mytop-project/tracker#937, owner, 2026-11-15: "I can't see when it is or isn't searching online".
+        val a = source("a")
+        val b = source("b")
+        val c = source("c")
+        val statuses = listOf(
+            SourceStatus(a, SourceOutcome(a, listOf(result("1"), result("2")))),
+            SourceStatus(b, null),
+            SourceStatus(c, SourceOutcome(c, emptyList(), failure = "unreachable")),
+        )
+        assertEquals("Saved lists, not searched online: A, B", UnifiedSearch.sourcesLine(statuses, live = false))
+        assertEquals("Searched online: A 2 found · B searching", UnifiedSearch.sourcesLine(statuses, live = true))
+        assertEquals(null, UnifiedSearch.sourcesLine(emptyList(), live = true))
+    }
+
+    @Test
+    fun `system names fold, and the names of PC are one`() {
+        assertEquals("pc", UnifiedSearch.platformKey("Windows"))
+        assertEquals("pc", UnifiedSearch.platformKey(" PC "))
+        assertEquals("snes", UnifiedSearch.platformKey("SNES"))
+        assertEquals("ps2", UnifiedSearch.platformKey("PS-2"))
+        assertEquals(null, UnifiedSearch.platformKey("  "))
+    }
+
+    @Test
     fun `different games and apps are never merged`() {
         val rows = UnifiedSearch.rank(
             "zelda",
