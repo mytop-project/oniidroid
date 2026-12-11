@@ -37,7 +37,7 @@ OniiDroid is the Android launcher and frontend in Onii Rainbow from Onii Mediawo
 | | |
 |---|---|
 | **Gaming** | A gamepad-driven shell that renders real ES-DE themes with OniiDroid's own theme engine. Start opens the menu, R2 opens the Quick Menu, L1 and R1 switch tabs. Two themes ship with it: DEcaffe for landscape and Slate for portrait. |
-| **Launcher** | A standard Android home screen, shown as "Android" in the mode switcher. It is a fork of Murine Launcher, itself a fork of AOSP Launcher3, and is on when OniiDroid holds the HOME role. |
+| **Launcher** | A standard Android home screen, shown as "Mobile" in the mode switcher. It is a fork of Murine Launcher, itself a fork of AOSP Launcher3, and is on when OniiDroid holds the HOME role. |
 | **Desktop** | A taskbar and start menu around a Linux container's desktop, with container management. See [Status](#status) for how much works today. |
 | **One library** | Apps, ROMs, PC games and engine games in one list, with ES-DE style artwork and metadata, filters, search and recently played. |
 | **Second screen** | A companion screen for a second display that follows the mode you are in. |

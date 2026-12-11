@@ -192,9 +192,9 @@ import kotlinx.coroutines.withContext
  * back-out-of-a-drill-down case explicitly (Games' engine → per-engine
  * grid navigation).
  *
- * Deliberately NOT implemented: analog left-stick-as-navigation (needs a
- * real controller to tune against, none was available while writing
- * this). Second-screen content is not this shell's either: `:app`
+ * The left stick arrives here already as D-pad keys (`PadGate` in
+ * ui-shared turns the stick and the hat into held D-pad presses), so no
+ * screen reads axes itself. Second-screen content is not this shell's either: `:app`
  * places the companion and decides which panel is the main one (§4c).
  */
 @Composable
