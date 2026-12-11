@@ -59,6 +59,17 @@ class ControlAccessTest {
     }
 
     @Test
+    fun `Kid, Kiosk and Guest keep the Quick Menu's Performance section but not its performance mode control`() {
+        // Owner, 2026-12-11: "Kid, Kiosk and Guest: hide Performance mode in the Quick Menu, keep the overlay."
+        for (mode in listOf(UiMode.KID, UiMode.KIOSK, UiMode.GUEST)) {
+            assertTrue("$mode Performance section", ControlPanel.PERFORMANCE in ControlAccess.panels(mode, ControlSurface.QUICK_MENU))
+            assertFalse("$mode performance mode", ControlAccess.shows(mode, ControlRow.GAME_PERFORMANCE_MODE))
+        }
+        assertTrue(ControlPanel.PERFORMANCE in ControlAccess.panels(UiMode.FULL, ControlSurface.QUICK_MENU))
+        assertTrue(ControlAccess.shows(UiMode.FULL, ControlRow.GAME_PERFORMANCE_MODE))
+    }
+
+    @Test
     fun `the items that control the restriction are hidden in Kid and Kiosk only`() {
         val ids = listOf(
             GamingSettingsCatalog.ID_UI_MODE, ControlAccess.ID_KID_VOLUME_CAP, ControlAccess.ID_UI_MODE_PASSKEY,
