@@ -21878,7 +21878,11 @@ capitalised literal fails `--check`. It is on, with the modules not yet cleared 
 allowlist in the commit that moves its words into resources. `:shell-gamepad` is the first cleared
 (`shell-gamepad/src/main/res/values/strings.xml`), then `:shell-desktop`, `:ui-shared` and `:app`, whose names carry the
 module or screen (`desktop_`, `ui_shared_`, `pair_computer_`, `companion_power_`) because Android merges every module's strings into one set and a second module's
-`close` would silently replace the first's. Catalog titles and lines are
+`close` would silently replace the first's. The mode switcher's Home question, the pairing screen's hint row and command
+line, and the companion Input header ("Typing to: ...", `InputTarget.label`, now a resource and its name) moved into
+`:app`'s strings in the UI review (2026-12-11, item 20; the owner: "I want us to clean up the WHOLE UI. We mostly want a
+UX review. The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item); the command line
+lost its brackets, as on-screen text takes no parenthetical asides. Catalog titles and lines are
 string resources too, written `title = words(R.string.x)`: a catalog screen is often built where no Context is at
 hand, so `Words` holds the Application's, set in `DroidtopApplication.attachBaseContext` before the content
 providers that register the catalogs, and a word read before that fails loudly. Renderers and the settings search
