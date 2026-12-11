@@ -48,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import dev.droidtop.lib.plugins.ui.spokenName
 import dev.droidtop.library.integrations.PluginJobsScreen
 import dev.droidtop.library.message
-import dev.droidtop.pluginhost.JobsSummary
-import dev.droidtop.pluginhost.PluginJobsCenter
 import dev.droidtop.runtime.systemstatus.NotificationsStore
 import dev.droidtop.ui.shared.LocalNoticePalette
 import dev.droidtop.ui.shared.glyph
@@ -89,14 +87,15 @@ import kotlinx.coroutines.launch
  * actions, B closes -- and fully reachable by touch: the rail icons tap,
  * the hint row dispatches the real presses it names. The rail is not a
  * focus target (the pad's focus stays in the section); it carries a dot
- * where something is waiting (notifications, running jobs).
+ * where something is waiting (notifications, unread messages).
  *
  * The System, Audio and Display sections are quick-settings tile grids
  * and each is still a VIEW of the settings catalog's own groups
  * ([QuickSettingsPanel]), never a second implementation: the tiles carry
  * the catalog's items and every press goes back to the item's own write
- * path. Downloads and jobs is the same jobs screen Settings opens
- * ([PluginJobsScreen]), hosted in the sheet.
+ * path. Downloads is the left menu's place now, the same jobs screen
+ * Settings opens ([PluginJobsScreen]); the status cluster's activity spot
+ * opens it there.
  *
  * The running game has no section here: R2 is the global menu, and what
  * can be done with the game (Resume, Quit, Restart, Kill, its emulator and
@@ -171,8 +170,17 @@ internal fun QuickMenu(
         }
         val order by dev.droidtop.library.settings.QuickMenuOrder.order.collectAsState()
         val hasSocial = placeAvailable(PLACE_SOCIAL_SCREEN_ID)
-        val sections = remember(hasPlugins, hasSocial, uiMode, order) {
-            QuickTiles.visibleSections(hasPlugins, hasSocial, uiMode, order)
+        // What is waiting, for the rail's dots and for whether Notifications shows: read while the sheet is open, never polled.
+        val notifications by NotificationsStore.items.collectAsState()
+        val recent by dev.droidtop.library.settings.Notices.recent.collectAsState()
+        val recentUnread by dev.droidtop.library.settings.Notices.unread.collectAsState()
+        // Notifications shows only when it holds something (owner, 2026-12-11, the declutter cut), and once shown it
+        // stays until the sheet closes, so clearing the last one does not pull the section out from under the cursor.
+        val holdsNotifications = (granted && notifications.isNotEmpty()) || recent.isNotEmpty()
+        var showNotifications by remember { mutableStateOf(holdsNotifications) }
+        LaunchedEffect(holdsNotifications) { if (holdsNotifications) showNotifications = true }
+        val sections = remember(hasPlugins, hasSocial, uiMode, order, showNotifications) {
+            QuickTiles.visibleSections(hasPlugins, hasSocial, uiMode, order, hasNotifications = showNotifications)
         }
         var section by remember { mutableStateOf(startSection?.takeIf { it in sections } ?: QuickTiles.initialSection) }
         // The section a finger is held on in the rail, named in the header until it lifts (mytop-project/tracker#674).
@@ -181,10 +189,6 @@ internal fun QuickMenu(
         LaunchedEffect(sections, section) {
             if (section !in sections) section = QuickTiles.initialSection
         }
-        // What is waiting, for the rail's dots: read while the sheet is open, never polled.
-        val notifications by NotificationsStore.items.collectAsState()
-        val recentUnread by dev.droidtop.library.settings.Notices.unread.collectAsState()
-        val jobs by PluginJobsCenter.entries().collectAsState()
         val unreadMessages by androidx.compose.runtime.produceState(dev.droidtop.library.social.SocialHub.unread()) {
             dev.droidtop.library.social.SocialHub.changes().collect { value = dev.droidtop.library.social.SocialHub.unread() }
         }
@@ -192,7 +196,6 @@ internal fun QuickMenu(
             if (unreadMessages > 0) add(QuickSection.SOCIAL)
             if (granted && notifications.isNotEmpty()) add(QuickSection.NOTIFICATIONS)
             if (recentUnread > 0) add(QuickSection.NOTIFICATIONS)
-            if (JobsSummary.runningCount(jobs) > 0) add(QuickSection.DOWNLOADS)
         }
 
         // Preview: stepping the rail and closing win over the
@@ -271,7 +274,7 @@ internal fun QuickMenu(
                             // 1280dp, 54dp + 16dp at 1920dp (owner: "The plugin pages have margins that are ridiculously
                             // large", mytop-project/tracker#649). They now see the pane as their window, so the gutter is the
                             // scale's floor, 16dp, and it is the only one.
-                            QuickSection.SOCIAL, QuickSection.DOWNLOADS, QuickSection.PLUGINS, QuickSection.PROFILE -> {
+                            QuickSection.SOCIAL, QuickSection.PLUGINS -> {
                                 // A catalog page names its presses to the shell's footer (declaresHints), which the sheet covers:
                                 // Social, Downloads, Plugins and Profile had no hint row at all (UI review, mytop-project/tracker#954
                                 // item 10). Here the page declares to the sheet's own, drawn under it like every other section's.
@@ -285,12 +288,6 @@ internal fun QuickMenu(
                                         Box(Modifier.weight(1f)) {
                                     when (section) {
                                         QuickSection.SOCIAL -> PlaceCatalogView(PLACE_SOCIAL_SCREEN_ID, onBack = close)
-                                        QuickSection.DOWNLOADS -> DownloadsSection(close)
-                                        // The person's own name and picture (mytop-project/tracker#586), a page of the sheet.
-                                        QuickSection.PROFILE -> CatalogNavigator(
-                                            root = remember { dev.droidtop.library.profile.ProfileStore.screen() },
-                                            onExit = close,
-                                        )
                                         else -> PluginsTab(runningEntry, placeAvailable, close)
                                     }
                                         }
@@ -648,22 +645,6 @@ private fun ReadoutRow(label: String, value: String, fill: Int?, detail: String?
             )
         }
     }
-}
-
-/**
- * Downloads: where updates are checked for and started, then the running and recent jobs (owner, 2026-10-29,
- * mytop-project/tracker#749: "actually initializing updates and stuff handled in the QAM"). The screen is `:app`'s
- * ([PluginJobsScreen.QUICK_MENU_ID], built by UpdatesPage with the jobs list's own rows), hosted through the catalog's
- * navigator; without it (a build with no `:app`) the jobs list alone.
- */
-@Composable
-private fun DownloadsSection(onDismiss: () -> Unit) {
-    CatalogNavigator(
-        root = remember {
-            dev.droidtop.library.settings.SettingsScreenRegistry.get(PluginJobsScreen.QUICK_MENU_ID) ?: PluginJobsScreen.screen(headed = false)
-        },
-        onExit = onDismiss,
-    )
 }
 
 /**

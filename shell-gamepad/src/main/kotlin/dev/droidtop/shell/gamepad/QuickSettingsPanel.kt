@@ -116,8 +116,12 @@ internal fun QuickSettingsPanel(
     }
     val groups by produceState(initialValue = emptyList<CatalogGroup>(), version, mediaVersion) {
         value = withContext(Dispatchers.IO) {
-            var groups = quickSectionGroups(GamingSettingsCatalog.groups(context), section, dev.droidtop.library.settings.UiModePrefs.get(context))
+            val mode = dev.droidtop.library.settings.UiModePrefs.get(context)
+            var groups = quickSectionGroups(GamingSettingsCatalog.groups(context), section, mode)
             if (section == QuickSection.SYSTEM) {
+                // Profile was its own section; it is a tile here now (owner, 2026-12-11, the declutter cut). The Quick
+                // Menu's only: the companion's System tab shows these groups too and has its own Profile.
+                groups = QuickTiles.withProfile(groups, mode) { dev.droidtop.library.profile.ProfileStore.screen() }
                 val media = dev.droidtop.runtime.systemstatus.MediaNow.controller(context)
                 val now = dev.droidtop.runtime.systemstatus.MediaNow.nowPlaying(context, media)
                 groups = QuickTiles.withNowPlaying(groups, now) { press ->
