@@ -69,6 +69,12 @@ internal object PluginProcesses {
         var lastUsedMs = 0L
         var idle: Runnable? = null
         var app: Context? = null
+        /**
+         * Plugins this process is still unloading ([detach]), each with what completes when its unload has run. A load of
+         * one of them waits for it ([acquire]): the process loads a plugin only once, so a call that came first got the
+         * old code (mytop-project/tracker#539, UI review 2026-12-11 item 16). Under [lock].
+         */
+        val unloading = HashMap<String, CompletableDeferred<Unit>>()
     }
 
     private val lock = Any()
@@ -83,22 +89,35 @@ internal object PluginProcesses {
      */
     suspend fun acquire(context: Context, pluginId: String, tier: PluginTier, network: Boolean = false): IPluginRuntime? {
         val app = context.applicationContext
-        val (process, wait) = synchronized(lock) {
+        val (process, wait, unloading) = synchronized(lock) {
             val process = processFor(pluginId, tier, network) ?: return null
             process.users++
             process.app = app
             process.lastUsedMs = System.currentTimeMillis()
             process.idle?.let { main.removeCallbacks(it) }
             process.idle = null
-            process.runtime?.let { return it }
-            val wait = process.connecting ?: CompletableDeferred<IPluginRuntime?>().also { deferred ->
-                process.connecting = deferred
-                if (!bindLocked(app, process)) {
-                    process.connecting = null
-                    deferred.complete(null)
+            val unloading = process.unloading[pluginId]
+            val running = process.runtime
+            if (running != null && unloading == null) return running
+            val wait = if (running != null) {
+                CompletableDeferred<IPluginRuntime?>(running)
+            } else {
+                process.connecting ?: CompletableDeferred<IPluginRuntime?>().also { deferred ->
+                    process.connecting = deferred
+                    if (!bindLocked(app, process)) {
+                        process.connecting = null
+                        deferred.complete(null)
+                    }
                 }
             }
-            process to wait
+            Triple(process, wait, unloading)
+        }
+        // This process is still unloading the plugin's old code: the call loads it only after that, suspended here and
+        // never on the main thread's account. An unload that never ends fails the call rather than answer with old code.
+        if (unloading != null && withTimeoutOrNull(PluginRunner.CALL_TIMEOUT_MS) { unloading.await() } == null) {
+            Log.w("droidtop.plugin", "$pluginId: its old code was still unloading from ${process.key}")
+            release(app, pluginId)
+            return null
         }
         val runtime = withTimeoutOrNull(PluginRunner.CALL_TIMEOUT_MS) { wait.await() }
         if (runtime == null) {
@@ -288,8 +307,16 @@ internal object PluginProcesses {
         }
         process.plugins.remove(pluginId)
         if (byPlugin[pluginId] === process) byPlugin.remove(pluginId)
-        // Off the lock: a plugin's onUnload is its own code and may be slow; nothing waits for it.
-        process.runtime?.let { runtime -> unloads.execute { runCatching { runtime.unloadPlugin(pluginId) } } }
+        // Off the lock: a plugin's onUnload is its own code and may be slow. Only a load of this plugin into this process
+        // waits for it ([Process.unloading]); nothing else does.
+        val runtime = process.runtime ?: return
+        val done = CompletableDeferred<Unit>()
+        process.unloading[pluginId] = done
+        unloads.execute {
+            runCatching { runtime.unloadPlugin(pluginId) }
+            synchronized(lock) { if (process.unloading[pluginId] === done) process.unloading.remove(pluginId) }
+            done.complete(Unit)
+        }
     }
 
     private val unloads = java.util.concurrent.Executors.newSingleThreadExecutor()

@@ -29109,7 +29109,13 @@ what the index says is display data, never a trust decision.
    droidtop restarted. `PluginProcesses.retire` drops the plugin from whatever process holds it on an install of
    other bytes, an uninstall and an approval or denial: a contained plugin's own isolated process is ended,
    a plugin in a shared slot is unloaded, and the next call loads what is on disk. The process logs the version
-   it loads (`<id> <version>: loading ...`).
+   it loads (`<id> <version>: loading ...`). The unload in a shared slot runs in the background, so a call that
+   reaches the same process before it has run waits for it (`PluginProcesses.acquire`, suspended, never on the main
+   thread), and fails rather than answer with the old code if it never ends; a call that came first got the old
+   code. A Python plugin's unload drops its module and every module under its id (`<id>.<name>`) from the
+   interpreter, except another loaded plugin's, and does so even when its `on_unload` raises (UI review 2026-12-11
+   item 16; the owner: "The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item of
+   the review).
    A visible web session releases the exact process it kept alive, even if
    an update or trust change replaced the process while the page was open.
 1. A hash is always required and always verified — every payload file's
