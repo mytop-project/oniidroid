@@ -124,6 +124,11 @@ class SlabTest {
     fun `the extras add a whole keyboard's row above the letters and F1 to F12 above the symbols`() {
         val letters = Slab.rows(Layer.LETTERS, false, extras = true)
         assertEquals(listOf(Action.Escape, Action.Tab, Action.Ctrl, Action.Alt, Action.Super), letters.first().map { it.action })
+        // The navigation keys, under the top row on both layers.
+        val navigation = listOf(Action.Insert, Action.Delete, Action.Home, Action.End, Action.PageUp, Action.PageDown)
+        assertEquals(navigation, letters[1].map { it.action })
+        assertEquals(navigation, Slab.rows(Layer.SYMBOLS, false, extras = true)[1].map { it.action })
+        assertTrue("only a whole keyboard has them", Slab.rows(Layer.LETTERS, false).flatten().none { it.action == Action.Delete })
         // The bottom row is a whole keyboard's: no Clipboard, globe or Done, and the four arrows together.
         assertEquals(
             listOf(Action.Symbols, Action.Space, Action.CaretLeft, Action.ArrowUp, Action.ArrowDown, Action.CaretRight),
@@ -132,7 +137,8 @@ class SlabTest {
         assertTrue(Slab.rows(Layer.SYMBOLS, false, extras = true).flatten().none { it.action == Action.Done || it.action == Action.Clipboard })
         val symbols = Slab.rows(Layer.SYMBOLS, false, extras = true)
         assertEquals((1..12).map { Action.Function(it) }, symbols.first().map { it.action })
-        assertEquals(Slab.rows(Layer.LETTERS, false).size + 1, letters.size)
+        assertEquals(Slab.rows(Layer.LETTERS, false).size + 2, letters.size)
+        assertEquals(letters.size, symbols.size)
     }
 
     @Test
@@ -166,6 +172,30 @@ class SlabTest {
             Output.Chord(KeyEvent.KEYCODE_TAB, listOf(KeyEvent.KEYCODE_ALT_LEFT)),
             Slab.press(Slab.press(Slab.State(extras = true), Action.Alt, 0).first, Action.Tab, 0).second,
         )
+    }
+
+    @Test
+    fun `the navigation keys press their keys, held with what is latched`() {
+        assertEquals(Output.Press(KeyEvent.KEYCODE_FORWARD_DEL), Slab.press(Slab.State(extras = true), Action.Delete, 0).second)
+        assertEquals(Output.Press(KeyEvent.KEYCODE_INSERT), Slab.press(Slab.State(extras = true), Action.Insert, 0).second)
+        assertEquals(Output.Press(KeyEvent.KEYCODE_MOVE_HOME), Slab.press(Slab.State(extras = true), Action.Home, 0).second)
+        assertEquals(Output.Press(KeyEvent.KEYCODE_MOVE_END), Slab.press(Slab.State(extras = true), Action.End, 0).second)
+        assertEquals(Output.Press(KeyEvent.KEYCODE_PAGE_UP), Slab.press(Slab.State(extras = true), Action.PageUp, 0).second)
+        assertEquals(Output.Press(KeyEvent.KEYCODE_PAGE_DOWN), Slab.press(Slab.State(extras = true), Action.PageDown, 0).second)
+        // Shift+End selects to the end of the line, as on a computer.
+        assertEquals(
+            Output.Hold(KeyEvent.KEYCODE_MOVE_END, listOf(KeyEvent.KEYCODE_SHIFT_LEFT)),
+            Slab.held(Slab.State(extras = true, shift = ShiftState.ONCE), Action.End),
+        )
+        assertEquals(
+            Output.Chord(KeyEvent.KEYCODE_MOVE_HOME, listOf(KeyEvent.KEYCODE_CTRL_LEFT)),
+            Slab.press(Slab.press(Slab.State(extras = true), Action.Ctrl, 0).first, Action.Home, 0).second,
+        )
+        assertTrue(Slab.repeats(Action.Delete))
+        assertTrue(!Slab.repeats(Action.Insert))
+        val labels = listOf(Action.Insert, Action.Delete, Action.Home, Action.End, Action.PageUp, Action.PageDown)
+            .map { Slab.State().label(Slab.Key(it), Slab.EnterPurpose.ENTER) { w -> w.name } }
+        assertEquals(listOf("Ins", "Del", "Home", "End", "PgUp", "PgDn"), labels)
     }
 
     @Test

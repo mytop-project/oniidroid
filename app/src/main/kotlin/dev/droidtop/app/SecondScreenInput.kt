@@ -266,9 +266,9 @@ class SecondScreenInputView(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT),
         )
 
-        // The S7 keyboard (Slab) with a whole keyboard's keys: Esc, Tab, Ctrl, Alt, Super, the arrows and F1 to F12
-        // (mytop-project/tracker#567, docs/SPEC.md 4c). It takes a fixed share of the tab and lays its rows out from that
-        // share's real height, so it scales with the screen and the font, keeps its keys at least MIN_ROW_DP tall, and
+        // The S7 keyboard (Slab) with a whole keyboard's keys: Esc, Tab, Ctrl, Alt, Super, the arrows, F1 to F12 and
+        // Ins, Del, Home, End, PgUp and PgDn (mytop-project/tracker#567, docs/SPEC.md 4c). It takes a fixed share of the
+        // tab and lays its rows out from that share's real height, so it scales with the screen and the font, keeps its keys at least MIN_ROW_DP tall, and
         // never runs past its edge. Only the destination is this surface's own.
         val slabSink = requestAwareSink(keyboardSink())
         val tokens = dev.droidtop.shell.gamepad.MenuTokens
