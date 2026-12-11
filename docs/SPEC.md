@@ -30703,3 +30703,15 @@ own games between their devices. The standing rule is narrower: never duplicate 
 (into RAM, or from the game drive into another storage such as BlueStacks'). Sync of game updates and versions between
 devices (mytop-project/tracker#469 point 3, #863 gaps 1 and 2) is therefore unblocked, and a copy keeps the previous
 version for rollback where space allows.
+
+### Titles in another script keep their own key (decided 2026-12-11)
+
+`title2:` and the Lutris slug (7o) gave every title with a Latin remnant the remnant's key:
+"新生活は妹ちゃんと!ver1.8" was `title2:ver18`, as was any other title ending in "ver1.8". A title with
+non-Latin letters the slug dropped (not Latin letters outside ASCII such as é, ß, ø, which stay the slug's) now
+carries the first eight characters of its UUID-5 (URL namespace) after the slug: `title2:ver18-106a6f80`. A title
+with nothing Latin left was already its whole UUID and is unchanged. `TitleKeys.keySlug` and the computer's
+`titles::title_key` (mytop-games) are the one function; the key before is the game's alias (`TitleKeys.plainKeySlug`,
+read by `ComputerLibrary.keysOf`), so favourites and marks stored under it are found. Owner, 2026-12-11: yes to the
+matching and junk-key fix with its migration. An alias is the old, ambiguous key, so two titles that shared it share
+what was stored under it until each is marked again.

@@ -36,6 +36,25 @@ object TitleKeys {
     fun slug(title: String): String = latinSlug(title).ifEmpty { uuid5(NAMESPACE_URL, title).toString() }
 
     /**
+     * The slug a game with no store id is keyed by on every device (`title2:` and this): [slug], and for a title with
+     * non-Latin letters the slug dropped, the first eight characters of the title's UUID-5 after it. Without them
+     * "新生活は妹ちゃんと!ver1.8" and "ver1.8" were both `ver18`, and so was every other title ending in it. A title
+     * with nothing Latin left is already its whole UUID; Latin letters outside ASCII (é, ß, ø) are the slug's, as
+     * Lutris has them. The same function as the computer's `titles::title_key` in mytop-games.
+     */
+    fun keySlug(title: String): String {
+        val slug = slug(title)
+        val lost = Normalizer.normalize(title, Normalizer.Form.NFD).any(::unLatinLetter)
+        return if (lost && latinSlug(title).isNotEmpty()) "$slug-${uuid5(NAMESPACE_URL, title).toString().take(8)}" else slug
+    }
+
+    /** What [keySlug] was before it told titles apart by non-Latin letters, when that differs from it now. */
+    fun plainKeySlug(title: String): String? = slug(title).takeIf { it != keySlug(title) }
+
+    private fun unLatinLetter(c: Char): Boolean =
+        c.isLetter() && c.code >= 0x80 && c.code !in 0x00C0..0x024F && c.code !in 0x1E00..0x1EFF
+
+    /**
      * [slug] without its fallback: "" when the title has no Latin letters or digits. For a fold that must not call two
      * different titles in another script one game because each hashed to itself ([StoreIdentity.titleKey]).
      */

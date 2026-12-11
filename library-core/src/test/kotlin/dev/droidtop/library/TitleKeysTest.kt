@@ -1,6 +1,8 @@
 package dev.droidtop.library
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
@@ -46,5 +48,18 @@ class TitleKeysTest {
         }
         assertEquals(true, GameNaming.sameGame("ThiefofHearts", "Thief of Hearts"))
         assertEquals(true, GameNaming.sameGame("ドキドキ文芸部", "ドキドキ 文芸部"))
+    }
+
+    @Test
+    fun `a title with non-Latin letters keeps them apart in its key, the same as the computer's`() {
+        // 106a6f80 is the first eight characters of Python's uuid5(NAMESPACE_URL, title); mytop-games' titles.rs agrees.
+        assertEquals("ver18-106a6f80", TitleKeys.keySlug("新生活は妹ちゃんと!ver1.8"))
+        assertEquals("ver18", TitleKeys.plainKeySlug("新生活は妹ちゃんと!ver1.8"))
+        assertNotEquals(TitleKeys.keySlug("ver1.8"), TitleKeys.keySlug("新生活は妹ちゃんと!ver1.8"))
+        // Latin titles, accents and ß included, and a title with nothing Latin, keep the keys they have.
+        assertEquals("being-a-dik", TitleKeys.keySlug("Being a DIK"))
+        assertEquals("strae", TitleKeys.keySlug("Straße"))
+        assertNull(TitleKeys.plainKeySlug("Straße"))
+        assertEquals(TitleKeys.slug("ドキドキ文芸部"), TitleKeys.keySlug("ドキドキ文芸部"))
     }
 }
