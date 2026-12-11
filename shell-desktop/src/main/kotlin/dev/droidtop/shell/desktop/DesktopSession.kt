@@ -130,6 +130,8 @@ sealed interface DesktopSessionMessage {
     ) : DesktopSessionMessage
     /** No desktop image has been chosen, so there is no session to start until Desktop setup runs. */
     data object NeedsSetup : DesktopSessionMessage
+    /** Desktop setup's check found that Desktop can't run on this device; [reason] is what it said. */
+    data class CantRun(val reason: String) : DesktopSessionMessage
 }
 
 /**
@@ -389,6 +391,22 @@ internal fun BoxScope.DesktopViewport(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Button(onClick = onOpenSetup, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.desktop_setup)) }
+                }
+                is DesktopSessionMessage.CantRun -> {
+                    // Not "Set up the desktop" again: setup ran its check, said no and offered "Continue without
+                    // Desktop", and its button would only loop back there. The reason is the answer; Check again
+                    // runs the check once more, for a device that has since been rooted (UI review 2026-12-11, item 3).
+                    Text(stringResource(R.string.desktop_cant_run), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        sessionMessage.reason,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    androidx.compose.material3.OutlinedButton(onClick = onOpenSetup, modifier = Modifier.padding(top = 16.dp)) {
+                        Text(stringResource(R.string.desktop_check_again))
+                    }
                 }
                 is DesktopSessionMessage.Idle -> {
                     // The one thing to do here is start it, so the screen

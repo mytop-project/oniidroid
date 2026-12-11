@@ -2620,7 +2620,13 @@ mode checks first (`DesktopSetupPrefs.isSetUp`): without an image it starts
 no session and asks nothing, and the viewport says "Set up the desktop" with
 one button, Desktop setup, which runs onboarding's Desktop setup step alone
 (`DesktopSetupPrefs.setupIntent`, the same link Settings' Desktop setup row
-uses). Coming back with an image chosen starts the session. A failed start
+uses). Coming back with an image chosen starts the session. On a device where Desktop setup's check found that
+Desktop can't run, the viewport says "The desktop can't run here" with the check's own reason
+(`DesktopSetupPrefs.cantRunReason`, kept by the setup step) and one button, Check again, which runs the step and its
+check once more. Before, such a device got "Set up the desktop", whose step only said no again and offered "Continue
+without Desktop", round and round with no reason on the Desktop page (UI review 2026-12-11, item 3; owner,
+2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not
+working.", then "Yes to 1, 2 and 3" to fixing every item). A failed start
 (including an image the catalog has since dropped) has Desktop setup beside
 Try again.
 
@@ -11819,7 +11825,8 @@ line.
    situation first, as a value ("Desktop can run here (not rooted, a little slower)."; rooted: "(rooted,
    full speed)"), never a backend error string, which goes to the log. When the
    mode cannot run on this device, droidtop says so, presents no list, and the forward action is
-   "Continue without Desktop"; a Desktop ticked on such a device stays off. When it can, the Linux
+   "Continue without Desktop"; a Desktop ticked on such a device stays off, and its reason is kept for Desktop
+   mode's page (§3, `DesktopSetupPrefs.cantRunReason`, cleared when a later check passes). When it can, the Linux
    systems are the one choice component, each named, with "Official" or "Community build" as its value. The list
    holds only systems OniiDroid can set up (`CompositorProvisioning.desktopChoices`: built for arm64, meant for the
    primary, and with a provisioning plan). It used to filter on arm64 and role alone, so it offered "alpine with
