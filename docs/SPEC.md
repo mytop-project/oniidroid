@@ -7661,7 +7661,11 @@ broker sheets open on the companion's screen and return to the row; where Androi
   and 3" to fixing every item). The header names where keys go (in Desktop the Linux
   desktop's seat; elsewhere the shell's screen by its droidtop name, never the companion's own), with Pin. Chord keys
   (Alt+Tab, Ctrl+C, Ctrl+V, Ctrl+Z) above a whole keyboard's slab (`SlabView(extras = true)`: Esc, Tab, Ctrl, Alt, Super,
-  F1 to F12, arrows), laid out from its real size so no key is ever cut off, the trackpad taking the rest. Keys go down on
+  F1 to F12, arrows, and a navigation row of Ins, Del, Home, End, PgUp and PgDn under the top row of both layers, UI
+  review 2026-12-11, item 21; the owner: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main
+  problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item. F1 to F12 stay on the symbols layer:
+  the slab lays its rows out by height only, with no width test to tell when a letters layer has room), laid out from
+  its real size so no key is ever cut off, the trackpad taking the rest. Keys go down on
   touch and up on release, modifiers latch, held keys repeat where the far side does not. The trackpad follows libinput's
   options and defaults; three fingers swiped sideways switch the desktop's workspace. Outside Desktop it is a pointer on
   the target screen: the shell's selection while the shell shows, the game's mouse on droidtop's Windows game screen, else
