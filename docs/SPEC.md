@@ -19845,7 +19845,9 @@ What I was playing, what changed, who is around, and the way into my library. Ho
   from everything Home holds, PC games, Retro games and game apps, never a hidden one (`HomeModel.randomGame`), and
   opens its page (a PC game) or its options (a Retro game or a game app), so Play is one press from there. Home has no
   filter or system of its own, so the pick is from the whole library; a list's own Random game (List options) keeps to
-  that list.
+  that list. With no game at all it bumps and says "No games yet. Add a folder or get games first." (a bump alone
+  told nothing, UI review item 13). The pick is from Home's search pool, so a Retro game with no time to place it
+  by on the strip can still be picked.
 
 **Needs attention** (`needsAttentionScreen`): one row per item, each with one verb as its value. A system that has games in the library and is missing a BIOS file ("PlayStation needs a BIOS") or has one that matches no known good dump ("PlayStation BIOS doesn't match") are separate items with **Set up PlayStation**, which opens that system's settings (its BIOS files); the check reads every game folder's `bios` files against `BiosDatabase`, off the main thread, once per change in the set of systems with games. Games with no artwork are one item, **Find artwork**, which starts the scrape job. A seen item is meant to stay quiet until its state changes (`HomeModel.unseen`, keyed by the item's state).
 
@@ -20233,15 +20235,17 @@ folder name when the name contains one under §7m's naming rules.
 An empty library shows **one empty state** (`EmptyLibrary`, mytop-project/tracker#533), the same on
 Retro Games, PC Games and Home: a glyph, one line ("No games yet"; PC Games says "No PC games yet"), and
 two buttons side by side in the middle of the page, the place's own action first and **Get games**
-beside it (it opens the one search, scoped to the place; "There is no Get games sheet", 13). Retro Games' action is **Add a folder** (the Game folders page drawn in place); PC Games'
-and Home's is **Game sources**, which opens the Game sources place; the options menu's "Game sources" row does
+beside it (it opens the one search, scoped to the place; "There is no Get games sheet", 13). Retro Games' and Home's action is **Add a folder** (the Game folders page drawn in place; Home's used to be
+Game sources, and Home showed no empty state at all on a device with any app installed, (UI review item 13; the owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working." and "Yes to 1, 2 and 3")); PC Games'
+is **Game sources**, which opens the Game sources place; the options menu's "Game sources" row does
 the same. It used to open **PC setup** (`pc_stores`), a settings screen of links to game folders, the Windows
 system files, Downloads and Download rules, each of which already has a home; it is deleted (2026-10-16,
 mytop-project/tracker#571 row 4; the owner: "Yep").
 Neither button is drawn filled, so the focus ring is the only highlight (a filled first button beside
 a ringed second read as two chosen at once). PC Games and Home used to open on PC setup by
-themselves, which read as a redirect into Game sources. Home counts its Retro games and launcher apps
-too: it is empty only when all three are. Known empty, not merely unfolded:
+themselves, which read as a redirect into Game sources. Home counts its Retro games and game apps
+too: it is empty only when all three are. Launcher apps that are not games do not count, and Home shows no empty state
+until it has sorted the game apps from the rest, so it never flashes one. Known empty, not merely unfolded:
 the fold runs off the main thread and the tab shows a spinner, never a
 false "you have nothing", while it runs.
 
