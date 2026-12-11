@@ -302,6 +302,50 @@ class PluginCatalogSourcesTest {
         assertNull(PluginCatalog.heldOfferFor(listOf(listing), record, emptyMap()))
     }
 
+    /** The acme catalog with Tool's releases replaced by [releases]: (version, publishedAt, contract). */
+    private fun toolListing(vararg releases: Triple<String, String, Int?>): PluginCatalog.Listing {
+        val parsed = PluginCatalogIndexParser.parse(index(catalogBlock, disclaimerBlock))!!
+        val origin = parsed.origins[0]
+        val tool = origin.plugins[0].copy(
+            releases = releases.mapIndexed { i, (version, at, contract) ->
+                PluginCatalogRelease(version, "stable", at, "${'d' + i}".repeat(64), PluginCatalogBundle("b", "https://x/b", 1, "b".repeat(64)), contract)
+            },
+        )
+        return PluginCatalog.Listing(added.copy(acceptedDisclaimer = 2), parsed.copy(origins = listOf(origin.copy(plugins = listOf(tool)))))
+    }
+
+    @Test
+    fun `a plugin's page says Up to date only when it is`() {
+        // UI review 2026-12-11 item 7: the Version row said "Up to date" whenever any catalog was fetched.
+        val trusted = mapOf("acme" to UserOriginKey("acme", spki, null))
+        val record = installedTool("0.9")
+        fun reason(listing: PluginCatalog.Listing, keys: Map<String, UserOriginKey> = trusted) =
+            PluginCatalog.noUpdateReason(listOf(listing), record, keys)
+
+        // Installed 1.0 is the newest listed: up to date.
+        val current = toolListing(Triple("1.0", "2026-10-08T00:00:00Z", null))
+        assertEquals(PluginCatalog.NoUpdate.Current, PluginCatalog.noUpdateReason(listOf(current), record.copy(archiveDigest = "d".repeat(64)), trusted))
+
+        // 1.1 published before 1.0: latest() gives nothing, and the page says why.
+        val conflict = reason(toolListing(Triple("1.0", "2026-10-08T00:00:00Z", null), Triple("1.1", "2026-10-01T00:00:00Z", null)))
+        assertEquals(PluginCatalog.NoUpdate.OrderConflict(added.copy(acceptedDisclaimer = 2)), conflict)
+
+        // A newer release for a newer plugin contract: held, and it says OniiDroid needs updating.
+        val newer = reason(toolListing(Triple("1.0", "2026-10-08T00:00:00Z", dev.droidtop.pluginhost.PLUGIN_MANIFEST_CONTRACT_VERSION + 1)))
+        assertTrue(newer is PluginCatalog.NoUpdate.Incompatible && newer.newerApp && newer.release.version == "1.0")
+        val older = reason(toolListing(Triple("1.0", "2026-10-08T00:00:00Z", dev.droidtop.pluginhost.PLUGIN_MANIFEST_MIN_CONTRACT_VERSION - 1)))
+        assertTrue(older is PluginCatalog.NoUpdate.Incompatible && !older.newerApp)
+
+        // No catalog lists it, or none offers its origin: not "Up to date".
+        val other = installedTool("0.9").let { it.copy(manifest = it.manifest.copy(id = "acme.other")) }
+        assertEquals(PluginCatalog.NoUpdate.NotListed, PluginCatalog.noUpdateReason(listOf(current), other, trusted))
+        assertEquals(PluginCatalog.NoUpdate.NotListed, reason(current, emptyMap()))
+
+        // A newer release under a key the person has not trusted yet: the key to review.
+        val keyChanged = mapOf("acme" to UserOriginKey("acme", otherSpki, null))
+        assertTrue(reason(current, keyChanged) is PluginCatalog.NoUpdate.KeyToReview)
+    }
+
     @Test
     fun `a key the catalog marks superseded is followed only for trust that came from this catalog`() {
         // mytop-project/tracker#887, the owner: "the place that provides the "superceded" notice has to be the same source the
