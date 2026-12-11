@@ -1,0 +1,38 @@
+// Puts Google's mirror of Maven Central ahead of every repository list in every build CI runs: the main build,
+// each included build (vendor/javasteam and the rest) and each buildSrc. Installed by .github/actions/android-setup
+// into the Gradle user home's init.d.
+//
+// Maven Central answers GitHub's runners with HTTP 429 "Too Many Requests" often enough to stop whole runs
+// (Android checks 45087625205, 2026-11-23; Android build 48848190036, 2026-12-11, where vendor/javasteam's buildSrc
+// asked repo.maven.apache.org for kotlin-gradle-plugin-api 2.3.21). settings.gradle.kts already lists the mirror
+// first for the main build, but an included build or a buildSrc declares its own repositories, and a vendored
+// project's files are not ours to edit. A 429 does not let Gradle move on to the next repository the way a 404
+// does, so the mirror has to come first. Maven Central itself stays in each list for anything the mirror lacks.
+
+def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+def mirrorName = "MavenCentralMirrorFirst"
+
+def mirrorFirst = { RepositoryHandler repos ->
+    if (repos.isEmpty() || repos.findByName(mirrorName) != null) return
+    def mirror = repos.maven {
+        name = mirrorName
+        url = mirrorUrl
+    }
+    repos.remove(mirror)
+    repos.addFirst(mirror)
+}
+
+settingsEvaluated { settings ->
+    // An empty plugin list means Gradle's default, the Plugin Portal; keep it, behind the mirror.
+    def plugins = settings.pluginManagement.repositories
+    if (plugins.isEmpty()) plugins.gradlePluginPortal()
+    mirrorFirst(plugins)
+    mirrorFirst(settings.dependencyResolutionManagement.repositories)
+}
+
+// Project and buildscript lists are only touched where a project declared some, so a build that keeps every
+// repository in its settings (RepositoriesMode.FAIL_ON_PROJECT_REPOS, as droidtop's own does) gets none added.
+allprojects { project ->
+    project.buildscript.repositories.whenObjectAdded { mirrorFirst(project.buildscript.repositories) }
+    project.repositories.whenObjectAdded { mirrorFirst(project.repositories) }
+}

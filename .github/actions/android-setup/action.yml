@@ -70,6 +70,16 @@ runs:
         # Validated by the step below instead, which can allow one checksum.
         validate-wrappers: false
 
+    - name: Put Maven Central's mirror first in every Gradle build
+      # Maven Central's HTTP 429 stops a run instead of letting Gradle try the next repository, and the included
+      # builds and buildSrc projects (vendor/javasteam's among them) list their own repositories, which
+      # settings.gradle.kts's mirror does not reach (Android build 48848190036). See the init script.
+      shell: bash
+      run: |
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp build-scripts/maven-central-mirror.init.gradle "$init_dir/"
+
     - name: Set up Go
       # For cross-compiling crane (vendor/go-containerregistry), the OCI
       # registry client CraneRootfsPuller shells out to; see
