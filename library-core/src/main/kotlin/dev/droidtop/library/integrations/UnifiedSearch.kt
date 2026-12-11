@@ -44,6 +44,8 @@ class LocalSearchRow(
      * game on the same system (mytop-project/tracker#988). Null when the caller does not know.
      */
     val platform: String? = null,
+    /** The year the game came out, when the caller knows it: evidence for [dev.droidtop.library.GameIdentity]. */
+    val year: Int? = null,
     val open: () -> Unit,
 )
 
@@ -70,6 +72,8 @@ class SearchRow(
     val others: List<SearchRow> = emptyList(),
     /** The system the row is for, as [LocalSearchRow.platform] or the source's result says; null when unknown. */
     val platform: String? = null,
+    /** The year the game came out, as [LocalSearchRow.year] or the source's columns say; null when unknown. */
+    val year: Int? = null,
 ) {
     /** The places a pick offers: every row merged into this one, or this row alone. */
     val choices: List<SearchRow> get() = others.ifEmpty { listOf(this) }
@@ -420,7 +424,7 @@ object UnifiedSearch {
     ): List<SearchRow> {
         val rows = ArrayList<SearchRow>()
         local.sortedBy { it.title.lowercase() }.forEachIndexed { index, row ->
-            rows += SearchRow(row.key, row.kind, row.title, row.detail, row.icon, SearchRank.score(row.title, query), index, row.open, null, platform = row.platform)
+            rows += SearchRow(row.key, row.kind, row.title, row.detail, row.icon, SearchRank.score(row.title, query), index, row.open, null, platform = row.platform, year = row.year)
         }
         fun sourceRow(hit: SourceHit, index: Int) {
             val sourceIndex = sourceOrder.indexOfFirst { it.id == hit.source.id }.coerceAtLeast(0)
@@ -435,6 +439,7 @@ object UnifiedSearch {
                 open = null,
                 hit = hit,
                 platform = hit.result.platform,
+                year = yearOf(hit.result),
             )
         }
         outcomes.forEach { outcome -> outcome.hits.take(MAX_ROWS_PER_SOURCE).forEachIndexed { i, hit -> sourceRow(hit, i) } }
@@ -443,62 +448,52 @@ object UnifiedSearch {
     }
 
     /**
-     * One row per game: a library game's row and the sources' rows whose titles fold to the same key
-     * (StoreIdentity.titleKey, the fold search matching and store matching use) and that are for the same system are
-     * one row, the best-ranked in front and its detail naming every place it is from ("Game · F95zone · Nyaa"). Apps
-     * and the web row are never merged.
+     * One row per game: a library game's row and the sources' rows that [GameIdentity][dev.droidtop.library.GameIdentity]
+     * finds to be the same game (`SAME`, from the title with its roman numerals, subtitle, platform tag and edition
+     * read, the system and the year) are one row, the best-ranked in front and its detail naming every place it is from
+     * ("Game · F95zone · Nyaa"). Apps and the web row are never merged.
      *
-     * A title alone is no evidence of the same game (mytop-project/tracker#988): rows that name different systems
-     * ([platformKey]) stay apart, so a PC game and a console game called the same are two rows. A row that names no
-     * system joins the first row of its title; a row that names one joins the row of that system, or the first row of
-     * its title that names none yet, which then takes that system.
+     * A title alone is no evidence of the same game (mytop-project/tracker#988): rows for different systems stay apart,
+     * so a PC game and a console game called the same are two rows, and a row that names no system or year to confirm
+     * it is only "unconfirmed" and stays a row of its own. "Doom 2 (MS-DOS)" and "Doom II: Hell on Earth" for PC from
+     * the same year are one row (#133, #745). No row joins through a member it only resembles.
      */
     internal fun merge(ranked: List<SearchRow>): List<SearchRow> {
-        class Group(var platform: String?, val rows: MutableList<SearchRow>)
-        val byTitle = HashMap<String, MutableList<Group>>()
-        val out = ArrayList<Any>()
-        ranked.forEach { row ->
-            val key = if (row.kind == SearchRowKind.GAME || row.kind == SearchRowKind.SOURCE) {
-                dev.droidtop.library.StoreIdentity.titleKey(row.title).takeIf { it.isNotEmpty() }
-            } else {
-                null
-            }
-            if (key == null) {
-                out.add(row)
-                return@forEach
-            }
-            val platform = platformKey(row.platform)
-            val groups = byTitle.getOrPut(key) { mutableListOf() }
-            val joined = if (platform == null) {
-                groups.firstOrNull()
-            } else {
-                groups.firstOrNull { it.platform == platform } ?: groups.firstOrNull { it.platform == null }?.also { it.platform = platform }
-            }
-            if (joined != null) {
-                joined.rows += row
-            } else {
-                val created = Group(platform, mutableListOf(row))
-                groups += created
-                out.add(created)
-            }
+        val games = ranked.indices.filter { ranked[it].kind == SearchRowKind.GAME || ranked[it].kind == SearchRowKind.SOURCE }
+        val groups = dev.droidtop.library.GameIdentity.groups(
+            games.map { ranked[it].let { row -> dev.droidtop.library.GameIdentity.Subject(row.title, row.platform, row.year) } },
+        )
+        // Each row of the result stands where its best-ranked member stood; the others are folded into it.
+        val front = HashMap<Int, List<SearchRow>>()
+        val folded = HashSet<Int>()
+        groups.forEach { members ->
+            val indexes = members.map { games[it] }
+            front[indexes.first()] = indexes.map { ranked[it] }
+            folded += indexes.drop(1)
         }
-        return out.map { item ->
-            val group = (item as? Group)?.rows ?: return@map item as SearchRow
-            val front = group.first()
-            if (group.size == 1) return@map front
+        return ranked.indices.mapNotNull { i ->
+            if (i in folded) return@mapNotNull null
+            val group = front[i]
+            if (group == null || group.size == 1) return@mapNotNull ranked[i]
+            val first = group.first()
             val places = group.map { placeOf(it) }.distinct().joinToString(" · ")
-            SearchRow(front.key, front.kind, front.title, places, front.icon, front.score, front.order, front.open, front.hit, group.toList(), front.platform ?: group.firstNotNullOfOrNull { it.platform })
+            SearchRow(
+                first.key, first.kind, first.title, places, first.icon, first.score, first.order, first.open, first.hit, group,
+                first.platform ?: group.firstNotNullOfOrNull { it.platform },
+                first.year ?: group.firstNotNullOfOrNull { it.year },
+            )
         }
     }
 
-    /**
-     * A system name folded for comparing (mytop-project/tracker#988): lower case, letters and digits only, and the
-     * names a PC game goes by as "pc". Null for a blank name, which says nothing.
-     */
-    fun platformKey(platform: String?): String? {
-        val folded = platform?.lowercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() } ?: return null
-        return if (folded in PC_NAMES) GetGamesEntry.PC_SYSTEM_ID else folded
-    }
+    /** A source result's year: a column that is only a year ("1994"), as sources list it; null when none says. */
+    fun yearOf(result: AcquireContentResult): Int? =
+        result.columns.firstNotNullOfOrNull { column -> column.trim().takeIf { YEAR.matches(it) }?.toInt() }
+
+    /** A library game's year, from its release date ("19940930T000000"); null when it has none. */
+    fun yearOf(entry: dev.droidtop.library.LibraryEntry): Int? =
+        entry.releaseDate?.trim()?.take(4)?.takeIf { YEAR.matches(it) }?.toInt()
+
+    private val YEAR = Regex("(?:19|20)\\d\\d")
 
     /**
      * The system a library game is for, as [LocalSearchRow.platform] wants it: a console game's system, "android" for
@@ -511,8 +506,6 @@ object UnifiedSearch {
         dev.droidtop.library.LibraryEntryKind.LINUX_CONTAINER_APP -> null
         else -> entry.systemId ?: GetGamesEntry.PC_SYSTEM_ID
     }
-
-    private val PC_NAMES = setOf("pc", "windows", "win", "win32", "win64", "windowspc", "pcwindows", "steam")
 
     /**
      * The one quiet line that says where the source results came from (mytop-project/tracker#937, owner, 2026-11-15:

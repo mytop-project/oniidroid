@@ -116,7 +116,7 @@ fun LauncherSearchScreen(
                         else -> INSTALLED
                     }
                     val detail = listOfNotNull(kindBadgeOf(game, systemNames)?.text, here).joinToString(" · ")
-                    LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), detail, platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game)) { onOpen(game) }
+                    LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), detail, platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game), year = dev.droidtop.library.integrations.UnifiedSearch.yearOf(game)) { onOpen(game) }
                 }
                 // The web is one row, after everything else: the query is its detail, not its title, so the title never
                 // matches it and the row ranks last (SearchRank OTHER, then SearchRowKind.WEB). Picking it searches and

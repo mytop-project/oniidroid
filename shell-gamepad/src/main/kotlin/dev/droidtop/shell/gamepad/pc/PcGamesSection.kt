@@ -1496,7 +1496,7 @@ internal fun PcGamesSection(
                             onOpenSection(GamingSection.GAMES)
                         }
                     } + homePool.filter { matchesSearchText(it, q) }.take(SEARCH_GAME_ROWS).map { game ->
-                        LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), searchLine(game), platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game)) {
+                        LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), searchLine(game), platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game), year = dev.droidtop.library.integrations.UnifiedSearch.yearOf(game)) {
                             state.searchOpen = false
                             openPage(game)
                         }
@@ -1522,7 +1522,7 @@ internal fun PcGamesSection(
             localKey = all to consoleNames,
             local = { text ->
                 all.filter { matchesSearchText(it, text) }.take(SEARCH_GAME_ROWS).map { game ->
-                    LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), searchLine(game), platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game)) { openPage(game) }
+                    LocalSearchRow(game.id, SearchRowKind.GAME, GameNaming.displayName(game.title), searchLine(game), platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game), year = dev.droidtop.library.integrations.UnifiedSearch.yearOf(game)) { openPage(game) }
                 }
             },
             sourceFilter = { result ->
