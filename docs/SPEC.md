@@ -7655,7 +7655,10 @@ broker sheets open on the companion's screen and return to the row; where Androi
   In Kid and Kiosk it is figures only. The tab has no controls in any mode, so nothing marks it read-only: the restricted
   modes leave out the Logs card (`ControlRow.LOGS`). The unused read-only declaration and its two rows went
   (2026-12-11, mytop-project/tracker#826 item 4, the owner: "work on it").
-- **Input.** Fills the screen: the bar becomes a "Show tabs" handle. The header names where keys go (in Desktop the Linux
+- **Input.** Fills the screen: the bar becomes a "Show tabs" handle. Filling it stops at Android's navigation bar where
+  that bar shows, so the last lines and the handle are never under it (UI review 2026-12-11, item 18; the owner: "I want
+  us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working.", then "Yes to 1, 2
+  and 3" to fixing every item). The header names where keys go (in Desktop the Linux
   desktop's seat; elsewhere the shell's screen by its droidtop name, never the companion's own), with Pin. Chord keys
   (Alt+Tab, Ctrl+C, Ctrl+V, Ctrl+Z) above a whole keyboard's slab (`SlabView(extras = true)`: Esc, Tab, Ctrl, Alt, Super,
   F1 to F12, arrows), laid out from its real size so no key is ever cut off, the trackpad taking the rest. Keys go down on
