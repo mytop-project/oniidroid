@@ -96,6 +96,17 @@ class CompositorProvisioningTest {
     }
 
     @Test
+    fun `Desktop setup offers only bundled entries that have a plan`() {
+        val text = javaClass.classLoader!!.getResourceAsStream("known-image-repositories.json")!!
+            .bufferedReader().use { it.readText() }
+        val choices = CompositorProvisioning.desktopChoices(BundledImageRepositories.parse(text).repositories)
+        assertTrue(choices.isNotEmpty())
+        assertFalse(choices.any { it.id == "alpine-hyprland" })
+        choices.forEach { assertTrue(it.id, CompositorProvisioning.plan(it.os, it.desktopEnvironment!!) != null) }
+        assertFalse(choices.any { it.role == ImageCatalogRole.SIBLING || !it.arm64Available })
+    }
+
+    @Test
     fun `unsupported combinations return null instead of a guessed plan`() {
         assertNull(CompositorProvisioning.plan("alpine", "hyprland"))
         assertNull(CompositorProvisioning.plan("fedora", "sway"))
