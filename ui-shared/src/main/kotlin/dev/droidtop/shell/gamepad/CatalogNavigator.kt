@@ -371,6 +371,11 @@ fun CatalogNavigator(
     }
     // A strip's views are its groups after the page's own header and bar.
     val stripViews = if (strip) loadedGroups.filter { it.id != dev.droidtop.library.settings.CatalogPage.TOP_GROUP_ID } else emptyList()
+    // The page is told which view is shown, so its bar acts on that view (Updates' Update all, UI review 2026-12-11 item 9).
+    val shownViewId = stripViews.getOrNull(stripIndex.coerceIn(0, (stripViews.size - 1).coerceAtLeast(0)))?.id
+    LaunchedEffect(screen, shownViewId) {
+        if (shownViewId != null) screen.onStripView?.invoke(shownViewId)
+    }
     val groups = remember(loadedGroups, strip, stripIndex) {
         if (!strip || stripViews.isEmpty()) {
             loadedGroups

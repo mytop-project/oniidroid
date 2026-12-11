@@ -493,6 +493,12 @@ class CatalogScreen(
     val panel: Boolean = false,
     /** A picture before the title (a plugin panel's own icon); a file in droidtop's storage, loaded off the main thread. */
     val iconFile: String? = null,
+    /**
+     * For a [CatalogLayout.STRIP] page: told the id of the view (its group) the renderer shows, each time it changes,
+     * so the page's bar can act on that view alone (Updates' Update all, UI review 2026-12-11 item 9). Called on the
+     * main thread; it only records the id. A renderer that draws every view at once never calls it.
+     */
+    val onStripView: ((String) -> Unit)? = null,
 )
 
 /**

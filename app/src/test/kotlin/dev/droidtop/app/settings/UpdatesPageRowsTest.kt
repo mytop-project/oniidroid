@@ -115,4 +115,19 @@ class UpdatesPageRowsTest {
             UpdatesPage.viewTitles(mapOf(UpdatesPage.Kind.DROIDTOP to 1, UpdatesPage.Kind.PLUGINS to 1)).map { it.second },
         )
     }
+
+    @Test
+    fun `Update all takes the open view's rows only, and says which`() {
+        // UI review 2026-12-11 item 9: Update all on Games also updated plugins.
+        fun update(kind: UpdatesPage.Kind, id: String) = UpdatesPage.Update(kind = kind, id = id, title = id, step = "v1 → v2", install = { _, _ -> "" })
+        val rows = listOf(update(UpdatesPage.Kind.PLUGINS, "p"), update(UpdatesPage.Kind.GAMES, "g"), update(UpdatesPage.Kind.APPS, "a"))
+        assertEquals(listOf("g"), UpdatesPage.updateAllTakes(rows, UpdatesPage.Kind.GAMES).map { it.id })
+        assertEquals(listOf("p", "g", "a"), UpdatesPage.updateAllTakes(rows, null).map { it.id })
+        assertEquals("Update all", UpdatesPage.updateAllLabel(null))
+        assertEquals("Update all games", UpdatesPage.updateAllLabel(UpdatesPage.Kind.GAMES))
+        // The renderer names a view by its group's id; an id the page did not draw is All.
+        UpdatesPage.Kind.entries.forEach { assertEquals(it, UpdatesPage.kindOfView(UpdatesPage.viewId(it))) }
+        assertNull(UpdatesPage.kindOfView(UpdatesPage.viewId(null)))
+        assertNull(UpdatesPage.kindOfView("something_else"))
+    }
 }
