@@ -474,6 +474,9 @@ internal fun PcGamesSection(
     // The systems that have a game here: a system row in Home's search is a way to its games, not a list of every
     // system droidtop knows (the Doom system, with none, was the only hit for "doom").
     var systemsWithGames by remember { mutableStateOf(emptyMap<String, String>()) }
+    // Whether the pools above have been worked out once: until then Home cannot tell an empty library from one whose
+    // game apps are still being sorted, so it shows no empty state.
+    var poolsKnown by remember { mutableStateOf(false) }
     LaunchedEffect(retro, apps) {
         val loaded = withContext(Dispatchers.IO) {
             val rules = if (apps.isEmpty()) null else AppCategoryRules.load(context)
@@ -492,6 +495,7 @@ internal fun PcGamesSection(
         others = loaded.strip
         searchOthers = loaded.search
         systemsWithGames = loaded.systems
+        poolsKnown = true
     }
     fun badgeOf(entry: LibraryEntry): KindBadge? = kindBadgeOf(entry, systemNames, origins, badgeStyle, pcRoots.orEmpty())
     // A search row's line: what the card's badge says and, for an owned game not on the device, that it is not
@@ -770,14 +774,17 @@ internal fun PcGamesSection(
     }
     // Home's destination row: a library's menu, or Random game, which opens a game's page (a PC game) or its
     // options (a Retro game or a game app), so Play is one press from there. The pick is from every game Home
-    // holds, PC, Retro and game apps, hidden ones left out (mytop-project/tracker#507).
+    // holds, PC, Retro and game apps, hidden ones left out (mytop-project/tracker#507). The pool is Home's search pool,
+    // not the strip's, which leaves out a Retro game with no time to place it by. With no game at all it says so: a
+    // bump alone told nothing (UI review 2026-12-11, item 13).
     fun openDestination(index: Int) {
         state.destIndex = index
         val destination = HOME_DESTINATIONS.getOrNull(index) ?: return
         destination.section?.let { onOpenSection(it); return }
-        val pick = HomeModel.randomGame(games.orEmpty() + retro + others)
+        val pick = HomeModel.randomGame(games.orEmpty() + retro + searchOthers)
         if (pick == null) {
             EsDeNavigationSounds.play(UiSound.BUMP)
+            dev.droidtop.library.settings.Notices.flash(context.getString(R.string.home_random_no_games), private = true, context = context)
         } else {
             EsDeNavigationSounds.play(UiSound.CONFIRM)
             openPage(pick)
@@ -880,10 +887,21 @@ internal fun PcGamesSection(
         if (state.view == PcView.GRID || state.view == PcView.COLLECTIONS) state.showOverview() else onOpenSection(GamingSection.HOME)
     }
 
-    // Home also shows the Retro library and the launcher apps: it is empty only when they are too.
-    if (knownEmpty && (!state.home || (retro.isEmpty() && apps.isEmpty()))) {
-        // An empty library is its own place's empty state, with Game sources as its button (mytop-project/tracker#533); it
-        // opens the Game sources place itself, the "PC setup" screen of links being gone (mytop-project/tracker#571 row 4).
+    // Home also shows the Retro library and the game apps: it is empty only when they are too. Other launcher apps
+    // are not games, so they no longer keep Home from saying it has none (UI review 2026-12-11, item 13).
+    val homeEmpty = retro.isEmpty() && poolsKnown && searchOthers.isEmpty()
+    if (knownEmpty && (!state.home || homeEmpty)) {
+        // An empty library is its own place's empty state (mytop-project/tracker#533). PC Games' button opens the Game
+        // sources place itself, the "PC setup" screen of links being gone (mytop-project/tracker#571 row 4). Home's is
+        // Retro Games' Add a folder, the same Game folders screen drawn in place, since a folder is what fills both.
+        val foldersScreen = remember { dev.droidtop.library.settings.SettingsScreenRegistry.get(dev.droidtop.shell.gamepad.GAME_FOLDERS_SCREEN_ID) }
+        var addingFolders by remember { mutableStateOf(false) }
+        if (state.home && addingFolders && foldersScreen != null) {
+            Box(Modifier.fillMaxSize().declaresHints(dev.droidtop.shell.gamepad.EMPTY_FOLDERS_HINTS)) {
+                dev.droidtop.shell.gamepad.CatalogNavigator(root = foldersScreen, onExit = { addingFolders = false; onRequestRescan() })
+            }
+            return
+        }
         dev.droidtop.shell.gamepad.EmptyLibrary(
             line = stringResource(when {
                 kidGamesOnly && state.home -> R.string.no_kids_games
@@ -891,9 +909,10 @@ internal fun PcGamesSection(
                 state.home -> R.string.home_no_games_yet
                 else -> R.string.pc_no_games_yet
             }),
-            actionLabel = "Game sources",
-            onAction = { onOpenSection(GamingSection.STORES) },
+            actionLabel = stringResource(if (state.home) R.string.home_add_a_folder else R.string.pc_game_sources),
+            onAction = { if (state.home) { if (foldersScreen != null) addingFolders = true } else onOpenSection(GamingSection.STORES) },
             pc = !state.home,
+            onChanged = onRequestRescan,
         )
         return
     }
