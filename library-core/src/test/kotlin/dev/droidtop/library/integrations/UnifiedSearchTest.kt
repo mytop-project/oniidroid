@@ -406,6 +406,29 @@ class UnifiedSearchTest {
     }
 
     @Test
+    fun `Get games with nothing typed lists its sources and the waiting ones, and calls none`() = runBlocking {
+        // The UI review (owner, 2026-12-11): the waiting sources were missing, and "Nothing featured right now" and "No
+        // download source is installed" showed before anything was asked.
+        val on = source("on")
+        val off = source("off")
+        val waiting = UnavailableSource("Waiting", "is waiting for your approval", "waiting.plugin", waitingForApproval = true)
+        val last = UnifiedSearch.stream(
+            query = "", local = { error("the library is not searched with no text") }, debounceMs = 0, timeoutMs = 2_000,
+            loadSources = { listOf(on, off) to listOf(waiting) },
+            fetch = { error("no source is called with no text") },
+            isOff = { it.id == "off" },
+            listWhenEmpty = true,
+        ).toList().last()
+        assertTrue(last.settled)
+        assertFalse(last.featured)
+        assertTrue(last.rows.isEmpty())
+        assertEquals(listOf("on"), last.sources.map { it.source.id })
+        assertTrue(last.sources.none { it.pending || it.failure != null })
+        assertEquals(listOf("off"), last.off.map { it.id })
+        assertEquals(listOf("waiting.plugin"), last.unavailable.map { it.pluginId })
+    }
+
+    @Test
     fun `the filter keeps the sources turned off, so a new source is on`() {
         assertEquals(setOf("a"), SourceSelection.toggled(emptySet(), "a", on = false))
         assertEquals(emptySet<String>(), SourceSelection.toggled(setOf("a"), "a", on = true))

@@ -280,6 +280,7 @@ object UnifiedSearch {
                 },
                 fetch = { source -> Result.success(source.indexed(context, query.trim(), platform, MAX_ROWS_PER_SOURCE)) },
                 isOff = { it.id in off },
+                listWhenEmpty = featuredWhenEmpty,
             )
         }
         return stream(
@@ -335,11 +336,24 @@ object UnifiedSearch {
         featured: (suspend (GameSourceProvider) -> Result<List<AcquireContentResult>>)? = null,
         warm: suspend (GameSourceProvider) -> String? = { null },
         loadTimeoutMs: Long = LOAD_TIMEOUT_MS,
+        /**
+         * With no query and nothing featured asked ([featured] null): list the sources anyway, none of them called, so
+         * Get games before any search shows its source filter and the sources that wait for approval, are denied or off
+         * with their action, and does not say "No download source is installed" while sources are there (the UI review,
+         * owner, 2026-12-11).
+         */
+        listWhenEmpty: Boolean = false,
     ): Flow<UnifiedState> = channelFlow {
         val q = query.trim()
         // No query: nothing, or what the sources feature now when the surface asks for it (mytop-project/tracker#825).
         if (q.isEmpty() && featured == null) {
-            send(UnifiedState.empty(q))
+            if (!listWhenEmpty) {
+                send(UnifiedState.empty(q))
+                return@channelFlow
+            }
+            val (all, notRunnable) = loadSources()
+            val (offSources, sources) = all.partition(isOff)
+            send(UnifiedState(q, emptyList(), sources.map { SourceStatus(it, SourceOutcome(it, emptyList())) }, notRunnable, settled = true, off = offSources))
             return@channelFlow
         }
         val showFeatured = q.isEmpty()
