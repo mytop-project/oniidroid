@@ -61,10 +61,10 @@ import dev.droidtop.shell.gamepad.input.HintRow
 import dev.droidtop.shell.gamepad.input.ownPadButtons
 
 /**
- * Settings' "Game folders" screen, by [SettingsScreenRegistry] id: :app
- * registers it at process start, and this module cannot depend on :app.
+ * Settings' one "Game folders" screen, by [SettingsScreenRegistry] id
+ * (GamingSettingsCatalog.GAME_FOLDERS_SCREEN): :app registers it at process start.
  */
-internal const val GAME_FOLDERS_SCREEN_ID = "rom_folders"
+internal const val GAME_FOLDERS_SCREEN_ID = dev.droidtop.library.settings.GamingSettingsCatalog.GAME_FOLDERS_SCREEN
 
 /**
  * Launcher mode's Games grid (docs/SPEC.md 2c, "Games in the Launcher"),
