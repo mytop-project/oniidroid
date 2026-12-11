@@ -19,7 +19,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Identity, pairing, the channel, the protocol and the sync rules: mytop-project/mytop-sync.
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.4" }
 # The person's own shares (mytop-project/tracker#573): mytop-project/mytop-net's share client. WebDAV, S3, SFTP and SMB (libsmb2,
 # built from mytop-net's vendor/libsmb2 for both Android ABIs). SFTP's russh needs ed25519-dalek 3, which the mesh test's
 # droidtop-agent allows since it took windowcast's IronRDP on sspi 0.23.1 (fc52738).
@@ -33,11 +33,11 @@ serde_json = "1"
 
 [dev-dependencies]
 # The mesh test runs the real agent as one of its computers: droidtop-agent's service, at a release.
-# droidtop-agent main 57a5551, the commit Pythia's native module pins: the agent on the coherent mytop-sync 0.2.3 family
-# (mytop-games 0.4.2, mytop-saves 0.3.2, mytop-plugins 0.3.4), so the handheld and the desktop link one copy of each
+# droidtop-agent's ci/merge-engines (bde200f), until it lands on main: the agent on the coherent mytop-sync 0.2.4 family
+# (mytop-games 0.5.0-pre.1, mytop-saves ci/merge-engines, mytop-plugins 0.3.6), so the handheld and the desktop link one copy of each
 # shared crate (mytop-project/tracker#573).
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "57a5551a873e2e263cda722ed511c99b42404b09" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.3" }
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "bde200f94231ba6c6d091ef9caf6bba13586f960" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.2.4" }
 
 [profile.release]
 # As droidtop-agent built it.
