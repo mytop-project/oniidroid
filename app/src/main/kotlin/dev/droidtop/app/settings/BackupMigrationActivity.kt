@@ -156,7 +156,7 @@ class BackupMigrationActivity : ComponentActivity() {
                 differentKeyWarning(
                     "The two apps were not signed by the same key, so Android can't prove they come from the same place.",
                     "Only continue if this app's signing key was lost and you installed both apps yourself. In $other, " +
-                        "open Settings, then Allow a transfer to an app with a different key, and turn it on to get a code." +
+                        "open Settings, then Allow a transfer with a different key, and turn it on to get a code." +
                         "\n\n$other's key (SHA-256): ${MigrationPeer.keyFingerprint(this, peer)}" +
                         "\n\nThis app's key: ${MigrationPeer.keyFingerprint(this, packageName)}",
                 ),
@@ -208,7 +208,7 @@ class BackupMigrationActivity : ComponentActivity() {
                     if (code == null) {
                         "Migration is unavailable. Check that the other app has the signed migration bridge."
                     } else {
-                        "The other app refused the code. Check that the option is still on there and the code is right; three wrong codes turn it off."
+                        "The other app refused the code. Check that the option is still on there and the code is right. Three wrong codes turn it off."
                     },
                 )
                 return@launch
@@ -286,7 +286,7 @@ class DifferentKeyMigrationActivity : Activity() {
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Allow a transfer to an app with a different key?")
+            .setTitle("Allow a transfer with a different key?")
             .setMessage(
                 differentKeyWarning(
                     "Only use this if this app's signing key was lost. It turns off the check that $label was signed by the same key as this app.",

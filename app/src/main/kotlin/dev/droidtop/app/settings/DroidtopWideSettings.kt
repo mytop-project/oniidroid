@@ -202,8 +202,8 @@ object DroidtopWideSettings {
                         // The emergency option for a lost signing key (owner, 2026-12-11, docs/SPEC.md "Moving to OniiDroid").
                         ActionItem(
                             id = "pref_global_app_migration_different_key",
-                            title = "Allow a transfer to an app with a different key",
-                            subtitle = "Only if this app's signing key was lost. Off by default; turns itself off after 10 minutes",
+                            title = "Allow a transfer with a different key",
+                            subtitle = "Only if this app's signing key was lost. Turns itself off after 10 minutes",
                             run = { ctx ->
                                 ctx.startActivity(
                                     Intent(ctx, DifferentKeyMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
