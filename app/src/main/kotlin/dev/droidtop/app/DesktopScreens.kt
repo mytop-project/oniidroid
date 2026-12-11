@@ -22,7 +22,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Puts the desktop on the screens the person said it extends to (docs/SPEC.md 2b, "The desktop on a second screen",
- * mytop-project/tracker#908 step D5). While the desktop is up in Desktop mode, every screen other than its own whose
+ * mytop-project/tracker#908 step D5). While the desktop is up in Desktop mode under a compositor that can extend
+ * ([DesktopSessionState.Connected.extendable], sway), every screen other than its own whose
  * Desktop answer is Extend ([ScreenRoles.desktopExtends]) gets it ([DesktopSecondScreen.show]); a screen whose answer
  * changes, the desktop stopping, or a switch to another mode takes it off again ([DesktopSecondScreen.hide]). Each
  * pass also asks about a screen with no answer yet ([ScreenRoleAsk.check], once per screen).
@@ -44,7 +45,7 @@ internal object DesktopScreens {
         AppScopes.main.launch {
             combine(
                 DesktopSessionService.state
-                    .map { (it as? DesktopSessionState.Connected)?.primaryOutput?.androidDisplayId }
+                    .map { extendableDesktopId(it) }
                     .distinctUntilChanged(),
                 Modes.lastModeFlow,
                 DisplayArrangement.refresh,
@@ -54,11 +55,18 @@ internal object DesktopScreens {
         }
     }
 
-    /** The display the desktop runs on while it is up in Desktop mode, else null. Any thread. */
-    fun desktopDisplayId(): Int? {
+    /**
+     * The display the desktop runs on while it is up in Desktop mode and can extend to another screen, else null. Any
+     * thread. Under a compositor that cannot make another output (labwc) it is null, so no screen is asked about the
+     * desktop and none gets it ([DesktopSessionState.Connected.extendable]).
+     */
+    fun extendableDesktopDisplayId(): Int? {
         if (Modes.lastModeFlow.value != Mode.DESKTOP.id) return null
-        return (DesktopSessionService.state.value as? DesktopSessionState.Connected)?.primaryOutput?.androidDisplayId
+        return extendableDesktopId(DesktopSessionService.state.value)
     }
+
+    private fun extendableDesktopId(state: DesktopSessionState): Int? =
+        (state as? DesktopSessionState.Connected)?.takeIf { it.extendable }?.primaryOutput?.androidDisplayId
 
     private suspend fun apply(app: Application, desktopId: Int?, outputs: List<DisplayOutput>) {
         val wanted = if (desktopId == null) {

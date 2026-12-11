@@ -1049,9 +1049,19 @@ monitors, by dragging or from a window's menu, D4 below). How it is put there:
   ext-foreign-toplevel-list, which host-bridge does not bind, so neither is
   a key here. Nothing about the focus is asked: it stays where sway leaves
   it. A move sway refused says "Couldn't move this window".
-- **Not yet:** under labwc no second output is made (D2), so a screen
-  answered Extend shows the second screen's window with nothing in it,
-  and no window offers a move.
+- **Under labwc nothing extends (2026-12-11).** labwc makes no second output
+  (D2), and until 2026-12-11 `extendTo` still returned true, so a screen
+  answered Extend opened the second screen's window with nothing in it
+  (`extendNow` only logged "the compositor is not sway"). Now the session
+  records whether its compositor can extend
+  (`DesktopSessionState.Connected.extendable`, true only under sway, with
+  the sway outputs set before the session is published): `extendTo`
+  returns false without it, `DesktopScreens` opens the desktop on no other
+  screen and leaves the companion where it is, and `ScreenRoleAsk` does
+  not ask Desktop's question. No window offers a move (UI review
+  2026-12-11, item 4; owner, 2026-12-11: "I want us to clean up the WHOLE
+  UI. We mostly want a UX review. The main problem is things not
+  working.", then "Yes to 1, 2 and 3" to fixing every item).
 
 ### Plugins in Desktop mode (mytop-project/tracker#221, designed 2026-11-06)
 

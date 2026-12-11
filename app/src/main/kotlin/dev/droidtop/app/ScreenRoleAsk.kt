@@ -97,7 +97,7 @@ internal object ScreenRoleAsk {
      * no Desktop answer ([ScreenRoles.desktopToAsk]) is asked about on the desktop's screen.
      */
     private fun askDesktop(outputs: List<dev.droidtop.runtime.DisplayOutput>, arrangement: dev.droidtop.runtime.ScreenArrangement) {
-        val desktopId = DesktopScreens.desktopDisplayId() ?: return
+        val desktopId = DesktopScreens.extendableDesktopDisplayId() ?: return
         val facts = outputs.map(ScreenNaming::facts)
         val choices = ScreenRoles.desktopSaved(app)
         val nextFacts = ScreenRoles.desktopToAsk(facts, desktopId, choices, arrangement.unanswered, askedDesktop) ?: return
