@@ -170,7 +170,12 @@ object QuickTiles {
      */
     fun withProfile(groups: List<CatalogGroup>, mode: UiMode, profile: () -> dev.droidtop.library.settings.CatalogScreen): List<CatalogGroup> {
         if (ControlPanel.PROFILE !in ControlAccess.panels(mode, ControlSurface.QUICK_MENU)) return groups
-        val tile = NestedScreenItem(id = ID_PROFILE, title = "Profile", subtitle = "Your name and picture", inline = profile())
+        val tile = NestedScreenItem(
+            id = ID_PROFILE,
+            title = words(R.string.gamepad_quick_profile),
+            subtitle = words(R.string.gamepad_quick_profile_line),
+            inline = profile(),
+        )
         if (groups.isEmpty()) return listOf(CatalogGroup(id = "quick_system", title = null, items = listOf(tile)))
         return groups.mapIndexed { i, group -> if (i == groups.lastIndex) group.copy(items = group.items + tile) else group }
     }
