@@ -98,6 +98,12 @@ sealed interface CatalogItem {
     val iconFile: String? get() = null
 
     /**
+     * A letter drawn on a small plate in place of [icon] while [iconFile] is missing: a store's initial before its own
+     * mark is cached, so stores that are not signed in do not all show the same globe (UI review 2026-12-11, item 23).
+     */
+    val iconLetter: String? get() = null
+
+    /**
      * A plugin facet's `icon`, one of droidtop's icon names (docs/plugin-api.md 1.10, "Icons are names": `vpn`, `sync`,
      * `warning`...), drawn with droidtop's own glyph for it where the row has no [icon] or [iconFile]. Null draws none.
      */
@@ -516,6 +522,8 @@ class NestedScreenItem(
     override val statusMark: StatusMark? = null,
     override val chip: RowTag? = null,
     override val iconFile: String? = null,
+    /** As [CatalogItem.iconLetter]: a store's initial until its mark is cached. */
+    override val iconLetter: String? = null,
     override val summaryShown: Boolean = false,
     // Opens as a popup over this screen, not pushed in its place: a facet's small screen, such as a plugin's page call
     // (docs/plugin-api.md 1.10, mytop-project/tracker#939). Gaming's navigator draws it so; other renderers push it.
