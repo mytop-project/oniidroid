@@ -10,13 +10,16 @@ pluginManagement {
     }
     repositories {
         google()
-        // Google's mirror of Maven Central first, Maven Central after it: Maven Central answered CI with HTTP 429
-        // "Too Many Requests" for org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run
-        // 45087625205 (2026-11-23). The same artifacts from another host; mavenCentral() stays for anything the
-        // mirror lacks.
+        // Google's mirror of Maven Central first: Maven Central answered CI with HTTP 429 "Too Many Requests" for
+        // org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run 45087625205 (2026-11-23). The
+        // same artifacts from another host. mavenCentral() itself is the last repository in this list, below.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
-        mavenCentral()
         gradlePluginPortal()
+        // Maven Central last, only for anything the mirror above lacks. Gradle asks the repositories in order for
+        // each artifact, and a 429 from Maven Central stops the build where a 404 would have let it go on, so an
+        // artifact that only a later repository has must reach that repository before Maven Central
+        // (Android build 48850677673, 2026-12-11: libadb-android, which only jitpack has).
+        mavenCentral()
     }
 }
 
@@ -24,12 +27,10 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Google's mirror of Maven Central first, Maven Central after it: Maven Central answered CI with HTTP 429
-        // "Too Many Requests" for org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run
-        // 45087625205 (2026-11-23). The same artifacts from another host; mavenCentral() stays for anything the
-        // mirror lacks.
+        // Google's mirror of Maven Central first: Maven Central answered CI with HTTP 429 "Too Many Requests" for
+        // org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run 45087625205 (2026-11-23). The
+        // same artifacts from another host. mavenCentral() itself is the last repository in this list, below.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
-        mavenCentral()
         // Needed by :shell-default (the forked-in Murine Launcher source —
         // see shell-default/README.md): chickenhook-restrictionbypass and
         // a couple of its other deps are only published there.
@@ -58,6 +59,11 @@ dependencyResolutionManagement {
         // bucket (flutter_infra_release), verified against
         // plugin-host/src/main/assets/flutter-runtimes.json.
         maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
+        // Maven Central last, only for anything the mirror above lacks. Gradle asks the repositories in order for
+        // each artifact, and a 429 from Maven Central stops the build where a 404 would have let it go on, so an
+        // artifact that only a later repository has must reach that repository before Maven Central
+        // (Android build 48850677673, 2026-12-11: libadb-android, which only jitpack has).
+        mavenCentral()
         // Needed by :net-core (docs/SPEC.md 12a, "One download engine"): the aria2 download engine's AAR, released
         // by bi0shacker001/aria2-engine and put here, checked against net-core/aria2-engine.pin, by
         // build-scripts/fetch-aria2-engine.sh (CI runs it before Gradle). A local repository that holds only that group.

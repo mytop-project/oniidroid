@@ -7,7 +7,9 @@
 // asked repo.maven.apache.org for kotlin-gradle-plugin-api 2.3.21). settings.gradle.kts already lists the mirror
 // first for the main build, but an included build or a buildSrc declares its own repositories, and a vendored
 // project's files are not ours to edit. A 429 does not let Gradle move on to the next repository the way a 404
-// does, so the mirror has to come first. Maven Central itself stays in each list for anything the mirror lacks.
+// does, so the mirror has to come first, and Maven Central itself moves to the end of each list, where it is asked
+// only for what the mirror and every other repository lack (Android build 48850677673, 2026-12-11: libadb-android,
+// which only jitpack has, reached Maven Central before jitpack).
 
 def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
 def mirrorName = "MavenCentralMirrorFirst"
@@ -22,17 +24,32 @@ def mirrorFirst = { RepositoryHandler repos ->
     repos.addFirst(mirror)
 }
 
+def centralHosts = ["repo.maven.apache.org", "repo1.maven.org"] as Set
+def isCentral = { repo -> repo instanceof MavenArtifactRepository && centralHosts.contains(repo.url?.host) }
+
+def centralLast = { RepositoryHandler repos ->
+    def central = repos.findAll { isCentral(it) }
+    if (central.isEmpty() || repos.toList().takeRight(central.size()) == central) return
+    central.each { repos.remove(it) }
+    central.each { repos.add(it) }
+}
+
+def arrange = { RepositoryHandler repos ->
+    mirrorFirst(repos)
+    centralLast(repos)
+}
+
 settingsEvaluated { settings ->
     // An empty plugin list means Gradle's default, the Plugin Portal; keep it, behind the mirror.
     def plugins = settings.pluginManagement.repositories
     if (plugins.isEmpty()) plugins.gradlePluginPortal()
-    mirrorFirst(plugins)
-    mirrorFirst(settings.dependencyResolutionManagement.repositories)
+    arrange(plugins)
+    arrange(settings.dependencyResolutionManagement.repositories)
 }
 
 // Project and buildscript lists are only touched where a project declared some, so a build that keeps every
 // repository in its settings (RepositoriesMode.FAIL_ON_PROJECT_REPOS, as droidtop's own does) gets none added.
 allprojects { project ->
-    project.buildscript.repositories.whenObjectAdded { mirrorFirst(project.buildscript.repositories) }
-    project.repositories.whenObjectAdded { mirrorFirst(project.repositories) }
+    project.buildscript.repositories.whenObjectAdded { arrange(project.buildscript.repositories) }
+    project.repositories.whenObjectAdded { arrange(project.repositories) }
 }
