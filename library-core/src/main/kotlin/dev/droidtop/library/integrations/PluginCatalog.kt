@@ -325,11 +325,14 @@ object PluginCatalog {
     ): PluginCatalogRelease? = index.pluginById(record.manifest.id)?.let { updateFor(it, record, channel) }
 
     /** [updateFor] for [plugin], the catalog's entry of [record]'s id. */
-    fun updateFor(plugin: PluginCatalogPlugin, record: PluginRecord, channel: PluginChannel): PluginCatalogRelease? {
+    fun updateFor(plugin: PluginCatalogPlugin, record: PluginRecord, channel: PluginChannel): PluginCatalogRelease? =
+        // A newer release this droidtop cannot run is not an update (mytop-project/tracker#932).
+        newerRelease(plugin, record, channel)?.takeIf { it.incompatibility() == null }
+
+    /** The release [updateFor] would offer if this droidtop could run every release: the newest [channel] takes, when newer than [record]. */
+    private fun newerRelease(plugin: PluginCatalogPlugin, record: PluginRecord, channel: PluginChannel): PluginCatalogRelease? {
         val latest = latest(plugin, channel) ?: return null
         if (latest.manifestSha256.equals(record.archiveDigest, ignoreCase = true)) return null
-        // A newer release this droidtop cannot run is not an update (mytop-project/tracker#932).
-        if (latest.incompatibility() != null) return null
         val installed = plugin.releases.firstOrNull { it.manifestSha256.equals(record.archiveDigest, ignoreCase = true) }
         if (installed != null && (compareReleases(latest, installed) ?: 0) <= 0) return null
         // A build the catalog does not list (from a repository's unstable line, a file) is judged by its own version:
@@ -340,6 +343,48 @@ object PluginCatalog {
         val version = Versions.compareLoose(latest.version, record.manifest.version)
         if (installed == null && (version < 0 || (version == 0 && !record.signatureFailed()))) return null
         return latest
+    }
+
+    /**
+     * Why [record] has no update to install, for its page's Version row (UI review 2026-12-11 item 7): it said "Up to date"
+     * whenever any catalog was fetched, also when [latest] gave nothing because a catalog's version and date orders disagree,
+     * when no catalog lists the plugin, and when the newer release needs another OniiDroid. Read only when [offerFor] is null.
+     */
+    sealed interface NoUpdate {
+        /** A catalog lists it and nothing newer is out. */
+        data object Current : NoUpdate
+
+        /** No catalog the person uses offers it (side-loaded, from a repository, or under an origin no catalog offers). */
+        data object NotListed : NoUpdate
+
+        /** [source] lists its releases in an order where version and date disagree, so nothing is offered (SPEC 12a "What the catalog offers"). */
+        data class OrderConflict(val source: PluginCatalogSource) : NoUpdate
+
+        /** [release] is newer, but its plugin contract is outside what this OniiDroid runs; [newerApp] when it needs a newer OniiDroid. */
+        data class Incompatible(val release: PluginCatalogRelease, val newerApp: Boolean) : NoUpdate
+
+        /** [held] is newer, listed under a key the person has not trusted for its origin ([heldOfferFor]). */
+        data class KeyToReview(val held: HeldOffer) : NoUpdate
+    }
+
+    fun noUpdateReason(listings: List<Listing>, record: PluginRecord, userKeys: Map<String, UserOriginKey>): NoUpdate {
+        val id = record.manifest.id
+        var listed = false
+        for (listing in listings) {
+            val origin = listing.index.origins.firstOrNull { o -> o.plugins.any { it.id == id } } ?: continue
+            if (!originOffered(listing.source, origin, userKeys)) continue
+            listed = true
+            val plugin = origin.plugins.first { it.id == id }
+            val channel = channelFor(listing.source, id)
+            if (hasOrderConflict(plugin, channel)) return NoUpdate.OrderConflict(listing.source)
+            val newer = newerRelease(plugin, record, channel)
+            if (newer != null && newer.incompatibility() != null) {
+                val newerApp = (newer.contractVersion ?: 0) > dev.droidtop.pluginhost.PLUGIN_MANIFEST_CONTRACT_VERSION
+                return NoUpdate.Incompatible(newer, newerApp)
+            }
+        }
+        heldOfferFor(listings, record, userKeys)?.let { return NoUpdate.KeyToReview(it) }
+        return if (listed) NoUpdate.Current else NoUpdate.NotListed
     }
 
     /** Every plugin in [installed] that has an update in [index], in the given order. */

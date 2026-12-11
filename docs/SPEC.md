@@ -28506,7 +28506,15 @@ what the index says is display data, never a trust decision.
   missing, the other decides; when both speak they must agree. A newer
   version published before an older one means the index was built wrong,
   so that plugin is offered nothing and its row says the catalog is
-  inconsistent, rather than droidtop guessing. A testing or unstable
+  inconsistent, rather than droidtop guessing. A plugin's page says "Up
+  to date" only when a catalog offers it and nothing newer is out; with
+  no update to install it otherwise says which: the update is held
+  because that catalog's versions and dates disagree, no catalog the
+  person uses offers it, the newer release needs a newer OniiDroid (or
+  was made for an older one), or the newer release is under a key to
+  review (`PluginCatalog.noUpdateReason`; UI review 2026-12-11 item 7,
+  the owner: "The main problem is things not working.", then "Yes to 1,
+  2 and 3" to fixing every item of the review). A testing or unstable
   release is offered only on a channel that takes it. An installed plugin has
   an UPDATE when the newest stable release's `manifestSha256` differs
   from the installed record's `archiveDigest`, the digest being the identity,

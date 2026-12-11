@@ -543,6 +543,22 @@ internal fun AppSettingsCatalogs.pluginState(
     waiting: List<dev.droidtop.pluginhost.RequiredApi>?,
 ): String = dev.droidtop.library.integrations.PluginStatus.of(record, grants, runtimeNeed, updateAvailable, waiting).word
 
+/** The Version row's line when nothing can be installed: "Up to date" only when a catalog lists it and nothing newer is out (UI review 2026-12-11 item 7). */
+internal fun noUpdateLine(reason: PluginCatalog.NoUpdate): String = when (reason) {
+    PluginCatalog.NoUpdate.Current -> "Up to date"
+    PluginCatalog.NoUpdate.NotListed -> "Not in any of your catalogs, so OniiDroid can't check for updates"
+    is PluginCatalog.NoUpdate.OrderConflict ->
+        "Update held: \"${reason.source.name}\" lists its releases with versions and dates that disagree"
+    is PluginCatalog.NoUpdate.Incompatible ->
+        if (reason.newerApp) {
+            "Version ${reason.release.version} is out and needs a newer OniiDroid"
+        } else {
+            "Version ${reason.release.version} is out but was made for an older OniiDroid"
+        }
+    is PluginCatalog.NoUpdate.KeyToReview ->
+        "Version ${reason.held.release.version} is out under a new key. Review it on \"${reason.held.source.name}\"'s page"
+}
+
 /** The installed-plugins list row: what it's called, what it adds in plain words, its trust badge and its state -- the whole card, one tap into [pluginDetailScreen]. */
 internal fun AppSettingsCatalogs.pluginCard(
     context: Context,
@@ -1062,7 +1078,7 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
                 ActionItem(
                     id = "plugin_${m.id}_version",
                     title = "Version ${m.version}",
-                    subtitle = if (listings.isEmpty()) "Checking" else "Up to date",
+                    subtitle = if (listings.isEmpty()) "Checking" else noUpdateLine(PluginCatalog.noUpdateReason(listings, record, userKeys)),
                 )
             },
         )
