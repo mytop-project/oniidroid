@@ -137,7 +137,15 @@
     <string name="gamepad_copied_to_its_game_folder_as">Nothing is replaced</string>
     <string name="gamepad_its_update">Its update</string>
     <string name="gamepad_no_source_page_for_this_update">No source page for this update</string>
-    <string name="gamepad_the_source_naming_the_newer_version">No page to show. See the game\'s sources</string>
+    <string name="gamepad_the_source_naming_the_newer_version">The game links no source now. Link one under Sources on its page, then try again</string>
+    <string name="gamepad_update_library_still_read">Your library is still being read</string>
+    <string name="gamepad_update_opens_once_read">This update opens once it is done</string>
+    <string name="gamepad_update_library_read">Your library is read</string>
+    <string name="gamepad_update_game_gone">This game is no longer in your library</string>
+    <string name="gamepad_update_game_gone_line">If its folder moved, add the new one in Game folders</string>
+    <string name="gamepad_game_folders">Game folders</string>
+    <string name="gamepad_update_source_gone">Its source is no longer installed or turned on</string>
+    <string name="gamepad_update_looked_again">Looked again</string>
     <string name="gamepad_system">System</string>
     <string name="gamepad_which_system_s_links_are_listed">Which system\'s links are listed</string>
     <string name="gamepad_pick_a_host_or_try_them">Pick a host, or try them in order</string>
