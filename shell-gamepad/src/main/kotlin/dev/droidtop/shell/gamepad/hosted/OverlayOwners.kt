@@ -43,7 +43,7 @@ fun ProvideOverlayOwners(content: @Composable () -> Unit) {
                 ) {
                     android.util.Log.i("droidtop.InGameOverlay", "a picker was asked for over a game; answered cancelled")
                     Notices.flash(
-                        "Choosing a file works from droidtop itself, not over a game",
+                        "Choosing a file works from OniiDroid itself, not over a game",
                         tone = NoticeTone.Caution,
                         context = context,
                     )

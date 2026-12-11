@@ -192,7 +192,7 @@ class OnboardingActivity : AppCompatActivity() {
             // Recents names what this task is. It said "Games", the label
             // of the drawer icon that had started it (rig, dq-coordinator-24).
             @Suppress("DEPRECATION")
-            setTaskDescription(android.app.ActivityManager.TaskDescription("droidtop setup"))
+            setTaskDescription(android.app.ActivityManager.TaskDescription("OniiDroid setup"))
         }
         // Seeded once per run, not once per Activity instance: the
         // starting step and the facts the PLAN is built from are facts
@@ -793,7 +793,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             title = { Text(stringResource(R.string.onboarding_leave_setup)) },
             text = {
                 Text(
-                    "Your answers are kept. Open droidtop again to carry on from this step. " +
+                    "Your answers are kept. Open OniiDroid again to carry on from this step. " +
                         "Until then, Home shows your usual home screen.",
                 )
             },

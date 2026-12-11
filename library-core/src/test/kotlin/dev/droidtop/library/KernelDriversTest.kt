@@ -89,7 +89,7 @@ class KernelDriversTest {
     fun `the record line names the driver, its product and whether it is approved`() {
         val eac = KernelDrivers.parse(systemReg).first()
         assertEquals(
-            "EasyAntiCheat (EasyAntiCheat.sys, EasyAntiCheat): not approved; droidtop does not yet keep it out of the prefix",
+            "EasyAntiCheat (EasyAntiCheat.sys, EasyAntiCheat): not approved; OniiDroid does not yet keep it out of the prefix",
             KernelDrivers.recordLine(eac, approved = false),
         )
         assertEquals("EasyAntiCheat (EasyAntiCheat.sys, EasyAntiCheat): approved", KernelDrivers.recordLine(eac, approved = true))

@@ -108,7 +108,7 @@ object SaveDetector {
     private suspend fun romReport(context: Context, entry: LibraryEntry): Pair<SaveReport, Kept?> {
         val systemId = entry.systemId ?: return SaveReport(SaveStatus.NoRule("this game has no system"), null, null) to null
         val system = ConsoleSystemsRepository.allSystems(context).firstOrNull { it.id == systemId }
-            ?: return SaveReport(SaveStatus.NoRule("droidtop does not know the system $systemId"), null, null) to null
+            ?: return SaveReport(SaveStatus.NoRule("OniiDroid does not know the system $systemId"), null, null) to null
         val player = resolvePlayer(context, system, entry.altEmulator)
             ?: return SaveReport(SaveStatus.NoRule("no emulator is installed for ${system.displayName}"), null, null) to null
         val rule = KnownPlayers.savesFor(context, player.packageName)
@@ -143,7 +143,7 @@ object SaveDetector {
         }
         if (match == null) {
             return SaveReport(
-                SaveStatus.NoRule("no save location is known for this game. A paired computer tells droidtop where a game keeps its saves the first time they sync it"),
+                SaveStatus.NoRule("no save location is known for this game. A paired computer tells OniiDroid where a game keeps its saves the first time they sync it"),
                 null,
                 null,
             ) to null

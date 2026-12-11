@@ -89,7 +89,7 @@ internal fun DeviceSetupStep(
 
     OnboardingScaffold(
         title = "Android settings",
-        body = "droidtop can change these for you. Each asks first and can be undone here or in Settings.",
+        body = "OniiDroid can change these for you. Each asks first and can be undone here or in Settings.",
         progress = progress,
         onBack = onBack,
         primary = StepAction(if (isReEntry) "Done" else "Next", onClick = onContinue),
@@ -101,7 +101,7 @@ internal fun DeviceSetupStep(
             when (current.pairing) {
                 PairingState.TO_PAIR -> SelectableRow(
                     title = "Pair with wireless debugging",
-                    supporting = "Nothing to install. Android shows a code; reply to droidtop's notification with it",
+                    supporting = "Nothing to install. Android shows a code; reply to OniiDroid's notification with it",
                     onClick = {
                         scope.launch {
                             said = withContext(Dispatchers.IO) { WirelessPairing.start(context) }
@@ -114,10 +114,10 @@ internal fun DeviceSetupStep(
                     onClick = { WirelessPairing.openDeveloperOptions(context) },
                 )
                 PairingState.NOT_OFFERED, PairingState.READY ->
-                    StepNote("Start Shizuku to let droidtop change these. Android 10 and older have no wireless debugging.")
+                    StepNote("Start Shizuku to let OniiDroid change these. Android 10 and older have no wireless debugging.")
             }
         }
-        StepSectionLabel("What droidtop can change")
+        StepSectionLabel("What OniiDroid can change")
         for ((item, state) in current.items) {
             val actionable = current.canRun && (state == SetupState.TO_DO || state == SetupState.DONE_BY_DROIDTOP)
             SelectableRow(

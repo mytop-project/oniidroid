@@ -15,7 +15,7 @@ class DesktopFontsTest {
         assertTrue(script.contains("apk add --no-cache ${DesktopFonts.ALPINE_PACKAGES}"))
         assertTrue(script.contains("--download-only ${DesktopFonts.DEBIAN_PACKAGES}"))
         assertTrue(script.contains("apt-get install -y --no-install-recommends ${DesktopFonts.DEBIAN_PACKAGES}"))
-        assertEquals("echo 'droidtop: fonts installed'", lines.last { it.isNotBlank() })
+        assertEquals("echo 'OniiDroid: fonts installed'", lines.last { it.isNotBlank() })
         // Shell variables reach the script as themselves, not as Kotlin templates.
         assertTrue(script.contains("if [ -f \"\$m\" ]; then"))
     }

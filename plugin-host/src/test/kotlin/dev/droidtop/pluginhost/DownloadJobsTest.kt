@@ -175,7 +175,7 @@ class DownloadJobsTest {
         for (outside in listOf(File(dir, "elsewhere/x").path, File(files, "../escape").path, files.path)) {
             try {
                 DownloadJobs.ownTarget(listOf(files), outside)
-                fail("$outside is not inside droidtop's storage")
+                fail("$outside is not inside OniiDroid's storage")
             } catch (e: IllegalArgumentException) {
                 assertTrue(e.message!!.contains("own storage"))
             }

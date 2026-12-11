@@ -152,12 +152,12 @@ object PluginCatalogScreen {
         id = ID,
         title = "More catalogs",
         needsNetwork = true,
-        subtitle = "Unofficial, not checked by droidtop",
+        subtitle = "Unofficial, not checked by OniiDroid",
         groups = { context -> catalogsGroups(context) },
     )
 
     /** droidtop's own catalog: what Plugins > Add opens first. */
-    fun officialScreen(): CatalogScreen = catalogScreen(PluginCatalogSources.OFFICIAL_ID, "droidtop plugins")
+    fun officialScreen(): CatalogScreen = catalogScreen(PluginCatalogSources.OFFICIAL_ID, "OniiDroid plugins")
 
     /** The Plugins screen row's value. Disk; call off the main thread. */
     fun summary(context: Context): String {
@@ -201,7 +201,7 @@ object PluginCatalogScreen {
                         AsyncActionItem(
                             id = "plugins_catalogs_known_${slug(catalog.id)}",
                             title = catalog.name,
-                            subtitle = "${catalog.about}. Not part of droidtop: you read its notice before it is added",
+                            subtitle = "${catalog.about}. Not part of OniiDroid: you read its notice before it is added",
                             chip = UNOFFICIAL,
                             value = "Switch on",
                             run = { ctx, onStatus ->
@@ -299,7 +299,7 @@ object PluginCatalogScreen {
                     ActionItem(
                         id = "plugins_catalogs_proposal_signed",
                         title = "Signed by the catalog",
-                        subtitle = if (proposal.signed) null else "droidtop can only check that it came from this address",
+                        subtitle = if (proposal.signed) null else "OniiDroid can only check that it came from this address",
                         value = if (proposal.signed) "Yes" else "No",
                     ),
                 )
@@ -758,7 +758,7 @@ object PluginCatalogScreen {
                         items = listOfNotNull(
                             (plugin.description ?: plugin.summary)?.let { TextBlockItem(id = "${id}_description", text = it) },
                             ActionItem(id = "${id}_maker", title = "Made by", value = plugin.publisher ?: origin.origin),
-                            ActionItem(id = "${id}_from", title = "Listed in", value = if (source.official) "droidtop's catalog" else source.name, chip = chipFor(source)),
+                            ActionItem(id = "${id}_from", title = "Listed in", value = if (source.official) "OniiDroid's catalog" else source.name, chip = chipFor(source)),
                             ActionItem(id = "${id}_channel", title = "Release channel", value = channel.label),
                             incompatible?.let { why ->
                                 NoticeItem(

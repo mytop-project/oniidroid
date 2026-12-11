@@ -50,7 +50,7 @@ class SteamworksShimTest {
 
     @Test
     fun `Steamworks is on for a game Steam owns and off for any other until its own choice says otherwise`() {
-        val owned = SteamworksShim.Need(10, "droidtop's Steam")
+        val owned = SteamworksShim.Need(10, "OniiDroid's Steam")
         val shipped = SteamworksShim.Need(42, "the game's steam_appid.txt", owned = false)
         assertEquals(owned, SteamworksShim.resolve(null, null, owned))
         assertNull(SteamworksShim.resolve("off", null, owned))

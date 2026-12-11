@@ -825,11 +825,11 @@ object AppSettingsCatalogs {
             listOf(
                 CatalogGroup(
                     id = "droidtop_grants",
-                    title = "droidtop's access",
+                    title = "OniiDroid's access",
                     items = listOf(
                         ActionItem(
                             id = "grant_app_details",
-                            title = "droidtop's app info",
+                            title = "OniiDroid's app info",
                             run = { ctx -> SettingsLaunch.start(ctx, controls.appDetailsIntent(ctx)) },
                         ),
                         ActionItem(
@@ -1199,7 +1199,7 @@ object AppSettingsCatalogs {
                         id = "accounts_debrid_spread",
                         title = "Spread mode",
                         subtitle = "When two accounts would cost the same, use the one fetching the fewest torrents for " +
-                            "droidtop instead of the first in your order, so one account's slots do not fill while another's sit idle",
+                            "OniiDroid instead of the first in your order, so one account's slots do not fill while another's sit idle",
                         current = dev.droidtop.library.debrid.DebridAccounts.spread(context),
                         onToggle = { ctx, value -> dev.droidtop.library.debrid.DebridAccounts.setSpread(ctx, value) },
                     ),

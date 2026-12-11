@@ -23,7 +23,7 @@ import java.io.IOException
  */
 object BrowserInstall {
     const val PACKAGE = "dev.droidtop.browser"
-    const val LABEL = "droidtop Browser"
+    const val LABEL = "OniiDroid Browser"
     private const val RELEASES = "https://api.github.com/repos/mytop-project/droidtop-browser/releases/latest"
 
     /** The processors the browser is built for, in droidtop's order of preference. */

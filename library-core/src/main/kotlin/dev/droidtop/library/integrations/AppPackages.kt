@@ -69,7 +69,7 @@ object AppPackages {
             "the download is not signed with the key the catalog names for ${expected.packageName}"
         installed != null && installed.signers.isNotEmpty() && apk.signers.none { it in installed.signers } ->
             "the installed ${expected.packageName} is signed with a different key than this version. Android would refuse it; " +
-                "uninstalling the installed app first would lose its data, so droidtop does not offer this version"
+                "uninstalling the installed app first would lose its data, so OniiDroid does not offer this version"
         installed != null && installed.versionCode > apk.versionCode ->
             "a newer version (${installed.versionName ?: installed.versionCode}) is already installed"
         else -> null

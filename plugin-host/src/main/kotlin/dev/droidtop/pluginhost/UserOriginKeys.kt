@@ -191,7 +191,7 @@ object UserOriginKeys {
      */
     fun anchorKey(origin: String, text: String): String? = PublishedKeys.anchorKey(origin, text)
 
-    private const val UNUSABLE = "that isn't a certificate or public key droidtop can use (P-256 or RSA of 2048 bits or more, and naming this origin if it names any)"
+    private const val UNUSABLE = "that isn't a certificate or public key OniiDroid can use (P-256 or RSA of 2048 bits or more, and naming this origin if it names any)"
 
     /**
      * Trusts `keyBase64` (a certificate or key, [anchorKey]) for `origin`, never overwriting. Same key as

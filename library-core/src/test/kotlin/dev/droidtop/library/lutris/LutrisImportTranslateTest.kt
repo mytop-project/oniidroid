@@ -106,7 +106,7 @@ class LutrisImportTranslateTest {
         val plan = LutrisImport.translate(obj("game" to obj("exe" to "\$GAMEDIR/\$FILE/Foo.exe")))
         assertNull(plan.exePath)
         assertEquals(
-            listOf(line("Executable \$GAMEDIR/\$FILE/Foo.exe", "It uses a Lutris variable droidtop does not fill in")),
+            listOf(line("Executable \$GAMEDIR/\$FILE/Foo.exe", "It uses a Lutris variable OniiDroid does not fill in")),
             plan.notImported,
         )
     }
@@ -169,8 +169,8 @@ class LutrisImportTranslateTest {
         assertTrue(plan.prefix.components.isEmpty())
         assertEquals(
             listOf(
-                line("Winetricks: d3dx9_44", "Not one of the Windows components droidtop can switch on; install it by hand if the game needs it"),
-                line("Winetricks: dotnet48", "Not one of the Windows components droidtop can switch on; install it by hand if the game needs it"),
+                line("Winetricks: d3dx9_44", "Not one of the Windows components OniiDroid can switch on; install it by hand if the game needs it"),
+                line("Winetricks: dotnet48", "Not one of the Windows components OniiDroid can switch on; install it by hand if the game needs it"),
             ),
             plan.notImported,
         )
@@ -258,8 +258,8 @@ class LutrisImportTranslateTest {
         // script order: the set is the honest comparison.
         assertEquals(
             setOf(
-                line("Environment LD_PRELOAD", "Not one of the variables droidtop imports"),
-                line("Environment WINEDEBUG", "Not one of the variables droidtop imports"),
+                line("Environment LD_PRELOAD", "Not one of the variables OniiDroid imports"),
+                line("Environment WINEDEBUG", "Not one of the variables OniiDroid imports"),
             ),
             plan.notImported.toSet(),
         )

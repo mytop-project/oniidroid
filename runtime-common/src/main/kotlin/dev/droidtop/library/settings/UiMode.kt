@@ -87,7 +87,7 @@ object UiModePasskey {
     /** The passkey entry screen (`:app`), named so this module does not depend on it. */
     const val ENTRY_ACTIVITY = "dev.droidtop.app.UiModePasskeyActivity"
 
-    const val RECOVERY = "Forgot it? Android Settings > Apps > droidtop > Clear storage resets droidtop's settings."
+    const val RECOVERY = "Forgot it? Android Settings > Apps > OniiDroid > Clear storage resets OniiDroid's settings."
 
     val LENGTHS = 4..8
 

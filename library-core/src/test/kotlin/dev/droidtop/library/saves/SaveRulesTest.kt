@@ -65,7 +65,7 @@ class SaveRulesTest {
             val rule = EngineSaves.parse(saves)
             assertNotNull(row.getString("id") + " does not parse", rule)
             assertTrue(row.getString("id") + " has no source", rule!!.source.isNotBlank())
-            for (reader in rule.facts.values) assertTrue("$reader is not a reader droidtop has", SaveFacts.hasReader(reader))
+            for (reader in rule.facts.values) assertTrue("$reader is not a reader OniiDroid has", SaveFacts.hasReader(reader))
             for (template in rule.data.values) assertNotNull(row.getString("id") + " data " + template, SaveTemplates.split(template))
             withRules++
         }

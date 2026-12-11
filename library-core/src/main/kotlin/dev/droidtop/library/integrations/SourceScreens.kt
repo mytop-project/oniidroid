@@ -70,7 +70,7 @@ object SourceScreens {
             groups = {
                 groups.ifEmpty {
                     listOf(CatalogGroup("source_entry_none_${source.id}", null, listOf(
-                        ActionItem("source_entry_none", "No system to search for", subtitle = "${source.label} lists no system droidtop knows."),
+                        ActionItem("source_entry_none", "No system to search for", subtitle = "${source.label} lists no system OniiDroid knows."),
                     )))
                 }
             },

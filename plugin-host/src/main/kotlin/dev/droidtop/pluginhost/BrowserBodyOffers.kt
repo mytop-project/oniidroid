@@ -149,7 +149,7 @@ internal object BrowserBodyOffers {
     }
 
     suspend fun transfer(headers: Map<String, String>, destination: File, maxBytes: Long, numbers: DownloadJobs.TransferNumbers, report: (Int, String, String?) -> Unit) {
-        val permissionChanged = "Droidtop no longer has permission to receive this download. Check the browser permissions, then reopen the page and start it again."
+        val permissionChanged = "OniiDroid no longer has permission to receive this download. Check the browser permissions, then reopen the page and start it again."
         val id = headers[TOKEN] ?: error(RESTART_REQUIRED)
         val entry = offers[id] ?: error(OFFER_EXPIRED)
         check(entry.claimed.compareAndSet(false, true)) { "This browser download was already used. Open the page and start it again." }
@@ -181,7 +181,7 @@ internal object BrowserBodyOffers {
                 val staged = try {
                     Files.createTempFile(directory.toPath(), ".browser-download-", ".part")
                 } catch (failure: IOException) {
-                    throw BrowserDownloadDestinationFailure("Droidtop could not write to the download folder. Check the folder and start the download again.", failure)
+                    throw BrowserDownloadDestinationFailure("OniiDroid could not write to the download folder. Check the folder and start the download again.", failure)
                 }
                 val coroutine = currentCoroutineContext()
                 try {
@@ -198,7 +198,7 @@ internal object BrowserBodyOffers {
                             staged.toFile().outputStream()
                         } catch (failure: IOException) {
                             throw BrowserDownloadDestinationFailure(
-                                "Droidtop could not write to the download folder. Check the folder and start the download again.",
+                                "OniiDroid could not write to the download folder. Check the folder and start the download again.",
                                 failure,
                             )
                         }
@@ -243,7 +243,7 @@ internal object BrowserBodyOffers {
                                 output.fd.sync()
                             } catch (failure: IOException) {
                                 throw BrowserDownloadDestinationFailure(
-                                    "Droidtop could not save the finished download. Check the destination and start the download again.", failure,
+                                    "OniiDroid could not save the finished download. Check the destination and start the download again.", failure,
                                 )
                             }
                             copied
@@ -255,7 +255,7 @@ internal object BrowserBodyOffers {
                     try {
                         Files.move(staged, destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                     } catch (failure: IOException) {
-                        throw BrowserDownloadDestinationFailure("Droidtop could not save the finished download. Check the destination and start the download again.", failure)
+                        throw BrowserDownloadDestinationFailure("OniiDroid could not save the finished download. Check the destination and start the download again.", failure)
                     }
                     numbers.bytes(receivedBytes, receivedBytes, 0)
                 } finally {

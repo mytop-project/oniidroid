@@ -226,7 +226,7 @@ class DesktopSessionService : Service() {
         val provisioning = try {
             provisioningFor(repository)
         } catch (t: Throwable) {
-            fail("This Linux system has no desktop droidtop can set up. Choose another in Desktop setup.", t,
+            fail("This Linux system has no desktop OniiDroid can set up. Choose another in Desktop setup.", t,
                 log = "Couldn't determine how to provision a compositor: ${t.message}")
             return
         }
@@ -276,7 +276,7 @@ class DesktopSessionService : Service() {
         val hostBridge = HostBridge()
         val socketPath = runtime.primaryWaylandSocketPath()
         if (!hostBridge.connect(socketPath)) {
-            fail("The desktop started, but droidtop couldn't show it.", log = "HostBridge couldn't connect to $socketPath")
+            fail("The desktop started, but OniiDroid couldn't show it.", log = "HostBridge couldn't connect to $socketPath")
             return
         }
         android.util.Log.i(TAG, "HostBridge connected to $socketPath — desktop session up")
@@ -483,7 +483,7 @@ class DesktopSessionService : Service() {
             android.app.PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, channelId)
-            .setContentTitle("droidtop desktop")
+            .setContentTitle("OniiDroid desktop")
             .setContentText("Running the shared desktop session")
             // droidtop's own mark, not a generic system glyph: the adaptive
             // icon's monochrome layer doubles as the notification silhouette

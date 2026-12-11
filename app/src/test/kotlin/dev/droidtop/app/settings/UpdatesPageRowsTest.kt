@@ -14,7 +14,7 @@ import org.junit.Test
 class UpdatesPageRowsTest {
     @Test
     fun `a row's line is the version step, the size and where it comes from`() {
-        assertEquals("v1.2 → v1.3 · 12 MB · from droidtop's catalog", UpdatesPage.line("v1.2 → v1.3", 12L * 1024 * 1024, "droidtop's catalog"))
+        assertEquals("v1.2 → v1.3 · 12 MB · from OniiDroid's catalog", UpdatesPage.line("v1.2 → v1.3", 12L * 1024 * 1024, "OniiDroid's catalog"))
         assertEquals("v1.2 → v1.3", UpdatesPage.line("v1.2 → v1.3", null, null))
         assertEquals("v1.2 → v1.3 · from F-Droid", UpdatesPage.line("v1.2 → v1.3", 0L, " F-Droid "))
     }

@@ -557,7 +557,7 @@ private fun PerformanceSection(onDismiss: () -> Unit) {
                         "Processor",
                         s.cpuMhz?.let { "$it MHz fastest core" } ?: "Not readable by an app",
                         null,
-                        s.ownCpuPercent?.let { "droidtop uses $it%" },
+                        s.ownCpuPercent?.let { "OniiDroid uses $it%" },
                     )
                 }
                 ReadoutRow(

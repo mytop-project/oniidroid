@@ -90,7 +90,7 @@ internal fun howItRunsRows(
 ): List<ActionRow> = buildList {
     if (how.savedOverride != null) {
         val detail = if (how.savedOverride == how.current) {
-            "Let Droidtop choose how to run this game"
+            "Let OniiDroid choose how to run this game"
         } else {
             val savedRunner = how.savedOverride.displayName(how.runners.engine)
             how.runners.options.firstOrNull { it.strategy == how.savedOverride }?.reason?.let {

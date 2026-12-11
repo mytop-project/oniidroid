@@ -96,8 +96,8 @@ object ComputersCatalog {
                                 ActionItem(
                                     id = "computers_pair_handheld",
                                     title = "Pair a handheld",
-                                    subtitle = "Another device running Droidtop",
-                                    searchAliases = listOf("Pair another Droidtop", "Pair Android device", "Connect a handheld"),
+                                    subtitle = "Another device running OniiDroid",
+                                    searchAliases = listOf("Pair another OniiDroid", "Pair Android device", "Connect a handheld"),
                                     run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                                 ),
                             )
@@ -252,9 +252,9 @@ object ComputersCatalog {
         } + (last?.let { " ($it)" } ?: "") + ". "
         val away = when {
             Computers.rendezvousOn(context) && computer.disco != null ->
-                "Away from home, droidtop finds it through ${if (Computers.discoveryServer(context) == Computers.DEFAULT_DISCOVERY) "Syncthing's global discovery" else "your discovery server"} and punches through both routers"
+                "Away from home, OniiDroid finds it through ${if (Computers.discoveryServer(context) == Computers.DEFAULT_DISCOVERY) "Syncthing's global discovery" else "your discovery server"} and punches through both routers"
             computer.endpoints.isNotEmpty() -> "Away from home it is tried at ${computer.endpoints.joinToString(", ") { it.removePrefix("wg:") }}"
-            Computers.rendezvousOn(context) -> "Away from home it can be found once a sync on this network has told droidtop its discovery ID"
+            Computers.rendezvousOn(context) -> "Away from home it can be found once a sync on this network has told OniiDroid its discovery ID"
             else -> "Away from home it cannot be reached: turn on Find computers away from home, or forward UDP 47611 on its router"
         }
         return went + away + (computer.endpoints.takeIf { it.isNotEmpty() && computer.disco != null && Computers.rendezvousOn(context) }?.let { e -> "; it is also tried at ${e.joinToString(", ") { it.removePrefix("wg:") }}" } ?: "")
@@ -390,7 +390,7 @@ object ComputersCatalog {
                     ActionItem(
                         id = "computer_last",
                         title = "Last sync attempt",
-                        subtitle = computer.lastLine ?: "Saves sync when a game starts and ends; the library every few minutes while droidtop is open",
+                        subtitle = computer.lastLine ?: "Saves sync when a game starts and ends; the library every few minutes while OniiDroid is open",
                         value = last ?: "never",
                     ),
                     AsyncActionItem(

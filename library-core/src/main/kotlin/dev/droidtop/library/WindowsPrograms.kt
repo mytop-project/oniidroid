@@ -109,7 +109,7 @@ object WindowsPrograms {
                         title = program.path,
                         subtitle = when {
                             program.path == choices.chosen -> "Your choice"
-                            program.path == choices.detected -> "The one droidtop picks"
+                            program.path == choices.detected -> "The one OniiDroid picks"
                             program.role == ExeRole.TOOL -> "A settings screen, patcher, updater or editor"
                             else -> null
                         },
@@ -125,12 +125,12 @@ object WindowsPrograms {
                 add(
                     AsyncActionItem(
                         id = "program:detect",
-                        title = "Let droidtop pick",
+                        title = "Let OniiDroid pick",
                         subtitle = choices.detected?.let { "It would run $it" }
                             ?: "It can't tell which program is the game here",
                         run = { ctx, _ ->
                             choose(ctx, entryId, null)
-                            "droidtop picks"
+                            "OniiDroid picks"
                         },
                     ),
                 )
@@ -141,7 +141,7 @@ object WindowsPrograms {
                 id = SCREEN_ID,
                 title = when {
                     choices.programs.isEmpty() -> "No program in ${gameRoot.name}"
-                    choices.current == null -> "droidtop can't tell which program is the game: choose one"
+                    choices.current == null -> "OniiDroid can't tell which program is the game: choose one"
                     else -> "Which program starts the game"
                 },
                 items = items,

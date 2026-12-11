@@ -59,7 +59,7 @@ class LutrisImportArgumentsTest {
     fun `arguments with a Lutris variable are refused by name`() {
         assertNull(LutrisImport.arguments("\$GAMEDIR --wait", lines))
         assertEquals(
-            listOf(ImportLine("Arguments \$GAMEDIR --wait", "They use a Lutris variable droidtop does not fill in")),
+            listOf(ImportLine("Arguments \$GAMEDIR --wait", "They use a Lutris variable OniiDroid does not fill in")),
             lines,
         )
     }

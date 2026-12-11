@@ -4063,15 +4063,15 @@ wording the host uses, so it is identical in every mode.
 | `library.folders.write` | dangerous | Add files to your game folders | A2 |
 | `saves.read` | dangerous | Read save data of your games | A7 |
 | `saves.write` | dangerous | Replace save data of your games | A7 |
-| `saves.exchange` | normal | Ask where your games' saves go, and tell droidtop when it saved | A7a |
+| `saves.exchange` | normal | Ask where your games' saves go, and tell OniiDroid when it saved | A7a |
 | `media.read` | dangerous | See your music, videos and pictures | A9 |
 | `perf.read` | normal | See performance readings (CPU, temperature, battery) | B6 |
 | `perf.profile.set` | dangerous | Change performance and fan settings | B7 |
 | `overlay.toast` | normal | Show short messages during games | B4 |
 | `retroarch.commands` | normal | Send commands to RetroArch while you play: save and load states, slots, shaders, fast-forward | B8 |
 | `net.sockets` | dangerous | Make its own connections to other devices and the internet | §5.3 ("Open processes") |
-| `devices.paired` | dangerous | See and reach the devices you paired with droidtop | D21 |
-| `peers.addresses` | dangerous | Tell droidtop where your other devices can be reached | D22 |
+| `devices.paired` | dangerous | See and reach the devices you paired with OniiDroid | D21 |
+| `peers.addresses` | dangerous | Tell OniiDroid where your other devices can be reached | D22 |
 | `notify.post` | normal | Send you notifications | C6 |
 | `net.state` | normal | See whether you are online | D1 |
 | `net.wifi_details` | dangerous | See the name of your Wi-Fi network | D1 |
@@ -4120,12 +4120,12 @@ wording the host uses, so it is identical in every mode.
 | `github.api` | normal | Use your GitHub account for GitHub requests | G4 |
 | `steam.account` | dangerous | Use your Steam account: claim free games, redeem keys and show games as played | G8 |
 | `github.token.read` | dangerous | See your GitHub sign-in | G4 |
-| `diagnostics.read` † | dangerous | Read droidtop's logs | H5 |
+| `diagnostics.read` † | dangerous | Read OniiDroid's logs | H5 |
 | `telemetry.send` | dangerous (opt-in) | Send usage data | H6 |
 | `plugins.export` | normal | Offer features to other plugins | §2.8 |
 | `plugins.export_privileged` | critical | Give other plugins full control of the device | §2.7 |
 | `host.full_trust` | critical | Full access | §5.3 |
-| `os.shizuku` | critical | Use system access through droidtop | §5.6 (full access only: the Shizuku relay) |
+| `os.shizuku` | critical | Use system access through OniiDroid | §5.6 (full access only: the Shizuku relay) |
 | `priv.shell.adb` | critical | Run system commands | F7, §2 |
 | `priv.shell.root` | critical | Full control of the device | F7, §2 |
 | `priv.packages` | critical | Install and remove apps without asking | F7 |

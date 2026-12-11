@@ -45,7 +45,7 @@ object SwitchContentHandoff {
         val player = resolvePlayer(context, system, entry.altEmulator)
             ?: return@withContext noEmulatorInstalledMessage(context, system)
         val launch = context.packageManager.getLaunchIntentForPackage(player.packageName)
-            ?: return@withContext "${player.name} has no screen droidtop can open."
+            ?: return@withContext "${player.name} has no screen OniiDroid can open."
         try {
             context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: android.content.ActivityNotFoundException) {

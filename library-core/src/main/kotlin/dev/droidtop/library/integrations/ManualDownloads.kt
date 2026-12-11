@@ -114,7 +114,7 @@ object ManualDownloads {
      */
     suspend fun start(context: Context, offer: Offer, folder: File, toGames: Boolean): String {
         val ready = withContext(Dispatchers.IO) { (folder.isDirectory || folder.mkdirs()) && folder.canWrite() }
-        if (!ready) return "droidtop cannot write to ${folder.absolutePath}. It needs access to that storage (Settings > Storage)"
+        if (!ready) return "OniiDroid cannot write to ${folder.absolutePath}. It needs access to that storage (Settings > Storage)"
         val now = System.currentTimeMillis()
         val target = AcquireFileName.clean(offer.label) ?: "Download"
         val (url, name, swarm, bytes) = when (offer) {
@@ -176,7 +176,7 @@ object ManualDownloads {
     fun screen(): CatalogScreen = CatalogScreen(
         id = SCREEN_ID,
         title = "Add download",
-        subtitle = "An https or magnet link, or a .torrent or .metalink file. droidtop asks where to put it",
+        subtitle = "An https or magnet link, or a .torrent or .metalink file. OniiDroid asks where to put it",
         groups = { context ->
             val offer = pending
             val pc = withContext(Dispatchers.IO) { runCatching { SourceScreens.entryContext(context).pcFolder }.getOrNull() }
@@ -232,7 +232,7 @@ object ManualDownloads {
             add(
                 AsyncActionItem(
                     id = "downloads_add_to_saved",
-                    title = "Download to droidtop's Downloads folder",
+                    title = "Download to OniiDroid's Downloads folder",
                     subtitle = "Only saved, not added to the library. ${savedFolder().absolutePath}",
                     run = { ctx, _ -> start(ctx, offer, savedFolder(), toGames = false) },
                 ),

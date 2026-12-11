@@ -279,7 +279,7 @@ object ThemeDownloader {
                 watch = watch,
             )
         } catch (e: Http.TooLarge) {
-            throw IOException("the theme list is larger than droidtop reads (over ${e.limit} bytes)")
+            throw IOException("the theme list is larger than OniiDroid reads (over ${e.limit} bytes)")
         }
         return when (val code = answer.status) {
             200 -> answer.body

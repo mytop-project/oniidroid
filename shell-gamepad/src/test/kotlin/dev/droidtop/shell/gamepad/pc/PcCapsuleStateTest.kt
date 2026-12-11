@@ -176,7 +176,7 @@ class PcCapsuleStateTest {
             missingFolderLine(folder("/games/a", missing = true)),
         )
         assertEquals(
-            "Nothing droidtop scanned still has this game. Its history, favourite and collections are kept.",
+            "Nothing OniiDroid scanned still has this game. Its history, favourite and collections are kept.",
             missingFolderLine(store(installed = false)),
         )
     }

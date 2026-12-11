@@ -150,7 +150,7 @@ object DroidtopBackup {
                 }
             }
         }
-        return "Backed up droidtop: settings, $games game records, play history, favourites, collections, scraped " +
+        return "Backed up OniiDroid: settings, $games game records, play history, favourites, collections, scraped " +
             "details and a list of ${plugins.size} plugins" +
             if (includePluginData) ", including $pluginFiles plugin files" else ""
     }
@@ -282,7 +282,7 @@ object DroidtopBackup {
             }
         }
         val format = manifest?.optInt("format", 0) ?: 0
-        check(format in 1..FORMAT) { "not a droidtop backup this version can read" }
+        check(format in 1..FORMAT) { "not an OniiDroid backup this version can read" }
         return Staged(settings, files, plugins)
     }
 

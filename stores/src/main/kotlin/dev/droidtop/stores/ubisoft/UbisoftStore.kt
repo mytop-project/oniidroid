@@ -177,10 +177,10 @@ class UbisoftStore : StoreLibrary {
     override val installUnavailableReason = "Ubisoft games install through Ubisoft Connect."
 
     override suspend fun install(context: Context, gameId: String, root: File, progress: StoreProgress): String =
-        error("Ubisoft games install through Ubisoft's own Ubisoft Connect, which droidtop does not run")
+        error("Ubisoft games install through Ubisoft's own Ubisoft Connect, which OniiDroid does not run")
 
     override suspend fun uninstall(context: Context, gameId: String): Result<Unit> =
-        Result.failure(IllegalStateException("droidtop did not install this game; Ubisoft Connect did"))
+        Result.failure(IllegalStateException("OniiDroid did not install this game; Ubisoft Connect did"))
 
     override fun changeStamp(context: Context): Long = StoreFiles.stamp(listOf(authFile(context), libraryFile(context)))
 

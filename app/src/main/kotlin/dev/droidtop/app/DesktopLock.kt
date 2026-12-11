@@ -19,7 +19,7 @@ internal fun lockScreen(context: Context) {
         return
     }
     Notices.flash(
-        "Locking the screen needs droidtop's accessibility service. Turn it on in Android's Accessibility settings",
+        "Locking the screen needs OniiDroid's accessibility service. Turn it on in Android's Accessibility settings",
         tone = NoticeTone.Caution,
         context = context,
     )

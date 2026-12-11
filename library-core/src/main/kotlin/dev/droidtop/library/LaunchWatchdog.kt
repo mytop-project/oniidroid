@@ -374,7 +374,7 @@ object LaunchWatchdog {
                             verdict.trouble,
                             listOfNotNull(
                                 LaunchWatchPolicy.message(appName, verdict.trouble, opensFile),
-                                if (closed) "droidtop closed what it left running." else null,
+                                if (closed) "OniiDroid closed what it left running." else null,
                                 core?.let(RetroArchCores::troubleHint),
                                 note,
                             )

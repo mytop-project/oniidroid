@@ -19,7 +19,7 @@ class ProviderHostService : PluginProcessService() {
     override fun driverUid(): Int = droidtopUid(this) ?: NO_UID
 
     override fun loadFromFolder(pluginId: String, dir: File, entryClass: String, rootApproved: Boolean, broker: IPluginHostBroker): Boolean =
-        failLoad(pluginId, "the provider host loads only what droidtop hands it")
+        failLoad(pluginId, "the provider host loads only what OniiDroid hands it")
 
     override fun loadFromFiles(pluginId: String, manifest: PluginManifest, files: Map<String, ParcelFileDescriptor>, broker: IPluginHostBroker): Boolean {
         if (pluginId != packageName) return failLoad(pluginId, "the provider host does not run $pluginId")

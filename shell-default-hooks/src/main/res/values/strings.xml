@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- droidtop's entries on the Standard home screen's long-press menu (ShellDefaultHooks). -->
-    <string name="home_menu_games">droidtop games</string>
+    <string name="home_menu_games">OniiDroid games</string>
     <string name="home_menu_quick_menu">Quick Menu</string>
     <string name="home_menu_companion">Companion</string>
     <!-- The Standard launcher's droidtop screens and rows (moved from the Murine launcher, mytop-project/tracker#921). -->
@@ -25,7 +25,7 @@
     <string name="launcher_import_working">Importing your home screen…</string>
     <string name="pref_global_settings_desc">Modes, your home screen and setup</string>
     <string name="pref_global_settings_title">Settings</string>
-    <string name="pref_subcategory_places">droidtop</string>
+    <string name="pref_subcategory_places">OniiDroid</string>
     <string name="taskbar_apps">Apps</string>
     <string name="taskbar_hide">Hide</string>
     <string name="taskbar_recents">Recents</string>

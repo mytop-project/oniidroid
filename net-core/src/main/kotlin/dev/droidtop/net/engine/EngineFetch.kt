@@ -177,8 +177,8 @@ object EngineErrors {
         8 -> Verdict.Restart
         3, 4 -> Verdict.Fail("the server does not have that file")
         9 -> Verdict.Fail("there is not enough space for this download")
-        13 -> Verdict.Fail("a file of that name is already in droidtop's downloads folder")
-        15, 16, 17, 18 -> Verdict.Fail("droidtop could not write the downloaded file")
+        13 -> Verdict.Fail("a file of that name is already in OniiDroid's downloads folder")
+        15, 16, 17, 18 -> Verdict.Fail("OniiDroid could not write the downloaded file")
         23 -> Verdict.Fail("the address redirects too many times")
         24 -> Verdict.Fail("the server refused the credentials")
         22 -> Verdict.Fail("the server refused the download")
@@ -317,11 +317,11 @@ object EngineFetch {
      */
     internal fun refusal(url: String, hadPass: Boolean, lookup: (String) -> List<java.net.InetAddress>, follow: (String) -> String): String? {
         val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return null
-        if (hadPass) return "droidtop could not reach $host on your local network"
+        if (hadPass) return "OniiDroid could not reach $host on your local network"
         val end = runCatching { follow(url) }.getOrNull() ?: return null
         if (LocalAddresses.passesFor(end, lookup).isEmpty()) return null
         val local = runCatching { java.net.URI(end).host }.getOrNull() ?: end
-        return "$host sent this download on to $local, an address on your local network, and droidtop does not follow a site onto your own network"
+        return "$host sent this download on to $local, an address on your local network, and OniiDroid does not follow a site onto your own network"
     }
 
     /** One add and watch. Null code: the file is whole. */

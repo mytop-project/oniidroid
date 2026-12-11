@@ -344,7 +344,7 @@ sealed interface ViewNode {
             val subtitle = cutLogged("subtitle", PluginViewLimits.length("noticeSubtitle"))
             val details = cutLogged("details", PluginViewLimits.length("noticeDetails"))
             if (title.lowercase() in PluginViewLimits.reservedTitles) {
-                messages?.add("notice \"$id\" uses droidtop's own title \"$title\" and was drawn as a plain row")
+                messages?.add("notice \"$id\" uses OniiDroid's own title \"$title\" and was drawn as a plain row")
                 return Info(id, title, subtitle, null)
             }
             val rawTone = json.optString("tone", "info")

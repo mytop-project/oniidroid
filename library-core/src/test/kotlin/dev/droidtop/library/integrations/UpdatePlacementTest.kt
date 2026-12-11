@@ -49,7 +49,7 @@ class UpdatePlacementTest {
         val args = mapOf(DownloadJobs.ARG_VERSION_FOLDER to "G v2") + UpdatePlacement.savesArgs(old, listOf("save/*.sav"))
         assertEquals("Copied 2 save files from G v1", UpdatePlacement.copySaves(new, args))
         assertEquals(
-            "No saves were copied: droidtop knows of none kept in this game's folder",
+            "No saves were copied: OniiDroid knows of none kept in this game's folder",
             UpdatePlacement.copySaves(new, mapOf(DownloadJobs.ARG_VERSION_FOLDER to "G v2")),
         )
         assertNull("a download that is not an update says nothing", UpdatePlacement.copySaves(new, emptyMap()))

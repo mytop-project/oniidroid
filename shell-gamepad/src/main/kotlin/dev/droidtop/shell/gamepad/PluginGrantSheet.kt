@@ -87,7 +87,7 @@ fun PluginGrantSheet(pending: PluginGrantPrompts.Pending) {
                         title = label,
                         subtitle = when (value) {
                             GrantAnswer.ALLOW -> "Grant access"
-                            GrantAnswer.NOT_NOW -> "Ask again after restarting Droidtop"
+                            GrantAnswer.NOT_NOW -> "Ask again after restarting OniiDroid"
                             GrantAnswer.NEVER -> "Block until you change it in Permissions"
                         },
                         selected = index == selected,

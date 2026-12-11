@@ -279,7 +279,7 @@ object ScanLog {
             val version = runCatching {
                 app.packageManager.getPackageInfo(app.packageName, 0).versionName
             }.getOrNull() ?: "unknown build"
-            val line = "droidtop $version started; this log is also at ${writer.file?.absolutePath}"
+            val line = "OniiDroid $version started; this log is also at ${writer.file?.absolutePath}"
             android.util.Log.i(TAG, line)
             writer.appendNow(timestamp() + " " + line + System.lineSeparator())
         }

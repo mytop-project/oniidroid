@@ -123,7 +123,7 @@ object ProfileStore {
     fun screen(): CatalogScreen = CatalogScreen(
         id = SCREEN_ID,
         title = "Profile",
-        subtitle = "The name and picture droidtop shows for you",
+        subtitle = "The name and picture OniiDroid shows for you",
         groups = { context ->
             withContext(Dispatchers.IO) {
                 val p = prefs(context)
@@ -144,7 +144,7 @@ object ProfileStore {
                             ChoiceItem(
                                 id = "profile_source",
                                 title = "Name",
-                                subtitle = if (found.isEmpty()) "No account has told droidtop your name yet. Type your own below" else null,
+                                subtitle = if (found.isEmpty()) "No account has told OniiDroid your name yet. Type your own below" else null,
                                 options = options,
                                 current = source,
                                 onSelect = { ctx, value ->

@@ -163,7 +163,7 @@ object AndroidAccess {
             check = { NotificationsStore.isGranted(it) },
         ),
         access(
-            USAGE, "Recent apps beyond droidtop's own launches", R.string.requirement_usage_missing, R.string.requirement_usage_allowed,
+            USAGE, "Recent apps beyond OniiDroid's own launches", R.string.requirement_usage_missing, R.string.requirement_usage_allowed,
             "Usage access (PACKAGE_USAGE_STATS)", fix = screen(Settings.ACTION_USAGE_ACCESS_SETTINGS),
             check = { context ->
                 @Suppress("DEPRECATION")
@@ -172,7 +172,7 @@ object AndroidAccess {
             },
         ),
         access(
-            INSTALL_APPS, "Updating droidtop itself", R.string.requirement_install_missing, R.string.requirement_install_allowed,
+            INSTALL_APPS, "Updating OniiDroid itself", R.string.requirement_install_missing, R.string.requirement_install_allowed,
             "Install unknown apps (REQUEST_INSTALL_PACKAGES)", fix = appScreen(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
             check = { it.packageManager.canRequestPackageInstalls() },
         ),
@@ -212,7 +212,7 @@ object AndroidAccess {
             check = { it.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED },
         ),
         access(
-            HOME, "Android mode and the Home button", R.string.requirement_home_missing, R.string.requirement_home_allowed,
+            HOME, "Mobile mode and the Home button", R.string.requirement_home_missing, R.string.requirement_home_allowed,
             "Home app (ROLE_HOME)", fix = screen(Settings.ACTION_HOME_SETTINGS), kind = Requirement.Kind.HOME_ROLE,
             action = R.string.requirement_action_set_up,
             check = { context ->

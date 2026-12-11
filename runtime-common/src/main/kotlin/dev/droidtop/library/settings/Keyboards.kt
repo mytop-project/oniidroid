@@ -113,7 +113,7 @@ object Keyboards {
      * charge and is told why.
      */
     const val WHY: String =
-        "droidtop includes Hacker's Keyboard because desktop programs need keys like Ctrl, " +
+        "OniiDroid includes Hacker's Keyboard because desktop programs need keys like Ctrl, " +
             "Alt, Esc, Tab, the arrows and the function keys, and a terminal or a Windows " +
             "program can't be used without them. You can switch back to any other " +
             "keyboard at any time."

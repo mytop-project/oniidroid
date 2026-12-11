@@ -58,7 +58,7 @@ object ScraperKeyScreen {
                     ActionItem(
                         id = "${id}_pane",
                         title = context.getString(R.string.scraper_key_setup_open_the_key_page_here),
-                        subtitle = "Sign in there, and droidtop reads the key off the page",
+                        subtitle = "Sign in there, and OniiDroid reads the key off the page",
                         run = { ctx -> ctx.startActivity(ScraperKeySetupActivity.intent(ctx, service).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                     ),
                 )

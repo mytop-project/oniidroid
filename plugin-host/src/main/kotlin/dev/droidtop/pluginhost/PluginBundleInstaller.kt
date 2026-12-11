@@ -124,7 +124,7 @@ object PluginBundleInstaller {
             ?: return PluginInstallResult.Refused(
                 PluginInstallError(
                     if (LegacyBundleSignature.SIGNATURE_FILE in small) {
-                        "this bundle is signed the old way, which droidtop no longer installs: its publisher has to sign it again with a certificate (${BundleSignature.FILE_NAME})"
+                        "this bundle is signed the old way, which OniiDroid no longer installs: its publisher has to sign it again with a certificate (${BundleSignature.FILE_NAME})"
                     } else {
                         "bundle has no ${BundleSignature.FILE_NAME}"
                     },

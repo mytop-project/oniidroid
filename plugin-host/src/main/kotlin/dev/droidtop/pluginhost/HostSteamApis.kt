@@ -112,7 +112,7 @@ internal object HostSteamApis {
     private fun invalid(message: String): Nothing = throw BrokerException(PluginErrorCode.INVALID_ARGS, message)
 
     private fun account(): SteamAccount =
-        SteamAccounts.provider ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop has no Steam account to offer")
+        SteamAccounts.provider ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid has no Steam account to offer")
 
     private fun signedIn(account: SteamAccount): SteamAccount {
         if (!account.status().signedIn) throw BrokerException(PluginErrorCode.SIGN_IN_REQUIRED, "Sign in to Steam under Stores first")

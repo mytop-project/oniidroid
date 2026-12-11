@@ -43,7 +43,7 @@ object GameDrivers {
 
         val note = TextBlockItem(
             id = "drivers_note",
-            text = "Kernel drivers are what anti-cheat and some copy protection install. droidtop will keep a driver that " +
+            text = "Kernel drivers are what anti-cheat and some copy protection install. OniiDroid will keep a driver that " +
                 "is not approved out of the prefix, so it can never hang it. That protection is not in place yet: for now a " +
                 "driver installs as the game left it, and this list and each run's record name it.",
         )

@@ -86,6 +86,6 @@ object ClipboardAccess {
     /** What to tell the user when [canRead] says no. */
     const val WHY_BLOCKED: String =
         "Android only lets the focused app or the active keyboard read the clipboard. " +
-            "Copying from Android into the container works while droidtop is on screen, " +
-            "or any time droidtop's own keyboard is the active one."
+            "Copying from Android into the container works while OniiDroid is on screen, " +
+            "or any time OniiDroid's own keyboard is the active one."
 }

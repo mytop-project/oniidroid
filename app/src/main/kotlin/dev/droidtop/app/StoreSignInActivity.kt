@@ -377,7 +377,7 @@ private fun Choices(label: String, failure: String?, session: StoreAccountSignIn
     Text(stringResource(R.string.store_sign_in_with_your_account_name_and), style = MaterialTheme.typography.titleMedium)
     Text(
         if (session.keepsPassword) {
-            "$label asks for them with every request, so this device keeps them, sealed in droidtop's encrypted vault, until you sign out."
+            "$label asks for them with every request, so this device keeps them, sealed in OniiDroid's encrypted vault, until you sign out."
         } else {
             "They go to $label to sign in and are not kept on this device. $label may then ask for a code from its phone app or your e-mail."
         },

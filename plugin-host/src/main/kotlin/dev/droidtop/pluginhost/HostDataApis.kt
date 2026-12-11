@@ -176,7 +176,7 @@ internal object HostDataApis {
     private fun invalid(message: String): Nothing = throw BrokerException(PluginErrorCode.INVALID_ARGS, message)
 
     fun storeOf(env: BrokerEnvironment, record: PluginRecord): PluginDataStore =
-        env.dataStore(record.manifest.id) ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop keeps no plugin data")
+        env.dataStore(record.manifest.id) ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid keeps no plugin data")
 
     private fun bytesOf(args: JSONObject): ByteArray = when {
         args.has("base64") -> runCatching { Base64.getDecoder().decode(args.optString("base64")) }.getOrElse { invalid("base64 is not base64") }

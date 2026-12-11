@@ -73,7 +73,7 @@ object SiteChecks {
     }
 
     /** The plain sentence a plugin gets for a check on [host]: never the page. */
-    fun refusal(host: String): String = "$host $REFUSAL_MARK; open it in droidtop to continue"
+    fun refusal(host: String): String = "$host $REFUSAL_MARK; open it in OniiDroid to continue"
 
     /**
      * The words every [refusal] carries, so droidtop knows its own sentence when a plugin hands it back inside a

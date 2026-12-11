@@ -62,7 +62,7 @@ class SaveLinesTest {
     @Test
     fun `a part that could not be searched is said beside the find`() {
         val place = FoundPlace("the game's folder", "/storage/emulated/0/Games/X", 1, 10, now)
-        val status = SaveStatus.Found(listOf(place), emptyList(), emptyList(), false, note = "droidtop could not work out the project's name")
+        val status = SaveStatus.Found(listOf(place), emptyList(), emptyList(), false, note = "OniiDroid could not work out the project's name")
         assertTrue(SaveLines.subtitle(SaveReport(status, null, null), now).contains("Not everywhere could be searched"))
     }
 

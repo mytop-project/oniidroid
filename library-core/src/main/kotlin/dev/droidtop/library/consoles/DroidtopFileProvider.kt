@@ -32,7 +32,7 @@ class DroidtopFileProvider : FileProvider() {
     private fun refusePlugins() {
         val context = context ?: return
         if (dev.droidtop.pluginhost.DroidtopCallers.callerIsPlugin(context)) {
-            throw SecurityException("a plugin reaches droidtop's files only through the plugin API")
+            throw SecurityException("a plugin reaches OniiDroid's files only through the plugin API")
         }
     }
 

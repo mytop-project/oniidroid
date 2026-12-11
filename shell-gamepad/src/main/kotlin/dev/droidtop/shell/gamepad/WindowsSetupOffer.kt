@@ -26,7 +26,7 @@ internal fun WindowsSetupOfferDialog(
         title = stringResource(R.string.windows_setup_title),
         // No size: what is fetched depends on what the device already has
         // (mytop-project/tracker#301), and a figure that can be wrong is worse than none.
-        body = "droidtop will download Wine and the Windows base system, " +
+        body = "OniiDroid will download Wine and the Windows base system, " +
             "then set up the environment Windows games run in.",
         action = "Download now",
         decline = "Not now",

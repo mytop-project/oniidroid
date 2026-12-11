@@ -406,7 +406,7 @@ class PluginContexts(
         fun sha256(file: File): String = dev.droidtop.shared.trust.Sha256.hex(file)
 
         private const val NO_COMPUTER = "No computer is paired: pair one under Settings > Accounts and sources > Computers"
-        private const val OLD_AGENT = "this droidtop's sync library is older than this context's sync; update droidtop"
+        private const val OLD_AGENT = "this OniiDroid's sync library is older than this context's sync; update OniiDroid"
 
         /**
          * Tells a plugin that a merged copy of its context was made current here (the event `context.received`). Set

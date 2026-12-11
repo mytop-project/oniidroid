@@ -1701,7 +1701,7 @@ private fun runnerRows(
                     wineSettings.arguments.takeIf { it.isNotEmpty() }?.joinToString(" ", prefix = "with "),
                     wineSettings.source?.let { "from $it" },
                 ).joinToString(" - ")
-            } ?: "The one droidtop picks; choose another",
+            } ?: "The one OniiDroid picks; choose another",
             onSelect = onChooseProgram,
         ),
         // Launch options and environment variables for this game (docs/SPEC.md 7i, "Game properties").

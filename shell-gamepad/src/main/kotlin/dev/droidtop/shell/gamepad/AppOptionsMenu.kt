@@ -106,9 +106,9 @@ internal fun markGameRow(isGame: Boolean, onSelect: () -> Unit): ActionRow =
 /** Hide from droidtop, or Show in droidtop for a hidden app: the same row on the Apps tab's menu and on the app's page. */
 internal fun hideAppRow(hidden: Boolean, onSelect: () -> Unit): ActionRow =
     if (hidden) {
-        ActionRow("Show in droidtop", onSelect = onSelect)
+        ActionRow("Show in OniiDroid", onSelect = onSelect)
     } else {
-        ActionRow("Hide from droidtop", "Filter, then Hidden, brings it back", onSelect = onSelect)
+        ActionRow("Hide from OniiDroid", "Filter, then Hidden, brings it back", onSelect = onSelect)
     }
 
 /** Uninstall, only for an app Android will take it for: it refuses a system app. */

@@ -20,7 +20,7 @@ object LaunchFailureMessage {
         cause is dev.droidtop.library.consoles.RetroArchCores.Missing -> cause.message ?: "RetroArch does not have this game's core."
         // mytop-project/tracker#308: what is wrong, never emulator advice.
         cause is ProgramNotIdentified ->
-            "droidtop can't tell which program starts \"${game?.takeIf { it.isNotBlank() } ?: cause.title}\"."
+            "OniiDroid can't tell which program starts \"${game?.takeIf { it.isNotBlank() } ?: cause.title}\"."
         // A refusal written for the person, naming what to do (library-core's LaunchRefused): shown as it is.
         cause is dev.droidtop.library.LaunchRefused && !cause.message.isNullOrBlank() -> cause.message!!
         else -> if (game.isNullOrBlank()) {

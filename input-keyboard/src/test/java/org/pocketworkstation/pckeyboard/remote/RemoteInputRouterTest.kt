@@ -60,7 +60,7 @@ class RemoteInputRouterTest {
     @Test
     fun `otherwise the console is told to switch keyboard`() {
         assertEquals(Route.SwitchKeyboard, router.route())
-        assertEquals(Delivery.Refused("Switch to droidtop's keyboard to type from another device"), router.deliver(0, "c", false))
+        assertEquals(Delivery.Refused("Switch to OniiDroid's keyboard to type from another device"), router.deliver(0, "c", false))
         assertEquals(emptyList<String>(), own.log + ime.log)
         imeSelected = true
         assertEquals(Route.NoField, router.route())

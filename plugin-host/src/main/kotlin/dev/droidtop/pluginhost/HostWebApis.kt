@@ -19,7 +19,7 @@ internal object HostWebApis {
         }
 
     private fun vault(env: BrokerEnvironment): PluginVault =
-        env.vault() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop keeps no plugin secrets")
+        env.vault() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid keeps no plugin secrets")
 
     private fun stored(env: BrokerEnvironment, record: PluginRecord): WebSessions.Stored? =
         WebSessions.Stored.parse(vault(env).getHost(record.manifest.id, WebSessions.VAULT_KEY))
@@ -62,7 +62,7 @@ internal object HostWebApis {
 
     private fun show(env: BrokerEnvironment, record: PluginRecord, request: WebSessionRequest): WebSessionResult =
         env.webSession(record.manifest.id, request)
-            ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop cannot show a web view for plugins")
+            ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid cannot show a web view for plugins")
 
     val ops: List<HostOp> = listOf(
         // The person signs in on the site's own page in droidtop's web view; the plugin learns only whether they did.
@@ -214,7 +214,7 @@ internal object HostWebApis {
         HostOp("web.view", "finish", alwaysAudit = true, target = { if (it.optBoolean("completed")) "completed" else "closed" }) { env, record, args ->
             viewer(record)
             val done = env.webViewFinish(record.manifest.id, token(args), args)
-                ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop shows no web pages")
+                ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid shows no web pages")
             JSONObject().put("accepted", done)
         },
     )
@@ -227,7 +227,7 @@ internal object HostWebApis {
     /** Only an app's plugin that provides `web.view` shows droidtop's pages; [WebViewProviders] checks the point is allowed. */
     private fun viewer(record: PluginRecord) {
         if (record.manifest.kind != PluginKind.APP_INTERFACE || record.manifest.v2.provides.none { it.point == WebViewProviders.POINT }) {
-            throw BrokerException(PluginErrorCode.PERMISSION_DENIED, "only an app that shows droidtop's web pages may")
+            throw BrokerException(PluginErrorCode.PERMISSION_DENIED, "only an app that shows OniiDroid's web pages may")
         }
     }
 }

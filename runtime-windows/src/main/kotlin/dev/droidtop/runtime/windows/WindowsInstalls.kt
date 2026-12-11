@@ -150,7 +150,7 @@ object WindowsInstalls {
         WindowsBackbone.awaitReady(context)
         DroidtopGameIdStore.install(context)
         CustomGameScanner.adopt(folder, gameId)
-            ?: return@withContext "droidtop could not take ${folder.name} as a game (another game holds its number)"
+            ?: return@withContext "OniiDroid could not take ${folder.name} as a game (another game holds its number)"
         container.name = folder.name
         container.saveData()
         forget(context, id)
@@ -170,7 +170,7 @@ object WindowsInstalls {
         DroidtopGameIdStore.install(context)
         val manager = ContainerManager(context)
         val gameId = CustomGameScanner.reserveGameId { !manager.hasContainer(containerIdOf(it)) }
-        CustomGameScanner.adopt(folder, gameId) ?: return@withContext "droidtop could not take ${folder.name} as a game"
+        CustomGameScanner.adopt(folder, gameId) ?: return@withContext "OniiDroid could not take ${folder.name} as a game"
         LibraryPaths.report(context, PathChange(added = listOf(folder.absolutePath)))
         "Added ${folder.name} to your library. It starts in the shared Windows prefix"
     }

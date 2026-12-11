@@ -43,7 +43,7 @@ object StorageSharesCatalog {
         "Anyone who runs this share can read your saves and backups. You can open them yourself and restore them on any device"
     } else {
         // The lock is this device's own key, which never leaves the device (DeviceIdentity), so only this device opens it.
-        "droidtop locks what it writes here. The share's owner can't read it, and only this device can open it: " +
+        "OniiDroid locks what it writes here. The share's owner can't read it, and only this device can open it: " +
             "a new or reset device can't restore it"
     }
 
@@ -284,7 +284,7 @@ object StorageSharesCatalog {
                             items = listOf(
                                 ChoiceItem(
                                     id = "${id}_trusted",
-                                    title = "What droidtop writes",
+                                    title = "What OniiDroid writes",
                                     subtitle = trustLine(now.trusted),
                                     options = trustOptions,
                                     current = if (now.trusted) TRUSTED else LOCKED,
@@ -381,7 +381,7 @@ object StorageSharesCatalog {
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_sftp_trusted",
-                                title = "What droidtop writes",
+                                title = "What OniiDroid writes",
                                 subtitle = trustLine(sftpTrusted),
                                 options = trustOptions,
                                 current = if (sftpTrusted) TRUSTED else LOCKED,
@@ -482,7 +482,7 @@ object StorageSharesCatalog {
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_smb_trusted",
-                                title = "What droidtop writes",
+                                title = "What OniiDroid writes",
                                 subtitle = trustLine(smbTrusted),
                                 options = trustOptions,
                                 current = if (smbTrusted) TRUSTED else LOCKED,
@@ -591,7 +591,7 @@ object StorageSharesCatalog {
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_s3_trusted",
-                                title = "What droidtop writes",
+                                title = "What OniiDroid writes",
                                 subtitle = trustLine(s3Trusted),
                                 options = trustOptions,
                                 current = if (s3Trusted) TRUSTED else LOCKED,
@@ -674,7 +674,7 @@ object StorageSharesCatalog {
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_trusted",
-                                title = "What droidtop writes",
+                                title = "What OniiDroid writes",
                                 subtitle = trustLine(pendingTrusted),
                                 options = trustOptions,
                                 current = if (pendingTrusted) TRUSTED else LOCKED,

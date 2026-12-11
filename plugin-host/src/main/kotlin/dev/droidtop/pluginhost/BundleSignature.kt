@@ -141,7 +141,7 @@ object BundleSignature {
         if (anchors.isEmpty()) {
             return BundleVerdict.Refused(
                 if (PluginOriginKeys.isOfficial(origin)) {
-                    "this build of droidtop pins no signing root to check official plugins with"
+                    "this build of OniiDroid pins no signing root to check official plugins with"
                 } else {
                     "no key you trust for origin \"$origin\""
                 },

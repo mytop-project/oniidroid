@@ -2247,7 +2247,7 @@ class Library(
                         QuitResult.Ended
                     }
                     running != null -> dev.droidtop.runtime.tasks.TaskManager.kill(context, running).toQuitResult()
-                    else -> QuitResult.NotEnded("droidtop doesn't know which app is running ${entry.title}. Quit ends it")
+                    else -> QuitResult.NotEnded("OniiDroid doesn't know which app is running ${entry.title}. Quit ends it")
                 }
             } catch (e: Exception) {
                 QuitResult.NotEnded("Couldn't kill it: ${e.message ?: e.javaClass.simpleName}")

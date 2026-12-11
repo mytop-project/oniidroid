@@ -311,7 +311,7 @@ object PluginJobsCenter {
         finishedAtMs = nowMs,
     )
 
-    internal const val STOPPED_BY_RESTART = "Stopped when droidtop restarted"
+    internal const val STOPPED_BY_RESTART = "Stopped when OniiDroid restarted"
 
     private val writeQueued = java.util.concurrent.atomic.AtomicBoolean(false)
 

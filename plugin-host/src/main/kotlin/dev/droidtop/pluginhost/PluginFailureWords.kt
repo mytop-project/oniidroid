@@ -25,7 +25,7 @@ object PluginFailureWords {
         PluginErrorCode.SIGN_IN_REQUIRED -> Words("$name wants you to sign in", Fix.SIGN_IN)
         PluginErrorCode.BROWSER_CHECK_REQUIRED -> Words("$name checks your browser first", Fix.OPEN_SITE)
         PluginErrorCode.OFFLINE, PluginErrorCode.SITE_DOWN -> Words("$name can't be reached", Fix.TRY_AGAIN)
-        PluginErrorCode.RATE_LIMITED -> Words("$name asked droidtop to wait", Fix.WAIT)
+        PluginErrorCode.RATE_LIMITED -> Words("$name asked OniiDroid to wait", Fix.WAIT)
         PluginErrorCode.PERMISSION_DENIED -> Words("$name can't do this yet", Fix.ALLOW)
         PluginErrorCode.TIMEOUT -> Words("$name didn't answer in time", Fix.TRY_AGAIN)
         PluginErrorCode.NEEDS_UPDATE -> Words("$name needs its update", Fix.UPDATE)

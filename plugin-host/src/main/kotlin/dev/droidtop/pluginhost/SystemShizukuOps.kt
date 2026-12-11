@@ -178,7 +178,7 @@ class SystemShizukuOps : ElevatedBackend {
     /** Null when Shizuku can run a command now, otherwise a short reason. */
     private fun notReady(): String? = when (state()) {
         BackendState.READY -> null
-        BackendState.NEEDS_PERMISSION -> "droidtop is not allowed in Shizuku"
+        BackendState.NEEDS_PERMISSION -> "OniiDroid is not allowed in Shizuku"
         BackendState.ABSENT, BackendState.UNBACKED -> "Shizuku is not running"
     }
 

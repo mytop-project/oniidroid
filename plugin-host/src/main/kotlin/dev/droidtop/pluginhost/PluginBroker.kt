@@ -95,11 +95,11 @@ interface BrokerEnvironment {
      * library's save model in :library-core. [args] are checked already. Called on a binder thread; may block for the
      * sync before a game starts.
      */
-    fun savesWhere(pluginId: String, args: JSONObject): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop keeps no saves for games")
+    fun savesWhere(pluginId: String, args: JSONObject): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid keeps no saves for games")
 
-    fun savesChanged(pluginId: String, args: JSONObject): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop keeps no saves for games")
+    fun savesChanged(pluginId: String, args: JSONObject): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid keeps no saves for games")
 
-    fun libraryEngineGames(args: JSONObject): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop lists no engine games")
+    fun libraryEngineGames(args: JSONObject): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid lists no engine games")
 
     /** The folders a `library.files` `changed` report may name, as absolute paths: the person's game folders. */
     fun gamesRoots(): List<String> = emptyList()
@@ -142,39 +142,39 @@ interface BrokerEnvironment {
 
     /** C6: posts a notification in [pluginId]'s own channel, named [pluginLabel]; false when it could not. */
     fun notify(pluginId: String, pluginLabel: String, title: String, text: String): Boolean =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop posts no notifications for plugins")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid posts no notifications for plugins")
 
     /**
      * B (docs/plugin-api.md 3, `retroarch.command`): sends one command line to RetroArch on this device
      * ([RetroArchCommands]); with [replyMs] above zero, RetroArch's answer, or null when none came in time.
      */
     fun retroArchCommand(line: String, replyMs: Long): String? =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop sends no commands to RetroArch")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid sends no commands to RetroArch")
 
     /** D1 (docs/plugin-api.md 3): `{online, type, metered, vpn}`. */
-    fun netState(): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop reports no network state")
+    fun netState(): JSONObject = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid reports no network state")
 
     /**
      * D12 (docs/plugin-api.md 3, `net.get_links`): the device's networks as a `net.sockets` plugin needs them to make its
      * own connections ([NetLinks]): each interface with its addresses, and the DNS servers to resolve names with, since
      * Android's resolver is out of an open process's reach.
      */
-    fun netLinks(): List<NetLinks.Link> = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop reports no network links")
+    fun netLinks(): List<NetLinks.Link> = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid reports no network links")
 
     /**
      * D21 (docs/plugin-api.md 3, `devices.list_paired`): the devices paired with this one as [pluginId] sees them, its
      * own counterpart's announced value on each ([dev.droidtop.net.peer.PairedDevices]).
      */
     fun pairedDevices(pluginId: String): List<dev.droidtop.net.peer.PairedDevices.Device> =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop has no paired devices")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid has no paired devices")
 
     /** D21 (`devices.announce`): keeps [value] as what [pluginId] announces (null withdraws it) and sends it on, off the call. */
     fun announceToDevices(pluginId: String, value: JSONObject?): Unit =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop announces nothing to paired devices")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid announces nothing to paired devices")
 
     /** D22 (`peers.set_addresses`): where [pluginId]'s network reaches the person's other devices; empty withdraws it. */
     fun setPeerAddresses(pluginId: String, addresses: List<String>): Unit =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop reaches no peers by address")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid reaches no peers by address")
 
     /** E5 (`windows.*`, docs/plugin-api.md 1.12): the running Desktop session's windows, or null with no desktop. */
     fun desktopWindows(): DesktopWindowControl? = DesktopPluginBridge.windows
@@ -183,7 +183,7 @@ interface BrokerEnvironment {
     fun desktopClipboard(): DesktopClipboard? = DesktopPluginBridge.clipboard
 
     /** D7 (`power.state`): the battery now. */
-    fun powerState(): PowerState = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop reports no battery state")
+    fun powerState(): PowerState = throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid reports no battery state")
 
     /** The role tokens in use (docs/SPEC.md 7k), for `ui.get_theme` and `host.get_info`'s `theme`. */
     fun roleTokens(): dev.droidtop.library.theme.RoleTokens.Set =
@@ -194,11 +194,11 @@ interface BrokerEnvironment {
 
     /** D2: runs [call], passing every URL it is about to connect to (the first and each redirect) to [allow], which throws to stop it. */
     fun http(call: HttpCall, allow: (String) -> Unit): HttpAnswer =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop makes no requests for plugins")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid makes no requests for plugins")
 
     /** G4: runs [call] (a GET to api.github.com) with the person's GitHub token, which never reaches the plugin; unauthenticated when there is none. */
     fun github(call: HttpCall): HttpAnswer =
-        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop makes no GitHub requests for plugins")
+        throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid makes no GitHub requests for plugins")
 
     /**
      * D2: downloads [url] into [file] of the plugin's [store] as a job owned by [record], its row named by [DownloadTitle]
@@ -281,7 +281,7 @@ interface BrokerEnvironment {
      * Why droidtop never installs over [packageName] through a provider, or null when it may: droidtop itself, the
      * app Android opens on Home now (the active mode's launcher), or an app that is part of the system.
      */
-    fun installRefusal(packageName: String): String? = "This droidtop does not install apps."
+    fun installRefusal(packageName: String): String? = "This OniiDroid does not install apps."
 
     /** [file] copied to droidtop's private staging folder for one install ([PrivInstall.stage]), or null when it could not be. */
     fun stageApk(file: java.io.File): java.io.File? = null
@@ -524,7 +524,7 @@ object HostApis {
         HostOp("ui.prompt", "confirm", userOnly = true) { env, record, args ->
             val title = args.optString("title").trim().takeIf { it.isNotEmpty() } ?: invalid("title is required")
             val proceed = args.optString("proceed").trim().takeIf { it.isNotEmpty() } ?: invalid("proceed is required")
-            if (title.lowercase() in PluginViewLimits.reservedTitles) invalid("\"$title\" is one of droidtop's own titles")
+            if (title.lowercase() in PluginViewLimits.reservedTitles) invalid("\"$title\" is one of OniiDroid's own titles")
             val tone = when (args.optString("tone", "info")) {
                 "caution" -> dev.droidtop.library.settings.NoticeTone.Caution
                 "danger" -> dev.droidtop.library.settings.NoticeTone.Danger
@@ -699,7 +699,7 @@ object HostApis {
     const val MAX_PATH = 4096
     const val MAX_REASON = 200
 
-    private fun appOnly(record: PluginRecord, refusal: String = "only an app's plugin exchanges saves with droidtop") {
+    private fun appOnly(record: PluginRecord, refusal: String = "only an app's plugin exchanges saves with OniiDroid") {
         if (record.manifest.kind != PluginKind.APP_INTERFACE) {
             throw BrokerException(PluginErrorCode.PERMISSION_DENIED, refusal)
         }
@@ -715,7 +715,7 @@ object HostApis {
     }
 
     private fun vaultOf(env: BrokerEnvironment): PluginVault =
-        env.vault() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop keeps no plugin secrets")
+        env.vault() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid keeps no plugin secrets")
 
     /** The longest toast text droidtop shows; longer text is cut, never refused. */
     const val MAX_TOAST = 200
@@ -799,7 +799,7 @@ class HostApiCaller(private val env: BrokerEnvironment) {
         if ((permission == null || permission.tier != PermissionTier.NORMAL) && !BrokerCore.isSessionPlumbing(api, op)) {
             env.audit(
                 record.manifest.id,
-                AuditEntry(env.nowMs(), exportedOp.permission, api, "served $op for droidtop", args.optString("package"), emptyList(), if (reply.ok) "ok" else (reply.code?.name ?: "FAILED")),
+                AuditEntry(env.nowMs(), exportedOp.permission, api, "served $op for OniiDroid", args.optString("package"), emptyList(), if (reply.ok) "ok" else (reply.code?.name ?: "FAILED")),
             )
         }
         return reply
@@ -966,7 +966,7 @@ class BrokerCore(val pluginId: String, private val env: BrokerEnvironment) {
         if (env.holdsAndroid(need)) return
         if (env.userInitiated(pluginId) && env.requestAndroid(need)) return
         val name = need.permission.removePrefix(AndroidPermissions.PREFIX)
-        throw BrokerException(PluginErrorCode.PERMISSION_DENIED, "droidtop needs Android's $name permission for this; it asks the next time you use ${record.manifest.label}")
+        throw BrokerException(PluginErrorCode.PERMISSION_DENIED, "OniiDroid needs Android's $name permission for this; it asks the next time you use ${record.manifest.label}")
     }
 
     /**

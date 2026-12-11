@@ -167,7 +167,7 @@ class AmazonStore : StoreLibrary {
             val installDir = File(game.installPath)
             check(installDir.isDirectory) { "${game.installPath} is not there" }
             val manifest = manifestFile(context, gameId).takeIf { it.isFile }
-                ?: error("droidtop kept no file list for this install. Install it again to check it later")
+                ?: error("OniiDroid kept no file list for this install. Install it again to check it later")
             val files = AmazonManifest.parse(manifest.readBytes()).allFiles
             var missing = 0
             var changed = 0

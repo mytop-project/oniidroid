@@ -55,13 +55,13 @@ object AccessibilityKeyboard {
      * service's key filter sees HOME held with R2, L2 or Start. Reads system state: off the main thread.
      */
     fun homeChords(context: Context): Pair<Boolean, String> = when {
-        isActive(context) -> true to "On: HOME + R2, L2 or Start open droidtop's menus over any app or game"
+        isActive(context) -> true to "On: HOME + R2, L2 or Start open OniiDroid's menus over any app or game"
         RestrictedSettings.stepNeeded(context, RestrictedGrant.ACCESSIBILITY, granted = false) ->
             false to "Blocked: Android stops apps installed from a file from seeing button presses until you allow it. " +
-                "Press for droidtop's App info, open its menu and choose Allow restricted settings. Where there is no " +
+                "Press for OniiDroid's App info, open its menu and choose Allow restricted settings. Where there is no " +
                 "such item (Retroid's Android), run this from a computer once: ${restrictedSettingsCommand(context)}. " +
-                "Installing droidtop through an app store or a session installer (SAI) avoids the block"
-        else -> false to "Off: Android needs you to allow droidtop to see button presses over other apps. Press to allow it"
+                "Installing OniiDroid through an app store or a session installer (SAI) avoids the block"
+        else -> false to "Off: Android needs you to allow OniiDroid to see button presses over other apps. Press to allow it"
     }
 
     /**
@@ -74,7 +74,7 @@ object AccessibilityKeyboard {
         RestrictedSettings.stepNeeded(context, RestrictedGrant.ACCESSIBILITY, granted = false) ->
             false to "Blocked: Android stops apps installed from a file from seeing keys until you allow it. " +
                 "Press for the way to allow it"
-        else -> false to "Off: Android keeps Super and Alt+Tab for itself. Press to let droidtop pass them to the desktop"
+        else -> false to "Off: Android keeps Super and Alt+Tab for itself. Press to let OniiDroid pass them to the desktop"
     }
 
     /**
@@ -95,11 +95,11 @@ object AccessibilityKeyboard {
             // so the way that always works is said too, and copied, ready to paste on the computer.
             copyCommand(context)
             RestrictedSettings.openAppInfo(context)
-            return "In droidtop's App info, open the menu and choose Allow restricted settings, then press this row again. " +
+            return "In OniiDroid's App info, open the menu and choose Allow restricted settings, then press this row again. " +
                 "No such item? Run from a computer (copied): ${restrictedSettingsCommand(context)}"
         }
         openSettings(context)
-        return "Turn on droidtop in the list Android opened"
+        return "Turn on OniiDroid in the list Android opened"
     }
 
     /**

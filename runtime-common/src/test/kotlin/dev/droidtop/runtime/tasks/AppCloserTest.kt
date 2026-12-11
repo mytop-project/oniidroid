@@ -171,12 +171,12 @@ class AppCloserTest {
 
     @Test
     fun `a close that could only ask Android says why no helper ended it`() {
-        val ops = FakeOps(TaskPrivileges.NONE, reason = "droidtop is not allowed in Shizuku yet")
+        val ops = FakeOps(TaskPrivileges.NONE, reason = "OniiDroid is not allowed in Shizuku yet")
 
         val outcome = closer(ops).close("com.retroarch.aarch64")
 
         assertTrue(outcome is CloseOutcome.Requested)
-        assertEquals("Not confirmed. droidtop is not allowed in Shizuku yet", outcome.text)
+        assertEquals("Not confirmed. OniiDroid is not allowed in Shizuku yet", outcome.text)
         assertEquals(1, ops.connects)
     }
 

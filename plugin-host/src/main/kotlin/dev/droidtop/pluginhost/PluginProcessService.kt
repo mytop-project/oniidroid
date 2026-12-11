@@ -146,7 +146,7 @@ abstract class PluginProcessService : Service() {
         val uid = android.os.Binder.getCallingUid()
         if (!AppCaller.tokenAllows(uid, driverUid(), token, inputSecret)) {
             Log.w("droidtop.plugin", "refused a one-way call from uid $uid: only droidtop drives a plugin process")
-            throw SecurityException("only droidtop drives a plugin process")
+            throw SecurityException("only OniiDroid drives a plugin process")
         }
     }
 
@@ -155,7 +155,7 @@ abstract class PluginProcessService : Service() {
         val pid = android.os.Binder.getCallingPid()
         if (!appCaller.allows(uid, pid)) {
             Log.w("droidtop.plugin", "refused a call from uid $uid pid $pid: only droidtop drives a plugin process")
-            throw SecurityException("only droidtop drives a plugin process")
+            throw SecurityException("only OniiDroid drives a plugin process")
         }
     }
 
@@ -556,17 +556,17 @@ internal open class BrokerPluginContext(private val broker: IPluginHostBroker, p
 
     override fun call(api: String, version: Int, op: String, argsJson: String): String = try {
         broker.call(request(api, version, op, argsJson))
-            ?: PluginReply.error(PluginErrorCode.FAILED, "droidtop returned no reply").encode()
+            ?: PluginReply.error(PluginErrorCode.FAILED, "OniiDroid returned no reply").encode()
     } catch (t: Throwable) {
-        PluginReply.error(PluginErrorCode.FAILED, "droidtop could not be reached: ${t.message ?: t::class.java.simpleName}").encode()
+        PluginReply.error(PluginErrorCode.FAILED, "OniiDroid could not be reached: ${t.message ?: t::class.java.simpleName}").encode()
     }
 
     override fun openFile(api: String, version: Int, op: String, argsJson: String): PluginFileReply = try {
         val reply = arrayOfNulls<String>(1)
         val fd = broker.open(request(api, version, op, argsJson), reply)
-        PluginFileReply(reply[0] ?: PluginReply.error(PluginErrorCode.FAILED, "droidtop returned no reply").encode(), fd)
+        PluginFileReply(reply[0] ?: PluginReply.error(PluginErrorCode.FAILED, "OniiDroid returned no reply").encode(), fd)
     } catch (t: Throwable) {
-        PluginFileReply(PluginReply.error(PluginErrorCode.FAILED, "droidtop could not be reached: ${t.message ?: t::class.java.simpleName}").encode(), null)
+        PluginFileReply(PluginReply.error(PluginErrorCode.FAILED, "OniiDroid could not be reached: ${t.message ?: t::class.java.simpleName}").encode(), null)
     }
 
     /** The [PluginContext] convenience methods below are the broker calls they stand for (docs/plugin-api.md 6); a refused or failed call reads as false. */

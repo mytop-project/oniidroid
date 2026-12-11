@@ -290,7 +290,7 @@ class SecondScreenInputView(
         status.setPadding(gutter, 0, gutter, 0)
         addView(status, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        imePicker.text = "Use droidtop keyboard"
+        imePicker.text = "Use OniiDroid keyboard"
         imePicker.gravity = Gravity.CENTER
         imePicker.setOnClickListener {
             (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)

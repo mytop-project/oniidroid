@@ -49,7 +49,7 @@ internal object EaInstalls {
         check(folder.parentFile == root && folder != root) { "The EA install is outside its store folder" }
         check(folder.isDirectory) { "The EA install folder is unavailable. Reconnect its drive or restore the folder and try again." }
         val proof = File(folder, PROOF)
-        check(proof.isFile && proof.readText() == row.id) { "This folder has no record of an EA install made by droidtop" }
+        check(proof.isFile && proof.readText() == row.id) { "This folder has no record of an EA install made by OniiDroid" }
         return folder
     }
 

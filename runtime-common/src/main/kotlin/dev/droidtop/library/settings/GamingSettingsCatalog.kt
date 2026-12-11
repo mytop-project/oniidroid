@@ -1072,7 +1072,7 @@ object GamingSettingsCatalog {
                             id = ID_SYSTEM_SLEEP,
                             title = words(R.string.gaming_sleep),
                             value = "Power button",
-                            run = { _, _ -> "Press the power button to sleep. With More controls set up, droidtop can do it from here" },
+                            run = { _, _ -> "Press the power button to sleep. With More controls set up, OniiDroid can do it from here" },
                         ),
                     )
                 }
@@ -1284,7 +1284,7 @@ object GamingSettingsCatalog {
             ChoiceItem(
                 id = ID_SCREEN_ROLE_PREFIX + facts.uniqueId,
                 title = names[output.androidDisplayId] ?: output.name.ifBlank { dev.droidtop.runtime.ScreenNames.EXTERNAL },
-                subtitle = "$kind, ${facts.nativeWidthPx}x${facts.nativeHeightPx}. What droidtop shows on it",
+                subtitle = "$kind, ${facts.nativeWidthPx}x${facts.nativeHeightPx}. What OniiDroid shows on it",
                 options = listOfNotNull(ChoiceOption("", "Not answered yet").takeIf { answered == null }) +
                     dev.droidtop.runtime.ScreenRole.entries.map { ChoiceOption(it.name, it.label) },
                 current = answered?.name.orEmpty(),
@@ -1450,7 +1450,7 @@ object GamingSettingsCatalog {
     private val COMPANION_TAB_CHOICES = listOf(
         CompanionPrefs.id(ControlPanel.HOME) to "Home",
         CompanionPrefs.id(ControlPanel.DEVICE) to "Device",
-        CompanionPrefs.id(ControlPanel.DROIDTOP) to "droidtop",
+        CompanionPrefs.id(ControlPanel.DROIDTOP) to "OniiDroid",
         CompanionPrefs.id(ControlPanel.PERFORMANCE) to "Performance",
         CompanionPrefs.id(ControlPanel.INPUT) to "Input",
         CompanionPrefs.id(ControlPanel.SOCIAL) to "Social",
@@ -1465,8 +1465,8 @@ object GamingSettingsCatalog {
         CompanionPrefs.DEVICE_NETWORK to "Device: Network",
         CompanionPrefs.pageId(ControlPanel.DEVICE, "controllers") to "Device: Controllers",
         CompanionPrefs.DEVICE_APPS to "Device: Apps",
-        CompanionPrefs.DROIDTOP_COMPANION to "droidtop: Companion",
-        CompanionPrefs.DROIDTOP_DOWNLOADS to "droidtop: Downloads",
+        CompanionPrefs.DROIDTOP_COMPANION to "OniiDroid: Companion",
+        CompanionPrefs.DROIDTOP_DOWNLOADS to "OniiDroid: Downloads",
     )
 
     /** The names of plugin panels last offered as tab choices, so a bar's summary can name them without reading manifests. */
@@ -1741,7 +1741,7 @@ object GamingSettingsCatalog {
                 id = "screen_name_${output.uniqueId}",
                 title = words(R.string.gaming_name_x, names[output.androidDisplayId] ?: output.name),
                 subtitle = "$kind, Android calls it \"${output.name.ifBlank { "display ${output.androidDisplayId}" }}\". " +
-                    "Leave empty for droidtop's own name",
+                    "Leave empty for OniiDroid's own name",
                 value = custom[output.uniqueId].orEmpty(),
                 onChange = { ctx, value -> dev.droidtop.runtime.ScreenNaming.rename(ctx, output.uniqueId, value) },
             )
@@ -2173,7 +2173,7 @@ private fun keyboardSubtitle(context: android.content.Context): String {
         current.isDroidtops -> "Has the full desktop key set. Select to switch"
         // A hint only (docs/SPEC.md 4c): with a companion screen, droidtop's own keyboard is what sends other apps'
         // fields to the companion; droidtop never switches it for the person.
-        hasCompanionScreen(context) -> "Choose droidtop's keyboard so other apps type on the companion too"
+        hasCompanionScreen(context) -> "Choose OniiDroid's keyboard so other apps type on the companion too"
         else -> "Select to switch keyboards"
     }
 }

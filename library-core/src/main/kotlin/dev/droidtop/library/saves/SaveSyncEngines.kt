@@ -115,7 +115,7 @@ object StoreCloudSaveEngine : SaveSyncEngine {
     override suspend fun saved(context: Context, saves: ReportedSaves): SaveHandoff? {
         val key = saves.storeKey ?: return null
         if (!EnginehostSaves.prepare(context, key, File(saves.gameFolder))) {
-            return SaveHandoff(id, "Cloud saves: droidtop could not make its folder for this game", started = false)
+            return SaveHandoff(id, "Cloud saves: OniiDroid could not make its folder for this game", started = false)
         }
         val upload = EnginehostSaves.afterGameEnded(context, key, saves.gameFolder, saves.saveFolder, adoptOther = true)
         if (upload) StoreSaves.afterExit(context, key, saves.title)

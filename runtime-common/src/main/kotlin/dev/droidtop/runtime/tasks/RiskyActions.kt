@@ -12,28 +12,28 @@ enum class RiskyClass(val id: String, val title: String, val summary: String) {
     GRANT_ACCESS(
         "grant_access",
         "Give another app access",
-        "Let droidtop give an emulator All files access or a permission it asks for, instead of you doing it in Android's own screens",
+        "Let OniiDroid give an emulator All files access or a permission it asks for, instead of you doing it in Android's own screens",
     ),
 
     /** The privileged helper writing a file in another app's folder (an emulator's config or BIOS folder). */
     OTHER_APP_FILES(
         "other_app_files",
         "Write another app's files",
-        "Let droidtop change an emulator's settings file or put a BIOS file in its folder, where Android keeps droidtop out",
+        "Let OniiDroid change an emulator's settings file or put a BIOS file in its folder, where Android keeps OniiDroid out",
     ),
 
     /** The helper app changing a screen's setting for the whole system: its refresh rate (`cmd display`). */
     DISPLAY_SETTINGS(
         "display_settings",
         "Change display settings",
-        "Let droidtop set a screen's refresh rate for every app",
+        "Let OniiDroid set a screen's refresh rate for every app",
     ),
 
     /** The helper app changing Android's accessibility settings for every app: font and display size, TalkBack. */
     ACCESSIBILITY_SETTINGS(
         "accessibility_settings",
         "Change accessibility settings",
-        "Let droidtop set font size, display size, magnification, contrast, inversion and TalkBack for every app",
+        "Let OniiDroid set font size, display size, magnification, contrast, inversion and TalkBack for every app",
     ),
 
     /**
@@ -43,14 +43,14 @@ enum class RiskyClass(val id: String, val title: String, val summary: String) {
     SYSTEM_SETTINGS(
         "system_settings",
         "Change system settings",
-        "Let droidtop turn battery saver on and off for the whole device",
+        "Let OniiDroid turn battery saver on and off for the whole device",
     ),
 
     /** Root-level commands through a provider that holds root (Sui, or a root provider plugin). */
     ROOT_COMMANDS(
         "root_commands",
         "Root-level commands",
-        "Let droidtop run commands as root through a provider that has it, such as looking in RetroArch's own folder for a game's core",
+        "Let OniiDroid run commands as root through a provider that has it, such as looking in RetroArch's own folder for a game's core",
     ),
 }
 
@@ -79,22 +79,22 @@ object RiskyPrompts {
     fun allFilesTitle(app: String): String = "Let $app read your game folders"
 
     fun allFilesConfirm(app: String, packageName: String): String =
-        "Give $app ($packageName) All files access? droidtop will set the appop $ALL_FILES_OP to allow for it, " +
+        "Give $app ($packageName) All files access? OniiDroid will set the appop $ALL_FILES_OP to allow for it, " +
             "so it can read and write every file you can see. Take it back in Android's All files access screen."
 
     fun permissionTitle(app: String, label: String): String = "Let $app use $label"
 
     fun permissionConfirm(app: String, packageName: String, permission: String): String =
-        "Give $app ($packageName) the permission $permission? droidtop will grant it for you. " +
+        "Give $app ($packageName) the permission $permission? OniiDroid will grant it for you. " +
             "Take it back in the app's permissions in Android's settings."
 
     fun writeFileConfirm(app: String, path: String): String =
-        "Write $path in $app's folder? droidtop will replace that file as the system's shell user, " +
-            "because Android keeps droidtop out of $app's folder."
+        "Write $path in $app's folder? OniiDroid will replace that file as the system's shell user, " +
+            "because Android keeps OniiDroid out of $app's folder."
 
     fun addFileConfirm(app: String, folder: String): String =
-        "Put the file you pick into $folder in $app's folder? droidtop will write it as the system's shell user, " +
-            "because Android keeps droidtop out of $app's folder."
+        "Put the file you pick into $folder in $app's folder? OniiDroid will write it as the system's shell user, " +
+            "because Android keeps OniiDroid out of $app's folder."
 
     /**
      * What the helper's "Get the BIOS" row asks before it downloads: the provider, where from when it says, the exact
@@ -102,12 +102,12 @@ object RiskyPrompts {
      */
     fun getBiosConfirm(plugin: String, source: String?, path: String, app: String, viaHelper: Boolean): String =
         "Download this file with $plugin" + (source?.let { " from $it" } ?: "") + " and put it at $path? " +
-            if (viaHelper) "droidtop will write it into $app's folder as the system's shell user, because Android keeps droidtop out of it."
+            if (viaHelper) "OniiDroid will write it into $app's folder as the system's shell user, because Android keeps OniiDroid out of it."
             else "It goes into $app's BIOS folder."
 
     /** Where the person turns a class on, for a row that is shown without it. */
     fun turnOnHint(risk: RiskyClass): String =
-        "To let droidtop do this, turn on Risky actions in Settings, then \"${risk.title}\"."
+        "To let OniiDroid do this, turn on Risky actions in Settings, then \"${risk.title}\"."
 }
 
 /**
@@ -172,32 +172,32 @@ object RiskyNotices {
             RiskyClass.OTHER_APP_FILES -> Triple(
                 "Emulator setup is off for safety",
                 "It changes emulator config files.",
-                "Turning it on lets droidtop rewrite emulator settings files and put BIOS files in an emulator's folder. Each change asks first.",
+                "Turning it on lets OniiDroid rewrite emulator settings files and put BIOS files in an emulator's folder. Each change asks first.",
             )
             RiskyClass.ROOT_COMMANDS -> Triple(
                 "Core checks are off for safety",
                 "It runs root-level commands.",
-                "Turning it on lets droidtop look in RetroArch's own cores folder as root, through your root provider, so a game whose core is missing says so before it starts.",
+                "Turning it on lets OniiDroid look in RetroArch's own cores folder as root, through your root provider, so a game whose core is missing says so before it starts.",
             )
             RiskyClass.DISPLAY_SETTINGS -> Triple(
                 "Display controls are off for safety",
                 "They change screen refresh and scaling.",
-                "Turning it on lets droidtop set a screen's refresh rate for every app.",
+                "Turning it on lets OniiDroid set a screen's refresh rate for every app.",
             )
             RiskyClass.SYSTEM_SETTINGS -> Triple(
                 "Battery saver switch is off for safety",
                 "It changes a setting for the whole device.",
-                "Turning it on lets droidtop turn Android's battery saver on and off for every app.",
+                "Turning it on lets OniiDroid turn Android's battery saver on and off for every app.",
             )
             RiskyClass.ACCESSIBILITY_SETTINGS -> Triple(
                 "Quick actions are off for safety",
                 "Some change system settings.",
-                "Turning it on lets droidtop set font size, display size, magnification, contrast, inversion and TalkBack for every app.",
+                "Turning it on lets OniiDroid set font size, display size, magnification, contrast, inversion and TalkBack for every app.",
             )
             RiskyClass.GRANT_ACCESS -> Triple(
                 "Granting access is off for safety",
                 "It gives emulators access they ask for.",
-                "Turning it on lets droidtop give an emulator All files access or a permission it asks for, instead of you doing it in Android's own screens. Each grant asks first.",
+                "Turning it on lets OniiDroid give an emulator All files access or a permission it asks for, instead of you doing it in Android's own screens. Each grant asks first.",
             )
         }
         return dev.droidtop.library.settings.Notice(

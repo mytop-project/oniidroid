@@ -68,7 +68,7 @@ class ModeSwitcherActivity : ComponentActivity() {
                     }
                     ModeSwitcherSheet(
                         choices = answers,
-                        title = "Mobile mode needs droidtop as Home",
+                        title = "Mobile mode needs OniiDroid as Home",
                         onDismiss = { if (!requesting) finish() },
                         hideSystemBars = immersive,
                     )

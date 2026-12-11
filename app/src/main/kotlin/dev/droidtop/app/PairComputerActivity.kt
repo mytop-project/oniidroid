@@ -193,7 +193,7 @@ private fun PairScreen(
     LaunchedEffect(attempt) {
         holdMulticast()
         val startedState = pairingStep(context) {
-            if (!AgentNative.available) return@pairingStep PairState.Failed("This build of droidtop has no computer sync library.")
+            if (!AgentNative.available) return@pairingStep PairState.Failed("This build of OniiDroid has no computer sync library.")
             val seed = DeviceIdentity.seed(context) ?: return@pairingStep PairState.Failed("This device's key could not be made.")
             val lan = HandoffServer.lanAddress()
             val started = startPairing(

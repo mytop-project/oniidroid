@@ -129,7 +129,7 @@ object PowerProbe {
 
     /** Writes one cpufreq value as root; the plain reason when it cannot. Blocks. */
     fun write(policy: String, file: String, value: String): String? {
-        val command = writeCommand(policy, file, value) ?: return "Not a setting droidtop changes"
+        val command = writeCommand(policy, file, value) ?: return "Not a setting OniiDroid changes"
         if (!rootTuning()) return "Turn on Risky actions, then \"${RiskyClass.ROOT_COMMANDS.title}\", with a root provider"
         val out = TaskManager.shell.exec(command) ?: return "The root provider did not answer"
         return if (out.exit == 0) null else out.stderr.trim().ifEmpty { "The kernel refused" }

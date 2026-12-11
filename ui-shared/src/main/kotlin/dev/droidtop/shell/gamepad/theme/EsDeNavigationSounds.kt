@@ -270,7 +270,7 @@ object EsDeNavigationSounds : AudioHandOff.Holder {
         // shell, so the user is back even if no activity was paused (a
         // launch onto the other screen of a dual-screen device).
         if (AudioHandOff.handedOff.value) {
-            AudioHandOff.mark("play $sound: droidtop is handed off, reopening instead")
+            AudioHandOff.mark("play $sound: OniiDroid is handed off, reopening instead")
             AudioHandOff.reopen("navigation input")
             return
         }
@@ -287,7 +287,7 @@ object EsDeNavigationSounds : AudioHandOff.Holder {
     private fun playSample(sound: UiSound, id: Int?, path: String?) {
         val name = sound.name
         if (quiet && sound != UiSound.LAUNCH) {
-            AudioHandOff.mark("play $name: skipped, droidtop sounds are silenced")
+            AudioHandOff.mark("play $name: skipped, OniiDroid sounds are silenced")
             return
         }
         val stream = if (id != null) soundPool?.play(id, volume, volume, 1, 0, 1f) else null

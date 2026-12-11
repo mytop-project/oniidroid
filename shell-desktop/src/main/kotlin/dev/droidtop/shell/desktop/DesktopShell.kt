@@ -593,7 +593,7 @@ private fun WindowsSheet(
             HostedRow(
                 key = "own:" + screen.taskId,
                 title = screen.title,
-                subtitle = "droidtop, " + TaskPolicy.displayLabel(screen.displayId),
+                subtitle = "OniiDroid, " + TaskPolicy.displayLabel(screen.displayId),
                 onSelect = {
                     openOwnScreen(context, screen)
                     onDismiss()

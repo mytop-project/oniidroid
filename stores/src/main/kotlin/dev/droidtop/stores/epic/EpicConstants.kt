@@ -105,5 +105,5 @@ object EpicConstants {
     const val CLIENT_VERSION = "0.1.0"
 
     /** User agent for API requests (Legendary CLI's form). */
-    const val EPIC_USER_AGENT = "Legendary/$CLIENT_VERSION (droidtop)"
+    const val EPIC_USER_AGENT = "Legendary/$CLIENT_VERSION (OniiDroid)"
 }

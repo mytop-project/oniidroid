@@ -286,7 +286,7 @@ object Facets {
         val v = json.optInt("v", 1)
         val versions = Facet.KINDS[kind]
         if (versions == null || v !in versions) {
-            messages += "facet \"$id\": kind \"$kind\" v$v is not one this droidtop draws, so it was skipped"
+            messages += "facet \"$id\": kind \"$kind\" v$v is not one this OniiDroid draws, so it was skipped"
             return null
         }
         val body = Body(id, json, templates, defaultSubject, messages, depth, inForm).read(kind) ?: run {
@@ -427,7 +427,7 @@ object Facets {
         fun oneOf(key: String, allowed: Set<String>, default: String): String {
             val value = json.optString(key, default)
             if (value in allowed) return value
-            messages += "facet \"$id\": $key \"$value\" is not one droidtop knows and was drawn as \"$default\""
+            messages += "facet \"$id\": $key \"$value\" is not one OniiDroid knows and was drawn as \"$default\""
             return default
         }
 
@@ -435,7 +435,7 @@ object Facets {
         fun icon(): String? {
             val name = json.text("icon") ?: return null
             if (name in Facet.ICONS) return name
-            messages += "facet \"$id\": icon \"$name\" is not in droidtop's icon set and was left out"
+            messages += "facet \"$id\": icon \"$name\" is not in OniiDroid's icon set and was left out"
             return null
         }
 
@@ -519,7 +519,7 @@ object Facets {
                 // droidtop's own notice titles are droidtop's (§1.6): a plugin that reuses one gets a plain info.
                 if (title == null) null
                 else if (title.lowercase() in PluginViewLimits.reservedTitles) {
-                    messages += "notice \"$id\" uses droidtop's own title \"$title\" and was drawn as plain information"
+                    messages += "notice \"$id\" uses OniiDroid's own title \"$title\" and was drawn as plain information"
                     FacetBody.Info(title, null, text("sub", "sub"), filterable = false, sortable = false)
                 } else {
                     val tone = json.optString("tone", "info").let { if (it in NOTICE_TONES) it else "info" }

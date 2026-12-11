@@ -49,7 +49,7 @@ object EmulatorAccess {
         return when {
             emulatorReadsStoragePaths(context, packageName) -> null
             asked -> "The helper said yes, but Android still shows no All files access for $app. Open its All files access screen to check."
-            else -> "droidtop could not give $app All files access. Open Android's All files access screen for it instead."
+            else -> "OniiDroid could not give $app All files access. Open Android's All files access screen for it instead."
         }
     }
 
@@ -60,7 +60,7 @@ object EmulatorAccess {
         return when {
             context.packageManager.checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED -> null
             asked -> "The helper said yes, but Android still shows the permission as not given to $app."
-            else -> "droidtop could not give $app that permission. Open the app's permissions in Android's settings instead."
+            else -> "OniiDroid could not give $app that permission. Open the app's permissions in Android's settings instead."
         }
     }
 
