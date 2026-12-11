@@ -75,6 +75,8 @@
     <string name="gamepad_change_what_is_searched_for">Change what is searched for</string>
     <string name="gamepad_searching">Searching...</string>
     <string name="gamepad_search_2">Search</string>
+    <string name="gamepad_quick_profile">Profile</string>
+    <string name="gamepad_quick_profile_line">Your name and picture</string>
     <string name="gamepad_your_games_apps_download_sources_and">Games, apps, sources, settings</string>
     <string name="gamepad_these_filters_and_sort_in_the">These filters and sort, in the same tab</string>
     <string name="gamepad_a_tab_on_the_strip_after">A tab on the strip, after the others</string>
