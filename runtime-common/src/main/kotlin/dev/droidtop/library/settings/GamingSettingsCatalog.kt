@@ -680,7 +680,9 @@ object GamingSettingsCatalog {
                 // Tab/arrows/function keys, and it cannot silently set the
                 // system input method -- that needs WRITE_SECURE_SETTINGS,
                 // which a normal app is not granted. So: say why, then
-                // open Android's own pickers.
+                // open Android's own pickers. The Settings tree re-reads itself when the keyboard changes
+                // (Keyboards.changes, SettingsRoot's live flow), since the picker is a dialog that never resumes it.
+                Keyboards.watch(context)
                 add(
                     ActionItem(
                         id = ID_KEYBOARD_PICK,

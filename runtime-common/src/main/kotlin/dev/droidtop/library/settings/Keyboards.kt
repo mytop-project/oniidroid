@@ -2,8 +2,12 @@ package dev.droidtop.library.settings
 
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * droidtop's keyboard ownership, and the user's control over it.
@@ -84,6 +88,39 @@ object Keyboards {
     fun currentId(context: Context): String? = runCatching {
         Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
     }.getOrNull()
+
+    private val changeCount = MutableStateFlow(0)
+
+    @Volatile private var watching = false
+
+    /**
+     * Counts each change to the active or the enabled keyboards, once [watch] has run: a settings screen's live
+     * flow, so the Keyboard row shows the keyboard just picked in Android's switcher, which is a dialog over the
+     * screen and so never resumes it (UI review 2026-12-11, item 14).
+     */
+    val changes: StateFlow<Int> get() = changeCount
+
+    /**
+     * Starts [changes]: one observer, for the life of the process, on the two secure settings that name the
+     * active and the enabled keyboards. Calling it again does nothing. Reading those settings needs no permission.
+     */
+    fun watch(context: Context) {
+        if (watching) return
+        synchronized(this) {
+            if (watching) return
+            watching = true
+        }
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                changeCount.update { it + 1 }
+            }
+        }
+        val resolver = context.applicationContext.contentResolver
+        runCatching {
+            resolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, observer)
+            resolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_INPUT_METHODS), false, observer)
+        }
+    }
 
     /**
      * Android's own keyboard switcher. This is the honest way to change

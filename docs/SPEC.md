@@ -9449,6 +9449,11 @@ open Android's own pickers.
 `Keyboards` (`:runtime-common`) is the single surface for all of this,
 and the settings catalog shows the active keyboard, says what it is, and
 offers the switch. It never nags and never changes the setting itself.
+The row follows the switch at once (UI review 2026-12-11, item 14; the owner: "I want us to clean up the WHOLE UI. We
+mostly want a UX review. The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item): the
+switcher is a dialog over Settings, so nothing resumes the screen, and the row kept naming the old keyboard. `Keyboards.watch`
+observes `DEFAULT_INPUT_METHOD` and `ENABLED_INPUT_METHODS` once per process, and the Settings tree's live flow
+(`SettingsRoot`, `Keyboards.changes`) reads the tree again on each change.
 
 ### Editing helpers (mytop-project/tracker#340, mytop-project/tracker#336)
 
