@@ -1587,8 +1587,11 @@ mytop-project/tracker#522).** With droidtop's launcher on but another app holdin
 the switcher would start that launcher, which on a dual-screen device takes the companion's screen while the
 shell stays up, with no word (rig, review D1). `ModeGate.androidAsksForHome` (droidtop's launcher on, not Home)
 makes that row ask instead, in the same sheet: "Android mode needs droidtop as Home", Set (Android's own
-Home role request, then Android mode if it was granted) or Cancel. With no droidtop launcher there is nothing to
-ask for and "Android" is the other launcher as chosen. And coming back works without "Reinitialize displays":
+Home role request, then Android mode if it was granted) or Cancel. A request answered no keeps the sheet up with one
+line, "Mobile mode needs OniiDroid as the Home app", and Ask again or Cancel, where it used to close with no word (UI
+review 2026-12-11, item 15; the owner: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main
+problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item). With no droidtop launcher there is
+nothing to ask for and "Android" is the other launcher as chosen. And coming back works without "Reinitialize displays":
 the switcher's Gaming and Desktop rows carry `EXTRA_DISPLAYS_BACK`, `MainActivity.onNewIntent` calls
 `SecondScreenOrchestrator.companionBack`, which releases `CompanionCover` (the mark that an app took the companion's
 screen, so the orchestrator no longer keeps the companion off it) and the next pass places the companion as after

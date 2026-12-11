@@ -22,9 +22,10 @@ import dev.droidtop.shell.standard.HomeRolePrefs
  * whatever is on screen, in the Gaming theme when Gaming was the last mode and droidtop's own look
  * otherwise. The rows and what they do are [BackButtonMenu.choices]. The activity goes when the sheet does.
  *
- * "Android" while droidtop's launcher is on but not Android's Home app does not switch: it asks, "Android mode
- * needs droidtop as Home", and Set requests the Home role (mytop-project/tracker#522). Another launcher
- * would take a screen of a dual-screen device and leave droidtop's surfaces behind.
+ * "Mobile" while droidtop's launcher is on but not Android's Home app does not switch: it asks, "Mobile mode
+ * needs OniiDroid as Home", and Set requests the Home role (mytop-project/tracker#522). Another launcher
+ * would take a screen of a dual-screen device and leave droidtop's surfaces behind. A request answered no
+ * says so in the same sheet, with Ask again.
  */
 /** A mode's glyph in the switcher: the same marks Global settings' mode rows use. */
 private fun modeIcon(mode: dev.droidtop.library.settings.Mode): dev.droidtop.library.settings.CatalogIcon = when (mode) {
@@ -49,17 +50,22 @@ class ModeSwitcherActivity : ComponentActivity() {
                 // dismisses after every choice, and this activity must stay for the request's answer.
                 var asking by remember { mutableStateOf(false) }
                 var requesting by remember { mutableStateOf(false) }
+                // The request was answered no: the sheet says why Mobile mode did not start and offers the request
+                // again, rather than closing with no word (UI review 2026-12-11, item 15).
+                var declined by remember { mutableStateOf(false) }
                 val request = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                     requesting = false
                     if (HomeRolePrefs.isDroidtopHome(this@ModeSwitcherActivity)) {
                         BackButtonMenu.openHome(this@ModeSwitcherActivity, HomeRolePrefs.activeHomeImplementation(this@ModeSwitcherActivity))
+                        finish()
+                    } else {
+                        declined = true
                     }
-                    finish()
                 }
                 if (asking) {
-                    val answers = remember {
+                    val answers = remember(declined) {
                         listOf(
-                            ModeSwitcherChoice("Set") {
+                            ModeSwitcherChoice(if (declined) getString(R.string.mode_switcher_home_ask_again) else "Set") {
                                 requesting = true
                                 request.launch(HomeRolePrefs.homeRequestIntent(this@ModeSwitcherActivity))
                             },
@@ -68,7 +74,7 @@ class ModeSwitcherActivity : ComponentActivity() {
                     }
                     ModeSwitcherSheet(
                         choices = answers,
-                        title = "Mobile mode needs OniiDroid as Home",
+                        title = if (declined) getString(R.string.mode_switcher_home_declined) else "Mobile mode needs OniiDroid as Home",
                         onDismiss = { if (!requesting) finish() },
                         hideSystemBars = immersive,
                     )
