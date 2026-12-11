@@ -24,5 +24,8 @@ object SettingsRoot {
         groups = { ctx ->
             withoutPlaceLinks(mergeShortScreens(GamingSettingsCatalog.settingsGroups(ctx)) { it.groups(ctx) }, placeScreenIds)
         },
+        // Controls > Keyboard names the active keyboard, which Android's switcher changes from a dialog over this screen,
+        // so nothing resumes it: the tree is read again when the keyboard changes (UI review 2026-12-11, item 14).
+        live = dev.droidtop.library.settings.Keyboards.changes,
     )
 }
