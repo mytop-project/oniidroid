@@ -16,10 +16,29 @@
 # in 2026-10. So this marks them not to be updated and fetches everything
 # else recursively, external/busybox included.
 #
+# Each fetch is tried three times, a minute apart: the vendored hosts are not
+# all GitHub, and one outage stopped a run before any code was built
+# (gitlab.freedesktop.org answered 500 and then 503 for vendor/wayland and
+# vendor/wayland-protocols, Android checks run 48837966125, 2026-12-11).
+# git's own retry is one immediate second try, which an outage outlasts.
+#
 # Run from the repository root after a checkout without submodules.
 set -eu
 
-git submodule update --init --depth 1 --jobs 8
+fetch() {
+  tries=0
+  until git submodule update --init "$@" --depth 1 --jobs 8; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 3 ]; then
+      echo "fetch-submodules: still failing after $tries tries" >&2
+      return 1
+    fi
+    echo "fetch-submodules: try $tries failed, trying again in 60 seconds" >&2
+    sleep 60
+  done
+}
+
+fetch
 git -C vendor/droidspaces config submodule.external/www.update none
 git -C vendor/droidspaces config submodule.external/socketd.update none
-git submodule update --init --recursive --depth 1 --jobs 8
+fetch --recursive

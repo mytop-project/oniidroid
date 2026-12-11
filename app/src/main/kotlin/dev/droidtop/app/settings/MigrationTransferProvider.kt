@@ -158,7 +158,7 @@ open class MigrationTransferProvider : ContentProvider() {
     }
 
     /** Opens a request; the different-key provider checks the person's code first. */
-    protected open fun begin(uid: Int, peer: String, extras: Bundle?): MigrationApprovalStore.Request =
+    internal open fun begin(uid: Int, peer: String, extras: Bundle?): MigrationApprovalStore.Request =
         migrationApproval.begin(uid, peer, extras?.getBoolean("credentials") == true)
 
     /** After a stream was handed out. */
