@@ -65,16 +65,16 @@ class ModeSwitcherActivity : ComponentActivity() {
                 if (asking) {
                     val answers = remember(declined) {
                         listOf(
-                            ModeSwitcherChoice(if (declined) getString(R.string.mode_switcher_home_ask_again) else "Set") {
+                            ModeSwitcherChoice(if (declined) getString(R.string.mode_switcher_home_ask_again) else getString(R.string.mode_switcher_home_set)) {
                                 requesting = true
                                 request.launch(HomeRolePrefs.homeRequestIntent(this@ModeSwitcherActivity))
                             },
-                            ModeSwitcherChoice("Cancel") {},
+                            ModeSwitcherChoice(getString(R.string.mode_switcher_home_cancel)) {},
                         )
                     }
                     ModeSwitcherSheet(
                         choices = answers,
-                        title = if (declined) getString(R.string.mode_switcher_home_declined) else "Mobile mode needs OniiDroid as Home",
+                        title = if (declined) getString(R.string.mode_switcher_home_declined) else getString(R.string.mode_switcher_home_needed),
                         onDismiss = { if (!requesting) finish() },
                         hideSystemBars = immersive,
                     )

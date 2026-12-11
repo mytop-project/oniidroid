@@ -79,6 +79,10 @@
     <string name="pair_computer_address_example">192.168.1.20:47612</string>
     <string name="pair_computer_address_unavailable">This handheld has no local pairing address. If the other handheld shows an address and code, enter them below. Otherwise, connect both devices to the same network and reopen this screen.</string>
     <string name="pair_computer_code">Code</string>
+    <string name="pair_computer_command_line">Or at a command line: droidtop-agent pair %1$s</string>
+    <!-- The pairing screen's hint row under the pad's A and B. -->
+    <string name="pair_computer_hint_select">Select</string>
+    <string name="pair_computer_hint_back">Back</string>
     <string name="pair_computer_code_length">Enter exactly six digits.</string>
     <string name="pair_computer_connecting">Pairing…</string>
     <string name="pair_computer_retry">Pairing couldn\'t finish. Check the address and code, then try again.</string>
@@ -207,7 +211,16 @@
     <string name="update_check_repo_failed">Could not finish checking trusted plugin repositories. Try again.</string>
     <string name="update_check_repo_running">Trusted plugin repositories are already being checked.</string>
     <string name="onboarding_identify_screens">Identify screens</string>
+    <!-- ModeSwitcherActivity: Mobile mode asks for the Home role first. -->
+    <string name="mode_switcher_home_needed">Mobile mode needs OniiDroid as Home</string>
+    <string name="mode_switcher_home_set">Set</string>
+    <string name="mode_switcher_home_cancel">Cancel</string>
     <!-- ModeSwitcherActivity: the Home role request for Mobile mode was answered no. -->
     <string name="mode_switcher_home_declined">Mobile mode needs OniiDroid as the Home app</string>
     <string name="mode_switcher_home_ask_again">Ask again</string>
+    <!-- The companion's Input header: where the keys go (InputTarget.label). -->
+    <string name="companion_input_typing_to">Typing to: %1$s</string>
+    <string name="companion_input_typing_to_pinned">Typing to: %1$s (pinned)</string>
+    <string name="companion_input_typing_to_desktop">Typing to: Linux desktop</string>
+    <string name="companion_input_typing_to_nothing">Typing to: no other screen</string>
 </resources>

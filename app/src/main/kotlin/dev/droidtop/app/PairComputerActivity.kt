@@ -113,7 +113,12 @@ class PairComputerActivity : AppCompatActivity() {
                                 holdMulticast = ::holdMulticast,
                             )
                         }
-                        HintRow(bindings = listOf(HintBinding(GamepadAction.A, "Select"), HintBinding(GamepadAction.B, "Back")))
+                        HintRow(
+                            bindings = listOf(
+                                HintBinding(GamepadAction.A, stringResource(R.string.pair_computer_hint_select)),
+                                HintBinding(GamepadAction.B, stringResource(R.string.pair_computer_hint_back)),
+                            ),
+                        )
                     }
                 }
             }
@@ -315,7 +320,7 @@ private fun PairScreen(
                         } else {
                             Text(stringResource(R.string.pair_computer_on_the_computer_open_droidtop), style = MaterialTheme.typography.bodyLarge)
                             Text(s.code.chunked(3).joinToString(" "), fontSize = 40.sp, fontFamily = FontFamily.Monospace)
-                            Text("(or at a command line: droidtop-agent pair ${s.code})", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.pair_computer_command_line, s.code), style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 "Keep this screen open until the computer says it is paired. Both have to be on the same network. " +
                                     "No droidtop-agent yet? It is at github.com/mytop-project/droidtop-agent.",
