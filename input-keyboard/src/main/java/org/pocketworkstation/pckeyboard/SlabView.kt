@@ -40,7 +40,10 @@ class SlabView(
     private val onOutput: (Slab.Output) -> Unit,
     /** Up from the top row: the host moves its cursor into the plate's controls. */
     private val onLeaveTop: () -> Unit = {},
-    /** A whole keyboard's keys too (Esc, Tab, Ctrl, Alt, Super, arrows, F1 to F12): the companion's Input tab. */
+    /**
+     * A whole keyboard's keys too (Esc, Tab, Ctrl, Alt, Super, arrows, F1 to F12, Ins, Del, Home, End, PgUp, PgDn): the
+     * companion's Input tab.
+     */
     extras: Boolean = false,
     /** With [extras]: whether a held key repeats here, for a destination that does not repeat it itself. */
     private val repeatHeld: () -> Boolean = { false },

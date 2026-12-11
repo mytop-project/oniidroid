@@ -36,6 +36,14 @@ object Slab {
         data object ArrowUp : Action
         data object ArrowDown : Action
         data class Function(val n: Int) : Action
+
+        /** The extras' navigation keys (UI review 2026-12-11, item 21). [Delete] deletes forward; Backspace is apart. */
+        data object Insert : Action
+        data object Delete : Action
+        data object Home : Action
+        data object End : Action
+        data object PageUp : Action
+        data object PageDown : Action
     }
 
     /**
@@ -79,7 +87,7 @@ object Slab {
     /**
      * A word a key shows, in the person's language: [SlabView.word] reads it from the keyboard's strings
      * (mytop-project/tracker#772). Key legends a physical keyboard prints the same in every language (Tab, Esc, Ctrl, Alt,
-     * Super, F1, &123, abc and the arrows) are not words and stay as they are.
+     * Super, F1, Ins, Del, Home, End, PgUp, PgDn, &123, abc and the arrows) are not words and stay as they are.
      */
     enum class Word { BACKSPACE, SPACE, SHIFT, CAPS, DONE, CANCEL, CLIPBOARD, SYSTEM_KEYBOARD, SEARCH, SAVE, NEXT, GO, ENTER }
 
@@ -108,6 +116,14 @@ object Slab {
     )
 
     /**
+     * The navigation keys a whole keyboard has beside its letters, on both layers under their top row, so Delete, Home
+     * and End are there whichever layer shows (UI review 2026-12-11, item 21).
+     */
+    private fun navigationRow() = listOf(
+        Key(Action.Insert), Key(Action.Delete), Key(Action.Home), Key(Action.End), Key(Action.PageUp), Key(Action.PageDown),
+    )
+
+    /**
      * A whole keyboard's bottom row: no Clipboard, globe or Done, which belong to a text field that can close, and the
      * four arrows together. Nothing on the Input tab closes (mytop-project/tracker#567).
      */
@@ -124,15 +140,16 @@ object Slab {
      * The rows of [layer]. [large] is the Large keys form (automatic at font scale 1.3): four letter rows, the digits on
      * the symbols layer, as the S7 layout has it (5.2).
      * [extras] adds a whole keyboard's keys for the companion's Input tab and Desktop (mytop-project/tracker#567): Esc, Tab,
-     * Ctrl, Alt, Super and the up and down arrows above the letters, and F1 to F12 above the symbols.
+     * Ctrl, Alt, Super and the up and down arrows above the letters, and F1 to F12 above the symbols; under either top
+     * row, Insert, Delete, Home, End, Page Up and Page Down.
      */
     fun rows(layer: Layer, large: Boolean, extras: Boolean = false): List<List<Key>> {
         val base = baseRows(layer, large)
         if (!extras) return base
         val whole = base.dropLast(1) + listOf(extrasBottomRow(base.last().first()))
         return when (layer) {
-            Layer.SYMBOLS -> listOf((1..12).map { Key(Action.Function(it)) }) + whole
-            else -> listOf(extrasRow()) + whole
+            Layer.SYMBOLS -> listOf((1..12).map { Key(Action.Function(it)) }, navigationRow()) + whole
+            else -> listOf(extrasRow(), navigationRow()) + whole
         }
     }
 
@@ -231,6 +248,12 @@ object Slab {
             Action.ArrowUp -> "\u2191"
             Action.ArrowDown -> "\u2193"
             is Action.Function -> "F${a.n}"
+            Action.Insert -> "Ins"
+            Action.Delete -> "Del"
+            Action.Home -> "Home"
+            Action.End -> "End"
+            Action.PageUp -> "PgUp"
+            Action.PageDown -> "PgDn"
         }
 
         /** Whether a modifier key is pressed for the next key, so the slab draws it lit. */
@@ -340,7 +363,8 @@ object Slab {
 
     /** Whether a held key repeats (400 ms, then every 50 ms) for a destination that does not repeat it itself. */
     fun repeats(action: Action): Boolean = action == Action.Backspace || action == Action.Space || action is Action.Char ||
-        action == Action.CaretLeft || action == Action.CaretRight || action == Action.ArrowUp || action == Action.ArrowDown
+        action == Action.CaretLeft || action == Action.CaretRight || action == Action.ArrowUp || action == Action.ArrowDown ||
+        action == Action.Delete || action == Action.PageUp || action == Action.PageDown
 
     private fun keyCodeOf(action: Action): Int? = when (action) {
         Action.Space -> KeyEvent.KEYCODE_SPACE
@@ -353,6 +377,12 @@ object Slab {
         Action.ArrowUp -> KeyEvent.KEYCODE_DPAD_UP
         Action.ArrowDown -> KeyEvent.KEYCODE_DPAD_DOWN
         is Action.Function -> KeyEvent.KEYCODE_F1 + action.n - 1
+        Action.Insert -> KeyEvent.KEYCODE_INSERT
+        Action.Delete -> KeyEvent.KEYCODE_FORWARD_DEL
+        Action.Home -> KeyEvent.KEYCODE_MOVE_HOME
+        Action.End -> KeyEvent.KEYCODE_MOVE_END
+        Action.PageUp -> KeyEvent.KEYCODE_PAGE_UP
+        Action.PageDown -> KeyEvent.KEYCODE_PAGE_DOWN
         else -> null
     }
 
@@ -364,7 +394,8 @@ object Slab {
         }
         Action.Space -> state to Output.Type(" ")
         Action.Backspace, Action.Enter, Action.Tab, Action.Escape,
-        Action.CaretLeft, Action.CaretRight, Action.ArrowUp, Action.ArrowDown, is Action.Function ->
+        Action.CaretLeft, Action.CaretRight, Action.ArrowUp, Action.ArrowDown, is Action.Function,
+        Action.Insert, Action.Delete, Action.Home, Action.End, Action.PageUp, Action.PageDown ->
             state to Output.Press(keyCodeOf(action)!!)
         Action.Shift -> {
             val double = now - state.lastShiftAt <= DOUBLE_PRESS_MS
