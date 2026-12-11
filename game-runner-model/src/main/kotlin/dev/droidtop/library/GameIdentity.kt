@@ -74,7 +74,8 @@ object GameIdentity {
             }
         }
         // Edition words that close the title or its subtitle ("DOOM Remastered", "Fable: Anniversary Edition").
-        val parts = SPLIT.split(text.replace('&', ' ').trim(), limit = 2).map { it.trim() }
+        // "&" reads as "and", as StoreIdentity.fold does: "Love & Sex" and "Love and Sex" are one title.
+        val parts = SPLIT.split(text.replace("&", " and ").trim(), limit = 2).map { it.trim() }
         var main = parts[0]
         var sub = parts.getOrElse(1) { "" }
         fun stripEditions(s: String): String {
@@ -127,9 +128,23 @@ object GameIdentity {
     fun groups(subjects: List<Subject>): List<List<Int>> {
         val facts = subjects.map { facts(it) }
         val rows = ArrayList<MutableList<Int>>()
+        // A row can take a record only if its first member is SAME as it, which needs the same core title or a shared
+        // id, so only the rows filed under those are tried: a search over a large library stays linear, not squared.
+        val byCore = HashMap<String, MutableList<Int>>()
+        val byId = HashMap<String, MutableList<Int>>()
         facts.indices.forEach { i ->
-            val row = rows.firstOrNull { members -> members.all { compare(facts[it], facts[i]) == Verdict.SAME } }
-            if (row != null) row += i else rows += mutableListOf(i)
+            val candidates = sortedSetOf<Int>().apply {
+                byCore[facts[i].core]?.let { addAll(it) }
+                facts[i].ids.forEach { id -> byId[id]?.let { addAll(it) } }
+            }
+            val row = candidates.firstOrNull { r -> rows[r].all { compare(facts[it], facts[i]) == Verdict.SAME } }
+            if (row != null) {
+                rows[row] += i
+            } else {
+                byCore.getOrPut(facts[i].core) { mutableListOf() } += rows.size
+                facts[i].ids.forEach { id -> byId.getOrPut(id) { mutableListOf() } += rows.size }
+                rows += mutableListOf(i)
+            }
         }
         return rows
     }
@@ -183,7 +198,7 @@ object GameIdentity {
 
     private val PLATFORMS: Map<String, String> = buildMap {
         listOf(
-            "pc", "windows", "win", "win32", "win64", "windows7", "windows10", "msdos", "dos", "linux", "mac", "macos", "osx",
+            "pc", "windows", "win", "win32", "win64", "windows7", "windows10", "windowspc", "pcwindows", "msdos", "dos", "linux", "mac", "macos", "osx",
             "steam", "gog", "epic", "epicgames", "itch", "itchio",
         ).forEach { put(it, "pc") }
         listOf("android", "apk").forEach { put(it, "android") }

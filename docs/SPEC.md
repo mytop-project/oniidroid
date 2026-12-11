@@ -29865,12 +29865,21 @@ match" for games Gaming listed (console, 2026-10-17).
   online:" and each source's state (searching, starting, no match, N found). A
   failed source has its own row and is left out of the line.
 - **One row per game, on one system** (2026-12-11, mytop-project/tracker#988: a
-  title alone is no evidence of the same game). Rows whose titles fold to the
-  same key are one row only when they are for the same system
-  (`UnifiedSearch.platformKey`: folded, with Windows and Steam as PC; a library
-  game's system from `UnifiedSearch.platformOf`). A PC game and a console game
-  called the same stay two rows, each naming its system in its detail. A row
-  that names no system joins the first row of its title.
+  title alone is no evidence of the same game). Rows are one row only when
+  `GameIdentity` (see "Same game, decided on evidence") finds them `SAME`:
+  `UnifiedSearch.merge` groups the game and source rows with `GameIdentity.groups`
+  from each row's title, system (a library game's from `UnifiedSearch.platformOf`,
+  a source's `platform`) and year (a library game's release date, a source column
+  that is only a year; `UnifiedSearch.yearOf`). A PC game and a console game
+  called the same stay two rows, each naming its system in its detail, and so do
+  the 1993 Doom and the 2016 one. A row that names no system is only unconfirmed
+  and stays a row of its own. "Doom 2 (MS-DOS)" and "Doom II: Hell on Earth" for
+  PC from the same year are one row (UI review, owner, 2026-12-11: "I want us to
+  clean up the WHOLE UI. We mostly want a UX review. The main problem is things
+  not working.", then "Yes to 1, 2 and 3" to fixing every item; the review's item 5
+  was these two showing as two rows). `GameIdentity` reads "&" as "and", as the
+  title fold does, and groups by core title first so a search over a large
+  library is not squared.
 - **Streaming, off the main thread.** The device's rows are emitted at once.
   Once asked, the sources answer after the text has rested 350 ms, concurrently,
   each bounded by `PER_SOURCE_TIMEOUT_MS`, and a source's rows join the list

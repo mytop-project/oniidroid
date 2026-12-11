@@ -932,6 +932,7 @@ internal fun GamepadShellBody(
                             dev.droidtop.library.GameNaming.displayName(game.title),
                             listOf(systemName, if (game.needsInstall()) "Not installed" else "Installed").joinToString(" · "),
                             platform = dev.droidtop.library.integrations.UnifiedSearch.platformOf(game),
+                            year = dev.droidtop.library.integrations.UnifiedSearch.yearOf(game),
                         ) {
                             overlays.systemSearch = null
                             // Its page, with Play or Install, as the global search does (docs/SPEC.md 12a).
