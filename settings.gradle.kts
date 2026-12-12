@@ -64,13 +64,6 @@ dependencyResolutionManagement {
         // artifact that only a later repository has must reach that repository before Maven Central
         // (Android build 48850677673, 2026-12-11: libadb-android, which only jitpack has).
         mavenCentral()
-        // Needed by :net-core (docs/SPEC.md 12a, "One download engine"): the aria2 download engine's AAR, released
-        // by bi0shacker001/aria2-engine and put here, checked against net-core/aria2-engine.pin, by
-        // build-scripts/fetch-aria2-engine.sh (CI runs it before Gradle). A local repository that holds only that group.
-        exclusiveContent {
-            forRepository { maven { url = uri(File(settingsDir, "net-core/aria2-engine/repo")) } }
-            filter { includeGroup("io.github.bi0shacker001") }
-        }
         // Needed by :app (docs/SPEC.md 7a, "Remote streaming is windowcast's library"): windowcast's Android library,
         // attached to each mytop-project/windowcast release and put here, checked against app/windowcast.pin, by
         // build-scripts/fetch-windowcast-lib.sh (CI runs it before Gradle). A local repository that holds only that group.
@@ -92,6 +85,9 @@ include(":app")
 // Records :app's baseline profile on a device: the start and a walk through Gaming (docs/SPEC.md 10b).
 include(":baselineprofile")
 include(":net-core")
+// The aria2 download engine, built from source (mytop-project/mytop-android, pinned as a submodule; docs/SPEC.md 12a).
+include(":aria2-engine")
+project(":aria2-engine").projectDir = file("vendor/mytop-android/engine")
 
 // Qubes-style host bridge: Android's ONLY privileged surface. Does not implement a
 // compositor itself — the real desktop compositor (vendor/sway, headless-output build)

@@ -2,10 +2,6 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// The engine's version is the pin's tag (aria2-engine.pin), the one place it is written.
-val aria2EngineVersion: String = file("aria2-engine.pin").readLines()
-    .first { it.startsWith("tag=") }.removePrefix("tag=").trim().removePrefix("v")
-
 android {
     namespace = "dev.droidtop.net"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -34,8 +30,10 @@ android {
 
 dependencies {
     implementation(libs.kotlinx.coroutines)
-    // The download engine (docs/SPEC.md 12a): aria2-engine.pin, fetched by build-scripts/fetch-aria2-engine.sh.
-    implementation("io.github.bi0shacker001:aria2-engine:${aria2EngineVersion}")
+    // The download engine (docs/SPEC.md 12a), built from source: mytop-project/mytop-android, a submodule. It carries
+    // mytop-downloads's neutral types too (the job model, the request and status types), so they reach every module that
+    // depends on this one, and no other module compiles that library's sources.
+    api(project(":aria2-engine"))
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     // org.json is a throwing stub in android.jar; the KDE Connect reply parsers' tests need the real one.
