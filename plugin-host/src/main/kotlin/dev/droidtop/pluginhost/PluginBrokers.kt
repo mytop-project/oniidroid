@@ -481,7 +481,7 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
                 PluginReply.error(PluginErrorCode.FAILED, e.message ?: "the download failed")
             } finally {
                 area.delete()
-                dev.droidtop.net.engine.TransferRequest.controlFile(area).delete()
+                dev.droidtop.shared.downloads.TransferRequest.controlFile(area).delete()
             }
         }
     }
