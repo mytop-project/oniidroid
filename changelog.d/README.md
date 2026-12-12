@@ -43,3 +43,11 @@ merged, with their After updating lines: what an update between them brings.
 
 When a real version is cut, `python3 build-scripts/release_channel.py fragments` prints every fragment grouped for
 `CHANGELOG.md`; it is rewritten there as that version's section and the fragments are removed by name.
+
+## Check a message before it is pushed
+
+CI rejects a commit whose message has no `Changelog:` trailer, and the only fix after a push is to rewrite the commit and
+force-push. A `commit-msg` hook runs the same checks (this trailer rule and the no-AI-references rule) before the commit
+exists. Install it once per clone, and again in each new worktree:
+
+    scripts/install-hooks.sh
