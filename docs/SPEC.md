@@ -15231,6 +15231,17 @@ System > More controls (`more_controls`), and the reasons a privileged action ca
 Windows games' "Child processes" row is shown only while Android's limit applies to droidtop, the hint where it bites;
 lifting it lives on More controls.
 
+**Help (mytop-project/tracker#628, owner's option 2, 2026-12-11).** Settings > System > Help (`help`, `:app`'s
+`HelpCatalog`) is four short pages in the catalog's form: **Where to start** (Game folders, Game sources, how to play,
+the two menus, the companion screen), **What the badges mean** (the kind words on a game's picture from `HelpBadges`,
+which a mytop-ui test checks against Gaming's `BadgeKind`; every `RowTag`, drawn as the tag; every `PluginTrustState`),
+**Why something is blocked** (each block with a row that opens the place that lifts it: Plugins, Risky actions, the
+metered-connection rule; Kid, Kiosk and Guest limits and the unsandboxed warning say where they are lifted), and
+**Controller buttons** (each button by `GamepadKeyMap.labelFor`, so the active pad's swap and "Hold Select" show).
+The tags and states are exhaustive `when`s, so a new one does not compile without its sentence. Gaming's empty library
+carries a "Where to start" chip that opens the page in a sheet. Not yet: Info's "What this means" link and a block
+notice's link to its entry.
+
 **One place for automatic updates (mytop-project/tracker#964, step 6).** Update settings (Updates' settings screen)
 decides what updates by itself: each kind's policy (droidtop, Plugins, Android apps, Store games; `UpdateKinds`),
 then **When** (Update only during a set time, its From and Until, Update while a game is running), then the check

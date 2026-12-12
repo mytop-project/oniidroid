@@ -66,6 +66,11 @@ object GamingSettingsCatalog {
     const val GROUP_MORE_CONTROLS = "gaming_more_controls"
     const val ID_MORE_CONTROLS = "pref_gaming_more_controls"
 
+    /** Settings > System > Help's registered id (`:app`'s HelpCatalog, mytop-project/tracker#628). */
+    const val HELP_SCREEN_ID = "help"
+    const val GROUP_HELP = "gaming_help"
+    const val ID_HELP = "screen_help"
+
     /** Settings > System > More controls' registered id (`AppSettingsCatalogs.SCREEN_MORE_CONTROLS`). */
     const val MORE_CONTROLS_SCREEN_ID = "more_controls"
     const val ID_INTERNET = "pref_gaming_internet"
@@ -565,6 +570,21 @@ object GamingSettingsCatalog {
                     subtitle = words(R.string.gaming_more_controls_summary),
                     registryId = MORE_CONTROLS_SCREEN_ID,
                     icon = CatalogIcon.ANDROID_SETTINGS,
+                ),
+            ),
+        ),
+        // Help (mytop-project/tracker#628, the owner's option 2 on 2026-12-11): where to start, the badges, blocks and
+        // buttons. The page is :app's, registered as HELP_SCREEN_ID; an empty library links to it too.
+        CatalogGroup(
+            id = GROUP_HELP,
+            title = null,
+            category = "System",
+            items = listOf(
+                NestedScreenItem(
+                    id = ID_HELP,
+                    title = words(R.string.help_title),
+                    subtitle = words(R.string.help_summary),
+                    registryId = HELP_SCREEN_ID,
                 ),
             ),
         ),
