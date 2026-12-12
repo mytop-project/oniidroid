@@ -68,6 +68,8 @@ object GamingSettingsCatalog {
 
     /** Settings > System > Help's registered id (`:app`'s HelpCatalog, mytop-project/tracker#628). */
     const val HELP_SCREEN_ID = "help"
+    /** Help's tile on the Quick Menu's Power and mode, beside Settings' own Help row ([ID_HELP]). */
+    const val ID_QUICK_HELP = "quick_help"
     const val GROUP_HELP = "gaming_help"
     const val ID_HELP = "screen_help"
 
@@ -1148,6 +1150,16 @@ object GamingSettingsCatalog {
                 )
                 // No Social or Updates tile (mytop-project/tracker#621 M5): Social is a section of the Quick Menu's own
                 // rail, and Updates a page of Downloads and Updates, which the Downloads section hosts.
+                // Help, last on Power and mode (OniiDroid plan 2026-12-11, item 5): R2 is where a stuck person looks,
+                // and Settings > System > Help was three menus away from there. The same page, opened by id.
+                add(
+                    NestedScreenItem(
+                        id = ID_QUICK_HELP,
+                        title = words(R.string.help_title),
+                        subtitle = words(R.string.help_quick_summary),
+                        registryId = HELP_SCREEN_ID,
+                    ),
+                )
             },
         ),
         CatalogGroup(
