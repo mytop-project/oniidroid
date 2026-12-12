@@ -84,9 +84,9 @@ object HelpCatalog {
         CatalogGroup(
             id = "help_badges_tags",
             title = words(R.string.help_badges_tags),
-            // Drawn with the tag itself, by the same row renderer that puts it on a plugin or an app.
+            // Headed with the tag's own word ([RowTag.label]), the one a row shows.
             items = RowTag.entries.map { tag ->
-                ActionItem(id = "help_tag_${tag.name.lowercase()}", title = words(HelpBadges.tagMeaning(tag)), chip = tag)
+                fact("help_tag_${tag.name.lowercase()}", tag.label, words(HelpBadges.tagMeaning(tag)))
             },
         ),
         CatalogGroup(
@@ -146,8 +146,8 @@ object HelpCatalog {
     private fun button(action: GamepadAction, meaning: Int) =
         ActionItem(id = "help_button_${action.name.lowercase()}", title = words(meaning), value = label(action))
 
-    /** A row that only says something: no A on it ([ActionItem.inert]). */
-    private fun fact(id: String, title: String, note: String) = ActionItem(id = id, title = title, subtitle = note)
+    /** A paragraph under its own heading, shown whole: the text is the point, not a subtitle kept for the focus line. */
+    private fun fact(id: String, title: String, note: String) = TextBlockItem(id = id, text = note, title = title)
 
     private fun link(id: String, title: String, summary: Int, screenId: String) =
         NestedScreenItem(id = id, title = title, subtitle = words(summary), registryId = screenId)

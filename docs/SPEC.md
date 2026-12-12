@@ -15234,7 +15234,7 @@ lifting it lives on More controls.
 **Help (mytop-project/tracker#628, owner's option 2, 2026-12-11).** Settings > System > Help (`help`, `:app`'s
 `HelpCatalog`) is four short pages in the catalog's form: **Where to start** (Game folders, Game sources, how to play,
 the two menus, the companion screen), **What the badges mean** (the kind words on a game's picture from `HelpBadges`,
-which a mytop-ui test checks against Gaming's `BadgeKind`; every `RowTag`, drawn as the tag; every `PluginTrustState`),
+which a mytop-ui test checks against Gaming's `BadgeKind`; every `RowTag` under its own word; every `PluginTrustState`),
 **Why something is blocked** (each block with a row that opens the place that lifts it: Plugins, Risky actions, the
 metered-connection rule; Kid, Kiosk and Guest limits and the unsandboxed warning say where they are lifted), and
 **Controller buttons** (each button by `GamepadKeyMap.labelFor`, so the active pad's swap and "Hold Select" show).
