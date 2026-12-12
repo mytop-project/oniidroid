@@ -1,5 +1,7 @@
 package dev.droidtop.library.scraper
 
+import dev.droidtop.library.encode
+import dev.droidtop.library.decode
 import dev.droidtop.library.GameLink
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind

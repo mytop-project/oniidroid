@@ -5,6 +5,9 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.StringReader
 
+/** One variant-like axis of a theme selection, for the include walk; the shared reader keeps its own. */
+private data class ParserVariantAxis(val tagName: String, val selected: String?)
+
 /**
  * One real ES-DE "variant axis" -- confirmed against ES-DE's own real
  * ThemeData.cpp source (`parseVariants`/`parseColorSchemes`/
@@ -35,84 +38,6 @@ import java.io.StringReader
  * one) actually nests content that way, but a genuine, known deviation,
  * not something to silently claim full parity on.
  */
-private data class VariantAxis(val tagName: String, val selected: String?)
-
-/**
- * Real ES-DE theme.xml parser -- a clean-room Kotlin port of the parsing
- * *rules* in ES-DE's own open-source `ThemeData::parseView`/`parseElement`
- * (verified against the actual source, not guessed; see [EsDeTheme]'s own
- * doc comment for why this is a reimplementation rather than reused code).
- * Covers a real, deliberately scoped element/property subset -- see
- * [ES_DE_ELEMENT_SCHEMA].
- *
- * Real, verified parsing rules this follows:
- *  - A view's own `name` attribute, and an element's own `name` attribute,
- *    can both be comma/whitespace-separated to apply one definition to
- *    several keyed instances at once ("all" as a view name applies to
- *    both "system" and "gamelist").
- *  - Each element's properties are child XML elements, not attributes --
- *    the child tag name is the property name, its text content the raw
- *    value.
- *  - `${name}` placeholders anywhere in a value are resolved against the
- *    theme's own `<variables>` block before type coercion.
- *  - NORMALIZED_PAIR values are "x y" space-separated floats. COLOR values
- *    are 6 or 8 hex digits with no leading '#' (6 digits implies full
- *    alpha, 0xFF, appended) -- same bit layout as ES-DE's own
- *    `getHexColor`. PATH values resolve relative to the theme file's own
- *    directory.
- *  - An unrecognized property name is skipped, not a hard error -- this
- *    parser intentionally covers a subset of the real schema, and a real
- *    theme file using a property outside that subset shouldn't fail to
- *    load entirely because of it (a real difference from ES-DE's own
- *    stricter behavior, deliberate given the smaller scope here).
- *  - `<include>path</include>` pulls in another XML file's own top-level
- *    content as if it were inlined at that point -- confirmed real:
- *    DEcaffe's own theme.xml is mostly a shell of `<include>` tags, not
- *    inline content.
- *  - `<variant>`, `<colorScheme>`, `<fontSize>`, and `<aspectRatio>` --
- *    each with a real `name` attribute -- are ES-DE's own variant axes
- *    (see [VariantAxis]); `<language>` is treated the same way but with
- *    no selection at all. All five are handled by ONE generic mechanism
- *    (see [parseNode]), not per-tag special cases.
- */
-/**
- * Real ES-DE capabilities.xml content -- each list in real theme-declared
- * order. Real ES-DE's own default-selection rule for every axis
- * (confirmed against real ThemeData.cpp source: `mSelectedColorScheme =
- * mColorSchemes.front()`, same pattern for fontSize/variant/aspectRatio)
- * is "whichever the theme declares FIRST," not a fixed guessed string --
- * [EsDeThemeParser.parseWithCapabilities] is the real entry point that
- * applies this rule; [EsDeThemeParser.parse]'s own hardcoded default
- * parameters only matter for a caller with no real capabilities.xml to
- * read (e.g. a test theme.xml built without one).
- */
-data class EsDeThemeCapabilities(
-    val aspectRatios: List<String>,
-    val colorSchemes: List<String>,
-    val fontSizes: List<String>,
-    val variants: List<String>,
-    val languages: List<String> = emptyList(),
-    /** Human-readable `<label>` per colorScheme/variant name, when capabilities.xml declares one — what a real selection UI shows (real ES-DE's own theme menus use these labels). */
-    val colorSchemeLabels: Map<String, String> = emptyMap(),
-    val variantLabels: Map<String, String> = emptyMap(),
-    /**
-     * Real `<transitions name="...">` profiles in declared order
-     * (ThemeData.cpp:1568-1700). Order is load-bearing: with the
-     * transitions setting on `automatic` the FIRST one is what a theme
-     * gets (ThemeData.cpp:1063-1064).
-     */
-    val transitions: List<EsDeTransitionProfile> = emptyList(),
-    /** Real `<suppressTransitionProfiles><entry>` (ThemeData.cpp:1719-1751): built-in profiles this theme refuses. */
-    val suppressedTransitionProfiles: List<String> = emptyList(),
-    /**
-     * The theme's own `<themeName>`, which is what a person calls it --
-     * "Slate", not the directory id `slate-es-de`. Settings showed the
-     * directory id, which is developer notation in a user-facing string
-     * (docs/SPEC.md 7k, "Copy is part of the system").
-     */
-    val themeName: String? = null,
-)
-
 object EsDeThemeParser {
     private const val MAX_INCLUDE_DEPTH = 24
 
@@ -487,14 +412,14 @@ object EsDeThemeParser {
         collectionKind: EsDeCollectionKind = EsDeCollectionKind.NONE,
     ): EsDeTheme {
         val axes = listOf(
-            VariantAxis("variant", variant),
-            VariantAxis("colorScheme", colorScheme),
-            VariantAxis("fontSize", fontSize),
+            ParserVariantAxis("variant", variant),
+            ParserVariantAxis("colorScheme", colorScheme),
+            ParserVariantAxis("fontSize", fontSize),
             // Empty = the theme declared no aspect ratios, so no
             // <aspectRatio> block is applied at all -- ES-DE's own
             // early return in parseAspectRatios (ThemeData.cpp:2036).
-            VariantAxis("aspectRatio", aspectRatio.ifEmpty { null }),
-            VariantAxis("language", language),
+            ParserVariantAxis("aspectRatio", aspectRatio.ifEmpty { null }),
+            ParserVariantAxis("language", language),
         )
         val variables = mutableMapOf<String, String>()
         // Every `${system.*}` variable, suffixed forms included -- see
@@ -507,7 +432,7 @@ object EsDeThemeParser {
 
     private fun parseDocument(
         themeFile: File,
-        axes: List<VariantAxis>,
+        axes: List<ParserVariantAxis>,
         variables: MutableMap<String, String>,
         views: MutableMap<String, MutableMap<String, EsDeThemeElement>>,
         depth: Int,
@@ -533,7 +458,7 @@ object EsDeThemeParser {
 
     /**
      * Dispatches ONE already-positioned START_TAG node -- either a real
-     * variant axis (see [VariantAxis]: matches and descends, or skips),
+     * variant axis (see [ParserVariantAxis]: matches and descends, or skips),
      * or one of the fixed structural tags (`variables`/`view`/`include`),
      * or anything else (silently skipped by the caller's own loop just
      * moving past it, same permissive-subset behavior as an unrecognized
@@ -541,7 +466,7 @@ object EsDeThemeParser {
      */
     private fun parseNode(
         parser: XmlPullParser,
-        axes: List<VariantAxis>,
+        axes: List<ParserVariantAxis>,
         baseDir: File,
         variables: MutableMap<String, String>,
         views: MutableMap<String, MutableMap<String, EsDeThemeElement>>,
@@ -604,7 +529,7 @@ object EsDeThemeParser {
      */
     private fun parseScopedBlock(
         parser: XmlPullParser,
-        axes: List<VariantAxis>,
+        axes: List<ParserVariantAxis>,
         baseDir: File,
         variables: MutableMap<String, String>,
         views: MutableMap<String, MutableMap<String, EsDeThemeElement>>,
