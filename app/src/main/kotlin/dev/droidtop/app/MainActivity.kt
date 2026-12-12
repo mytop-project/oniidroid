@@ -404,6 +404,8 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                     homePress = gamingHomePress,
                     triggerRescan = gamingTriggerRescan,
                     triggerBrowseThemes = gamingTriggerBrowseThemes,
+                    launcher = remember(library) { gamingLauncher(library) },
+                    libraryFeed = remember(library) { LibraryGamingFeed(applicationContext, library) },
                 )
                 Mode.DESKTOP -> {
                     val sessionState by DesktopSessionService.state.collectAsState()
