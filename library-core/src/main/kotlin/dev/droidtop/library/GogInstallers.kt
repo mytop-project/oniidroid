@@ -7,27 +7,6 @@ import kotlinx.serialization.Serializable
  * folder", mytop-project/tracker#405): the folder's row is an Install row, and Install takes the game out of [file]
  * without running it.
  */
-@Serializable
-data class FolderInstaller(
-    /** The installer's file name in the row's folder (`setup_<slug>_<version>_(<build>).exe`). */
-    val file: String,
-    /** The game's name as the file names it: the slug, its words capitalised. */
-    val title: String,
-    /** The version the file names (`1.32`), or null when it names none. */
-    val version: String? = null,
-    /** GOG's build number, the last number in brackets (`10709`), or null when there is none. */
-    val build: String? = null,
-)
-
-/**
- * GOG's offline installers by their file names, the one way they can be told apart without opening them: a
- * `setup_<slug>_<version>_(<build>).exe` and the `setup_<slug>_<version>_(<build>)-<n>.bin` parts beside it.
- *
- * A folder whose files hold a GOG installer and no program of its own is that game's installer folder
- * ([baseOf]). Several installers in one folder are one game and its DLC only when they all share the base game's
- * first two words (GOG names a DLC after its game: `setup_the_witcher_3_wild_hunt_-_hearts_of_stone_...`); a
- * folder of different games' installers is not read as any one game. Pure, for the tests.
- */
 object GogInstallers {
     private val SETUP = Regex("""setup_(.+)\.exe""", RegexOption.IGNORE_CASE)
     private val BRACKETED = Regex("""\((.*)\)""")

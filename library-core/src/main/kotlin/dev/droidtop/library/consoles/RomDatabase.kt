@@ -1,5 +1,6 @@
 package dev.droidtop.library.consoles
 
+import dev.droidtop.library.encode
 import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao

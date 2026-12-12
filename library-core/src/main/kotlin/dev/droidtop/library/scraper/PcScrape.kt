@@ -1,5 +1,6 @@
 package dev.droidtop.library.scraper
 
+import dev.droidtop.library.encode
 import android.content.Context
 import dev.droidtop.library.GameEngine
 import dev.droidtop.library.GameTitleParser

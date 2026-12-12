@@ -20,8 +20,9 @@ object FolderInstalls {
 
     /** Installs the game [entry]'s installer holds; returns the line to show. [onStatus] carries progress. */
     suspend fun install(context: Context, entry: LibraryEntry, onStatus: (String) -> Unit): String {
-        val installer = entry.pcInfo?.installer ?: return "${entry.title} is not an installer"
-        val folder = entry.pcInfo.installPath?.takeIf { it.isNotBlank() } ?: return "${installer.file} has no folder on this device"
+        val pc = entry.pcInfo
+        val installer = pc?.installer ?: return "${entry.title} is not an installer"
+        val folder = pc.installPath?.takeIf { it.isNotBlank() } ?: return "${installer.file} has no folder on this device"
         val run = runner ?: return "This build cannot install from an installer"
         return run(context, File(folder, installer.file), installer.title, onStatus)
     }
