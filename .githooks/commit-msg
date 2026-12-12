@@ -1,0 +1,35 @@
+#!/bin/sh
+# Rejects a commit message CI would reject, before it is pushed, so nothing needs a rewrite and a force-push afterward.
+# Install once per clone:  scripts/install-hooks.sh
+#
+# The two commit rules of this repository (the same ones .github/workflows/commit-hygiene.yml runs on every push):
+#   1. No reference to an AI model or tool in the message or in the author or committer identity
+#      (mytop-project/droidtop-platforms commit-hygiene.yml, the one rule for every repository).
+#   2. A well-formed Changelog trailer, the line a person reads in What's new, or "Changelog: none"
+#      (docs/SPEC.md 10b; changelog.d/README.md). Onboarding: is optional and checked for form.
+set -u
+msg="$1"
+root=$(git rev-parse --show-toplevel)
+
+# Git's own comment lines are dropped before the commit is made; so are they here.
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+grep -v '^#' "$msg" > "$tmp"
+
+status=0
+
+words='anthropic|claude|openai|chatgpt|gpt-?[0-9o]+|codex|copilot|gemini|bard|llama|mistral|mixtral|deepseek|qwen|kimi|moonshot|glm-?[0-9]|zhipu|nemotron|grok|xai|cohere|ollama|openrouter|opencode|windsurf|tabnine|llms?|large language model'
+pattern="(^|[^a-z0-9])(${words})([^a-z0-9]|\$)|🤖|co-authored-by:.*(noreply|bot)@"
+if { cat "$tmp"; git var GIT_AUTHOR_IDENT 2>/dev/null; git var GIT_COMMITTER_IDENT 2>/dev/null; } | grep -Eiq "$pattern"; then
+    echo "commit-msg: the message or the author or committer names an AI model or tool; this repository does not accept that." >&2
+    status=1
+fi
+
+if [ -f "$root/build-scripts/changelog_commits.py" ]; then
+    if ! python3 "$root/build-scripts/changelog_commits.py" check --require "$tmp" >&2; then
+        echo "commit-msg: add a last paragraph with 'Changelog: Added|Changed|Fixed: <plain words>' or 'Changelog: none'." >&2
+        status=1
+    fi
+fi
+
+exit $status
