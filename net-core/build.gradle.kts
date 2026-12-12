@@ -22,12 +22,12 @@ android {
             // droidtop's native library for both ABIs (docs/SPEC.md 7o): native/, over the shared
             // libraries, built by build-scripts/build-agent-lib.sh.
             jniLibs.srcDir("agent/jniLibs")
-            // How a browser check is recognised and what passing one earns, shared with Enginehost (vendor/mytop-http,
+            // How a browser check is recognised and what passing one earns, shared with Enginehost (vendor/mytop-net,
             // docs/SPEC.md 12a, mytop-project/tracker#751): here and not in :runtime-common, which depends on this module.
-            kotlin.srcDir("../vendor/mytop-http/sitecheck/src/main/kotlin")
-            // The GitHub client droidtop and Enginehost share (vendor/mytop-http :net, mytop-project/tracker#194): GitHubAuth, which
+            kotlin.srcDir("../vendor/mytop-net/sitecheck/src/main/kotlin")
+            // The GitHub client droidtop and Enginehost share (vendor/mytop-net :net, mytop-project/tracker#194): GitHubAuth, which
             // decides per hop where the person's token may go, is that module's; dev.droidtop.net.GitHubAuth calls it.
-            kotlin.srcDir("../vendor/mytop-http/net/src/main/kotlin")
+            kotlin.srcDir("../vendor/mytop-net/net/src/main/kotlin")
         }
     }
 }
