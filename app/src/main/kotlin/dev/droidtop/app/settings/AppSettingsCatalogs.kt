@@ -211,6 +211,7 @@ object AppSettingsCatalogs {
         // Start > Settings show it in droidtop's screen host; the Gaming shell draws it in place.
         SettingsScreenRegistry.register(dev.droidtop.shell.gamepad.SettingsRoot.screen())
         SettingsScreenRegistry.register(moreControlsScreen())
+        SettingsScreenRegistry.register(HelpCatalog.screen())
         // Settings > Library > Storage: what installed games take, biggest first (it sat inside Game sources until step 9).
         SettingsScreenRegistry.register(StorageCatalog.screen())
         SettingsScreenRegistry.register(networkScreen(SCREEN_NETWORK))
