@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.View
 import dev.droidtop.library.settings.CatalogPrefs
+import dev.droidtop.runtime.EdgeMargin
 import dev.droidtop.runtime.InterfaceSize
 import dev.droidtop.shell.gamepad.scaledCanvasDensity
 import kotlin.math.roundToInt
@@ -121,6 +122,7 @@ object AccessibilityPrefs {
                 resumed = activity
                 applyTextScale(activity)
                 applyColorFilter(activity)
+                applyEdgeMargin(activity)
             }
             override fun onActivityPaused(activity: Activity) { if (resumed === activity) resumed = null }
             override fun onActivityStarted(activity: Activity) = Unit
@@ -132,6 +134,7 @@ object AccessibilityPrefs {
             val a = resumed ?: return@OnSharedPreferenceChangeListener
             when (key) {
                 KEY_COLOR_VISION -> applyColorFilter(a)
+                EdgeMargin.KEY_MAIN, EdgeMargin.KEY_COMPANION -> applyEdgeMargin(a)
                 // Already-composed text keeps its old density: rebuild the screen. The same for an Interface size.
                 KEY_TEXT_SCALE, InterfaceSize.KEY_MAIN, InterfaceSize.KEY_COMPANION -> a.recreate()
             }
@@ -211,6 +214,24 @@ object AccessibilityPrefs {
             InterfaceSize.factorFor(context, display.displayId),
         )
         return (target * 160f).roundToInt()
+    }
+
+    /**
+     * The Edge margin of the screen [activity] is on (EdgeMargin, Settings > Displays): padding on its content, so
+     * everything it draws sits inside a border for a TV that cuts off the picture's edges. Dialogs and popups own
+     * separate windows and keep the whole screen.
+     */
+    @Suppress("DEPRECATION")
+    private fun applyEdgeMargin(activity: Activity) {
+        val content = activity.findViewById<View>(android.R.id.content) ?: return
+        val display = activity.windowManager?.defaultDisplay ?: return
+        val metrics = DisplayMetrics().also { display.getRealMetrics(it) }
+        val percent = EdgeMargin.percentFor(activity, display.displayId)
+        // Off leaves the content's padding as it is, unless a margin of ours is on it to take back off.
+        if (percent == 0 && content.getTag(R.id.edge_margin_applied) == null) return
+        val (side, edge) = EdgeMargin.marginPx(metrics.widthPixels, metrics.heightPixels, percent)
+        content.setPadding(side, edge, side, edge)
+        content.setTag(R.id.edge_margin_applied, if (percent == 0) null else percent)
     }
 
     private fun applyColorFilter(activity: Activity) {

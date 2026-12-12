@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On an activity's content while an Edge margin (Settings > Displays) is applied, so Off takes it back off. -->
+    <item name="edge_margin_applied" type="id" />
+</resources>

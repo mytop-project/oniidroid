@@ -21619,6 +21619,12 @@ is the shell's 48dp of the canvas (`Measure.padTarget`), as through 2026-10-28. 
 place that choice is made, and `check-ui-rules.sh` (press-target) fails a screen that reads the finger size directly.
 Desktop's bar follows the input mode instead (`ShellWindow.barTarget`, mytop-project/tracker#690): a finger's size after a
 touch, `Measure.padTarget` while the pad drives.
+Each screen also takes an **Edge margin** (Settings > Displays: "Edge margin, main screen" and "Edge margin, companion
+screen"; Off, 2, 4 or 6 percent; OniiDroid plan 2026-12-11, item 15). Many TVs cut off the edges of the picture over
+HDMI; the margin pads every OniiDroid activity's content by that share of the screen's width at the sides and of its
+height at the top and bottom (`EdgeMargin`, applied by `AccessibilityPrefs` on resume and on a change), by the same
+screen role as Interface size. Off, the default, leaves the content as it was; a Lapdock or a monitor shows the whole
+picture and needs none. Dialogs and popups own separate windows and keep the whole screen.
 **The Quick Menu stays dense** (owner, 2026-10-30, mytop-project/tracker#740: "the QAM redesign made it significantly less
 dense, which is a terrible decision"; "something REALLY wants it to be heavily padded or scaled"). Two things
 together made it sparse. Since 2026-10-29 a finger is 0.3 inch of the panel: about 80dp of the console's canvas, and
