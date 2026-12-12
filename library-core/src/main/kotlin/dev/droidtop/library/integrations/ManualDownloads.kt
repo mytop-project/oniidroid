@@ -11,7 +11,7 @@ import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.TextInputItem
 import dev.droidtop.net.DownloadCategory
-import dev.droidtop.net.engine.SwarmSource
+import dev.droidtop.shared.downloads.SwarmSource
 import dev.droidtop.pluginhost.AcquireFileName
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.LinkPattern

@@ -1,5 +1,9 @@
 package dev.droidtop.net.engine
 
+import dev.droidtop.shared.downloads.EngineGoneException
+import dev.droidtop.shared.downloads.SwarmSource
+import dev.droidtop.shared.downloads.Transfer
+import dev.droidtop.shared.downloads.TransferEngine
 import android.content.Context
 import android.os.DeadObjectException
 import android.os.RemoteException
