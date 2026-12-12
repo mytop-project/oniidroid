@@ -40,8 +40,8 @@ input-chinese/rime/
 # droidtop-agent's Android library (build-scripts/fetch-agent-lib.sh).
 net-core/agent/
 native/target/
-# The aria2 download engine's AAR as a local Maven repository (build-scripts/fetch-aria2-engine.sh).
-net-core/aria2-engine/
+# libaria2 per ABI, built from vendor/mytop-android by the android-setup action (aria2Prefix in gradle.properties).
+.aria2-out/
 # windowcast's Android library as a local Maven repository (build-scripts/fetch-windowcast-lib.sh).
 app/windowcast-lib/
 # The SQLite amalgamation droidtop builds for plugins (build-scripts/fetch-sqlite.sh).
