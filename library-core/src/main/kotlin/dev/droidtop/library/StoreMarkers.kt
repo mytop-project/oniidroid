@@ -19,42 +19,6 @@ import kotlinx.serialization.json.jsonObject
  * store's game. Consumers read the row ([PcInfo.marker]); nothing else opens
  * these files.
  */
-@Serializable
-data class StoreMarker(
-    /** The store's short id ("gog", "epic"), the same id a [dev.droidtop.library.stores.StoreLibrary] has. */
-    val storeId: String,
-    /** The store's own id for the game: GOG's product id, Epic's catalog item id. */
-    val gameId: String,
-    /** The build the files are, when the marker names one (GOG's `buildId`); null when it does not. */
-    val buildId: String? = null,
-    /** The store's ids of the DLC installed in the same folder (GOG: one `.info` per DLC). */
-    val dlcIds: List<String> = emptyList(),
-) {
-    /** The library key the store's own row of this game has ("gog:1207658691"). */
-    val key: String get() = "$storeId:$gameId"
-}
-
-/**
- * The markers droidtop reads, one mechanism for every store that leaves one
- * (docs/SPEC.md 7g, "Store markers"):
- *
- *  - **GOG**: `goggame-<id>.info`, a JSON file in the install root, one per
- *    product installed there. The game's own file has `rootGameId` equal to
- *    its `gameId` (or none); a DLC's names the game as its `rootGameId`.
- *    `buildId` is the build the installer was made from.
- *  - **Epic**: a `.egstore` folder in the install root holding a
- *    `<install id>.mancpn` JSON file whose `CatalogItemId` is the id Epic's
- *    library lists the game by (what droidtop's Epic rows are keyed by).
- *  - **Battle.net**: `.build.info` in the install root, the plain-text table
- *    Blizzard's installer (TACT) leaves: a header row of `Name!TYPE:size`
- *    columns and one row per branch. The active row's `Product` is the game's
- *    product code (`wow`, `pro`, `d3`) and its `Version` the build. Battle.net
- *    has no store droidtop signs in to, so the id is read as the store's and
- *    nothing is asked of it.
- *
- * Which names are markers is decided from a folder listing the walk already
- * read ([isMarkerName]); only a folder that has one is read further.
- */
 object StoreMarkers {
     const val GOG = "gog"
     const val EPIC = "epic"

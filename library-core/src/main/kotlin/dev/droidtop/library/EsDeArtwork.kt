@@ -31,56 +31,6 @@ import java.io.File
  * Android app, a store PC game whose art is a remote URL). Those keep
  * working exactly as before through [LibraryEntry.artworkUri].
  */
-@kotlinx.serialization.Serializable
-data class GameMediaLocator(
-    /** The folder directly containing the per-system game folders, as [EsDeArtwork.resolve] means it. */
-    val gamesRoot: String,
-    val system: String,
-    val baseName: String,
-)
-
-/**
- * Resolves game artwork the same way ES-DE's own gamelist scraper stores
- * it, so a games root that's already been scraped by ES-DE (or populated
- * by hand in the same layout) works as droidtop's artwork backend with no
- * extra tooling on droidtop's side -- checked against ES-DE's real,
- * published docs (USERGUIDE.md: "ES-DE does not use tags inside the
- * gamelist.xml files to find game media but instead matches the media to
- * the names of the game/ROM files"), not guessed. droidtop is deliberately
- * basing this on the open-source Linux build of ES-DE
- * (gitlab.com/es-de/emulationstation-de, MIT-licensed) rather than its
- * closed-source Android port -- USERGUIDE.md describes the core project's
- * own on-disk conventions, which are the same across platforms; nothing
- * here is derived from the Android app itself.
- *
- * The single, shared media-lookup droidtop uses -- previously duplicated
- * (a separate `GameMediaResolver` existed briefly for
- * [dev.droidtop.library.consoles.ConsoleRomProvider] alone, assuming
- * `downloaded_media` sits directly under the ROMs root); merged back into
- * this one real implementation rather than carrying two silently-different
- * conventions. Real ES-DE installs place `downloaded_media` in two
- * different real places depending on setup (a sibling `ES-DE/` folder next
- * to the ROMs root -- ES-DE's own portable-install convention -- or
- * directly under the ROMs root itself), so [resolve] checks both rather
- * than assuming either one is *the* real layout.
- *
- * Media-type folder names (miximages, covers, screenshots, titlescreens,
- * marquees, physicalmedia, fanart) are ES-DE's own real `<imageType>`
- * values, cross-checked against the bundled DEcaffe theme's own theme.xml
- * (which references screenshot/cover/titlescreen/marquee/physicalmedia/
- * fanart directly) plus ES-DE's own documented default scrape set
- * (miximages -- its own generated composite hero image -- first, the
- * closest to what a background/detail-view card actually wants).
- *
- * [system] is whatever folder name droidtop scans a game under -- a real
- * console system id (see [dev.droidtop.library.consoles.ConsoleSystemDef])
- * for ROMs, or [GameEngine.esDeSystemName]'s own convention for engine
- * games (Ren'Py/RPG Maker/Kirikiri have no built-in ES-DE system, so this
- * is droidtop's own naming for those -- a user wanting droidtop and a real
- * ES-DE install to share scraped media for these would need a matching
- * custom system in their own es_systems.xml, ES-DE supports this per its
- * "Game system customizations" docs, not assumed to already exist).
- */
 object EsDeArtwork {
     /**
      * droidtop's own order for a game's picture on a card (tiles, Home's rows, grids, the companion): box art first,

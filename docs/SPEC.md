@@ -25705,6 +25705,16 @@ another checkout), and `:ui-shared` compiles that module's `android-support`
 sources and tests beside the shared components. droidtop's own
 `shell-gamepad/` and `ui-shared/src/` copies are deleted; the module names stay,
 and `:shell-gamepad` still builds into `shell-gamepad/build`, outside vendor/.
+The game library record (`LibraryEntry` and the records it holds), the
+ES-DE theme model and the screensaver settings types are mytop-ui's too
+(components, `dev/droidtop/library`, from 0.6.0): `:runtime-common` compiles
+them, `:library-core` exposes it as an api dependency, and droidtop's copies
+are deleted. What needs Android stays in droidtop: the artwork lookup over the
+media folders (`LibraryEntry.mediaForImageTypes(types)`), how game links are
+stored (`GameLink.encode`/`decode`), the theme file checks
+(`EsDeThemeValue.Path.isFile`, `existingPathOrNull`) and where the screensaver
+settings are kept (`ScreensaverPrefs`). The record is `@Serializable` in
+mytop-ui with the same field names, so the stored library index still reads.
 A Gaming change is now a mytop-ui change, released, then pinned here. The UI
 rules script (scripts/check-ui-rules.sh) scans droidtop's tree only, so it no
 longer reads the Gaming screens until mytop-ui runs the same rules.

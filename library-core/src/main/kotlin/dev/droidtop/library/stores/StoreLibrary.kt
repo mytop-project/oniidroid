@@ -63,39 +63,6 @@ data class StoreGame(
  * store reports one game under more than one holding, its one row carries the
  * strongest ([strongest]).
  */
-enum class StoreHolding(
-    /** The one label every surface draws (the Ownership filter, a store page's rows). */
-    val label: String,
-) {
-    /** In the account's library on that store, however it got there: bought, keyed, gifted, a claimed giveaway, a free game added or played. */
-    OWNED("Owned"),
-
-    /** Lent to this account by another account on the same store (a Steam family). */
-    FAMILY("Shared with you"),
-
-    /** A free-to-play catalogue row the account holds a licence for but never added. No store maps "free" or "claimed" to it. */
-    FREE("Free to play (not in your library)"),
-
-    /** Installed on the device but no longer held by the account (a licence ended, or signed out). */
-    NOT_OWNED("No longer in your library"),
-
-    /** On the account's wishlist at the store and not owned (mytop-project/tracker#134): never installed, shown only on its own shelf and under the Ownership facet. */
-    WISHLIST("On your wishlist (not owned)"),
-    ;
-
-    companion object {
-        /** The strongest of [holdings]: OWNED, then FAMILY, then FREE, then NOT_OWNED, then WISHLIST. */
-        fun strongest(holdings: Collection<StoreHolding>): StoreHolding = holdings.minByOrNull { it.ordinal } ?: OWNED
-    }
-}
-
-/**
- * How a store signs a person in: the store's own page is shown and droidtop
- * reads the one-time code the store hands back on the page it returns to, or
- * the person makes a key on the store's site and pastes it, or (Steam)
- * droidtop's own screen walks the store's sign-in step by step. droidtop
- * keeps no password in any of them.
- */
 sealed interface StoreSignIn {
     /**
      * The store's own sign-in page at [url]. [isReturnPage] says whether a

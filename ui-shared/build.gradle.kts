@@ -25,6 +25,8 @@ android {
         // these two roots contain only the pure Compose components.
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell")
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui")
+        // The answer every Gaming host call gives (mytop-ui contract), which the shared shell's GamingHost speaks.
+        kotlin.srcDir("../vendor/mytop-ui/contract/kotlin/src/commonMain/kotlin")
         // The Android adapters are the shared Gaming module's android-support (gaming-ui/README.md: ":ui-shared
         // compiles android-support/src/main/kotlin"), from the same checkout :shell-gamepad is mounted from.
         kotlin.srcDir(gamingUi.resolve("android-support/src/main/kotlin"))
@@ -55,6 +57,8 @@ dependencies {
     // The text-entry slab (Slab, SlabView) that TextEntry hosts (docs/SPEC.md 4c, mytop-project/tracker#485 S7).
     api(project(":input-keyboard"))
     implementation(libs.androidx.core.ktx)
+    // The contract's answers are JSON (the library only; no serialization plugin, as in mytop-ui).
+    implementation(libs.kotlinx.serialization.json)
     // The design tokens and the theme palette (docs/SPEC.md, mytop-project/tracker#827 F1b): GamingTheme holds the palette
     // for its host's lifecycle.
     implementation(libs.androidx.lifecycle.runtime.ktx)
