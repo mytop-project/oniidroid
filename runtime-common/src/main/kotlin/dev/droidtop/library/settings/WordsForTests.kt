@@ -26,7 +26,10 @@ object WordsForTests {
     )
 
     fun install() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }.firstOrNull { File(it, "settings.gradle.kts").isFile }
+        // droidtop's own root, not the first settings file up: :shell-gamepad's tests run inside vendor/mytop-ui, which
+        // is a Gradle build of its own.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile && File(it, "runtime-common").isDirectory }
             ?: error("WordsForTests: no repository root above ${File("").absolutePath}")
         val byId = HashMap<Int, String>()
         for ((className, module) in MODULES) {
