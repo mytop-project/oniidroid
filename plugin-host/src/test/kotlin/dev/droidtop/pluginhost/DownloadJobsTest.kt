@@ -1,5 +1,6 @@
 package dev.droidtop.pluginhost
 
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -53,10 +54,10 @@ class DownloadJobsTest {
         val descriptor = AcquireDownloadDescriptor.parse("""{"url":"https://example.invalid/a.zip","fileName":"a.zip","md5":"$md5"}""")!!
         assertEquals(md5, descriptor.md5)
         assertNull(descriptor.sha256)
-        assertEquals("MD5" to md5, DownloadJobs.strongestDigest(null, null, md5))
-        assertEquals("SHA-1" to sha1, DownloadJobs.strongestDigest(null, sha1, md5))
-        assertEquals("SHA-256" to sha256, DownloadJobs.strongestDigest(sha256, sha1, md5))
-        assertNull(DownloadJobs.strongestDigest(null, null, null))
+        assertEquals("MD5" to md5, DownloadFiles.strongestDigest(null, null, md5))
+        assertEquals("SHA-1" to sha1, DownloadFiles.strongestDigest(null, sha1, md5))
+        assertEquals("SHA-256" to sha256, DownloadFiles.strongestDigest(sha256, sha1, md5))
+        assertNull(DownloadFiles.strongestDigest(null, null, null))
         assertNull(AcquireDownloadDescriptor.parse("""{"url":"https://example.invalid/a.zip","fileName":"a.zip","md5":"abc"}"""))
         assertNull(AcquireDownloadDescriptor.parse("""{"url":"https://example.invalid/a.zip","fileName":"a.zip","sha1":"$md5"}"""))
     }
@@ -64,21 +65,21 @@ class DownloadJobsTest {
     @Test
     fun theDigestsOfAnEmptyFileMatchTheKnownValues() {
         val file = File(dir, "empty.bin").also { it.writeBytes(ByteArray(0)) }
-        assertEquals("d41d8cd98f00b204e9800998ecf8427e", DownloadJobs.digestHex(file, "MD5"))
-        assertEquals("da39a3ee5e6b4b0d3255bfef95601890afd80709", DownloadJobs.digestHex(file, "SHA-1"))
-        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", DownloadJobs.digestHex(file, "SHA-256"))
+        assertEquals("d41d8cd98f00b204e9800998ecf8427e", DownloadFiles.digestHex(file, "MD5"))
+        assertEquals("da39a3ee5e6b4b0d3255bfef95601890afd80709", DownloadFiles.digestHex(file, "SHA-1"))
+        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", DownloadFiles.digestHex(file, "SHA-256"))
     }
 
     @Test
     fun aWrongDigestDeletesTheFileAndFailsAndARightOneKeepsIt() = runBlocking {
         val file = File(dir, "digest.bin").also { it.writeBytes(ByteArray(0)) }
-        DownloadJobs.verifyDigest(file, mapOf("md5" to "D41D8CD98F00B204E9800998ECF8427E"))
+        DownloadFiles.verifyDigest(file, null, null, "D41D8CD98F00B204E9800998ECF8427E")
         assertTrue(file.exists())
         try {
-            DownloadJobs.verifyDigest(file, mapOf("md5" to "00000000000000000000000000000000"))
+            DownloadFiles.verifyDigest(file, null, null, "00000000000000000000000000000000")
             fail("a wrong digest must fail the job")
         } catch (e: IllegalStateException) {
-            assertEquals(DownloadJobs.DIGEST_MISMATCH, e.message)
+            assertEquals(DownloadFiles.DIGEST_MISMATCH, e.message)
         }
         assertFalse(file.exists())
     }
@@ -234,8 +235,8 @@ class DownloadJobsTest {
         assertEquals("a", File(unpacked, "a.txt").readText())
         assertEquals("mine", File(games, "Game/mine.txt").readText())
         assertFalse("the archive is gone once unpacked", archive.exists())
-        assertNull(DownloadJobs.archiveStem("Game.exe"))
-        assertEquals("My Game", DownloadJobs.archiveStem("My Game.RAR"))
+        assertNull(DownloadFiles.archiveStem("Game.exe"))
+        assertEquals("My Game", DownloadFiles.archiveStem("My Game.RAR"))
     }
 
     @Test
@@ -456,7 +457,7 @@ class DownloadJobsTest {
         assertEquals(File(games, "Game (2).zip"), second)
         assertEquals("zip", File(games, "Game.zip").readText())
         assertEquals("zip2", second.readText())
-        assertEquals(File(games, "Game (3).zip"), DownloadJobs.freeName(games, "Game.zip"))
+        assertEquals(File(games, "Game (3).zip"), DownloadFiles.freeName(games, "Game.zip"))
     }
 
     @Test
@@ -465,7 +466,7 @@ class DownloadJobsTest {
         val downloaded = File(dir, "downloads/acquire_1_bios.bin").also { it.parentFile.mkdirs(); it.writeBytes(data) }
         val target = File(dir, "sd/bios/ps2-0230a-20080220.bin").also { it.parentFile.mkdirs() }
         var renames = 0
-        DownloadJobs.moveFile(downloaded, target) { from, to -> if (renames++ == 0) false else from.renameTo(to) }
+        DownloadFiles.moveFile(downloaded, target) { from, to -> if (renames++ == 0) false else from.renameTo(to) }
         assertArrayEquals(data, target.readBytes())
         assertFalse("the download goes once the copy is in place", downloaded.exists())
         assertFalse("no staged copy is left", File(target.parentFile, ".${target.name}.placing").exists())
@@ -476,7 +477,7 @@ class DownloadJobsTest {
         val downloaded = File(dir, "downloads/acquire_2_bios.bin").also { it.parentFile.mkdirs(); it.writeBytes(data) }
         val target = File(dir, "sd/bios/scph.bin").also { it.parentFile.mkdirs() }
         try {
-            DownloadJobs.moveFile(downloaded, target) { _, _ -> false }
+            DownloadFiles.moveFile(downloaded, target) { _, _ -> false }
             fail("a move with no way in place fails")
         } catch (e: IllegalStateException) {
             assertTrue(e.message!!.startsWith("the download could not be placed at ${target.absolutePath}"))
@@ -596,10 +597,10 @@ class DownloadJobsTest {
 
     @Test
     fun onlyABencodedDictionaryWithAnInfoDictionaryLooksLikeATorrent() {
-        assertTrue(DownloadJobs.looksLikeTorrent(torrent))
-        assertFalse(DownloadJobs.looksLikeTorrent("<html>4:infod</html>".toByteArray()))
-        assertFalse(DownloadJobs.looksLikeTorrent(ByteArray(0)))
-        assertFalse(DownloadJobs.looksLikeTorrent(ByteArray((DownloadJobs.TORRENT_MAX_BYTES + 1).toInt()) { 'd'.code.toByte() }))
+        assertTrue(DownloadFiles.looksLikeTorrent(torrent))
+        assertFalse(DownloadFiles.looksLikeTorrent("<html>4:infod</html>".toByteArray()))
+        assertFalse(DownloadFiles.looksLikeTorrent(ByteArray(0)))
+        assertFalse(DownloadFiles.looksLikeTorrent(ByteArray((DownloadFiles.TORRENT_MAX_BYTES + 1).toInt()) { 'd'.code.toByte() }))
     }
 
     @Test

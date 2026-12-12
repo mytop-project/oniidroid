@@ -3,21 +3,22 @@ package dev.droidtop.library.integrations
 import android.content.Context
 import dev.droidtop.library.consoles.PlatformDatabaseSource
 import dev.droidtop.library.consoles.PlatformDatabaseTransport
-import dev.droidtop.pluginhost.AddKeyOutcome
-import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.net.GitHubAuth
 import dev.droidtop.net.GitHubTokenStore
+import dev.droidtop.pluginhost.AddKeyOutcome
+import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.PluginBundleInstaller
 import dev.droidtop.pluginhost.PluginInstallResult
-import dev.droidtop.pluginhost.PluginRecord
-import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.PluginOriginKeys
+import dev.droidtop.pluginhost.PluginRecord
 import dev.droidtop.pluginhost.PluginRevocations
+import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.PluginTrustState
 import dev.droidtop.pluginhost.UserOriginKey
 import dev.droidtop.pluginhost.UserOriginKeys
 import dev.droidtop.runtime.util.CatalogSignature
 import dev.droidtop.runtime.util.RevocationList
+import dev.droidtop.shared.downloads.DownloadFiles
 import dev.droidtop.shared.trust.Sha256
 import dev.droidtop.shared.version.Versions
 import java.io.File
@@ -495,7 +496,7 @@ object PluginCatalog {
         when {
             result.ok -> result.values["summary"].orEmpty().let { InstallOutcome(!it.startsWith(NOT_INSTALLED), it) }
             // A catalog bundle gets no shortcut past its hash: a mismatch is never installed.
-            result.error == DownloadJobs.DIGEST_MISMATCH ->
+            result.error == DownloadFiles.DIGEST_MISMATCH ->
                 InstallOutcome(false, "Couldn't install: the download doesn't match the catalog")
             else -> InstallOutcome(false, "Couldn't download ${plugin.label}: ${result.error}")
         }

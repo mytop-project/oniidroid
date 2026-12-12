@@ -1,5 +1,6 @@
 package dev.droidtop.pluginhost
 
+import dev.droidtop.shared.downloads.DownloadFiles
 import dev.droidtop.shared.trust.Sha256
 import java.io.File
 
@@ -44,7 +45,7 @@ object RuntimeArtifactInstaller {
     ) {
         try {
             onProgress(RuntimeArtifactProgress.Verifying)
-            require(Sha256.hex(archive).equals(spec.sha256, ignoreCase = true)) { DownloadJobs.DIGEST_MISMATCH }
+            require(Sha256.hex(archive).equals(spec.sha256, ignoreCase = true)) { DownloadFiles.DIGEST_MISMATCH }
             onProgress(RuntimeArtifactProgress.Extracting)
             if (installDir.isDirectory) installDir.deleteRecursively()
             check(installDir.mkdirs() || installDir.isDirectory) { "couldn't create the runtime directory" }

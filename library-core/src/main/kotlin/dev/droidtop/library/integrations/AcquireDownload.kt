@@ -4,14 +4,15 @@ import android.content.Context
 import dev.droidtop.library.GamesRoots
 import dev.droidtop.library.consoles.BiosDatabase
 import dev.droidtop.pluginhost.AcquireDownloadDescriptor
-import dev.droidtop.pluginhost.ExtensionPoints
 import dev.droidtop.pluginhost.AcquireFileName
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.DownloadPart
+import dev.droidtop.pluginhost.ExtensionPoints
 import dev.droidtop.pluginhost.PluginRecord
 import dev.droidtop.pluginhost.PluginResult
 import dev.droidtop.pluginhost.SplitArchives
 import dev.droidtop.pluginhost.WebSessions
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -145,7 +146,7 @@ internal object AcquireDownload {
             md5 = first.md5,
             // An update that is one archive is the game's new version only once unpacked into its version folder, whether or
             // not the source said so (a download taken over from a file host's page says nothing).
-            unpack = if (descriptors.any { it.unpack } || (update != null && descriptors.size == 1 && DownloadJobs.archiveStem(first.targetName) != null)) {
+            unpack = if (descriptors.any { it.unpack } || (update != null && descriptors.size == 1 && DownloadFiles.archiveStem(first.targetName) != null)) {
                 DownloadJobs.UNPACK_ARCHIVE
             } else {
                 null

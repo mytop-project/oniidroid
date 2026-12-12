@@ -11,10 +11,11 @@ import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.TextInputItem
 import dev.droidtop.net.DownloadCategory
-import dev.droidtop.shared.downloads.SwarmSource
 import dev.droidtop.pluginhost.AcquireFileName
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.LinkPattern
+import dev.droidtop.shared.downloads.DownloadFiles
+import dev.droidtop.shared.downloads.SwarmSource
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
@@ -75,15 +76,15 @@ object ManualDownloads {
     fun offerFile(name: String, bytes: ByteArray): String? {
         val stem = name.substringBeforeLast('.').ifBlank { name }
         val offer = when {
-            DownloadJobs.looksLikeTorrent(bytes) -> Offer.File(DownloadJobs.SWARM_TORRENT, bytes, stem)
-            DownloadJobs.looksLikeMetalink(bytes) -> Offer.File(DownloadJobs.SWARM_METALINK, bytes, stem)
+            DownloadFiles.looksLikeTorrent(bytes) -> Offer.File(DownloadJobs.SWARM_TORRENT, bytes, stem)
+            DownloadFiles.looksLikeMetalink(bytes) -> Offer.File(DownloadJobs.SWARM_METALINK, bytes, stem)
             else -> return "That file is not a .torrent or a Metalink"
         }
         pending = offer
         return null
     }
 
-    /** Reads a picked or received file, at most [DownloadJobs.TORRENT_MAX_BYTES]; null when it cannot be read or is larger. Disk. */
+    /** Reads a picked or received file, at most [DownloadFiles.TORRENT_MAX_BYTES]; null when it cannot be read or is larger. Disk. */
     fun readSmallFile(context: Context, uri: Uri): ByteArray? = runCatching {
         context.contentResolver.openInputStream(uri)?.use { input ->
             val out = java.io.ByteArrayOutputStream()
@@ -92,7 +93,7 @@ object ManualDownloads {
                 val n = input.read(buffer)
                 if (n < 0) break
                 out.write(buffer, 0, n)
-                if (out.size() > DownloadJobs.TORRENT_MAX_BYTES) return@runCatching null
+                if (out.size() > DownloadFiles.TORRENT_MAX_BYTES) return@runCatching null
             }
             out.toByteArray()
         }

@@ -3,6 +3,7 @@ package dev.droidtop.runtime.windows
 import android.content.Context
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.runtime.windows.utils.ComponentCatalog
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -107,7 +108,7 @@ internal object RuntimeDownloads {
             onPercent = { if (it in 0..100) onProgress(it / 100f) },
         )
         if (!result.ok) {
-            throw IOException(if (result.error == DownloadJobs.DIGEST_MISMATCH) "${dest.name} did not match its published checksum" else result.error ?: "the download failed")
+            throw IOException(if (result.error == DownloadFiles.DIGEST_MISMATCH) "${dest.name} did not match its published checksum" else result.error ?: "the download failed")
         }
     }
 

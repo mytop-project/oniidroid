@@ -5,6 +5,7 @@ import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.SplitArchives
 import dev.droidtop.pluginhost.WebSessionDownload
 import dev.droidtop.pluginhost.WebSessions
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import org.json.JSONObject
 
@@ -20,7 +21,7 @@ object UpdateLinks {
      */
     fun unpackFor(names: List<String>): Boolean = when {
         names.isEmpty() -> false
-        names.size == 1 -> DownloadJobs.archiveStem(names.single()) != null
+        names.size == 1 -> DownloadFiles.archiveStem(names.single()) != null
         else -> SplitArchives.detect(names) != null
     }
 

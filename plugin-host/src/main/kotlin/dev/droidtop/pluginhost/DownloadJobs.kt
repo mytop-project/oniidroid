@@ -11,6 +11,7 @@ import dev.droidtop.shared.trust.Sha256
 import java.util.concurrent.ConcurrentHashMap
 import dev.droidtop.net.DownloadCategory
 import dev.droidtop.net.DownloadPools
+import dev.droidtop.shared.downloads.DownloadFiles
 import dev.droidtop.shared.downloads.EngineFetch
 import dev.droidtop.shared.downloads.SwarmRequest
 import dev.droidtop.shared.downloads.SwarmSource
@@ -138,7 +139,6 @@ object DownloadJobs {
     const val POST_SAVE = "save"
 
     /** The largest `.torrent` droidtop takes, given or fetched. */
-    const val TORRENT_MAX_BYTES = 4L * 1024 * 1024
 
     /** [POST_MOVE_TO]'s argument: the absolute path the file is moved to. */
     const val ARG_TARGET_PATH = "targetPath"
@@ -149,7 +149,6 @@ object DownloadJobs {
      */
     const val ARG_UPDATE_FOR = "updateFor"
 
-    const val DIGEST_MISMATCH = "the downloaded file does not match its published digest"
 
     private const val ARG_URL = "url"
     private const val ARG_NAME = "name"
@@ -248,7 +247,7 @@ object DownloadJobs {
                 // The new file replaces the old one only once it is whole in place: moved beside it first, then renamed.
                 val staged = File(target.parentFile, ".${target.name}.new")
                 staged.delete()
-                moveFile(file, staged)
+                DownloadFiles.moveFile(file, staged)
                 check(staged.renameTo(target) || (target.delete() && staged.renameTo(target))) { "${target.name} could not be put in place" }
                 "Downloaded ${target.name}"
             }
@@ -289,8 +288,8 @@ object DownloadJobs {
         require(destination.isDirectory || destination.mkdirs()) { "the game folder ${destination.absolutePath} is not available" }
         // A name already in the folder keeps both (mytop-project/tracker#355 G5): the new one is "Name (2).ext", never a
         // failure after the whole download and never a replacement.
-        val target = freeName(destination, requireNotNull(args["targetName"]) { "the file name is missing" })
-        moveFile(file, target)
+        val target = DownloadFiles.freeName(destination, requireNotNull(args["targetName"]) { "the file name is missing" })
+        DownloadFiles.moveFile(file, target)
         return target
     }
 
@@ -303,7 +302,7 @@ object DownloadJobs {
         val games = File(requireNotNull(args["destinationPath"]) { "the game folder is missing" })
         require(games.isDirectory || games.mkdirs()) { "the game folder ${games.absolutePath} is not available" }
         val version = args[ARG_VERSION_FOLDER]
-        val target = if (version != null) newVersionFolder(games, version) else freeName(games, requireNotNull(args["targetName"]) { "the folder name is missing" })
+        val target = if (version != null) DownloadFiles.newVersionFolder(games, version) else DownloadFiles.freeName(games, requireNotNull(args["targetName"]) { "the folder name is missing" })
         val inner = folder.listFiles()?.singleOrNull()?.takeIf { it.isDirectory && !Files.isSymbolicLink(it.toPath()) }
         moveFolder(inner ?: folder, target)
         if (inner != null) folder.delete()
@@ -311,7 +310,7 @@ object DownloadJobs {
     }
 
     /**
-     * [moveFile] for a folder: renamed when it can be, else copied whole under a hidden name beside [to], renamed into
+     * [DownloadFiles.moveFile] for a folder: renamed when it can be, else copied whole under a hidden name beside [to], renamed into
      * place on that volume, and only then is [from] deleted, so a failure leaves the download where it was. A link in
      * the folder is not copied: a download makes none.
      */
@@ -347,62 +346,6 @@ object DownloadJobs {
     }
 
     /**
-     * Whether [bytes] can be a `.torrent`: within [TORRENT_MAX_BYTES], a bencoded dictionary with an `info` dictionary.
-     * A check of its shape only; the engine reads the rest.
-     */
-    /** Whether [bytes] can be a Metalink: within [TORRENT_MAX_BYTES], XML naming the Metalink namespace near its start. */
-    fun looksLikeMetalink(bytes: ByteArray): Boolean {
-        if (bytes.isEmpty() || bytes.size > TORRENT_MAX_BYTES) return false
-        val head = String(bytes, 0, minOf(bytes.size, 4096), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-        return head.startsWith("<") && head.contains("metalink", ignoreCase = true)
-    }
-
-    fun looksLikeTorrent(bytes: ByteArray): Boolean =
-        bytes.size in 1..TORRENT_MAX_BYTES && bytes[0] == 'd'.code.toByte() && String(bytes, Charsets.ISO_8859_1).contains("4:infod")
-
-    /**
-     * [name] in [folder], or the first of "Name (2).ext", "Name (3).ext", ... that is free, so a download never replaces
-     * what is there (mytop-project/tracker#355 G5). Throws when 99 copies already exist.
-     */
-    internal fun freeName(folder: File, name: String): File {
-        val first = File(folder, name)
-        if (!first.exists()) return first
-        val dot = name.lastIndexOf('.').takeIf { it > 0 && !File(folder, name).isDirectory } ?: name.length
-        val stem = name.substring(0, dot)
-        val ext = name.substring(dot)
-        return (2..99).asSequence().map { File(folder, "$stem ($it)$ext") }.firstOrNull { !it.exists() }
-            ?: throw IllegalArgumentException("${first.absolutePath} and 98 copies already exist")
-    }
-
-    /**
-     * Moves [from] to [to], also onto another volume: droidtop's downloads area is on the device's shared storage and a
-     * game folder is often on an SD card, where a rename cannot go (EXDEV), so a download placed there failed with "could
-     * not be placed in the game folder" (RP5, exFAT SD card, a BIOS file, mytop-project/tracker#558). When the rename is
-     * refused, the bytes are copied under a hidden name in [to]'s folder, synced, renamed into place on that volume and
-     * only then is [from] deleted, so a failure leaves the download where it was and no half file under [to]'s name.
-     * Throws with [to]'s path when it cannot be done. [rename] is [File.renameTo] (a test refuses it).
-     */
-    fun moveFile(from: File, to: File, rename: (File, File) -> Boolean = { a, b -> a.renameTo(b) }) {
-        if (rename(from, to)) return
-        val folder = to.parentFile ?: throw IllegalStateException("${to.absolutePath} has no folder")
-        val staged = File(folder, ".${to.name}.placing")
-        try {
-            from.inputStream().use { input ->
-                java.io.FileOutputStream(staged).use { output ->
-                    input.copyTo(output, 1 shl 16)
-                    output.fd.sync()
-                }
-            }
-            check(staged.length() == from.length()) { "only ${staged.length()} of ${from.length()} bytes were written" }
-            check(rename(staged, to)) { "the copy could not be renamed into place" }
-        } catch (e: Exception) {
-            staged.delete()
-            throw IllegalStateException("the download could not be placed at ${to.absolutePath}: ${e.message ?: e.javaClass.simpleName}", e)
-        }
-        from.delete()
-    }
-
-    /**
      * Moves every file of a download to its own target name in the destination, all or nothing: nothing is moved if
      * any target exists or two share a name, and a move that fails puts the ones already moved back. Returns the targets.
      */
@@ -411,7 +354,7 @@ object DownloadJobs {
         require(games.isDirectory || games.mkdirs()) { "the game folder ${games.absolutePath} is not available" }
         // An update's files go into a new version folder of their own, made here and never one that exists.
         val destination = parts.first()[ARG_VERSION_FOLDER]?.let { name ->
-            val folder = newVersionFolder(games, name)
+            val folder = DownloadFiles.newVersionFolder(games, name)
             require(folder.mkdir()) { "the folder ${folder.absolutePath} could not be made" }
             folder
         } ?: games
@@ -421,11 +364,11 @@ object DownloadJobs {
         val moved = mutableListOf<Pair<File, File>>()
         try {
             for ((file, target) in files.zip(targets)) {
-                moveFile(file, target)
+                DownloadFiles.moveFile(file, target)
                 moved += file to target
             }
         } catch (e: Exception) {
-            moved.forEach { (file, target) -> runCatching { moveFile(target, file) } }
+            moved.forEach { (file, target) -> runCatching { DownloadFiles.moveFile(target, file) } }
             throw e
         }
         return targets
@@ -488,11 +431,11 @@ object DownloadJobs {
         val destination = File(requireNotNull(args["destinationPath"]) { "the game folder is missing" })
         require(destination.isDirectory || destination.mkdirs()) { "the game folder is not available" }
         val targetName = requireNotNull(args["targetName"]) { "the file name is missing" }
-        val stem = requireNotNull(archiveStem(targetName)) { "$targetName is not a zip, 7z or rar archive" }
+        val stem = requireNotNull(DownloadFiles.archiveStem(targetName)) { "$targetName is not a zip, 7z or rar archive" }
         val version = args[ARG_VERSION_FOLDER]
         // An existing folder is never unpacked over: the new game is "Name (2)" beside it (#355 G5), and an update's
         // version folder must be new.
-        val folder = if (version != null) newVersionFolder(destination, version) else freeName(destination, stem)
+        val folder = if (version != null) DownloadFiles.newVersionFolder(destination, version) else DownloadFiles.freeName(destination, stem)
         val building = File(destination, ".${folder.name}.unpacking")
         // What a run cut short left (mytop-project/tracker#842) is cleared by the extractor before it fills the folder again.
         try {
@@ -520,7 +463,7 @@ object DownloadJobs {
         require(destination.isDirectory || destination.mkdirs()) { "the game folder is not available" }
         val name = requireNotNull(args[ARG_TARGET]) { "the file name is missing" }
         val version = args[ARG_VERSION_FOLDER]
-        val folder = if (version != null) newVersionFolder(destination, version) else freeName(destination, name)
+        val folder = if (version != null) DownloadFiles.newVersionFolder(destination, version) else DownloadFiles.freeName(destination, name)
         val building = File(destination, ".${folder.name}.unpacking")
         try {
             ArchiveExtractor.extractVolumes(volumes, building, onProgress = unpackProgress(JobHandle.current(), name))
@@ -556,18 +499,6 @@ object DownloadJobs {
         totalEntries > 0 -> (entries * 100 / totalEntries).coerceIn(0, 100)
         else -> 0
     }
-
-    /** [name] in [games] for an update's new version folder; throws when something of that name is already there. */
-    internal fun newVersionFolder(games: File, name: String): File {
-        require(name.isNotBlank() && '/' !in name && name != "." && name != "..") { "the version folder's name is not usable" }
-        val folder = File(games, name)
-        require(!folder.exists()) { "${folder.absolutePath} already exists; OniiDroid does not place a version over another" }
-        return folder
-    }
-
-    /** The name of an archive less its extension, or null when [name] is not a zip, 7z or rar file. */
-    fun archiveStem(name: String): String? =
-        Regex("(?i)^(.+)\\.(zip|7z|rar)$").matchEntire(name)?.groupValues?.get(1)
 
     /** Names the post step that finishes a download of several files, as [registerPost] names one for a single file. */
     fun registerMultiPost(name: String, post: DownloadMultiPost) {
@@ -668,7 +599,7 @@ object DownloadJobs {
         require(swarm == null || more.isEmpty()) { "a torrent is one download of its own" }
         torrent?.let { bytes ->
             require(
-                swarm == SWARM_TORRENT && looksLikeTorrent(bytes) || swarm == SWARM_METALINK && looksLikeMetalink(bytes),
+                swarm == SWARM_TORRENT && DownloadFiles.looksLikeTorrent(bytes) || swarm == SWARM_METALINK && DownloadFiles.looksLikeMetalink(bytes),
             ) { "that is not a torrent or Metalink file" }
             withContext(Dispatchers.IO) { swarmFileFor(fileFor(context, name), swarm!!).let { it.parentFile?.mkdirs(); it.writeBytes(bytes) } }
         }
@@ -1004,7 +935,7 @@ object DownloadJobs {
             transfer(context, args, url, headers, file, args[ARG_MAX_BYTES]?.toLongOrNull() ?: 0L, TransferNumbers(job), report)
             report(100, "Checking the download…", FETCHED)
         }
-        verifyDigest(file, args)
+        DownloadFiles.verifyDigest(file, args[ARG_SHA256], args[ARG_SHA1], args[ARG_MD5])
         report(100, "Finishing…", null)
         val summary = post.process(context, file, args)
         val kept = postName == POST_KEEP || postName in keptPosts
@@ -1106,10 +1037,10 @@ object DownloadJobs {
                 if (!file.isFile) {
                     require(url.isNotEmpty()) { "the torrent is missing" }
                     report(-1, "Fetching the torrent…", null)
-                    fetchWithEngine(context, url, headersOf(context, args), file, TORRENT_MAX_BYTES, numbers, { _, _, _ -> }, sitesGuard(args[ARG_ALLOW_SITES]))
+                    fetchWithEngine(context, url, headersOf(context, args), file, DownloadFiles.TORRENT_MAX_BYTES, numbers, { _, _, _ -> }, sitesGuard(args[ARG_ALLOW_SITES]))
                 }
                 val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-                if (!looksLikeTorrent(bytes)) {
+                if (!DownloadFiles.looksLikeTorrent(bytes)) {
                     withContext(Dispatchers.IO) { file.delete() }
                     throw IllegalStateException("that is not a torrent file")
                 }
@@ -1118,7 +1049,7 @@ object DownloadJobs {
             SWARM_METALINK -> {
                 val bytes = withContext(Dispatchers.IO) { swarmFileFor(folder, SWARM_METALINK).takeIf { it.isFile }?.readBytes() }
                     ?: throw IllegalStateException("the Metalink is missing")
-                check(looksLikeMetalink(bytes)) { "that is not a Metalink file" }
+                check(DownloadFiles.looksLikeMetalink(bytes)) { "that is not a Metalink file" }
                 SwarmSource.Metalink(bytes)
             }
             else -> throw IllegalStateException("this version of OniiDroid cannot run that download")
@@ -1157,7 +1088,7 @@ object DownloadJobs {
             transfer(context, part, url, headersOf(context, part), file, part[ARG_MAX_BYTES]?.toLongOrNull() ?: 0L, numbers) { percent, line, _ ->
                 report(if (percent < 0) -1 else (index * 100 + percent) / parts.size, prefix + line, null)
             }
-            verifyDigest(file, part)
+            DownloadFiles.verifyDigest(file, part[ARG_SHA256], part[ARG_SHA1], part[ARG_MD5])
             before += withContext(Dispatchers.IO) { file.length() }
             TransferNumbers(job, before, index + 1, parts.size).bytes(0, -1, 0)
             report((index + 1) * 100 / parts.size, "Checking the download…", "$FETCHED:${index + 1}")
@@ -1227,7 +1158,7 @@ object DownloadJobs {
         val version = args[ARG_VERSION_FOLDER]
         return when {
             version != null -> File(games, version) to true
-            unpacked -> File(games, archiveStem(targetName) ?: return null) to true
+            unpacked -> File(games, DownloadFiles.archiveStem(targetName) ?: return null) to true
             // A torrent's download is a folder of its own.
             else -> File(games, targetName) to (args[ARG_SWARM] != null)
         }
@@ -1482,37 +1413,6 @@ object DownloadJobs {
             throw IllegalStateException("the download engine could not start: ${e.message?.lineSequence()?.first().orEmpty()}")
         }
 
-    /** Checks [file] against the strongest digest [args] carry; a mismatch deletes the file and fails the job with a plain sentence. */
-    internal suspend fun verifyDigest(file: File, args: Map<String, String>) {
-        val (algorithm, expected) = strongestDigest(args[ARG_SHA256], args[ARG_SHA1], args[ARG_MD5]) ?: return
-        val actual = withContext(Dispatchers.IO) { digestHex(file, algorithm) }
-        if (!actual.equals(expected, ignoreCase = true)) {
-            withContext(Dispatchers.IO) { file.delete() }
-            throw IllegalStateException(DIGEST_MISMATCH)
-        }
-    }
-
-    /** The java.security algorithm and the expected hex of the strongest digest given (SHA-256, then SHA-1, then MD5); null when none is. */
-    internal fun strongestDigest(sha256: String?, sha1: String?, md5: String?): Pair<String, String>? = when {
-        sha256 != null -> "SHA-256" to sha256
-        sha1 != null -> "SHA-1" to sha1
-        md5 != null -> "MD5" to md5
-        else -> null
-    }
-
-    internal fun digestHex(file: File, algorithm: String): String {
-        if (algorithm == "SHA-256") return Sha256.hex(file)
-        val digest = java.security.MessageDigest.getInstance(algorithm)
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 }
 
 /**
@@ -1652,7 +1552,7 @@ data class AcquireDownloadDescriptor(
                 }
             }
             // The file itself is checked here and again by the job; one fetched from an address only by the job.
-            val torrent = inline?.let { java.util.Base64.getDecoder().decode(it) }?.also { require(DownloadJobs.looksLikeTorrent(it)) }
+            val torrent = inline?.let { java.util.Base64.getDecoder().decode(it) }?.also { require(DownloadFiles.looksLikeTorrent(it)) }
             val fileName = requireNotNull(AcquireFileName.clean(value.getString("fileName")))
             val unpackWord = value.optString("unpack", "none")
             require(unpackWord == "none" || unpackWord == DownloadJobs.UNPACK_ARCHIVE)
