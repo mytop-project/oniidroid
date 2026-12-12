@@ -256,8 +256,13 @@ project(":systemUIPluginCore").projectDir = file("shell-default/systemUIPluginCo
 include(":ui-shared")
 
 // Gaming mode's shell (docs/SPEC.md §7f): real ES-DE theme rendering,
-// gamepad navigation, and the full library/settings surface.
+// gamepad navigation, and the full library/settings surface. It is mytop-ui's
+// shared Gaming Mode (vendor/mytop-ui, gaming-ui/README.md: "Droidtop mounts
+// this directory as `:shell-gamepad`"), so Gaming and Pythia are fixed once.
+// -PgamingUiDir=/path/to/mytop-ui/gaming-ui builds against another checkout.
 include(":shell-gamepad")
+project(":shell-gamepad").projectDir =
+    file(providers.gradleProperty("gamingUiDir").getOrElse("vendor/mytop-ui/gaming-ui"))
 
 // Termux's terminal-emulator and terminal-view libraries (termux-terminal/README.md, Apache-2.0), as upstream wrote
 // them, from the vendor/termux-app submodule: the VT parser, the pseudo-terminal and the terminal View under

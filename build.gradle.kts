@@ -24,6 +24,13 @@ subprojects {
     }
 }
 
+// Gaming's :shell-gamepad is mounted from the pinned mytop-ui checkout (settings.gradle.kts); its build output goes where
+// it always went, shell-gamepad/build, so nothing is written into vendor/ and the report paths CI and
+// scripts/compose-stability.py read stay the same.
+project(":shell-gamepad") {
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("shell-gamepad/build"))
+}
+
 // Robolectric fetches its Android jars from Google's mirror of Maven Central: Maven Central itself answered CI with
 // "Server returned HTTP response code: 429" for android-all-instrumented-14-robolectric-10818077-i7, failing every
 // Robolectric class in library-core (runs 44972417720 and 45001009237, 2026-11-22). The same artifacts, another host.
