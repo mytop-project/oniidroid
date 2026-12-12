@@ -536,6 +536,8 @@ object GamingSettingsCatalog {
                 add(displayGameLaunchTargetItem(context))
                 add(interfaceSizeItem(context, dev.droidtop.runtime.DisplayRole.MAIN))
                 add(interfaceSizeItem(context, dev.droidtop.runtime.DisplayRole.COMPANION))
+                add(edgeMarginItem(context, dev.droidtop.runtime.DisplayRole.MAIN))
+                add(edgeMarginItem(context, dev.droidtop.runtime.DisplayRole.COMPANION))
                 addAll(screenNameItems(context))
             },
         ),
@@ -2206,6 +2208,24 @@ private fun hasCompanionScreen(context: android.content.Context): Boolean =
 
 /** The companion Home sections that always draw when turned on; every other one hides itself while empty. */
 private val ALWAYS_SHOWN_HOME = setOf(CompanionHomeSection.NOTIFICATIONS, CompanionHomeSection.SYSTEM)
+
+/**
+ * Edge margin for one screen role (OniiDroid plan 2026-12-11, item 15): Off, or a border of 2, 4 or 6 percent on every
+ * side, for a TV that cuts off the edges of the picture. Four choices, so Left/Right step it in place; the border
+ * changes at once.
+ */
+private fun edgeMarginItem(context: Context, role: dev.droidtop.runtime.DisplayRole): ChoiceItem {
+    val margin = dev.droidtop.runtime.EdgeMargin
+    val main = role == dev.droidtop.runtime.DisplayRole.MAIN
+    return ChoiceItem(
+        id = margin.key(role),
+        title = if (main) "Edge margin, main screen" else "Edge margin, companion screen",
+        subtitle = words(R.string.gaming_edge_margin_for_tvs),
+        options = listOf(ChoiceOption(margin.OFF, "Off")) + margin.PERCENTS.map { ChoiceOption(it.toString(), "$it%") },
+        current = margin.value(context, role),
+        onSelect = { ctx, value -> margin.set(ctx, role, value) },
+    )
+}
 
 /**
  * Interface size for one screen role (owner, 2026-10-29, mytop-project/tracker#656 point 3): Auto, then 75 to 150 percent
