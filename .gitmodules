@@ -130,9 +130,6 @@
 [submodule "vendor/mytop-library"]
 	path = vendor/mytop-library
 	url = https://github.com/mytop-project/mytop-library
-[submodule "vendor/mytop-http"]
-	path = vendor/mytop-http
-	url = https://github.com/mytop-project/mytop-http.git
 [submodule "vendor/mytop-trust"]
 	path = vendor/mytop-trust
 	url = https://github.com/mytop-project/mytop-trust.git
