@@ -25,6 +25,8 @@ android {
         // these two roots contain only the pure Compose components.
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell")
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui")
+        // What a Gaming host hands the shared shell: its launcher and its library streams (dev.mytop.gaming).
+        kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/mytop")
         // The answer every Gaming host call gives (mytop-ui contract), which the shared shell's GamingHost speaks.
         kotlin.srcDir("../vendor/mytop-ui/contract/kotlin/src/commonMain/kotlin")
         // The Android adapters are the shared Gaming module's android-support (gaming-ui/README.md: ":ui-shared

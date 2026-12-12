@@ -1958,6 +1958,22 @@ class Library(
     suspend fun createCollection(name: String): dev.droidtop.library.consoles.CollectionEntity? =
         withContext(Dispatchers.IO) { romProvider?.createCollection(name) }
 
+    /**
+     * Makes a collection named [name] that already holds [entry], as the Gaming collection editor's "New collection"
+     * asks; null when no provider can make one or the game could not be added, and then no empty collection is left.
+     */
+    suspend fun createCollectionWithGame(name: String, entry: LibraryEntry): dev.droidtop.library.consoles.CollectionEntity? =
+        withContext(Dispatchers.IO) {
+            val provider = romProvider ?: return@withContext null
+            val created = provider.createCollection(name)
+            if (provider.toggleCollectionMembership(created.id, entry.id)) {
+                created
+            } else {
+                provider.deleteCollection(created.id)
+                null
+            }
+        }
+
     /** Copies a collection, a store's included, as one of the person's own; null when there is nothing to copy. */
     suspend fun copyCollection(id: String): dev.droidtop.library.consoles.CollectionEntity? =
         withContext(Dispatchers.IO) { romProvider?.copyCollection(id) }

@@ -25715,6 +25715,13 @@ stored (`GameLink.encode`/`decode`), the theme file checks
 (`EsDeThemeValue.Path.isFile`, `existingPathOrNull`) and where the screensaver
 settings are kept (`ScreensaverPrefs`). The record is `@Serializable` in
 mytop-ui with the same field names, so the stored library index still reads.
+The shared shell asks its host for two things (`dev.mytop.gaming`, also from
+components): a `GameLauncher`, which is the library's own launch, and a
+`GamingLibraryFeed`, whose Games and Apps streams are the library's two
+background scans (`app/.../GamingHost.kt`). The library also answers the
+shell's `createCollectionWithGame` (a new collection that already holds the
+game, or nothing left behind) and `PcRunnerOptions.resolveAndPlay`'s
+`onRunnerResolved`, which tells the launch screen which runner starts the game.
 A Gaming change is now a mytop-ui change, released, then pinned here. The UI
 rules script (scripts/check-ui-rules.sh) scans droidtop's tree only, so it no
 longer reads the Gaming screens until mytop-ui runs the same rules.
