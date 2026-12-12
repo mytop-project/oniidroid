@@ -556,7 +556,7 @@ object PluginRepoUpdates {
             val (url, headers) = GitHubAuth.downloadRequestFor(address, token)
             val fetched = download(context, url, headers, asset.sha256, file, asset.name, asset.size)
             if (!fetched.ok) {
-                val mismatch = fetched.error == dev.droidtop.pluginhost.DownloadFiles.DIGEST_MISMATCH
+                val mismatch = fetched.error == DownloadFiles.DIGEST_MISMATCH
                 return Processed.Failure(if (mismatch) "the download doesn't match GitHub's checksum" else "the download failed: ${fetched.error}", transient = !mismatch)
             }
             val peeked = PluginRepos.peek(file) ?: return Processed.Failure("not a plugin bundle", transient = false)
