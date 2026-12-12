@@ -390,21 +390,29 @@ runs:
       shell: bash
       run: bash build-scripts/fetch-sqlite.sh
 
-    - name: Cache the aria2 download engine
+    - name: Find the download engine's commit
+      id: aria2engine-rev
+      shell: bash
+      run: echo "rev=$(git rev-parse HEAD:vendor/mytop-android)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache libaria2 for the download engine
       id: aria2engine-cache
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
-        path: net-core/aria2-engine
-        key: aria2-engine-${{ hashFiles('net-core/aria2-engine.pin') }}
+        path: .aria2-out
+        # The engine's native build is the submodule's own scripts and sources: its commit is the key.
+        key: aria2-out-${{ steps.aria2engine-rev.outputs.rev }}-ndk-${{ env.NDK_VERSION }}
 
-    - name: Fetch the aria2 download engine
-      # aria2-engine-<version>.aar, built and released by
-      # bi0shacker001/aria2-engine, checked against its SHA256SUMS and
-      # net-core/aria2-engine.pin and laid out as the local Maven repository
-      # settings.gradle.kts reads (docs/SPEC.md 12a, "One download engine").
-      if: steps.aria2engine-cache.outputs.cache-hit != 'true'
+    - name: Build libaria2 for the download engine
+      # vendor/mytop-android/build/build.sh cross-compiles libaria2 (with OpenSSL and expat) for each ABI, from sources
+      # checked against that repository's vendor/SOURCES, into .aria2-out/<abi>/prefix, where the :aria2-engine module's
+      # CMake finds it (docs/SPEC.md 12a, "One download engine"). It is cheap when the cache has it.
       shell: bash
-      run: bash build-scripts/fetch-aria2-engine.sh
+      run: |
+        set -eu
+        for abi in arm64-v8a x86_64; do
+          [ -f ".aria2-out/$abi/prefix/lib/libaria2.a" ] || bash vendor/mytop-android/build/build.sh "$abi" ".aria2-out/$abi"
+        done
 
     - name: Cache windowcast's Android library
       id: windowcast-cache

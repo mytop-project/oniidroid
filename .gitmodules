@@ -133,3 +133,6 @@
 [submodule "vendor/mytop-trust"]
 	path = vendor/mytop-trust
 	url = https://github.com/mytop-project/mytop-trust.git
+[submodule "vendor/mytop-android"]
+	path = vendor/mytop-android
+	url = https://github.com/mytop-project/mytop-android
