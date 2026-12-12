@@ -32,6 +32,12 @@ internal object UpdateDownload {
     private const val ARG_VERSION = "updateVersion"
     private const val ARG_SHA256 = "sha256"
 
+    /**
+     * Set on the download of OniiDroid that a Droidtop fetches to install beside itself (Install OniiDroid,
+     * docs/SPEC.md "Moving to OniiDroid"): the post step installs it as that other app instead of updating this one.
+     */
+    private const val ARG_APP = "app"
+
     /** How long the post step waits for the person's answer to Android's confirmation. */
     private const val OUTCOME_WAIT_MS = 10 * 60 * 1000L
 
@@ -49,6 +55,9 @@ internal object UpdateDownload {
 
     fun fileName(build: Long) = "droidtop-$build.apk"
 
+    /** OniiDroid's APK as a Droidtop fetches it. Not the updater's own name, so [UpdateFiles] never counts it as stale. */
+    fun oniiDroidFileName(build: Long) = "oniidroid-$build.apk"
+
     /** Registers the post step. Called once at process start, so a job restored after a restart finds it. */
     fun register() {
         DownloadJobs.registerPost(POST, keepFile = true) { context, file, args -> finish(context, file, args) }
@@ -58,8 +67,12 @@ internal object UpdateDownload {
         val build = requireNotNull(args[ARG_BUILD]?.toLongOrNull()) { "the download does not say which build it is" }
         val name = args[ARG_VERSION] ?: "?"
         val digest = requireNotNull(args[ARG_SHA256]) { "the download has no digest" }
-        val session = AppSelfUpdate.install(context, file, build, name, digest)
-        Log.i(UpdateNow.TAG, "asked Android's installer to install $name (build $build)")
+        val session = if (args[ARG_APP] == AppSelfUpdate.NEW_PACKAGE) {
+            AppSelfUpdate.installOniiDroid(context, file, name, digest)
+        } else {
+            AppSelfUpdate.install(context, file, build, name, digest)
+        }
+        Log.i(UpdateNow.TAG, "asked Android's installer to install $name (build $build, ${args[ARG_APP] ?: context.packageName})")
         val outcome = ApkInstaller.awaitOutcome(session, OUTCOME_WAIT_MS)
         // On a success this process is replaced as it lands; any other answer keeps the file for the next try.
         if (outcome != null) {
@@ -70,8 +83,8 @@ internal object UpdateDownload {
     }
 
     /** What the pass for [info] does: finds the job still going, or the verified file on disk, or neither. Blocking (it hashes a file). */
-    fun find(context: Context, info: AppSelfUpdate.Info): Found {
-        val name = fileName(info.versionCode)
+    fun find(context: Context, info: AppSelfUpdate.Info, oniiDroid: Boolean = false): Found {
+        val name = if (oniiDroid) oniiDroidFileName(info.versionCode) else fileName(info.versionCode)
         activeJobFor(name)?.let { entry ->
             require(matchesRelease(PluginJobsCenter.argsOf(entry.jobId).orEmpty(), info)) {
                 "A different update is using this download. Cancel it in Downloads and try again."
@@ -116,16 +129,20 @@ internal object UpdateDownload {
      * Runs the download job for [info] to its end (the post step has asked the installer and heard its answer) and
      * returns the line to report.
      */
-    suspend fun download(context: Context, info: AppSelfUpdate.Info, onStatus: (String) -> Unit): String {
+    suspend fun download(context: Context, info: AppSelfUpdate.Info, onStatus: (String) -> Unit, oniiDroid: Boolean = false): String {
         val result = DownloadJobs.run(
             context,
             title = "OniiDroid ${info.versionName}",
             post = POST,
             category = dev.droidtop.net.DownloadCategory.UPDATES,
             url = info.apkUrl,
-            name = fileName(info.versionCode),
+            name = if (oniiDroid) oniiDroidFileName(info.versionCode) else fileName(info.versionCode),
             sha256 = info.apkSha256,
-            extra = mapOf(ARG_BUILD to info.versionCode.toString(), ARG_VERSION to info.versionName),
+            extra = buildMap {
+                put(ARG_BUILD, info.versionCode.toString())
+                put(ARG_VERSION, info.versionName)
+                if (oniiDroid) put(ARG_APP, AppSelfUpdate.NEW_PACKAGE)
+            },
             onStatus = onStatus,
         )
         return line(result)

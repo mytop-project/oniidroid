@@ -192,6 +192,42 @@ class AppSelfUpdateReleaseTest {
         assertEquals("This update feed does not identify ${AppSelfUpdate.LEGACY_PACKAGE}", error.message)
     }
 
+    @Test
+    fun oniiDroidAndDroidtopEachTakeOnlyTheirOwnBuilds() {
+        val oniiInfo = "https://dl.fixture.invalid/onii/release-info.json"
+        val droidtopInfo = "https://dl.fixture.invalid/droidtop/release-info.json"
+        val list = JSONArray()
+            .put(release("oniidroid-v0.2.0-dev.4700", asset("release-info.json", oniiInfo), asset("oniidroid.apk", "https://dl.fixture.invalid/onii/oniidroid.apk")))
+            .put(release("v0.2.0-dev.4690", asset("release-info.json", droidtopInfo), asset("release.apk", "https://dl.fixture.invalid/droidtop/release.apk")))
+            .toString()
+        val onii = AppSelfUpdate.fetch(Channel.UNSTABLE, false, AppSelfUpdate.NEW_PACKAGE, AppSelfUpdate.oniiDroidFeed) { url, _ ->
+            when (url) {
+                "${AppSelfUpdate.oniiDroidFeed.releases}?per_page=100" -> list
+                oniiInfo -> metadata().put("apkName", "oniidroid.apk").put("applicationId", AppSelfUpdate.NEW_PACKAGE).toString()
+                else -> error("unexpected read of $url")
+            }
+        }
+        assertEquals("https://dl.fixture.invalid/onii/oniidroid.apk", onii.apkUrl)
+        // The Droidtop feed lists the same releases (the old repository name leads to this one) and skips OniiDroid's.
+        val droidtop = AppSelfUpdate.fetch(Channel.UNSTABLE, false, AppSelfUpdate.LEGACY_PACKAGE) { url, _ ->
+            when (url) {
+                feedUrl -> list
+                droidtopInfo -> metadata().put("applicationId", AppSelfUpdate.LEGACY_PACKAGE).toString()
+                else -> error("unexpected read of $url")
+            }
+        }
+        assertEquals("https://dl.fixture.invalid/droidtop/release.apk", droidtop.apkUrl)
+    }
+
+    @Test
+    fun oniiDroidChannelsAreItsOwnTags() {
+        val info = AppSelfUpdate.fetch(Channel.STABLE, false, AppSelfUpdate.NEW_PACKAGE, AppSelfUpdate.oniiDroidFeed) { url, _ ->
+            assertEquals("https://github.com/mytop-project/oniidroid/releases/download/oniidroid-stable/release-info.json", url)
+            metadata().put("applicationId", AppSelfUpdate.NEW_PACKAGE).toString()
+        }
+        assertEquals("https://github.com/mytop-project/oniidroid/releases/download/oniidroid-stable/release.apk", info.apkUrl)
+    }
+
     private val newFeed = AppSelfUpdate.FeedEndpoints(
         "https://download.fixture.invalid/new",
         "https://api.fixture.invalid/new/releases",

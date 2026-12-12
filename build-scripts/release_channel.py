@@ -105,11 +105,54 @@ ASSETS = [
 ]
 STAGED_PREFIX = "next."
 
+# Two apps publish from this one repository (docs/SPEC.md, "Moving to OniiDroid"): Droidtop under its old app ID
+# (only the last Droidtop update, the bridge) and OniiDroid under its own. Each has its own update list, kept apart
+# by tag: Droidtop's per-build tags are "v<version>" and its channel tags "testing"/"stable", exactly as every
+# published Droidtop reads them, while OniiDroid's carry the "oniidroid-" prefix, which no Droidtop ever matches,
+# so a Droidtop's updater never offers it an OniiDroid APK it would refuse. A build says which app it is in its
+# release-info.json ("applicationId", written by `info` from DROIDTOP_LEGACY_IDENTITY, as app/build.gradle.kts
+# chooses the app ID), and every publish reads it from there, so a build's bytes and its tag cannot disagree.
+LEGACY_APP_ID = "dev.droidtop.app"
+ONIIDROID_APP_ID = "com.oniimediaworks.oniidroid"
+ONIIDROID_TAG_PREFIX = "oniidroid-"
+
+
+def app_id_of_build():
+    return LEGACY_APP_ID if os.environ.get("DROIDTOP_LEGACY_IDENTITY") == "1" else ONIIDROID_APP_ID
+
+
+def app_of(info):
+    # A release-info.json from before the field existed is a Droidtop build.
+    return info.get("applicationId", LEGACY_APP_ID)
+
+
+def tag_prefix(info):
+    return ONIIDROID_TAG_PREFIX if app_of(info) == ONIIDROID_APP_ID else ""
+
+
+def app_name(info):
+    return "OniiDroid" if app_of(info) == ONIIDROID_APP_ID else "droidtop"
+
+
+def assets_for(info):
+    # The published file names. OniiDroid's APKs are named for it; the app reads the names from release-info.json
+    # ("apkName", "debugApkName"), never assumes them.
+    if app_of(info) != ONIIDROID_APP_ID:
+        return ASSETS
+    return [
+        ("oniidroid.apk", ASSETS[0][1]),
+        ("oniidroid-debug.apk", ASSETS[1][1]),
+        ASSETS[2],
+    ]
+
 # Every per-build history release's tag, matching versionName
 # ("<BASE_VERSION>-dev.<code>") with a "v" in front. Never "latest",
 # "testing" or "stable": those are the two moving-pointer channels and are
 # excluded by not matching this pattern.
 BUILD_TAG_RE = re.compile(r"^v" + re.escape(BASE_VERSION) + r"-dev\.(\d+)$")
+# Either app's per-build tag. The changelog's history is the code's history, which both apps share, so the
+# previous build for a build's notes is the newest per-build release of either app.
+ANY_BUILD_TAG_RE = re.compile(r"^(?:" + re.escape(ONIIDROID_TAG_PREFIX) + r")?v" + re.escape(BASE_VERSION) + r"-dev\.(\d+)$")
 
 # The changelog's fragments (docs/SPEC.md 10b): one file per change, written
 # in plain words for the people using droidtop, so two branches never edit
@@ -165,20 +208,25 @@ def version_code(commit):
 
 
 def write_info(outputs, code, commit):
-    release_apk = os.path.join(outputs, ASSETS[0][1])
-    debug_apk = os.path.join(outputs, ASSETS[1][1])
+    app = {"applicationId": app_id_of_build()}
+    assets = assets_for(app)
+    release_apk = os.path.join(outputs, assets[0][1])
+    debug_apk = os.path.join(outputs, assets[1][1])
     info = {
         "formatVersion": 1,
+        # Which app these APKs are. The app checks it (AppSelfUpdate.parseReleaseInfo) and every publish
+        # picks its tag from it.
+        "applicationId": app["applicationId"],
         "versionCode": code,
         # Must equal the APK's own versionName: app/build.gradle.kts builds it
         # from the same VERSION_REVISION and the same BASE_VERSION.
         "versionName": f"{BASE_VERSION}-dev.{code}",
-        "apkName": ASSETS[0][0],
+        "apkName": assets[0][0],
         "apkSha256": sha256(release_apk),
         # Added keys, not a new formatVersion: a build from before the debug
         # channel existed reads this same document and sees exactly the
         # release APK it always did.
-        "debugApkName": ASSETS[1][0],
+        "debugApkName": assets[1][0],
         "debugApkSha256": sha256(debug_apk),
         "commit": commit,
     }
@@ -210,22 +258,26 @@ def publish(channel, outputs):
     with open(os.path.join(outputs, "release-info.json")) as f:
         info = json.load(f)
     commit = info["commit"]
-    if sha256(os.path.join(outputs, ASSETS[0][1])) != info["apkSha256"] or \
-            sha256(os.path.join(outputs, ASSETS[1][1])) != info["debugApkSha256"]:
+    assets = assets_for(info)
+    if sha256(os.path.join(outputs, assets[0][1])) != info["apkSha256"] or \
+            sha256(os.path.join(outputs, assets[1][1])) != info["debugApkSha256"]:
         sys.exit("The APKs do not match their release-info.json; refusing to publish")
+    # Each app's channel is its own tag: "testing" stays Droidtop's, "oniidroid-testing" is OniiDroid's.
+    label = channel
+    channel = tag_prefix(info) + channel
 
-    title = f"DroidTop {channel} channel"
+    title = f"{app_name(info)} {label} channel"
     notes = (
         f"Built by CI from commit {commit} (versionCode {info['versionCode']}) and published to "
-        f"the {channel} channel. Two APKs: {ASSETS[0][0]} is the build to use (release, not "
-        f"debuggable, no code shrinking yet) and {ASSETS[1][0]} is the same code built "
+        f"the {label} channel. Two APKs: {assets[0][0]} is the build to use (release, not "
+        f"debuggable, no code shrinking yet) and {assets[1][0]} is the same code built "
         "debuggable, for inspecting droidtop with adb and several times slower to start and to "
         "navigate. Both are signed with the persistent DroidTop dev key, so either installs over "
         "an earlier build of this channel without uninstalling first; arm64-v8a + x86_64 fat "
         "APKs. Not for production use, and functionality is still early: see docs/SPEC.md for "
         "current status. Per-build history lives in the versioned releases "
-        f"(v{BASE_VERSION}-dev.<versionCode>); this release is only a pointer to whatever was "
-        f"last promoted to {channel}."
+        f"({tag_prefix(info)}v{BASE_VERSION}-dev.<versionCode>); this release is only a pointer to whatever was "
+        f"last promoted to {label}."
     )
 
     stage = tempfile.mkdtemp()
@@ -234,7 +286,7 @@ def publish(channel, outputs):
 
     if release is None:
         files = []
-        for name, source in ASSETS:
+        for name, source in assets:
             shutil.copyfile(os.path.join(outputs, source), os.path.join(stage, name))
             files.append(os.path.join(stage, name))
         gh("release", "create", channel, *files, "--verify-tag", "--title", title, "--notes", notes)
@@ -247,17 +299,17 @@ def publish(channel, outputs):
             gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{asset['id']}")
 
     staged = []
-    for name, source in ASSETS:
+    for name, source in assets:
         path = os.path.join(stage, STAGED_PREFIX + name)
         shutil.copyfile(os.path.join(outputs, source), path)
         staged.append(path)
     gh("release", "upload", channel, *staged)
 
-    assets = {a["name"]: a["id"] for a in gh_json(f"repos/{REPO}/releases/{release['id']}/assets?per_page=100")}
-    for name, _ in ASSETS:
-        if name in assets:
-            gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{assets[name]}")
-        gh("api", "-X", "PATCH", f"repos/{REPO}/releases/assets/{assets[STAGED_PREFIX + name]}",
+    uploaded = {a["name"]: a["id"] for a in gh_json(f"repos/{REPO}/releases/{release['id']}/assets?per_page=100")}
+    for name, _ in assets:
+        if name in uploaded:
+            gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{uploaded[name]}")
+        gh("api", "-X", "PATCH", f"repos/{REPO}/releases/assets/{uploaded[STAGED_PREFIX + name]}",
            "-f", f"name={name}")
 
     gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{release['id']}",
@@ -267,11 +319,13 @@ def publish(channel, outputs):
 
 def previous_build_release(exclude_tag):
     # Newest first (the API's default order), so the first match is the
-    # newest per-build release. Testing/stable never match BUILD_TAG_RE, so
-    # they cannot be picked up as a "previous build" by accident.
+    # newest per-build release of either app. Channel tags never match
+    # ANY_BUILD_TAG_RE, so they cannot be picked up as a "previous build" by
+    # accident. A rebuild skips its own version under either app's tag.
+    excluded = {exclude_tag, ONIIDROID_TAG_PREFIX + exclude_tag}
     for release in gh_json(f"repos/{REPO}/releases?per_page=100"):
         tag = release["tag_name"]
-        if tag != exclude_tag and BUILD_TAG_RE.match(tag):
+        if tag not in excluded and ANY_BUILD_TAG_RE.match(tag):
             return release
     return None
 
@@ -443,8 +497,9 @@ def publish_build(outputs):
     with open(os.path.join(outputs, "release-info.json")) as f:
         info = json.load(f)
     commit = info["commit"]
-    if sha256(os.path.join(outputs, ASSETS[0][1])) != info["apkSha256"] or \
-            sha256(os.path.join(outputs, ASSETS[1][1])) != info["debugApkSha256"]:
+    assets = assets_for(info)
+    if sha256(os.path.join(outputs, assets[0][1])) != info["apkSha256"] or \
+            sha256(os.path.join(outputs, assets[1][1])) != info["debugApkSha256"]:
         sys.exit("The APKs do not match their release-info.json; refusing to publish")
 
     # Every build's notes are its complete changelog (owner, mytop-project/tracker#727): the entry this build's APK
@@ -463,7 +518,9 @@ def publish_build(outputs):
     if entry.get("onboarding"):
         notes += "\n\n### After updating\n" + "\n".join(f"- {s}" for s in entry["onboarding"])
 
-    tag = f"v{info['versionName']}"
+    # OniiDroid's tags carry its prefix, so no Droidtop's updater (which takes the newest "v0.2.0-dev." tag) ever
+    # picks an OniiDroid build.
+    tag = f"{tag_prefix(info)}v{info['versionName']}"
     # A rebuild of the same commit (or a retry after this run was cancelled
     # partway) reuses this exact tag: replace it rather than leaving a
     # half-uploaded release or failing outright. Any OTHER version's release
@@ -473,7 +530,7 @@ def publish_build(outputs):
 
     stage = tempfile.mkdtemp()
     files = []
-    for name, source in ASSETS:
+    for name, source in assets:
         shutil.copyfile(os.path.join(outputs, source), os.path.join(stage, name))
         files.append(os.path.join(stage, name))
     # The next build's history starts from this file (write_changelog).
@@ -482,7 +539,7 @@ def publish_build(outputs):
     # Marked prerelease while every version is 0.x-dev; the promotion
     # command is what marks a real 1.0 stable release non-pre.
     gh("release", "create", tag, *files, "--target", commit, "--prerelease",
-       "--title", f"droidtop {tag}", "--notes", notes)
+       "--title", f"{app_name(info)} {tag}", "--notes", notes)
     print(f"Published {tag} at {commit}")
 
 

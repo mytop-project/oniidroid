@@ -11440,6 +11440,19 @@ installation**, approved on the sending app each time).
   ID, versionCode and signing certificate against the newest published
   Droidtop build, then publishes it as the next per-build release, where an
   installed Droidtop's updater finds it.
+- **OniiDroid's own update list, and Install OniiDroid (the owner, 2026-12-12: "OniiDroid: yes. Let's also pop
+  it in the droidtop updater and swap over").** Both apps publish to this repository's releases, kept apart by
+  tag (`build-scripts/release_channel.py`): a build's `release-info.json` names its app (`applicationId`), and an
+  OniiDroid build's tags carry the `oniidroid-` prefix (`oniidroid-v0.2.0-dev.<versionCode>` per build,
+  `oniidroid-testing` and `oniidroid-stable` for the channels) and its APKs are `oniidroid.apk` and
+  `oniidroid-debug.apk`. Every Droidtop takes the newest `v0.2.0-dev.` tag, which no OniiDroid tag matches, so
+  it is never offered an OniiDroid build, and OniiDroid's updater reads only its own tags
+  (`AppSelfUpdate.oniiDroidFeed`). android-build.yml's **Publish this OniiDroid build to OniiDroid's update
+  list** input publishes a dispatched OniiDroid build from any branch. On the last Droidtop only, Updates shows
+  **Install OniiDroid**: it downloads OniiDroid's newest build on the channel Droidtop follows, checks its digest
+  and app ID, and asks Android to install it beside Droidtop (Android always asks). Once OniiDroid is installed
+  the row is **Open OniiDroid**, with the next step under it: Settings > Data > Import from the other
+  installation. Nothing in Droidtop starts or applies the transfer.
 - **A different signing key (the owner, 2026-12-11: an emergency "allow
   different key" toggle, "in case an agent nukes my keys again"; "It presents
   a big warning box with scary bright red letters that makes you confirm

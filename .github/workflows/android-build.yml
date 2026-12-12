@@ -25,6 +25,14 @@ on:
         description: Publish the last Droidtop update to Droidtop's update feed
         type: boolean
         default: false
+      publish_oniidroid:
+        # Publishes this OniiDroid build (not the legacy_identity one) as the next per-build release on OniiDroid's own
+        # update list (the "oniidroid-" tags, build-scripts/release_channel.py), from whichever branch it was built.
+        # The owner said yes on 2026-12-12 ("OniiDroid: yes. Let's also pop it in the droidtop updater and swap
+        # over"). Ignored with legacy_identity.
+        description: Publish this OniiDroid build to OniiDroid's update list
+        type: boolean
+        default: false
 
 # Read-only by default. Only the publish job, which runs no build code, gets
 # a token that can write releases: Gradle, its plugins and the vendor-deps
@@ -166,6 +174,9 @@ jobs:
         # Beside the APKs, in the same artifact, so that release-promote.yml
         # can later publish exactly this run's bytes to Testing or Stable.
         # The changelog goes beside it, for the publish job's notes and the next build's history.
+        # The same switch as the build's app ID (app/build.gradle.kts), so release-info.json names the app it holds.
+        env:
+          DROIDTOP_LEGACY_IDENTITY: ${{ inputs.legacy_identity && '1' || '' }}
         run: |
           python3 build-scripts/release_channel.py info app/build/outputs "$VERSION_REVISION" "$GITHUB_SHA"
           cp app/build/generated/changelog/changelog.json app/build/outputs/changelog.json
@@ -288,7 +299,8 @@ jobs:
     needs: [build, checks]
     if: >-
       ${{ !cancelled() && needs.build.result == 'success' && !inputs.legacy_identity &&
-          (github.ref == 'refs/heads/unstable' ||
+          ((github.event_name == 'workflow_dispatch' && inputs.publish_oniidroid) ||
+           github.ref == 'refs/heads/unstable' ||
            (needs.checks.result == 'success' &&
             (github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'))) }}
     concurrency:
@@ -316,7 +328,7 @@ jobs:
           CHANNEL: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "$CHANNEL" = unstable ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$CHANNEL" = unstable ]; then
             python3 build-scripts/release_channel.py publish-build outputs
           elif [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" = "$GITHUB_SHA" ]; then
             python3 build-scripts/release_channel.py publish "$CHANNEL" outputs
