@@ -198,6 +198,8 @@ object PcRunnerOptions {
         onStatus: (String) -> Unit = {},
         onFailure: (String) -> Unit = onStatus,
         onDone: (String) -> Unit = onStatus,
+        // The resolved runner's name, told before anything runs, so a launch screen can say what starts the game.
+        onRunnerResolved: (String) -> Unit = {},
     ) {
         if (entry.pcInfo?.installer != null) {
             onDone(FolderInstalls.install(context, entry, onStatus))
@@ -208,6 +210,7 @@ object PcRunnerOptions {
             // The runner this launch will use: a pending "Run once with…" choice, else the saved one (mytop-project/tracker#752).
             measured to resolvedFor(context, entry, measured, LaunchStrategyOverridePrefs.peekForLaunch(context, entry.id))
         }
+        runner?.let { onRunnerResolved(it.label) }
         val setupAction = runner?.option?.action
         when {
             runner?.option?.state == RunnerState.READY -> onLaunch()
