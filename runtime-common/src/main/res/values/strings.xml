@@ -341,6 +341,7 @@
     <!-- Settings > System > Help (mytop-project/tracker#628). -->
     <string name="help_title">Help</string>
     <string name="help_summary">Where to start, what the badges mean, why something is blocked, and the controller buttons</string>
+    <string name="help_quick_summary">Where to start, the badges, blocks and buttons</string>
     <string name="help_where_to_start">Where to start</string>
     <string name="help_where_to_start_summary">Add your games, play them, and find your way around</string>
     <string name="help_start_add">OniiDroid finds games in the folders you choose and in the stores you sign in to. Add either and your games show up in the library.</string>

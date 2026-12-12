@@ -15252,8 +15252,9 @@ which a mytop-ui test checks against Gaming's `BadgeKind`; every `RowTag` under 
 metered-connection rule; Kid, Kiosk and Guest limits and the unsandboxed warning say where they are lifted), and
 **Controller buttons** (each button by `GamepadKeyMap.labelFor`, so the active pad's swap and "Hold Select" show).
 The tags and states are exhaustive `when`s, so a new one does not compile without its sentence. Gaming's empty library
-carries a "Where to start" chip that opens the page in a sheet. Not yet: Info's "What this means" link and a block
-notice's link to its entry.
+carries a "Where to start" chip that opens the page in a sheet, and the Quick Menu's Power and mode ends with a Help
+tile (`quick_help`, the same page by id), since R2 is where a stuck person looks. Not yet: Info's "What this means"
+link and a block notice's link to its entry.
 
 **One place for automatic updates (mytop-project/tracker#964, step 6).** Update settings (Updates' settings screen)
 decides what updates by itself: each kind's policy (droidtop, Plugins, Android apps, Store games; `UpdateKinds`),
