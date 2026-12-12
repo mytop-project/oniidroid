@@ -25669,9 +25669,10 @@ install from the device's own ABI list, as Play does with its ABI-matched
 split. What keeps that pick right is the library sets (below).
 
 **Shared UI components (owner handoff, 2026-11-27).** "Switch to mytop-ui
-0.5.0 components and delete droidtop's copies." `vendor/mytop-ui` is pinned
+0.5.0 components and delete droidtop's copies." `vendor/mytop-ui` was pinned
 at the 0.5.2 source `72bc2bf16ea2707d40dd0bed9a54eec883e8e030`
-(including the packed-key fix). Its neutral job model, palette and notice arithmetic compile as
+(including the packed-key fix); it is at v0.6.1 now ("Gaming Mode from
+mytop-ui", below). Its neutral job model, palette and notice arithmetic compile as
 source in `:runtime-common`; the pure Compose components compile as source
 in `:ui-shared`, using the same pinned-source mechanism already used for
 notices and trust. Each source has exactly one consuming module, so no
@@ -25693,6 +25694,20 @@ itself exposes indeterminate progress semantics, including its Android catalog
 text-block and Pythia loading-status consumers. Android keeps its existing
 localized row state and input handling; no parallel local progress wrapper is
 introduced. Source and CI checks do not replace screen-reader or rig checks.
+
+**Gaming Mode from mytop-ui (owner, 2026-12-12).** The owner gave the work
+access to mytop-ui and said "Tag 0.6.1". Gaming's shell is mytop-ui's shared
+Gaming Mode, which Pythia also runs, so a Gaming fix is made once.
+`vendor/mytop-ui` is pinned at v0.6.1, which carries every Gaming change
+droidtop made through 2026-12-11. `:shell-gamepad` is mounted from
+`vendor/mytop-ui/gaming-ui` (settings.gradle.kts; `-PgamingUiDir=` names
+another checkout), and `:ui-shared` compiles that module's `android-support`
+sources and tests beside the shared components. droidtop's own
+`shell-gamepad/` and `ui-shared/src/` copies are deleted; the module names stay,
+and `:shell-gamepad` still builds into `shell-gamepad/build`, outside vendor/.
+A Gaming change is now a mytop-ui change, released, then pinned here. The UI
+rules script (scripts/check-ui-rules.sh) scans droidtop's tree only, so it no
+longer reads the Gaming screens until mytop-ui runs the same rules.
 
 **Dependency versions.** One version source per dependency: module
 build files name catalog aliases, never inline version strings.

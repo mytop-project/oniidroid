@@ -8,6 +8,10 @@ plugins {
 // Desktop, the companion and Standard (whose forked Launcher3 settings are
 // Preference rows, through a ComposeView this module builds) all draw these,
 // so none of them depends on another shell for them.
+// The shared Gaming module's folder (settings.gradle.kts mounts it as :shell-gamepad; vendor/mytop-ui/gaming-ui unless
+// -PgamingUiDir names another checkout).
+val gamingUi: File = project(":shell-gamepad").projectDir
+
 android {
     namespace = "dev.droidtop.ui.shared"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -18,9 +22,16 @@ android {
 
     sourceSets.getByName("main") {
         // Pinned shared source, like notices and trust in :runtime-common. JobLook is compiled by :runtime-common;
-        // these two roots contain only the pure Compose components. Android adapters stay in this module.
+        // these two roots contain only the pure Compose components.
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell")
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui")
+        // The Android adapters are the shared Gaming module's android-support (gaming-ui/README.md: ":ui-shared
+        // compiles android-support/src/main/kotlin"), from the same checkout :shell-gamepad is mounted from.
+        kotlin.srcDir(gamingUi.resolve("android-support/src/main/kotlin"))
+        res.srcDir(gamingUi.resolve("android-support/src/main/res"))
+    }
+    sourceSets.getByName("test") {
+        kotlin.srcDir(gamingUi.resolve("android-support/src/test/kotlin"))
     }
 
     buildFeatures {
@@ -74,6 +85,8 @@ dependencies {
 // A failing check over the bundled themes names the theme and scheme in its message; print it in the CI log,
 // where the HTML report is out of reach.
 tasks.withType<Test>().configureEach {
+    // NoticeThemesTest reads the bundled themes from the shared Gaming module's assets.
+    systemProperty("gaming.ui.dir", gamingUi.absolutePath)
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
