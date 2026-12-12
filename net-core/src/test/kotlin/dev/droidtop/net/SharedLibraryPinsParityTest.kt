@@ -6,10 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * droidtop used to compile the shared trust, net and sitecheck sources out of vendor/mytop-net; they now come from
- * vendor/mytop-trust and vendor/mytop-http (mytop-project/tracker#960 step 1.7). vendor/mytop-net stays pinned for the
- * launch contract, so the old copy is still on disk: this test demands that every file the new pins supply is the
- * code of the old pin, comment lines aside. Delete it with the old pin's trust, net and sitecheck folders.
+ * droidtop used to compile the shared trust sources out of vendor/mytop-net; they now come from vendor/mytop-trust
+ * (mytop-project/tracker#960 step 1.7). vendor/mytop-net stays pinned for the launch contract and still supplies net and
+ * sitecheck (vendor/mytop-http was removed), so the old trust copy is still on disk: this test demands that every file
+ * the new pin supplies is the code of the old pin, comment lines aside. Delete it with the old pin's trust folder.
  */
 class SharedLibraryPinsParityTest {
     private val vendor = File("../vendor")
@@ -34,8 +34,4 @@ class SharedLibraryPinsParityTest {
     }
 
     @Test fun `trust comes unchanged from mytop-trust`() = compare("trust", "mytop-trust")
-
-    @Test fun `net comes unchanged from mytop-http`() = compare("net", "mytop-http")
-
-    @Test fun `sitecheck comes unchanged from mytop-http`() = compare("sitecheck", "mytop-http")
 }
