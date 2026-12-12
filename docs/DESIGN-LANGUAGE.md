@@ -24,6 +24,7 @@ what it learned last.
   demand; no figure on a row changes with every report (owner, 2026-10-24, mytop-project/tracker#643). Waiting with no
   measure (a list being built, a source being asked) is that bar's checking shimmer (`ShellLoading`), never a stock
   spinner (mytop-project/tracker#671). The one ring is Home's Downloads button, a job's progress drawn in a 32 dp button.
+  A job bar is 6 dp under a finger and 8 dp with a controller, read from further away (ProgressLook).
 
 ## Layout
 - Never a single narrow centred column with large margins; content fills the window
@@ -209,8 +210,10 @@ console's canvas) only where touch comes first: a phone, the companion held upri
 ShellWindow.pressTarget; a screen never reads the finger size itself. A pane inside a window (the Quick Menu's
 catalog tabs) keeps that window's input (ShellWindow.pane): a narrow pane is not a phone held upright. In a pane a
 one-line row is its press target and no taller (12dp above and below a 24dp title, where a full screen's 14dp made
-about 52dp), and a section label is 11sp on a hairline, 10dp above it rather than 18dp (DroidDeck's compact settings
-rows, #363; ShellWindow.inPane).
+about 52dp), and a section label keeps Section's 13sp on a hairline, 10dp above it rather than 18dp (DroidDeck's
+compact settings rows, #363; ShellWindow.inPane). Nothing in Gaming Mode is smaller than 13sp: the count on a rail
+badge is Caption in a 20dp pill. A dialog's choice rows are at least 48dp, like every other row (owner, 2026-12-11,
+plan item 4).
 
 One sans family (a theme may supply its fonts); tabular figures wherever numbers change; at most two lines in a row,
 then an ellipsis. Focus has two styles, never mixed on one surface: art grows (a 6% lift, its picture zooming inside
