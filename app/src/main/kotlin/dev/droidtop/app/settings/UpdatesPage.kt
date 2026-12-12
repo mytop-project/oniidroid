@@ -411,6 +411,7 @@ object UpdatesPage {
                 items = buildList {
                     if (kind == null) {
                         add(selfUpdateRow)
+                        oniiDroidRow(context)?.let(::add)
                         displayedCheckLine?.let { line ->
                             add(
                                 if (checkInProgress) {
@@ -554,6 +555,35 @@ object UpdatesPage {
             result
         },
     )
+
+    /**
+     * On the last Droidtop only: the way to OniiDroid (docs/SPEC.md, "Moving to OniiDroid"). Install OniiDroid until it
+     * is installed beside Droidtop, then Open OniiDroid, where Import from the other installation brings the data over.
+     * OniiDroid itself shows neither.
+     */
+    private fun oniiDroidRow(context: Context): CatalogItem? {
+        if (!AppSelfUpdate.isDroidtop(context)) return null
+        if (AppSelfUpdate.oniiDroidInstalled(context)) {
+            return ActionItem(
+                id = "updates_open_oniidroid",
+                title = "Open OniiDroid",
+                subtitle = "Then bring your data: Settings > Data > Import from the other installation",
+                value = "Open",
+                run = { ctx -> dev.droidtop.app.update.OniiDroidHandoff.open(ctx) },
+            )
+        }
+        return AsyncActionItem(
+            id = "updates_install_oniidroid",
+            title = "Install OniiDroid",
+            subtitle = "Droidtop's next version. It installs beside Droidtop, then takes your data",
+            value = "Install",
+            run = { ctx, onStatus ->
+                val line = dev.droidtop.app.update.OniiDroidHandoff.installAndAwait(ctx, onStatus)
+                changes.value++
+                line
+            },
+        )
+    }
 
     internal fun updatesCheckSummary(summary: String, displayedVersion: String?): String? {
         if (displayedVersion == null) return summary

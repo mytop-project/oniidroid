@@ -43,18 +43,31 @@ object AppSelfUpdate {
     internal const val LEGACY_PACKAGE = "dev.droidtop.app"
     internal const val NEW_PACKAGE = "com.oniimediaworks.oniidroid"
 
-    internal data class FeedEndpoints(val downloads: String, val releases: String)
+    /**
+     * One app's update list. Both apps publish to this repository's releases (build-scripts/release_channel.py), kept
+     * apart by tag: [buildTagPrefix] starts every per-build release's tag ("v" + versionName for Droidtop,
+     * "oniidroid-v" + versionName for OniiDroid) and [channelTagPrefix] goes before "testing"/"stable". A Droidtop
+     * takes the newest "v0.2.0-dev." tag, which no OniiDroid tag matches, so it is never offered an OniiDroid build.
+     */
+    internal data class FeedEndpoints(
+        val downloads: String,
+        val releases: String,
+        val buildTagPrefix: String = "v0.2.0-dev.",
+        val channelTagPrefix: String = "",
+    )
 
     private val legacyFeed = FeedEndpoints(
         "https://github.com/mytop-project/droidtop/releases/download",
         "https://api.github.com/repos/mytop-project/droidtop/releases",
     )
 
-    // Every per-build history release's tag (build-scripts/release_channel.py
-    // BASE_VERSION/BUILD_TAG_RE): "v" + versionName. testing/stable never
-    // match this, so they are never picked up as an Unstable build by
-    // accident.
-    private const val BUILD_TAG_PREFIX = "v0.2.0-dev."
+    /** OniiDroid's own update list (docs/SPEC.md, "Moving to OniiDroid"): the "oniidroid-" tags of its releases. */
+    internal val oniiDroidFeed = FeedEndpoints(
+        "https://github.com/mytop-project/oniidroid/releases/download",
+        "https://api.github.com/repos/mytop-project/oniidroid/releases",
+        buildTagPrefix = "oniidroid-v0.2.0-dev.",
+        channelTagPrefix = "oniidroid-",
+    )
 
     private const val PREFS = "app_update_check"
     private const val KEY_CHECK_DAILY = "updates_check_daily"
@@ -280,7 +293,19 @@ object AppSelfUpdate {
      * release-info.json is simply not there).
      */
     fun fetch(context: Context): Info =
-        fetch(channel(context), debugBuilds(context), context.packageName, read = ::fetchText)
+        fetch(channel(context), debugBuilds(context), context.packageName, newIdentityFeed = oniiDroidFeed, read = ::fetchText)
+
+    /** Whether this is the last Droidtop (the old app ID), which offers to install OniiDroid beside it. */
+    fun isDroidtop(context: Context): Boolean = context.packageName == LEGACY_PACKAGE
+
+    /** Whether OniiDroid is installed on this device (the manifest's queries name it). */
+    fun oniiDroidInstalled(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(NEW_PACKAGE, 0)
+    }.isSuccess
+
+    /** OniiDroid's newest build on the channel this Droidtop follows: what Install OniiDroid fetches. */
+    fun fetchOniiDroid(context: Context): Info =
+        fetch(channel(context), debugBuilds(context), NEW_PACKAGE, newIdentityFeed = oniiDroidFeed, read = ::fetchText)
 
     internal fun fetch(
         channel: Channel,
@@ -299,7 +324,7 @@ object AppSelfUpdate {
             else -> error("Updates are not configured for $packageName")
         }
         if (channel == Channel.UNSTABLE) return fetchNewestBuild(wantDebug, packageName, endpoints, read)
-        val releaseUrl = "${endpoints.downloads}/${channel.tag}"
+        val releaseUrl = "${endpoints.downloads}/${endpoints.channelTagPrefix}${channel.tag}"
         return parseReleaseInfo(channel, wantDebug, packageName, JSONObject(read("$releaseUrl/release-info.json", emptyMap()))) { name ->
             "$releaseUrl/$name"
         }
@@ -325,7 +350,7 @@ object AppSelfUpdate {
         val releases = JSONArrayCompat(org.json.JSONArray(feed))
         val release = ReleaseSelection.discoverNumberedBuild(
             releases,
-            BUILD_TAG_PREFIX,
+            endpoints.buildTagPrefix,
             tagOf = { it.getString("tag_name") },
             assetsOf = ::releaseAssets,
         ) ?: throw IllegalStateException("No per-build release found on the Unstable channel")
@@ -475,6 +500,21 @@ object AppSelfUpdate {
         return submitVerifiedUpdate(versionCode, { installedVersionCode(context) }) {
             commitSession(context, apk, "$versionName (build $versionCode)")
         }
+    }
+
+    /**
+     * Installs OniiDroid beside this Droidtop (docs/SPEC.md, "Moving to OniiDroid"): a separate app, so Android always
+     * asks, and nothing of Droidtop's changes. The person's data moves afterwards, in OniiDroid, through Import from
+     * the other installation, which this Droidtop approves.
+     */
+    suspend fun installOniiDroid(context: Context, apk: File, versionName: String, digest: String): Int {
+        requireInstallAllowed(context)
+        verifyDownloadedApk(apk, digest, NEW_PACKAGE) { path ->
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageArchiveInfo(path, 0)?.packageName
+        }
+        currentCoroutineContext().ensureActive()
+        return ApkInstaller.commit(context, apk, NEW_PACKAGE, "OniiDroid $versionName", silent = false, requestOwnership = false)
     }
 
     internal suspend fun submitVerifiedUpdate(build: Long, installedCode: () -> Long, submit: () -> Int): Int {
