@@ -28,7 +28,7 @@ object AgentNative {
     private external fun nativeCall(op: String, args: String): String
 
     fun call(op: String, args: JSONObject = JSONObject()): JSONObject {
-        if (!loaded) return JSONObject().put("error", "this build of droidtop has no computer sync library")
+        if (!loaded) return JSONObject().put("error", "this build of OniiDroid has no computer sync library")
         return runCatching { JSONObject(nativeCall(op, args.toString())) }
             .getOrElse { JSONObject().put("error", it.message ?: it.javaClass.simpleName) }
     }
@@ -38,7 +38,7 @@ object AgentNative {
      * Blocks like [call].
      */
     fun callList(op: String, args: JSONObject = JSONObject()): Result<JSONArray> {
-        if (!loaded) return Result.failure(IllegalStateException("this build of droidtop has no computer sync library"))
+        if (!loaded) return Result.failure(IllegalStateException("this build of OniiDroid has no computer sync library"))
         val text = runCatching { nativeCall(op, args.toString()) }.getOrElse { return Result.failure(it) }
         return if (text.trimStart().startsWith("[")) {
             runCatching { JSONArray(text) }

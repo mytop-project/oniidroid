@@ -315,7 +315,7 @@ class EAStore : StoreLibrary {
     override suspend fun uninstall(context: Context, gameId: String): Result<Unit> = withContext(Dispatchers.IO) {
         installLock(gameId).withLock {
         runCatchingCancellable {
-            val row = EaInstalls.read(context).firstOrNull { it.id == gameId } ?: error("droidtop has no EA install for this game")
+            val row = EaInstalls.read(context).firstOrNull { it.id == gameId } ?: error("OniiDroid has no EA install for this game")
             EaInstalls.delete(row)
             EaInstalls.remove(context, gameId)
         }

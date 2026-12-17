@@ -120,7 +120,7 @@ object KernelDrivers {
     /** One line for a run's record: the driver, its file and product, and whether this game has it approved. Pure. */
     fun recordLine(driver: KernelDriver, approved: Boolean): String {
         val what = listOfNotNull(driver.fileName, driver.product).joinToString(", ")
-        val state = if (approved) "approved" else "not approved; droidtop does not yet keep it out of the prefix"
+        val state = if (approved) "approved" else "not approved; OniiDroid does not yet keep it out of the prefix"
         val disabled = if (driver.start == 4) ", disabled" else ""
         return "${driver.name}${if (what.isEmpty()) "" else " ($what)"}$disabled: $state"
     }

@@ -266,9 +266,9 @@ class SecondScreenInputView(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT),
         )
 
-        // The S7 keyboard (Slab) with a whole keyboard's keys: Esc, Tab, Ctrl, Alt, Super, the arrows and F1 to F12
-        // (mytop-project/tracker#567, docs/SPEC.md 4c). It takes a fixed share of the tab and lays its rows out from that
-        // share's real height, so it scales with the screen and the font, keeps its keys at least MIN_ROW_DP tall, and
+        // The S7 keyboard (Slab) with a whole keyboard's keys: Esc, Tab, Ctrl, Alt, Super, the arrows, F1 to F12 and
+        // Ins, Del, Home, End, PgUp and PgDn (mytop-project/tracker#567, docs/SPEC.md 4c). It takes a fixed share of the
+        // tab and lays its rows out from that share's real height, so it scales with the screen and the font, keeps its keys at least MIN_ROW_DP tall, and
         // never runs past its edge. Only the destination is this surface's own.
         val slabSink = requestAwareSink(keyboardSink())
         val tokens = dev.droidtop.shell.gamepad.MenuTokens
@@ -290,7 +290,7 @@ class SecondScreenInputView(
         status.setPadding(gutter, 0, gutter, 0)
         addView(status, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        imePicker.text = "Use droidtop keyboard"
+        imePicker.text = "Use OniiDroid keyboard"
         imePicker.gravity = Gravity.CENTER
         imePicker.setOnClickListener {
             (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
@@ -377,7 +377,7 @@ class SecondScreenInputView(
         val pinned = dev.droidtop.library.settings.CompanionPrefs.settings.value.inputPin
         val id = targetId()
         val screen = screens.firstOrNull { it.id == id }
-        target.text = InputTarget.label(desktop, screen, pinned != null && screen?.uniqueId == pinned)
+        target.text = InputTarget.text(context, InputTarget.label(desktop, screen, pinned != null && screen?.uniqueId == pinned))
         pin.visibility = if (desktop || screen?.uniqueId == null) View.INVISIBLE else View.VISIBLE
         pin.text = if (pinned != null) "Unpin" else "Pin"
         pin.contentDescription = if (pinned != null) "Stop typing only to ${screen?.name}" else "Always type to ${screen?.name}"

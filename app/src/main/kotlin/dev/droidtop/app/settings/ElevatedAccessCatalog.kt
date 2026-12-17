@@ -28,8 +28,8 @@ object ElevatedAccessCatalog {
             dev.droidtop.pluginhost.ProviderHost.Plan.NONE -> return null
             // "Helper app" on the row; "provider host" is the internal name and stays in the Info text (tracker#964).
             dev.droidtop.pluginhost.ProviderHost.Plan.INSTALL -> "Set up the helper app" to
-                "The provider host: an app droidtop makes for itself to hold root, Shizuku and wireless debugging, so droidtop holds none. Android asks you once"
-            dev.droidtop.pluginhost.ProviderHost.Plan.UPDATE -> "Update the helper app" to "A newer provider host comes with this droidtop"
+                "The provider host: an app OniiDroid makes for itself to hold root, Shizuku and wireless debugging, so OniiDroid holds none. Android asks you once"
+            dev.droidtop.pluginhost.ProviderHost.Plan.UPDATE -> "Update the helper app" to "A newer provider host comes with this OniiDroid"
             dev.droidtop.pluginhost.ProviderHost.Plan.FOREIGN -> "Replace the helper app" to
                 "The provider host installed wasn't made by this droidtop. Remove it, then set it up again"
             dev.droidtop.pluginhost.ProviderHost.Plan.CURRENT -> "Helper app" to "The provider host, up to date. Approve it and choose what it may do in Plugins"
@@ -63,8 +63,8 @@ object ElevatedAccessCatalog {
             title = "Wireless debugging",
             subtitle = if (on) "Paired and on. Press to forget the pairing" else "Paired, but it's off. Turn it on in Developer options",
             value = if (on) "On" else "Off",
-            confirmTitle = "Forget droidtop's pairing with wireless debugging? Pairing again needs a new code. " +
-                "Remove droidtop under Paired devices in Wireless debugging too",
+            confirmTitle = "Forget OniiDroid's pairing with wireless debugging? Pairing again needs a new code. " +
+                "Remove OniiDroid under Paired devices in Wireless debugging too",
             run = { _, _ ->
                 wireless.forget()
                 "Forgotten"
@@ -76,7 +76,7 @@ object ElevatedAccessCatalog {
         if (ElevatedAccessHost.shizukuAppState() != BackendState.NEEDS_PERMISSION) return null
         return ActionItem(
             id = "accounts_elevated_allow",
-            title = "Allow droidtop in Shizuku",
+            title = "Allow OniiDroid in Shizuku",
             run = { ElevatedAccessHost.requestShizukuPermission() },
         )
     }

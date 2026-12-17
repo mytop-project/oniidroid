@@ -164,9 +164,9 @@ internal fun GamesStep(
             // The reason comes BEFORE the prompt, per Android's own guidance
             // and SPEC 7b: what droidtop reads, and what the button does.
             body = if (storage.legacy) {
-                "droidtop reads only the folders you choose. Allow file access to look inside them."
+                "OniiDroid reads only the folders you choose. Allow file access to look inside them."
             } else {
-                "droidtop reads only the folders you choose. Allow file access, turn on " +
+                "OniiDroid reads only the folders you choose. Allow file access, turn on " +
                     "\"Allow access to manage all files\", then come back."
             },
             progress = progress,
@@ -176,7 +176,7 @@ internal fun GamesStep(
         ) {
             when {
                 storage.permanentlyDenied -> StepNote("Android won't ask again. Allow it in Android's settings for droidtop.")
-                storage.denied -> StepNote("Without it, droidtop can't look in your folders.")
+                storage.denied -> StepNote("Without it, OniiDroid can't look in your folders.")
                 else -> Unit
             }
         }
@@ -235,7 +235,7 @@ internal fun GamesStep(
         structureReport?.let { StepNote(it, accent = true) }
 
         if (unresolvedFolderWarning) {
-            StepNote("droidtop can't read that folder directly. Type its path instead.")
+            StepNote("OniiDroid can't read that folder directly. Type its path instead.")
         }
 
         // Places the picker cannot offer, found on this device: a memory

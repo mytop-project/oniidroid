@@ -293,7 +293,7 @@ object AppCatalogScreen {
                         tone = NoticeTone.Caution,
                         title = "Unofficial list",
                         body = "Add from it only if someone you trust pointed you to it.",
-                        details = "${review.name} is not part of droidtop and droidtop has not checked its apps. Each app is still " +
+                        details = "${review.name} is not part of OniiDroid and OniiDroid has not checked its apps. Each app is still " +
                             "checked against the key this source names before Android installs it.\nAddress: ${review.address}",
                     ),
                     placement = NoticePlacement.Page,
@@ -477,10 +477,10 @@ object AppCatalogScreen {
                         "apps_app_signer",
                         "Signed by",
                         subtitle = when {
-                            signers.isEmpty() -> "The catalog names no key; droidtop checks the download against the installed app's key"
+                            signers.isEmpty() -> "The catalog names no key; OniiDroid checks the download against the installed app's key"
                             installed != null && installed.signers.isNotEmpty() && signers.none { it in installed.signers } ->
                                 "A different key from the installed app's: Android would refuse this version over it"
-                            else -> "droidtop checks the download is signed by this key"
+                            else -> "OniiDroid checks the download is signed by this key"
                         },
                         value = signers.firstOrNull()?.let(::grouped) ?: "Not named",
                     ),

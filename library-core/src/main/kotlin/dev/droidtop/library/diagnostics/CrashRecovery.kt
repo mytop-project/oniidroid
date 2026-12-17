@@ -120,7 +120,7 @@ object CrashRecovery {
         }.getOrDefault("(no scan.log)")
         File(dir, "$NOTE_PREFIX$epoch.txt").writeText(
             buildString {
-                appendLine("droidtop $build crashed at ${Date()}")
+                appendLine("OniiDroid $build crashed at ${Date()}")
                 appendLine("mode: $mode")
                 appendLine("screen: $lastScreen")
                 appendLine("thread: ${thread.name}")

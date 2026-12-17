@@ -77,7 +77,7 @@ class StartupProfileGenerator {
     }
 
     private companion object {
-        const val PACKAGE = "dev.droidtop.app"
+        const val PACKAGE = "com.oniimediaworks.oniidroid"
 
         /** LAUNCHER_PREFS_FILE_NAME (runtime-common), which OnboardingPrefs and Modes both use. */
         const val PREFS_FILE = "com.android.launcher3.prefs.xml"

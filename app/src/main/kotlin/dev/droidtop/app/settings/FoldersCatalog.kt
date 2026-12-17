@@ -57,7 +57,7 @@ internal object FoldersCatalog {
      * the empty libraries' Add a folder and the Launcher's games grid all open this id. It was two screens over the
      * same `GamesRootPrefs` list, each with its own add and rescan rows.
      */
-    const val SCREEN_ID = "rom_folders"
+    const val SCREEN_ID = dev.droidtop.library.settings.GamingSettingsCatalog.GAME_FOLDERS_SCREEN
 
     fun screen() = CatalogScreen(
         id = SCREEN_ID,

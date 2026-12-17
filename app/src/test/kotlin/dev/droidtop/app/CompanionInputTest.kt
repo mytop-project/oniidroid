@@ -32,10 +32,10 @@ class CompanionInputTest {
     }
 
     @Test fun `the header always names the target, and Desktop types to the Linux desktop`() {
-        assertEquals("Typing to: Linux desktop", InputTarget.label(desktop = true, target = main, pinned = false))
-        assertEquals("Typing to: Monitor, 27 in", InputTarget.label(desktop = false, target = monitor, pinned = false))
-        assertEquals("Typing to: Monitor, 27 in (pinned)", InputTarget.label(desktop = false, target = monitor, pinned = true))
-        assertEquals("Typing to: no other screen", InputTarget.label(desktop = false, target = null, pinned = false))
+        assertEquals(InputTarget.Label(R.string.companion_input_typing_to_desktop), InputTarget.label(desktop = true, target = main, pinned = false))
+        assertEquals(InputTarget.Label(R.string.companion_input_typing_to, "Monitor, 27 in"), InputTarget.label(desktop = false, target = monitor, pinned = false))
+        assertEquals(InputTarget.Label(R.string.companion_input_typing_to_pinned, "Monitor, 27 in"), InputTarget.label(desktop = false, target = monitor, pinned = true))
+        assertEquals(InputTarget.Label(R.string.companion_input_typing_to_nothing), InputTarget.label(desktop = false, target = null, pinned = false))
     }
 
     private fun defaultsLongPress() = trackpadConfig(TrackpadSettings()).longPressRightClick

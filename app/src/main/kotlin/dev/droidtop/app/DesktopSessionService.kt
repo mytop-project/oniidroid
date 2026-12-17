@@ -21,6 +21,7 @@ import dev.droidtop.runtime.CraneImageCatalogResolver
 import dev.droidtop.runtime.DisplayOutput
 import dev.droidtop.runtime.DisplayOutputKind
 import dev.droidtop.runtime.DesktopScale
+import dev.droidtop.runtime.FailureText
 import dev.droidtop.runtime.KnownImageRepository
 import dev.droidtop.runtime.PrimaryProvisioning
 import dev.droidtop.runtime.resolveCurrent
@@ -43,9 +44,14 @@ sealed interface DesktopSessionState {
     /**
      * [detail] is the latest thing the container reported while booting (a first boot installs the desktop), if any.
      * [firstStart]: this start made the Linux system, so it downloads and installs, which takes minutes; a restart or
-     * a later start reuses it (mytop-project/tracker#687, #693).
+     * a later start reuses it (mytop-project/tracker#687, #693). [downloading]: the Linux system is being downloaded,
+     * before its first boot.
      */
-    data class Connecting(val detail: String? = null, val firstStart: Boolean = false) : DesktopSessionState
+    data class Connecting(
+        val detail: String? = null,
+        val firstStart: Boolean = false,
+        val downloading: Boolean = false,
+    ) : DesktopSessionState
     data class Connected(
         val hostBridge: HostBridge,
         /**
@@ -63,12 +69,48 @@ sealed interface DesktopSessionState {
         /** The running primary container + the runtime that created it — what a native Linux game needs to run as a Wayland client sharing this same desktop (Windows games go through `:runtime-windows`'s own `WineEngine` and need neither). */
         val runtime: ContainerRuntime,
         val container: Container,
+        /**
+         * Whether the desktop can have an output on another display ([DesktopSessionService.extendTo]): only sway makes
+         * a headless output on demand ([SwayOutputs]). Under labwc nothing extends, so no screen is offered the desktop
+         * or asked about it (UI review 2026-12-11, item 4).
+         */
+        val extendable: Boolean = false,
     ) : DesktopSessionState {
         /** The display the desktop's primary output is drawn for. */
         val primaryOutput: DisplayOutput get() = outputs.first().display
     }
-    /** [stopped]: the desktop was running and its compositor went away, rather than failing to start. */
-    data class Failed(val message: String, val stopped: Boolean = false) : DesktopSessionState
+    /**
+     * [stopped]: the desktop was running and its compositor went away, rather than failing to start. [lastLine]: the
+     * boot's last line of output before a failed start, if it printed any; [details]: the whole failure as text, for
+     * the page's Copy details ([desktopFailure]).
+     */
+    data class Failed(
+        val message: String,
+        val stopped: Boolean = false,
+        val lastLine: String? = null,
+        val details: String? = null,
+    ) : DesktopSessionState
+}
+
+/** What a failed start shows: the sentence, and the text Copy details puts on the clipboard. */
+internal data class DesktopFailure(val message: String, val details: String)
+
+/**
+ * The failed page's words for a start that failed (docs/SPEC.md 3, "The desktop's pages speak plainly"): [message],
+ * with the cause's plain clause when it has one ([FailureText.specific], the clause the terminal shows too), so
+ * "Couldn't install the Linux system: there is no connection." The details hold [log], droidtop's own account of the
+ * failure, the cause's class and the boot's [lastLine] when the log does not already quote it. Pure.
+ */
+internal fun desktopFailure(message: String, cause: Throwable?, log: String, lastLine: String?): DesktopFailure {
+    val why = cause?.let(FailureText::specific)
+    val shown = if (why == null) message else "${message.removeSuffix(".")}: $why."
+    val details = listOfNotNull(
+        shown,
+        log.takeIf { it != message },
+        cause?.javaClass?.name,
+        lastLine?.takeIf { !log.contains(it) }?.let { "Last output: $it" },
+    ).joinToString("\n")
+    return DesktopFailure(shown, details)
 }
 
 /**
@@ -123,6 +165,10 @@ class DesktopSessionService : Service() {
     /** Why the session is ending on its own (its compositor went away), for the page shown after it; null when it was stopped. */
     @Volatile
     private var endedBecause: String? = null
+
+    /** The boot's latest line of output in this session, for the failed page ([fail]); null before it printed any. */
+    @Volatile
+    private var lastBootLine: String? = null
 
     /** Whether this session made its primary container ([findOrCreatePrimary]): its start is the long first one. */
     @Volatile
@@ -226,7 +272,7 @@ class DesktopSessionService : Service() {
         val provisioning = try {
             provisioningFor(repository)
         } catch (t: Throwable) {
-            fail("This Linux system has no desktop droidtop can set up. Choose another in Desktop setup.", t,
+            fail("This Linux system has no desktop OniiDroid can set up. Choose another in Desktop setup.", t,
                 log = "Couldn't determine how to provision a compositor: ${t.message}")
             return
         }
@@ -260,6 +306,7 @@ class DesktopSessionService : Service() {
             .onFailure { android.util.Log.w(TAG, "Writing the desktop panel's config failed", it) }
         try {
             runtime.start(primary, provisioning) { line ->
+                lastBootLine = line
                 _stateHolder.value = DesktopSessionState.Connecting(line, firstStart)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -276,26 +323,27 @@ class DesktopSessionService : Service() {
         val hostBridge = HostBridge()
         val socketPath = runtime.primaryWaylandSocketPath()
         if (!hostBridge.connect(socketPath)) {
-            fail("The desktop started, but droidtop couldn't show it.", log = "HostBridge couldn't connect to $socketPath")
+            fail("The desktop started, but OniiDroid couldn't show it.", log = "HostBridge couldn't connect to $socketPath")
             return
         }
         android.util.Log.i(TAG, "HostBridge connected to $socketPath — desktop session up")
 
         val windows = DesktopWindows(hostBridge, provisioning.compositorCommand, runtime.hostSocketDir())
+        // Outputs for other displays (mytop-project/tracker#908, step D2): sway alone can make a headless output on demand.
+        // Set before the session is published, so the first extendTo that follows it finds them.
+        val extendable = provisioning.compositorCommand.substringBefore(' ') == "sway"
+        if (extendable) swayOutputs = SwayOutputs(hostBridge, runtime.hostSocketDir())
         _stateHolder.value = DesktopSessionState.Connected(
             hostBridge,
             listOf(DesktopOutput(primaryDisplayOutput(), hostBridge.outputNames().firstOrNull().orEmpty())),
             windows,
             runtime,
             primary,
+            extendable,
         )
         pluginWindows = DesktopPluginWindows(applicationContext, hostBridge, windows).also { it.start(scope) }
         scope.launch { watchCompositor(hostBridge) }
-        // Outputs for other displays (mytop-project/tracker#908, step D2): sway alone can make a headless output on demand.
-        if (provisioning.compositorCommand.substringBefore(' ') == "sway") {
-            swayOutputs = SwayOutputs(hostBridge, runtime.hostSocketDir())
-            watchDisplayRemovals()
-        }
+        if (extendable) watchDisplayRemovals()
         libraryEntries = DesktopLibraryEntries(applicationContext, LibraryCore.library(applicationContext)).also { it.start(scope) }
         // The Docker Engine API on docker.sock and the libpod API on podman.sock, for clients that talk to a daemon
         // (docs/SPEC.md 3d, D14, D15).
@@ -374,7 +422,8 @@ class DesktopSessionService : Service() {
             return existing
         }
         firstStart = true
-        _stateHolder.value = DesktopSessionState.Connecting("Downloading ${repository.repository}", firstStart = true)
+        // The page names the phase in plain words; the repository's path ("library/alpine") is for the log.
+        _stateHolder.value = DesktopSessionState.Connecting(firstStart = true, downloading = true)
         val image = CraneImageCatalogResolver(applicationContext).resolveCurrent(repository)
         android.util.Log.i(
             TAG,
@@ -462,10 +511,12 @@ class DesktopSessionService : Service() {
     // the shell to read error strings. Every failure now also lands in
     // logcat with its stack trace.
     // [message] is what the page says, in plain words with the one thing to do (mytop-project/tracker#693); [log] is the
-    // same failure in droidtop's own terms (the container, the compositor, the socket) for logcat.
+    // same failure in droidtop's own terms (the container, the compositor, the socket) for logcat. The page adds the
+    // cause's plain clause and the boot's last line, and Copy details carries the rest ([desktopFailure]).
     private fun fail(message: String, cause: Throwable? = null, log: String = message) {
         android.util.Log.e(TAG, "Desktop session failed: $log", cause)
-        _stateHolder.value = DesktopSessionState.Failed(message)
+        val shown = desktopFailure(message, cause, log, lastBootLine)
+        _stateHolder.value = DesktopSessionState.Failed(shown.message, lastLine = lastBootLine, details = shown.details)
     }
 
     private fun buildNotification(): Notification {
@@ -483,7 +534,7 @@ class DesktopSessionService : Service() {
             android.app.PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, channelId)
-            .setContentTitle("droidtop desktop")
+            .setContentTitle("OniiDroid desktop")
             .setContentText("Running the shared desktop session")
             // droidtop's own mark, not a generic system glyph: the adaptive
             // icon's monochrome layer doubles as the notification silhouette
@@ -567,10 +618,13 @@ class DesktopSessionService : Service() {
          * the surface it is shown on; nothing decides to show it yet (D5).
          *
          * Idempotent: a display that already has an output keeps it, sized and placed again. The primary's own
-         * display is never given a second one. Runs on the session's IO scope; returns false when no session is up.
+         * display is never given a second one. Runs on the session's IO scope; returns false when no session is up or
+         * its compositor cannot make another output ([DesktopSessionState.Connected.extendable]: it used to return
+         * true under labwc, and the other screen opened a window with no desktop in it).
          */
         fun extendTo(display: DisplayOutput): Boolean {
-            if (_stateHolder.value !is DesktopSessionState.Connected) return false
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
+            if (!session.extendable) return false
             val scope = sessionScope ?: return false
             scope.launch { extendNow(display) }
             return true

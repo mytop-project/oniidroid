@@ -220,7 +220,7 @@ internal fun StartMenu(
         out.add(HostedRow(key = "system:containers", title = "Containers", section = "System", onSelect = { openContainers(context); dismiss() }))
         // The modes this person can switch to from here, not all three (mytop-project/tracker#571 row 37).
         val gamingOn = dev.droidtop.library.settings.Modes.isEnabledInStorage(context, dev.droidtop.library.settings.Mode.GAMING)
-        out.add(HostedRow(key = "system:modes", title = "Switch mode", subtitle = if (gamingOn) "Switch to Gaming or Android" else "Switch to Android", section = "System", onSelect = { openModes(context); dismiss() }))
+        out.add(HostedRow(key = "system:modes", title = "Switch mode", subtitle = if (gamingOn) "Switch to Gaming or Mobile" else "Switch to Mobile", section = "System", onSelect = { openModes(context); dismiss() }))
         out.add(HostedRow(key = "system:settings", title = "Settings", section = "System", onSelect = { openSettings(context); dismiss() }))
         // A way out from inside Desktop (mytop-project/tracker#687): a setting that applies when the desktop next starts,
         // or a desktop that stopped answering, needed a trip out of the mode or the notification's Stop.
@@ -256,7 +256,7 @@ internal fun StartMenu(
                 HostedRow(
                     key = "place:" + place.screenId,
                     title = place.title,
-                    section = "droidtop",
+                    section = "OniiDroid",
                     value = if (place == Place.SOCIAL && unread > 0) "$unread new" else null,
                     onSelect = {
                         context.startActivity(Place.openIntent(context, place))

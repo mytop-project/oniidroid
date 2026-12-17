@@ -28,14 +28,14 @@ object EngineOptions {
      * needs and why this device cannot give it, or, where the feature is here, that droidtop has not built it yet.
      */
     fun refusal(tool: String, option: String, features: EngineFeatures?): String {
-        val prerequisite = EngineOptionRules.inspect(option, features) ?: return "$tool: $option is not built in droidtop yet"
+        val prerequisite = EngineOptionRules.inspect(option, features) ?: return "$tool: $option is not built in OniiDroid yet"
         val feature = prerequisite.feature
         return when (prerequisite.support) {
             ObservedSupport.MissingInKernel -> "$tool: $option needs ${feature.title}, which this device's kernel does not have"
-            ObservedSupport.ReportedUsable -> "$tool: $option is not built in droidtop yet (this device has ${feature.title})"
-            ObservedSupport.PrivilegedProbeNotRun -> "$tool: $option needs ${feature.title}, which droidtop can use here only with root " +
+            ObservedSupport.ReportedUsable -> "$tool: $option is not built in OniiDroid yet (this device has ${feature.title})"
+            ObservedSupport.PrivilegedProbeNotRun -> "$tool: $option needs ${feature.title}, which OniiDroid can use here only with root " +
                 "(Shizuku or Sui started as root)"
-            ObservedSupport.NotUsableByProbedIdentities -> "$tool: $option needs ${feature.title}, which this device does not let droidtop use"
+            ObservedSupport.NotUsableByProbedIdentities -> "$tool: $option needs ${feature.title}, which this device does not let OniiDroid use"
         }
     }
 
@@ -47,7 +47,7 @@ object EngineOptions {
             state.app == true -> "available"
             state.root == true -> "available with root"
             state.root == null -> "in the kernel; needs root to use, and no root helper is running"
-            else -> "in the kernel, but refused to droidtop"
+            else -> "in the kernel, but refused to OniiDroid"
         }
         val extra = if (feature == EngineFeature.CGROUPS && features.cgroupControllers.isNotEmpty()) {
             " (controllers: ${features.cgroupControllers.joinToString(" ")})"

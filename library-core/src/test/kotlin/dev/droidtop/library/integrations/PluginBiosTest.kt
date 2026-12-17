@@ -101,7 +101,7 @@ class PluginBiosTest {
             PluginBios.placeDownloaded(download, mapOf("biosFolder" to "/emu/bios", "biosTarget" to "a.bin")) { _, _ -> false }
             fail("a failed write must fail the job")
         } catch (e: IllegalStateException) {
-            assertEquals("droidtop could not write to /emu/bios. The download is kept at ${download.absolutePath}", e.message)
+            assertEquals("OniiDroid could not write to /emu/bios. The download is kept at ${download.absolutePath}", e.message)
         }
         assertTrue(download.exists())
     }

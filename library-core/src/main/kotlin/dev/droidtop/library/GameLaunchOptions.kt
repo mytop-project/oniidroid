@@ -106,7 +106,7 @@ object GameLaunchOptions {
             val value = pair.substringAfter('=', missingDelimiterValue = "\u0000")
             when {
                 value == "\u0000" -> refused += "$pair: write it as NAME=value"
-                !isAllowedEnvName(name) -> refused += "$name: not one of the variables droidtop sets for a game"
+                !isAllowedEnvName(name) -> refused += "$name: not one of the variables OniiDroid sets for a game"
                 !isAllowedEnvValue(value) -> refused += "$name: a value is letters, digits and _ . , : = + - only"
                 name in kept -> refused += "$name: written twice, the first is kept"
                 else -> kept[name] = value

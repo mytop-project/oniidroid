@@ -43,18 +43,31 @@ object AppSelfUpdate {
     internal const val LEGACY_PACKAGE = "dev.droidtop.app"
     internal const val NEW_PACKAGE = "com.oniimediaworks.oniidroid"
 
-    internal data class FeedEndpoints(val downloads: String, val releases: String)
+    /**
+     * One app's update list. Both apps publish to this repository's releases (build-scripts/release_channel.py), kept
+     * apart by tag: [buildTagPrefix] starts every per-build release's tag ("v" + versionName for Droidtop,
+     * "oniidroid-v" + versionName for OniiDroid) and [channelTagPrefix] goes before "testing"/"stable". A Droidtop
+     * takes the newest "v0.2.0-dev." tag, which no OniiDroid tag matches, so it is never offered an OniiDroid build.
+     */
+    internal data class FeedEndpoints(
+        val downloads: String,
+        val releases: String,
+        val buildTagPrefix: String = "v0.2.0-dev.",
+        val channelTagPrefix: String = "",
+    )
 
     private val legacyFeed = FeedEndpoints(
         "https://github.com/mytop-project/droidtop/releases/download",
         "https://api.github.com/repos/mytop-project/droidtop/releases",
     )
 
-    // Every per-build history release's tag (build-scripts/release_channel.py
-    // BASE_VERSION/BUILD_TAG_RE): "v" + versionName. testing/stable never
-    // match this, so they are never picked up as an Unstable build by
-    // accident.
-    private const val BUILD_TAG_PREFIX = "v0.2.0-dev."
+    /** OniiDroid's own update list (docs/SPEC.md, "Moving to OniiDroid"): the "oniidroid-" tags of its releases. */
+    internal val oniiDroidFeed = FeedEndpoints(
+        "https://github.com/mytop-project/oniidroid/releases/download",
+        "https://api.github.com/repos/mytop-project/oniidroid/releases",
+        buildTagPrefix = "oniidroid-v0.2.0-dev.",
+        channelTagPrefix = "oniidroid-",
+    )
 
     private const val PREFS = "app_update_check"
     private const val KEY_CHECK_DAILY = "updates_check_daily"
@@ -254,15 +267,19 @@ object AppSelfUpdate {
         return try {
             val info = fetch(context)
             recordSeen(context, info)
-            if (ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode)) {
-                "droidtop ${info.versionName} is available"
-            } else {
-                "droidtop is up to date"
-            }
+            checkOutcome(
+                info.versionName.takeIf { ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode) },
+            )
         } catch (error: Exception) {
             recordFailure(context, error)
-            "droidtop could not check: " + (error.message ?: error.javaClass.simpleName)
+            checkOutcome(failure = error.message ?: error.javaClass.simpleName)
         }
+    }
+
+    internal fun checkOutcome(availableVersion: String? = null, failure: String? = null): String = when {
+        failure != null -> "OniiDroid could not check: $failure"
+        availableVersion != null -> "OniiDroid $availableVersion is available"
+        else -> "OniiDroid is up to date"
     }
 
     /** Records that a check ran now; the manual check calls this so "last checked" stays truthful. */
@@ -276,7 +293,19 @@ object AppSelfUpdate {
      * release-info.json is simply not there).
      */
     fun fetch(context: Context): Info =
-        fetch(channel(context), debugBuilds(context), context.packageName, read = ::fetchText)
+        fetch(channel(context), debugBuilds(context), context.packageName, newIdentityFeed = oniiDroidFeed, read = ::fetchText)
+
+    /** Whether this is the last Droidtop (the old app ID), which offers to install OniiDroid beside it. */
+    fun isDroidtop(context: Context): Boolean = context.packageName == LEGACY_PACKAGE
+
+    /** Whether OniiDroid is installed on this device (the manifest's queries name it). */
+    fun oniiDroidInstalled(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(NEW_PACKAGE, 0)
+    }.isSuccess
+
+    /** OniiDroid's newest build on the channel this Droidtop follows: what Install OniiDroid fetches. */
+    fun fetchOniiDroid(context: Context): Info =
+        fetch(channel(context), debugBuilds(context), NEW_PACKAGE, newIdentityFeed = oniiDroidFeed, read = ::fetchText)
 
     internal fun fetch(
         channel: Channel,
@@ -295,7 +324,7 @@ object AppSelfUpdate {
             else -> error("Updates are not configured for $packageName")
         }
         if (channel == Channel.UNSTABLE) return fetchNewestBuild(wantDebug, packageName, endpoints, read)
-        val releaseUrl = "${endpoints.downloads}/${channel.tag}"
+        val releaseUrl = "${endpoints.downloads}/${endpoints.channelTagPrefix}${channel.tag}"
         return parseReleaseInfo(channel, wantDebug, packageName, JSONObject(read("$releaseUrl/release-info.json", emptyMap()))) { name ->
             "$releaseUrl/$name"
         }
@@ -321,7 +350,7 @@ object AppSelfUpdate {
         val releases = JSONArrayCompat(org.json.JSONArray(feed))
         val release = ReleaseSelection.discoverNumberedBuild(
             releases,
-            BUILD_TAG_PREFIX,
+            endpoints.buildTagPrefix,
             tagOf = { it.getString("tag_name") },
             assetsOf = ::releaseAssets,
         ) ?: throw IllegalStateException("No per-build release found on the Unstable channel")
@@ -431,7 +460,7 @@ object AppSelfUpdate {
             manager.notify(
                 ALLOW_NOTIFICATION_ID,
                 android.app.Notification.Builder(context, ALLOW_CHANNEL_ID)
-                    .setContentTitle("Allow droidtop to install updates")
+                    .setContentTitle("Allow OniiDroid to install updates")
                     .setContentText("Turn on Allow from this source")
                     .setSmallIcon(dev.droidtop.app.R.drawable.ic_launcher_monochrome)
                     .setAutoCancel(true)
@@ -473,6 +502,21 @@ object AppSelfUpdate {
         }
     }
 
+    /**
+     * Installs OniiDroid beside this Droidtop (docs/SPEC.md, "Moving to OniiDroid"): a separate app, so Android always
+     * asks, and nothing of Droidtop's changes. The person's data moves afterwards, in OniiDroid, through Import from
+     * the other installation, which this Droidtop approves.
+     */
+    suspend fun installOniiDroid(context: Context, apk: File, versionName: String, digest: String): Int {
+        requireInstallAllowed(context)
+        verifyDownloadedApk(apk, digest, NEW_PACKAGE) { path ->
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageArchiveInfo(path, 0)?.packageName
+        }
+        currentCoroutineContext().ensureActive()
+        return ApkInstaller.commit(context, apk, NEW_PACKAGE, "OniiDroid $versionName", silent = false, requestOwnership = false)
+    }
+
     internal suspend fun submitVerifiedUpdate(build: Long, installedCode: () -> Long, submit: () -> Int): Int {
         currentCoroutineContext().ensureActive()
         require(ReleaseSelection.isNewerBuild(installedCode(), build)) {
@@ -492,7 +536,7 @@ object AppSelfUpdate {
 
     /** What the person reads when Android has not allowed droidtop to install its own updates. */
     const val UNKNOWN_APPS_BLOCKED =
-        "Couldn't install: Android doesn't allow droidtop to install updates yet. Turn on Allow from this source, " +
+        "Couldn't install: Android doesn't allow OniiDroid to install updates yet. Turn on Allow from this source, " +
             "from the notification or Android's Install unknown apps, then check again."
 
     /**
@@ -505,7 +549,7 @@ object AppSelfUpdate {
     private fun commitSession(context: Context, apk: File, label: String): Int =
         // Silent only when the system itself decides droidtop is eligible (its own installer of record, and so on)
         // and "Update apps without asking" is on; otherwise the normal confirmation dialog appears.
-        ApkInstaller.commit(context, apk, context.packageName, "droidtop $label", silent = ApkInstaller.silentUpdates(context), requestOwnership = false)
+        ApkInstaller.commit(context, apk, context.packageName, "OniiDroid $label", silent = ApkInstaller.silentUpdates(context), requestOwnership = false)
 
     private fun sha256(file: File): String = Sha256.hex(file).uppercase()
 }

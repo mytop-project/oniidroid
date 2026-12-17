@@ -97,7 +97,7 @@ internal object ScreenRoleAsk {
      * no Desktop answer ([ScreenRoles.desktopToAsk]) is asked about on the desktop's screen.
      */
     private fun askDesktop(outputs: List<dev.droidtop.runtime.DisplayOutput>, arrangement: dev.droidtop.runtime.ScreenArrangement) {
-        val desktopId = DesktopScreens.desktopDisplayId() ?: return
+        val desktopId = DesktopScreens.extendableDesktopDisplayId() ?: return
         val facts = outputs.map(ScreenNaming::facts)
         val choices = ScreenRoles.desktopSaved(app)
         val nextFacts = ScreenRoles.desktopToAsk(facts, desktopId, choices, arrangement.unanswered, askedDesktop) ?: return
@@ -257,10 +257,10 @@ class ScreenRoleActivity : ComponentActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         private fun whatItDoes(role: ScreenRole): String = when (role) {
-            ScreenRole.MAIN -> "droidtop's menus move there; this screen gets the companion"
+            ScreenRole.MAIN -> "OniiDroid's menus move there; this screen gets the companion"
             ScreenRole.COMPANION -> "The companion shows there; the menus stay here"
-            ScreenRole.MIRROR -> "droidtop leaves it to Android, which shows the same picture"
-            ScreenRole.NOTHING -> "droidtop keeps it dark"
+            ScreenRole.MIRROR -> "OniiDroid leaves it to Android, which shows the same picture"
+            ScreenRole.NOTHING -> "OniiDroid keeps it dark"
         }
     }
 }

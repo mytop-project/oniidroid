@@ -25,6 +25,7 @@ object DesktopSetupPrefs {
     private const val KEY_TILE_WINDOWS = "droidtop_desktop_tile_windows"
     private const val KEY_BACKGROUND = "droidtop_desktop_background"
     private const val KEY_KEEP_RUNNING = "droidtop_desktop_keep_running"
+    private const val KEY_CANT_RUN_REASON = "droidtop_desktop_cant_run_reason"
     /**
      * Whether the person chose. Not "droidtop_desktop_keep_running_answered": up to 0.2.0-dev.2398 the offer, asked
      * before any surface could show it, stored an instant Cancel under that key as an answer nobody gave
@@ -150,6 +151,20 @@ object DesktopSetupPrefs {
     fun setImageCacheLimit(context: Context, bytes: Long?) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_IMAGE_CACHE_LIMIT, dev.droidtop.runtime.ImageCachePolicy.limitId(bytes)).apply()
+    }
+
+    /**
+     * Why Desktop can't run on this device, as Desktop setup's check said it ([desktopCheckMessage]), or null when the
+     * check passed or has not run. Desktop mode shows it in place of "Set up the desktop", which would only loop back
+     * to the same check (UI review 2026-12-11, item 3).
+     */
+    fun cantRunReason(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_CANT_RUN_REASON, null)
+
+    fun setCantRunReason(context: Context, reason: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .apply { if (reason.isNullOrBlank()) remove(KEY_CANT_RUN_REASON) else putString(KEY_CANT_RUN_REASON, reason) }
+            .apply()
     }
 
     /** Whether a desktop image has been chosen: without one no session can start (mytop-project/tracker#370). */

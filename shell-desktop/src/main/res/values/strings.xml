@@ -9,12 +9,23 @@
     <string name="desktop_starting_detail">The first start downloads a Linux system and sets up the desktop in it, which takes several minutes.</string>
     <string name="desktop_window_menu">Window menu</string>
     <string name="desktop_starting">Starting the desktop…</string>
+    <!-- The Starting page's phase on the first start (UI review 2026-12-11, item 19). -->
+    <string name="desktop_phase_downloading">Downloading the Linux system</string>
+    <string name="desktop_phase_installing">Installing the desktop</string>
     <string name="desktop_open_on_android_failed">No app on this device could open that.</string>
     <string name="desktop_start_failed">The desktop didn\'t start</string>
     <string name="desktop_stopped">The desktop stopped</string>
     <string name="desktop_try_again">Try again</string>
     <string name="desktop_setup">Desktop setup</string>
     <string name="desktop_set_up">Set up the desktop</string>
+    <!-- Desktop setup's check found Desktop can't run on this device (UI review 2026-12-11, item 3). -->
+    <string name="desktop_cant_run">The desktop can\'t run here</string>
+    <string name="desktop_check_again">Check again</string>
+    <!-- A failed start's page (UI review 2026-12-11, item 2): the boot's last line of output, and the button that copies the whole failure. -->
+    <string name="desktop_last_output">Last output: %1$s</string>
+    <string name="desktop_copy_details">Copy details</string>
+    <string name="desktop_details_copied">Details copied</string>
+    <string name="desktop_failure_clip_label">OniiDroid desktop failure</string>
     <string name="desktop_not_running">The desktop is not running</string>
     <string name="desktop_start">Start the desktop</string>
     <string name="desktop_start_menu">Start</string>

@@ -27,6 +27,10 @@ android {
     // fall back to "0" since there's no meaningful revision counter
     // outside CI.
     val versionRevision = System.getenv("VERSION_REVISION") ?: "0"
+    // The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code built under the old app ID and
+    // label, so it installs over the Droidtop already on a device and carries the migration provider OniiDroid imports
+    // from. Set DROIDTOP_LEGACY_IDENTITY=1 (android-build.yml's "Old app ID" input); every other build is OniiDroid.
+    val legacyIdentity = System.getenv("DROIDTOP_LEGACY_IDENTITY") == "1"
 
     androidResources {
         // Must match shell-gamepad's own override (see that module's
@@ -47,7 +51,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.droidtop.app"
+        applicationId = if (legacyIdentity) "dev.droidtop.app" else "com.oniimediaworks.oniidroid"
+        resValue("string", "droidtop_app_name", if (legacyIdentity) "Droidtop" else "OniiDroid")
         minSdk = 26
         targetSdk = 34
         // The commit's revision number (VERSION_REVISION): a plain monotonic integer,
@@ -60,28 +65,23 @@ android {
         // priv.packages rig check, mytop-project/tracker#130). CI builds the test APK; nothing runs it there.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The ABIs droidtop ships (arm64-v8a for real hardware, x86_64 for
-        // x86 devices and emulators) are set by `splits` below and the
-        // packaging excludes, not an ndk abiFilters block: AGP refuses the
-        // two together.
+        // x86 devices and emulators) are the modules' abiFilters and the
+        // packaging excludes, not an ndk abiFilters block here.
     }
 
-    // One universal APK with both ABIs is what the release channel
-    // publishes (docs/SPEC.md 10b). The per-ABI APKs exist because an app's
-    // native libraries are ONE ABI's, chosen at install, and Android-x86
-    // derivatives with ARM translation (the BlueStacks rig) choose
-    // arm64-v8a for the universal APK: their package manager's ABIPicker
-    // takes the x86_64 set only when it holds every arm64 library, and
-    // gamenative's prebuilt natives exist for arm64 alone. Everything droidtop
-    // EXECUTES (proot and its loaders, crane) must be the kernel's own ABI,
-    // so on such a device Desktop mode needs the x86_64 APK (docs/SPEC.md 3).
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "x86_64")
-            isUniversalApk = true
-        }
-    }
+    // ONE universal APK with both ABIs, and no arch-specific APK (owner,
+    // 2026-12-04; docs/SPEC.md 10b). An app's native libraries are ONE ABI's,
+    // chosen at install; Android-x86 derivatives with ARM translation choose
+    // arm64-v8a for a universal APK whose x86_64 set is not complete (their
+    // ABIPicker takes the x86_64 set only when it holds every arm64
+    // library). So the invariant is the library sets, not a second APK:
+    // x86_64 holds every arm64 name, and build-scripts/abi_sets.py
+    // --require-complete fails the build otherwise (android-build.yml).
+    // Everything droidtop EXECUTES (proot and its loaders, crane) must be
+    // the kernel's own ABI (docs/SPEC.md 3).
+
+    // No `splits` block: without one AGP builds the single APK (app-<type>.apk) holding every ABI the
+    // modules and the packaging excludes leave, which is exactly the universal APK, and no per-ABI APK.
 
     // Only configured when the signing secrets are present (real CI runs,
     // via SIGNING_KEYSTORE_PATH/SIGNING_STORE_PASSWORD/SIGNING_KEY_ALIAS/
@@ -167,7 +167,12 @@ android {
 
     buildFeatures {
         compose = true
+        // droidtop_app_name comes from defaultConfig, so the last Droidtop build can carry its own label.
+        resValues = true
     }
+
+    // The app-shortcut file names its app ID, so each identity has its own copy (legacyIdentity above).
+    sourceSets["main"].res.srcDir(if (legacyIdentity) "src/main/res-identity/droidtop" else "src/main/res-identity/oniidroid")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

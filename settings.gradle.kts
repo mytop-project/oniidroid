@@ -10,13 +10,16 @@ pluginManagement {
     }
     repositories {
         google()
-        // Google's mirror of Maven Central first, Maven Central after it: Maven Central answered CI with HTTP 429
-        // "Too Many Requests" for org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run
-        // 45087625205 (2026-11-23). The same artifacts from another host; mavenCentral() stays for anything the
-        // mirror lacks.
+        // Google's mirror of Maven Central first: Maven Central answered CI with HTTP 429 "Too Many Requests" for
+        // org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run 45087625205 (2026-11-23). The
+        // same artifacts from another host. mavenCentral() itself is the last repository in this list, below.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
-        mavenCentral()
         gradlePluginPortal()
+        // Maven Central last, only for anything the mirror above lacks. Gradle asks the repositories in order for
+        // each artifact, and a 429 from Maven Central stops the build where a 404 would have let it go on, so an
+        // artifact that only a later repository has must reach that repository before Maven Central
+        // (Android build 48850677673, 2026-12-11: libadb-android, which only jitpack has).
+        mavenCentral()
     }
 }
 
@@ -24,16 +27,23 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Google's mirror of Maven Central first, Maven Central after it: Maven Central answered CI with HTTP 429
-        // "Too Many Requests" for org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run
-        // 45087625205 (2026-11-23). The same artifacts from another host; mavenCentral() stays for anything the
-        // mirror lacks.
+        // Google's mirror of Maven Central first: Maven Central answered CI with HTTP 429 "Too Many Requests" for
+        // org.robolectric:nativeruntime-dist-compat:1.0.18, failing Android checks run 45087625205 (2026-11-23). The
+        // same artifacts from another host. mavenCentral() itself is the last repository in this list, below.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
-        mavenCentral()
         // Needed by :shell-default (the forked-in Murine Launcher source —
         // see shell-default/README.md): chickenhook-restrictionbypass and
         // a couple of its other deps are only published there.
         maven { url = uri("https://jitpack.io") }
+        // Murine Launcher's own artifacts (com.github.alesimula: murine-aircompressor, and android-framework-stubs,
+        // which shell-default's SettingsLib resolves) are only on jitpack. Asked of every repository above in turn,
+        // they reached Maven Central first, and its HTTP 429 "Too Many Requests" stopped the build instead of a 404
+        // letting Gradle go on to jitpack (Android build 48839522412 and checks 48839530740, 2026-12-11). So that group
+        // goes straight to jitpack.
+        exclusiveContent {
+            forRepository { maven { url = uri("https://jitpack.io") } }
+            filter { includeGroup("com.github.alesimula") }
+        }
         // Needed by :plugin-host (docs/SPEC.md 12a, flutter_embed kind):
         // Flutter's own Maven repo for the `io.flutter:flutter_embedding_release`
         // artifact -- the Java-only embedding classes (FlutterEngine,
@@ -49,13 +59,11 @@ dependencyResolutionManagement {
         // bucket (flutter_infra_release), verified against
         // plugin-host/src/main/assets/flutter-runtimes.json.
         maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
-        // Needed by :net-core (docs/SPEC.md 12a, "One download engine"): the aria2 download engine's AAR, released
-        // by bi0shacker001/aria2-engine and put here, checked against net-core/aria2-engine.pin, by
-        // build-scripts/fetch-aria2-engine.sh (CI runs it before Gradle). A local repository that holds only that group.
-        exclusiveContent {
-            forRepository { maven { url = uri(File(settingsDir, "net-core/aria2-engine/repo")) } }
-            filter { includeGroup("io.github.bi0shacker001") }
-        }
+        // Maven Central last, only for anything the mirror above lacks. Gradle asks the repositories in order for
+        // each artifact, and a 429 from Maven Central stops the build where a 404 would have let it go on, so an
+        // artifact that only a later repository has must reach that repository before Maven Central
+        // (Android build 48850677673, 2026-12-11: libadb-android, which only jitpack has).
+        mavenCentral()
         // Needed by :app (docs/SPEC.md 7a, "Remote streaming is windowcast's library"): windowcast's Android library,
         // attached to each mytop-project/windowcast release and put here, checked against app/windowcast.pin, by
         // build-scripts/fetch-windowcast-lib.sh (CI runs it before Gradle). A local repository that holds only that group.
@@ -77,6 +85,9 @@ include(":app")
 // Records :app's baseline profile on a device: the start and a walk through Gaming (docs/SPEC.md 10b).
 include(":baselineprofile")
 include(":net-core")
+// The aria2 download engine, built from source (mytop-project/mytop-android, pinned as a submodule; docs/SPEC.md 12a).
+include(":aria2-engine")
+project(":aria2-engine").projectDir = file("vendor/mytop-android/engine")
 
 // Qubes-style host bridge: Android's ONLY privileged surface. Does not implement a
 // compositor itself — the real desktop compositor (vendor/sway, headless-output build)
@@ -241,8 +252,13 @@ project(":systemUIPluginCore").projectDir = file("shell-default/systemUIPluginCo
 include(":ui-shared")
 
 // Gaming mode's shell (docs/SPEC.md §7f): real ES-DE theme rendering,
-// gamepad navigation, and the full library/settings surface.
+// gamepad navigation, and the full library/settings surface. It is mytop-ui's
+// shared Gaming Mode (vendor/mytop-ui, gaming-ui/README.md: "Droidtop mounts
+// this directory as `:shell-gamepad`"), so Gaming and Pythia are fixed once.
+// -PgamingUiDir=/path/to/mytop-ui/gaming-ui builds against another checkout.
 include(":shell-gamepad")
+project(":shell-gamepad").projectDir =
+    file(providers.gradleProperty("gamingUiDir").getOrElse("vendor/mytop-ui/gaming-ui"))
 
 // Termux's terminal-emulator and terminal-view libraries (termux-terminal/README.md, Apache-2.0), as upstream wrote
 // them, from the vendor/termux-app submodule: the VT parser, the pseudo-terminal and the terminal View under

@@ -242,7 +242,7 @@ object TaskManager {
             RunningSnapshot(RunningListing.fromLedger(LaunchLedger.entries(), hidden, label, stopped), Fidelity.LAUNCHED_ONLY, note)
         }
         if (!shell.capabilities().listTasks) {
-            return fromLedger("Without More controls droidtop can list only the apps it opened itself, and cannot tell when one of them closed by itself.")
+            return fromLedger("Without More controls OniiDroid can list only the apps it opened itself, and cannot tell when one of them closed by itself.")
         }
         val out = guarded(TAG, "Reading the task list", null) {
             shell.exec(ActivityDump.COMMAND)
@@ -250,7 +250,7 @@ object TaskManager {
         if (out != null && out.exit == 0 && out.stdout.contains("Display #")) {
             return RunningSnapshot(RunningListing.fromDump(ActivityDump.parse(out.stdout), hidden, label), Fidelity.EXACT)
         }
-        return fromLedger("Android did not give droidtop its task list, so only the apps droidtop opened are listed.")
+        return fromLedger("Android did not give OniiDroid its task list, so only the apps OniiDroid opened are listed.")
     }
 
     /**

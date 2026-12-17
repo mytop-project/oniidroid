@@ -18,7 +18,7 @@ import java.io.File
 enum class DesktopPanel(val id: String, val label: String, val about: String) {
     // A short value for the stepping row, what it is on the row's line: the long labels wrapped to two lines
     // (rig, AVD dev.3354).
-    NONE("none", "None", "droidtop's bar only"),
+    NONE("none", "None", "OniiDroid's bar only"),
     WAYBAR("waybar", "Waybar", "Workspaces and the Linux tray"),
     SWAYBAR("swaybar", "Sway's bar", "Sway's own bar, for your own sway config"),
     ;
@@ -77,7 +77,7 @@ enum class DesktopPanel(val id: String, val label: String, val about: String) {
             background: String? = null,
             picture: Boolean = false,
         ): String = buildString {
-            appendLine("# droidtop's desktop panel (docs/SPEC.md 2a). droidtop rewrites this file at every desktop start.")
+            appendLine("# OniiDroid's desktop panel (docs/SPEC.md 2a). OniiDroid rewrites this file at every desktop start.")
             appendLine("# To run your own sway config, choose \"Sway's own bar\" in Desktop settings and edit ~/.config/sway/config.")
             appendLine("include /etc/sway/config")
             appendLine("bar bar-0 swaybar_command true")

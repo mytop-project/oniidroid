@@ -155,8 +155,8 @@ class CompanionActivity : AppCompatActivity() {
                 DualScreenOrchestration.CompanionCheck.PUT_BACK -> {
                     android.util.Log.i("droidtop.SecondScreen", "companion on the main screen $here, shell on $shellDisplay: closing, reinitializing")
                     finish()
-                    MainActivity.current()?.reinitializeDisplays()
-                    dev.droidtop.library.settings.Notices.flash("The screens were mixed up, so droidtop set them up again", context = app)
+                    dev.droidtop.runtime.DisplayArrangement.reinitialize()
+                    dev.droidtop.library.settings.Notices.flash("The screens were mixed up, so OniiDroid set them up again", context = app)
                 }
                 DualScreenOrchestration.CompanionCheck.KEEP -> Unit
             }

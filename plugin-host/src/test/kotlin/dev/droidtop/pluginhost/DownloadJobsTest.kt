@@ -158,7 +158,7 @@ class DownloadJobsTest {
             try {
                 guard(refused)
                 fail("$refused is not one of the download's sites")
-            } catch (e: dev.droidtop.net.engine.TransferException) {
+            } catch (e: dev.droidtop.shared.downloads.TransferException) {
                 assertTrue(e.message!!.contains("not one of the sites"))
             }
         }
@@ -175,7 +175,7 @@ class DownloadJobsTest {
         for (outside in listOf(File(dir, "elsewhere/x").path, File(files, "../escape").path, files.path)) {
             try {
                 DownloadJobs.ownTarget(listOf(files), outside)
-                fail("$outside is not inside droidtop's storage")
+                fail("$outside is not inside OniiDroid's storage")
             } catch (e: IllegalArgumentException) {
                 assertTrue(e.message!!.contains("own storage"))
             }

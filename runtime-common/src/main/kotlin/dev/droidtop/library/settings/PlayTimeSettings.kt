@@ -94,7 +94,7 @@ object PlayTimeSettings {
                     ),
                     TextBlockItem(
                         id = "play_time_how",
-                        text = "Five minutes before a limit droidtop warns. At the limit the game closes after " +
+                        text = "Five minutes before a limit OniiDroid warns. At the limit the game closes after " +
                             "${PlayTime.GRACE_SECONDS} seconds.",
                     ),
                 ),

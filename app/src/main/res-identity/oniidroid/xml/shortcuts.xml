@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A long press on droidtop's icon. "Games" opens the library's games grid
+  (LauncherGamesActivity with SHOW_GAMES) whatever modes are on; without it
+  the grid could only be reached with Gaming and Desktop both off.
+  Social, Downloads and Updates open those places in droidtop's screen
+  host (CatalogScreenActivity, by its OPEN_SCREEN action and a screen id),
+  so they are one long press away in every mode (docs/SPEC.md 7j).
+
+  This copy is OniiDroid's: a shortcut names its app ID, so each identity has
+  its own (res-identity/oniidroid and res-identity/droidtop, chosen in
+  app/build.gradle.kts). Keep the two the same apart from targetPackage.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="games"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_games">
+        <intent
+            android:action="dev.droidtop.app.action.SHOW_GAMES"
+            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetClass="dev.droidtop.app.LauncherGamesActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="place_social"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_social">
+        <intent
+            android:action="dev.droidtop.app.action.OPEN_SCREEN"
+            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetClass="dev.droidtop.app.CatalogScreenActivity">
+            <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="social" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="place_downloads"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_downloads">
+        <intent
+            android:action="dev.droidtop.app.action.OPEN_SCREEN"
+            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetClass="dev.droidtop.app.CatalogScreenActivity">
+            <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="plugin_jobs" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="place_updates"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_updates">
+        <intent
+            android:action="dev.droidtop.app.action.OPEN_SCREEN"
+            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetClass="dev.droidtop.app.CatalogScreenActivity">
+            <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="updates" />
+        </intent>
+    </shortcut>
+</shortcuts>

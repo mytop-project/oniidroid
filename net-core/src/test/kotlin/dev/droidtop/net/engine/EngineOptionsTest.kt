@@ -1,5 +1,8 @@
 package dev.droidtop.net.engine
 
+import dev.droidtop.shared.downloads.EngineErrors
+import dev.droidtop.shared.downloads.EngineOptions
+import dev.droidtop.shared.downloads.TransferException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -125,7 +125,7 @@ object PluginTiers {
      */
     fun refusal(record: PluginRecord, grants: PluginGrants.Snapshot): String? {
         if (record.manifest.contractVersion < PLUGIN_MANIFEST_MIN_CONTRACT_VERSION) {
-            return "${record.manifest.label} was written for an older droidtop and needs an update"
+            return "${record.manifest.label} was written for an older OniiDroid and needs an update"
         }
         if (of(record, grants) != PluginTier.CONTAINED) return null
         val blocker = containmentBlocker(record.manifest) ?: return null

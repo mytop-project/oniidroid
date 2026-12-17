@@ -12,8 +12,9 @@ what it learned last.
 - Whole-app view; one mechanism per job; delete dead code; no two ways to do one thing.
 - Accuracy over deference: where a reference implementation defines a behaviour (ES-DE,
   an engine), match it exactly and cite it; "deliberate exception" only for our own chrome.
-- Portrait and touch-first are primary (most users are on phones without controllers);
-  controllers fully supported; one layout system driven by window size class + orientation.
+- The input in use decides density, not a device type: a window is touch-first when it is portrait, or small with no
+  pad connected (ShellWindow.touchFirst); with a pad, or on a landscape handheld like the console, it is pad-first.
+  Both are fully supported by one layout system driven by window size, orientation and the input detected.
 - Copy is from the user's side: actions say what happens; errors say what went wrong and
   what to do; no jargon in what the user must read (e.g. "this game requires a patch",
   not the patch filename).
@@ -23,6 +24,7 @@ what it learned last.
   demand; no figure on a row changes with every report (owner, 2026-10-24, mytop-project/tracker#643). Waiting with no
   measure (a list being built, a source being asked) is that bar's checking shimmer (`ShellLoading`), never a stock
   spinner (mytop-project/tracker#671). The one ring is Home's Downloads button, a job's progress drawn in a 32 dp button.
+  A job bar is 6 dp under a finger and 8 dp with a controller, read from further away (ProgressLook).
 
 ## Layout
 - Never a single narrow centred column with large margins; content fills the window
@@ -105,9 +107,10 @@ a selected ES-DE theme's colours drive droidtop's chrome, azure being only the f
 10. The focus ring is the only thing that moves when the pad moves; layout never shifts under it.
 
 ### Overlays and depth
-Six overlay types and no more: left sheet (25% width, Start), right sheet (30%, R2), bottom sheet (up to 40% height,
-Select), anchored menu (beside the item, up to 8 rows, L2), work panel (about 90%, one task), dialog (centre, a yes or
-no). The screen beneath stays visible under a scrim and keeps its focus; one overlay at a time; B closes one level and
+Six overlay types and no more: left sheet (240dp wide, about 19% of the 1280dp canvas, Start; SideMenu.Width),
+right sheet (30%, R2), bottom sheet (up to 40% height, Select), anchored menu (beside the item, up to 8 rows, L2),
+work panel (about 90%, one task), dialog (centre, a yes or no).
+The screen beneath stays visible under a scrim and keeps its focus; one overlay at a time; B closes one level and
 restores the exact item and scroll position; the hint bar stays and shows the overlay's hints. Depth: left menu, item
 menu and Select sheet one level; Quick Menu section then panel; Settings category then pane; the game page one page with
 tabs, the same page for every kind of game (`GamePageFrame`: a PC or store game, a console game, an app;
@@ -163,8 +166,12 @@ only after a button press"); in Gaming and Desktop it is always shown.
 | 2 | sheets, work panel | #1E2430 | blur or opaque, a 12% edge line, a 55% scrim beneath |
 | 3 | anchored menu, dialog | #262D3A | one more step; 40% scrim for dialogs |
 
-No drop shadows on chrome. Shape: 12 dp on sheets, cards, dialogs and art tiles; 8 dp on rows and buttons; pills for
-chips. 8 dp grid, 32 dp safe margin, 16 dp between tiles.
+Shadows only where something is lifted, and only the platform's own black shadow (no blur, no drawn glow): a capsule
+carries a small one at rest and a deep one when focused, the primary action a moderate one, a floating menu one deeper
+still (Elevation: 4, 14 and 24 dp). Flat chrome otherwise. Shape (Corners): 12 dp on sheets, cards, dialogs and art
+tiles; 8 dp on rows and buttons; 16 dp on the one large soft plate that is a focused surface but not a card; 3 dp on an
+icon or small picture inside a row; pills for chips and badges. A 4 dp spacing grid (Space: 4, 8, 12, 16 dp; 2 dp for
+hairlines), 32 dp safe margin, 16 dp between tiles.
 
 ### Colour
 - One accent, used for focus, the primary button, the active tab and what is chosen, and nothing else. It is the
@@ -172,7 +179,8 @@ chips. 8 dp grid, 32 dp safe margin, 16 dp between tiles.
   theme or the theme names no usable colour. The surfaces take the theme's tint the same way.
 - Contrast is guarded, not hoped for: text 4.5:1 on every surface it is drawn on, glyphs 3:1; a colour that fails moves
   in lightness only, never in hue.
-- Text #F2F5F9 (not pure white), secondary #A9B4C4, disabled at 40%.
+- Text #F2F5F9 (not pure white), secondary #A9B4C4, disabled at 50% (ChromeColors.DisabledAlpha: Material's 38% left
+  a light-mode control at 2.3:1; 50% clears 3:1 in both palettes).
 - Tones, each with its own glyph so colour is never the only signal: good #4CD28A, warning #F5B33D, danger #FF5A5F;
   the accent is info.
 - Chrome stays neutral; colour comes from art. Tokens are named by role so a light set can follow.
@@ -202,8 +210,10 @@ console's canvas) only where touch comes first: a phone, the companion held upri
 ShellWindow.pressTarget; a screen never reads the finger size itself. A pane inside a window (the Quick Menu's
 catalog tabs) keeps that window's input (ShellWindow.pane): a narrow pane is not a phone held upright. In a pane a
 one-line row is its press target and no taller (12dp above and below a 24dp title, where a full screen's 14dp made
-about 52dp), and a section label is 11sp on a hairline, 10dp above it rather than 18dp (DroidDeck's compact settings
-rows, #363; ShellWindow.inPane).
+about 52dp), and a section label keeps Section's 13sp on a hairline, 10dp above it rather than 18dp (DroidDeck's
+compact settings rows, #363; ShellWindow.inPane). Nothing in Gaming Mode is smaller than 13sp: the count on a rail
+badge is Caption in a 20dp pill. A dialog's choice rows are at least 48dp, like every other row (owner, 2026-12-11,
+plan item 4).
 
 One sans family (a theme may supply its fonts); tabular figures wherever numbers change; at most two lines in a row,
 then an ellipsis. Focus has two styles, never mixed on one surface: art grows (a 6% lift, its picture zooming inside

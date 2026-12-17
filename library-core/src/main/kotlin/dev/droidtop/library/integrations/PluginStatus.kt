@@ -1,6 +1,8 @@
 package dev.droidtop.library.integrations
 
 import dev.droidtop.library.settings.StatusMark
+import dev.droidtop.pluginhost.ExtensionPoints
+import dev.droidtop.pluginhost.GrantState
 import dev.droidtop.pluginhost.PluginGrants
 import dev.droidtop.pluginhost.PluginRecord
 import dev.droidtop.pluginhost.PluginTiers
@@ -37,6 +39,9 @@ object PluginStatus {
             runtimeNeed != null -> "Needs setup"
             // Waiting is not disabled: the plugin resumes by itself when a provider returns (docs/plugin-api.md 2.3).
             waiting != null -> "Waiting"
+            // A source whose Get games permission is Blocked is asked nothing, so it was "Running" with no games from it
+            // (UI review 2026-12-11 item 8). Ask first is not this: it asks when a search needs it.
+            record.trust == PluginTrustState.APPROVED && gamesBlocked(record, grants) -> CANT_GET_GAMES
             record.trust == PluginTrustState.APPROVED && grants.wantsNewAccess -> "Wants new access"
             record.trust == PluginTrustState.APPROVED && updateAvailable -> "Update available"
             record.trust == PluginTrustState.APPROVED -> "Running"
@@ -44,6 +49,17 @@ object PluginStatus {
         }
         return Status(word, markOf(word, working))
     }
+
+    /**
+     * The word for a source plugin whose Get games permission is Blocked ([gamesBlocked]). No glyph: blocking it was the
+     * person's choice, a plain value and never a flag (docs/SPEC.md "No standing \"wants access\" flags on plugins").
+     */
+    const val CANT_GET_GAMES = "Can't get games"
+
+    /** True when [record] gives games ([AcquireContentSources.SOURCES_POINT]) and the person set that permission to Blocked. Pure. */
+    fun gamesBlocked(record: PluginRecord, grants: PluginGrants.Snapshot): Boolean =
+        ExtensionPoints.declares(record.manifest, AcquireContentSources.SOURCES_POINT) &&
+            PluginGrants.provideState(record, grants, AcquireContentSources.SOURCES_POINT) == GrantState.DENIED
 
     /** The glyph a state word takes: the person's attention outranks work under way, and a plugin that runs well has none. Pure. */
     internal fun markOf(word: String, working: Boolean): StatusMark? = when (word) {

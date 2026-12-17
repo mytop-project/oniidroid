@@ -172,12 +172,12 @@ internal object HostNetApis {
                 val answer = fetched.answer
                 if (fetched.challenged || answer == null) {
                     SiteChecks.met(record.manifest.id, target)
-                    note("${record.manifest.id}: $host still checks the browser in droidtop's web view")
+                    note("${record.manifest.id}: $host still checks the browser in OniiDroid's web view")
                     throw BrokerException(PluginErrorCode.BROWSER_CHECK_REQUIRED, SiteChecks.refusal(host))
                 }
                 NetScope.hostOf(answer.finalUrl)?.takeIf { it != host }?.let { reach(env, record, answer.finalUrl) }
                 SiteChecks.passed(record.manifest.id, host)
-                note("${record.manifest.id}: $host read by droidtop's web view (${answer.status}, ${answer.body.size} bytes)")
+                note("${record.manifest.id}: $host read by OniiDroid's web view (${answer.status}, ${answer.body.size} bytes)")
                 return answerJson(answer, args)
             }
         }

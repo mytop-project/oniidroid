@@ -134,7 +134,8 @@ tasks.withType<Test>().configureEach { dependsOn(platformDatabaseSeed) }
 dependencies {
     api(project(":game-runner-model"))
     implementation(project(":net-core"))
-    implementation(project(":runtime-common"))
+    // api: LibraryEntry, which this module's API is written in, is compiled by :runtime-common (mytop-ui's shared record).
+    api(project(":runtime-common"))
     // §12a's plugin half needs the same JSON-integration store this
     // module already owns (Integration/IntegrationStore, §12) unified into
     // one AcquireContentSources mechanism -- both :app's per-system

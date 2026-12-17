@@ -98,7 +98,7 @@ object PluginGameSections {
                     else -> (if (section.facets) PluginFacets.view(section.record, args, reply.data, mutableListOf(), context) else null)
                         ?.let { Loaded(section, it, null) }
                         ?: PluginView.parse(reply.data)?.let { Loaded(section, it, null) }
-                        ?: Loaded(section, null, "${section.pluginLabel} sent rows droidtop cannot draw")
+                        ?: Loaded(section, null, "${section.pluginLabel} sent rows OniiDroid cannot draw")
                 }
             }
         }.awaitAll()

@@ -12,17 +12,24 @@ import java.util.Locale
  */
 @VisibleForTesting
 object WordsForTests {
-    /** Each module whose strings a catalog reads: its R.string class name and its folder. */
+    /**
+     * Each module whose strings a catalog reads: its R.string class name and the folder its strings.xml is under.
+     * Gaming's two come from mytop-ui (docs/SPEC.md, "Gaming Mode from mytop-ui"): `:shell-gamepad` is its gaming-ui,
+     * and `:ui-shared`'s resources are that module's android-support.
+     */
     private val MODULES = listOf(
         "dev.droidtop.runtime.R\$string" to "runtime-common",
-        "dev.droidtop.shell.gamepad.R\$string" to "shell-gamepad",
+        "dev.droidtop.shell.gamepad.R\$string" to "vendor/mytop-ui/gaming-ui",
         "dev.droidtop.app.R\$string" to "app",
         "dev.droidtop.shell.desktop.R\$string" to "shell-desktop",
-        "dev.droidtop.ui.shared.R\$string" to "ui-shared",
+        "dev.droidtop.ui.shared.R\$string" to "vendor/mytop-ui/gaming-ui/android-support",
     )
 
     fun install() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }.firstOrNull { File(it, "settings.gradle.kts").isFile }
+        // droidtop's own root, not the first settings file up: :shell-gamepad's tests run inside vendor/mytop-ui, which
+        // is a Gradle build of its own.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile && File(it, "runtime-common").isDirectory }
             ?: error("WordsForTests: no repository root above ${File("").absolutePath}")
         val byId = HashMap<Int, String>()
         for ((className, module) in MODULES) {

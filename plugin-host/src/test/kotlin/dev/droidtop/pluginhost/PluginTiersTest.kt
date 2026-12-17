@@ -49,7 +49,7 @@ class PluginTiersTest {
     @Test
     fun `an installed contract 1 plugin is never run and needs an update`() {
         val r = record(manifest(contract = 1, label = "Old Tile") { it.put("capabilities", JSONArray(listOf("status_tile"))) })
-        assertEquals("Old Tile was written for an older droidtop and needs an update", PluginTiers.refusal(r, grants()))
+        assertEquals("Old Tile was written for an older OniiDroid and needs an update", PluginTiers.refusal(r, grants()))
         assertEquals("not full access", PluginTier.CONTAINED, PluginTiers.of(r, grants()))
         assertNull(PluginTiers.badge(r, grants()))
     }
@@ -183,6 +183,6 @@ class PluginTiersTest {
         assertTrue(network.contains("other apps on this device"))
         listOf("tier", "socket", "sandbox", "seccomp").forEach { assertTrue(it, !network.contains(it, ignoreCase = true)) }
         val both = PluginTiers.caution(r, grants(PluginTiers.GPU_RENDER to GrantState.GRANTED, PluginTiers.NET_SOCKETS to GrantState.GRANTED))!!
-        assertTrue(!both.contains("reach past droidtop's checks") && both.contains("other apps on this device"))
+        assertTrue(!both.contains("reach past OniiDroid's checks") && both.contains("other apps on this device"))
     }
 }

@@ -133,7 +133,7 @@ object DockerApi {
             p == "/containers/create" && method == "POST" -> Call.Create(query["name"]?.takeIf { it.isNotEmpty() })
             segments.size == 3 && segments[0] == "containers" && segments[2] == "exec" && method == "POST" -> Call.ExecCreate(segments[1])
             segments.size == 3 && segments[0] == "containers" && segments[2] == "attach" && method == "POST" -> when {
-                flag(query["stdin"]) -> Call.NotBuilt("attach with input (docker run -i; droidtop's own docker command streams it)")
+                flag(query["stdin"]) -> Call.NotBuilt("attach with input (docker run -i; OniiDroid's own docker command streams it)")
                 else -> Call.Attach(segments[1], logs = flag(query["logs"]), stream = flag(query["stream"]))
             }
             segments.size == 3 && segments[0] == "exec" && segments[2] == "start" && method == "POST" -> Call.ExecStart(segments[1])
@@ -288,7 +288,7 @@ object DockerApi {
         // User (mytop-project/tracker#715): who the program runs as; whether the image has that user is the start's to say.
         val user = string(o, "User")?.let { ContainerUser.parse(it)?.toString() ?: return refuse(400, "User takes a user or uid, with a group or gid after a colon: $it") }
         string(o, "Hostname")?.let { return refuse(501, EngineOptions.refusal("docker create", "--hostname", features)) }
-        (o["Volumes"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { return notYet("Volumes (volumes of droidtop's own)") }
+        (o["Volumes"] as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { return notYet("Volumes (volumes of OniiDroid's own)") }
         val rawEnv = o["Env"]
         if (rawEnv != null && rawEnv != kotlinx.serialization.json.JsonNull && rawEnv !is JsonArray) {
             return refuse(400, "Env must be an array of environment variable entries")
@@ -306,7 +306,7 @@ object DockerApi {
         val labels = (o["Labels"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content ?: "" }.orEmpty()
 
         val host = o["HostConfig"] as? JsonObject
-        if (bool(host, "Privileged")) return refuse(400, "droidtop's containers never run privileged")
+        if (bool(host, "Privileged")) return refuse(400, "OniiDroid's containers never run privileged")
         if (bool(o, "Tty") || bool(o, "OpenStdin")) return notYet("a container with a terminal or open input (docker run -t, -i)")
         val autoRemove = bool(host, "AutoRemove")
         listOf("CapAdd", "Devices", "SecurityOpt", "Links", "VolumesFrom").forEach { key ->
@@ -337,7 +337,7 @@ object DockerApi {
         val volumes = (strings(host?.get("Binds")).orEmpty() + mountBinds).map { spec ->
             mounts.folderName(spec) ?: return refuse(
                 400,
-                "Binds and Mounts take a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one droidtop can mount",
+                "Binds and Mounts take a folder you mapped in Containers (it appears at ${mounts.guestPath("<name>")}); $spec is not one OniiDroid can mount",
             )
         }
         val restart = (host?.get("RestartPolicy") as? JsonObject)?.let { policy ->
@@ -559,9 +559,9 @@ object DockerApi {
         fun string(key: String) = (o[key] as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() && it != "null" }
         val command = (o["Cmd"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
         if (command.isEmpty()) return null to error(400, "an exec needs a Cmd")
-        if (bool("Privileged")) return null to error(400, "droidtop's containers never run privileged")
+        if (bool("Privileged")) return null to error(400, "OniiDroid's containers never run privileged")
         if (bool("AttachStdin") || bool("Tty")) {
-            return null to notBuilt("exec with input or a terminal over the Engine API (droidtop's own docker command, at the end of the PATH, streams them)")
+            return null to notBuilt("exec with input or a terminal over the Engine API (OniiDroid's own docker command, at the end of the PATH, streams them)")
         }
         val user = string("User")?.let { ContainerUser.parse(it)?.toString() ?: return null to error(400, "User takes a user or uid, with a group or gid after a colon: $it") }
         val env = linkedMapOf<String, String>()
@@ -675,7 +675,7 @@ object DockerApi {
     }
 
     fun notBuilt(what: String): EngineHttp.Response =
-        error(501, "$what is not built in droidtop's engine yet (docs/SPEC.md 3d, \"The Docker Engine API\")")
+        error(501, "$what is not built in OniiDroid's engine yet (docs/SPEC.md 3d, \"The Docker Engine API\")")
 
     /** Docker's name for a CPU architecture: `aarch64` reads as `arm64`, `x86_64` as `amd64`. */
     fun arch(osArch: String): String = when (osArch) {
@@ -699,7 +699,7 @@ object DockerApi {
     }
 
     fun version(arch: String, kernel: String): String = buildJsonObject {
-        putJsonObject("Platform") { put("Name", "droidtop's container engine") }
+        putJsonObject("Platform") { put("Name", "OniiDroid's container engine") }
         putJsonArray("Components") {
             add(
                 buildJsonObject {
@@ -733,7 +733,7 @@ object DockerApi {
 
     /** No Go and no commit of Docker's: these name droidtop's engine, as Docker's fields must say something. */
     private const val GIT_COMMIT = "droidtop"
-    private const val GO_VERSION = "none (droidtop's engine is not written in Go)"
+    private const val GO_VERSION = "none (OniiDroid's engine is not written in Go)"
 
     /** What `info` reports, gathered by the handler. */
     data class InfoFacts(
@@ -757,7 +757,7 @@ object DockerApi {
         put("Driver", "droidtop")
         put("Name", "droidtop")
         put("ServerVersion", ENGINE_VERSION)
-        put("OperatingSystem", "droidtop's container engine (Android)")
+        put("OperatingSystem", "OniiDroid's container engine (Android)")
         put("OSType", "linux")
         put("Architecture", f.arch)
         put("KernelVersion", f.kernel)

@@ -20,13 +20,13 @@ fun explainLaunchFailure(failure: Throwable, emulatorName: String): String {
     val detail = failure.message?.trim()?.takeIf { it.isNotEmpty() }
     return when (failure) {
         is ActivityNotFoundException ->
-            "$emulatorName is installed, but it has no screen matching what droidtop asks it to open. " +
+            "$emulatorName is installed, but it has no screen matching what OniiDroid asks it to open. " +
                 "Its version may be older or newer than this launch setting expects: update it, or choose another emulator."
         is SecurityException ->
             "Android blocked the launch: $emulatorName does not let other apps open that screen. " +
                 "Open $emulatorName once yourself, then try again, or choose another emulator."
         is AmStartCommandToIntentConverter.UnsupportedArgumentException ->
-            "The launch setting for $emulatorName uses an option droidtop does not support (${detail ?: "unknown"}). " +
+            "The launch setting for $emulatorName uses an option OniiDroid does not support (${detail ?: "unknown"}). " +
                 "Edit the custom player or choose another emulator."
         is IllegalArgumentException ->
             "The launch setting for $emulatorName is not valid: ${detail ?: "no detail"}. " +
@@ -78,7 +78,7 @@ fun emulatorNeedsAllFilesAccess(hasPathTemplate: Boolean, emulatorReadsPaths: Bo
  */
 fun fileAccessAdvice(emulator: String, systemName: String, canGrant: Boolean): String {
     val row = if (canGrant) dev.droidtop.runtime.tasks.RiskyPrompts.allFilesTitle(emulator) else "$emulator needs All files access"
-    return "$emulator has no All files access, so droidtop gave it a link to the game instead of its path, and $emulator " +
+    return "$emulator has no All files access, so OniiDroid gave it a link to the game instead of its path, and $emulator " +
         "may not be able to open games that way. Give it access in Settings > Library > Emulators > $systemName: \"$row\"."
 }
 
@@ -92,7 +92,7 @@ fun biosMissingSentence(emulator: String, systemName: String, sync: EmulatorSetu
     if (!sync.none || sync.missing.isEmpty()) return null
     val names = sync.missing.joinToString(" or ")
     return "$emulator has no $systemName BIOS: $names is not in ${sync.folder}. Put it in your " +
-        "games folder's bios folder and droidtop copies it in, or add it in Settings > Library > Emulators > $systemName."
+        "games folder's bios folder and OniiDroid copies it in, or add it in Settings > Library > Emulators > $systemName."
 }
 
 /**
@@ -165,7 +165,7 @@ fun prepareLaunch(
             )
         }
         if (!romFile.canRead()) {
-            return PreparedLaunch.Blocked("droidtop cannot read the game file. Check that it still has access to your games folder.")
+            return PreparedLaunch.Blocked("OniiDroid cannot read the game file. Check that it still has access to your games folder.")
         }
     }
     if (!isPackageInstalled(context, player.packageName)) {

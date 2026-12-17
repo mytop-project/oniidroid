@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -101,7 +102,7 @@ internal data class CompanionTab(val id: String, val label: String, val glyph: Q
          * tab of its own ([CompanionPrefs.pageId]). System, Network and Apps, tabs until S3, are Device's pages.
          */
         val DEVICE = of(ControlPanel.DEVICE, "Device", QuickGlyph.SETTINGS)
-        val DROIDTOP = of(ControlPanel.DROIDTOP, "droidtop", QuickGlyph.DISPLAY)
+        val DROIDTOP = of(ControlPanel.DROIDTOP, "OniiDroid", QuickGlyph.DISPLAY)
         val SYSTEM = CompanionTab(CompanionPrefs.DEVICE_SYSTEM, "System", QuickGlyph.POWER)
         val APPS = CompanionTab(CompanionPrefs.DEVICE_APPS, "Apps", QuickGlyph.APPS)
         // Device's areas as pages of their own (plan 4.2), each one of the System tab's cards until its slice rebuilds it.
@@ -562,7 +563,10 @@ internal fun CompanionTabs(mode: SecondaryDisplayContent.Mode, home: @Composable
         val inputFull = shown == CompanionTab.INPUT.id && requested == null && !moreOpen && !showTabs
         if (inputFull) {
             val top = settings.handleEdge == CompanionPrefs.HANDLE_TOP
-            Column(Modifier.fillMaxSize()) {
+            // Input runs to the screen's edge here, so Android's navigation bar, where it shows, covered its last lines
+            // (the Controllers line) and the handle: they stand above it (UI review 2026-12-11, item 18). Where the
+            // bar is hidden or the window fits inside it, the inset is zero and nothing moves.
+            Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 if (top) CompanionTabsHandle { CompanionInputHandle.showTabs.value = true }
                 Column(Modifier.weight(1f).fillMaxWidth(), content = content)
                 if (!top) CompanionTabsHandle { CompanionInputHandle.showTabs.value = true }

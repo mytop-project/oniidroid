@@ -151,7 +151,7 @@ object PcRunnerOptions {
             val runtime = PcGameRuntimeRegistry.runtime
             when {
                 runtime == null ->
-                    "droidtop's PC runtime isn't registered in this process."
+                    "OniiDroid's PC runtime isn't registered in this process."
                 // Declined is not a failure: nothing was fetched, and the
                 // offer's own going away is the whole answer.
                 windowsSetupConsent?.invoke() == false -> null
@@ -198,6 +198,8 @@ object PcRunnerOptions {
         onStatus: (String) -> Unit = {},
         onFailure: (String) -> Unit = onStatus,
         onDone: (String) -> Unit = onStatus,
+        // The resolved runner's name, told before anything runs, so a launch screen can say what starts the game.
+        onRunnerResolved: (String) -> Unit = {},
     ) {
         if (entry.pcInfo?.installer != null) {
             onDone(FolderInstalls.install(context, entry, onStatus))
@@ -208,6 +210,7 @@ object PcRunnerOptions {
             // The runner this launch will use: a pending "Run once with…" choice, else the saved one (mytop-project/tracker#752).
             measured to resolvedFor(context, entry, measured, LaunchStrategyOverridePrefs.peekForLaunch(context, entry.id))
         }
+        runner?.let { onRunnerResolved(it.label) }
         val setupAction = runner?.option?.action
         when {
             runner?.option?.state == RunnerState.READY -> onLaunch()
@@ -232,7 +235,7 @@ object PcRunnerOptions {
 
     private fun configureWithEnginehost(context: Context, entry: LibraryEntry): String? {
         val folder = gameFolderFor(entry) ?: return "This game has no folder on this device yet."
-        val detected = detectGame(context, folder) ?: return "droidtop can't tell which engine this game uses."
+        val detected = detectGame(context, folder) ?: return "OniiDroid can't tell which engine this game uses."
         val target = EnginesDatabase.enginehostTargetFor(context, detected.engine)
         return try {
             context.startActivity(EngineHost.configureIntent(detected.gameRoot, target))
@@ -278,7 +281,7 @@ object PcRunnerOptions {
         ContainerArch.host(android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
 
     private suspend fun setUpLinuxGames(context: Context, entry: LibraryEntry, onStatus: (String) -> Unit): String? {
-        val runtime = PcGameRuntimeRegistry.runtime ?: return "droidtop's PC runtime isn't registered in this process."
+        val runtime = PcGameRuntimeRegistry.runtime ?: return "OniiDroid's PC runtime isn't registered in this process."
         val host = linuxHostArch() ?: return "This device does not report a supported architecture for Linux games."
         val build = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val folder = gameFolderFor(entry) ?: return@withContext null

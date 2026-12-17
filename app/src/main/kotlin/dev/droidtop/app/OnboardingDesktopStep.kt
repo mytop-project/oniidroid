@@ -86,7 +86,7 @@ import dev.droidtop.library.theme.ThemeDownloader
 import dev.droidtop.library.theme.ThemeOffer
 import dev.droidtop.library.theme.ThemePrefs as LibraryThemePrefs
 import dev.droidtop.runtime.BundledImageRepositories
-import dev.droidtop.runtime.ImageCatalogRole
+import dev.droidtop.runtime.CompositorProvisioning
 import dev.droidtop.runtime.KnownImageRepository
 import dev.droidtop.runtime.linux.root.DroidSpacesRuntime
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -128,16 +128,14 @@ internal fun DesktopSetupStep(
 
     LaunchedEffect(Unit) {
         repositories = withContext(Dispatchers.IO) {
-            BundledImageRepositories.load(context).repositories
-                // arm64 is the hard filter: droidtop only targets ARM64
-                // hardware; an amd64-only entry (e.g. official Arch) can't
-                // run here regardless of anything else (docs/SPEC.md §3a).
-                .filter { it.arm64Available }
-                .filter { it.role == ImageCatalogRole.PRIMARY || it.role == ImageCatalogRole.BOTH }
+            // Built for arm64 (droidtop only targets ARM64 hardware, docs/SPEC.md §3a), meant for the primary,
+            // and one OniiDroid has a plan to set up: nothing that can never start.
+            CompositorProvisioning.desktopChoices(BundledImageRepositories.load(context).repositories)
         }
         // ONLY a previously-made real choice pre-selects: droidtop never
-        // picks an image the user didn't (docs/SPEC.md §3a).
-        selectedId = DesktopSetupPrefs.preferredPrimaryImageId(context)
+        // picks an image the user didn't (docs/SPEC.md §3a). A choice no
+        // longer offered is not shown as made.
+        selectedId = DesktopSetupPrefs.preferredPrimaryImageId(context)?.takeIf { id -> repositories.any { it.id == id } }
         // Whichever backend this device gets (root: droidspaces, otherwise
         // proot) answers for itself by running something real.
         val runtime = withContext(Dispatchers.IO) { ContainerRuntimeFactory.select(context) }
@@ -150,6 +148,8 @@ internal fun DesktopSetupStep(
         }
         onCapabilityKnown(result.succeeded)
         checkMessage = desktopCheckMessage(result.succeeded, rooted = runtime is DroidSpacesRuntime, error = result.stderr)
+        // Kept, so Desktop mode says why instead of offering this step again (UI review 2026-12-11, item 3).
+        DesktopSetupPrefs.setCantRunReason(context, checkMessage.takeIf { !result.succeeded })
     }
 
     val capable = checkResult == true
@@ -188,12 +188,40 @@ internal fun DesktopSetupStep(
             StepSectionLabel("Linux systems")
             repositories.forEach { repo ->
                 SelectableRow(
-                    title = repo.desktopEnvironment?.let { "${repo.os} with $it" } ?: repo.os,
-                    supporting = if (repo.officialSource) "Official" else "Community build",
+                    title = desktopChoiceName(repo.os, repo.desktopEnvironment),
+                    supporting = desktopChoiceValue(recommended = repo.recommended, official = repo.officialSource),
                     selected = repo.id == selectedId,
                     onClick = { selectedId = repo.id },
                 )
             }
         }
     }
+}
+
+/**
+ * A Linux system's name in Desktop setup, in plain words ("Alpine Linux with the Sway desktop"), not the catalog's
+ * ids ("alpine with sway"; UI review 2026-12-11, item 19). An id with no name here is shown capitalised. Pure.
+ */
+internal fun desktopChoiceName(os: String, desktopEnvironment: String?): String {
+    val system = when (os) {
+        "alpine" -> "Alpine Linux"
+        "debian" -> "Debian"
+        "ubuntu" -> "Ubuntu"
+        "fedora" -> "Fedora"
+        else -> os.replaceFirstChar { it.uppercaseChar() }
+    }
+    val desktop = when (desktopEnvironment) {
+        null -> return system
+        // labwc writes its own name in lower case.
+        "labwc" -> "labwc"
+        "sway" -> "Sway"
+        else -> desktopEnvironment.replaceFirstChar { it.uppercaseChar() }
+    }
+    return "$system with the $desktop desktop"
+}
+
+/** A Linux system's value in Desktop setup: "Recommended" on the catalog's one pick, then where it comes from. Pure. */
+internal fun desktopChoiceValue(recommended: Boolean, official: Boolean): String {
+    val source = if (official) "Official" else "Community build"
+    return if (recommended) "Recommended · $source" else source
 }

@@ -126,20 +126,9 @@ object PluginSearchAggregator {
     internal fun failureOutcome(source: GameSourceProvider, failure: Throwable, now: Long = System.currentTimeMillis()): SourceOutcome {
         val said = describe(failure)
         val reply = failure as? SourceReplyFailure
-        val access = when (reply?.code) {
-            PluginErrorCode.SIGN_IN_REQUIRED -> PluginWebAccount.Need.SIGN_IN
-            PluginErrorCode.BROWSER_CHECK_REQUIRED -> PluginWebAccount.Need.BROWSER_CHECK
-            // droidtop's own browser-check refusal, handed back inside the source's own failure (mytop-project/tracker#881).
-            else -> PluginWebAccount.Need.BROWSER_CHECK.takeIf {
-                SourceFailures.plain(reply?.message ?: said) == SourceFailures.NEEDS_BROWSER_CHECK
-            }
-        }
+        val access = SourceAccess.accessOf(reply?.code, reply?.message ?: said)
         val permission = if (access == null) SourceFailures.permissionOff(reply?.message ?: said, reply?.code) else null
-        val sentence = when (access) {
-            PluginWebAccount.Need.SIGN_IN -> SourceFailures.NEEDS_SIGN_IN
-            PluginWebAccount.Need.BROWSER_CHECK -> SourceFailures.NEEDS_BROWSER_CHECK
-            null -> permission ?: SourceFailures.forCode(reply?.code, reply?.message ?: said)
-        }
+        val sentence = access?.let(SourceAccess::sentence) ?: permission ?: SourceFailures.forCode(reply?.code, reply?.message ?: said)
         // What actually failed, never the headline again (mytop-project/tracker#746): the call, the plugin, the code or the
         // exception, the source's own words and when.
         val manifest = (source as? PluginGameSource)?.source?.record?.manifest

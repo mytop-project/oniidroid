@@ -135,7 +135,7 @@ class RemoteInputRouter(
             else -> "Backspace"
         }
 
-        const val SWITCH_KEYBOARD = "Switch to droidtop's keyboard to type from another device"
+        const val SWITCH_KEYBOARD = "Switch to OniiDroid's keyboard to type from another device"
         const val NO_FIELD = "Tap a text field on this device first"
 
         private const val TYPE_MASK_CLASS = 0xf

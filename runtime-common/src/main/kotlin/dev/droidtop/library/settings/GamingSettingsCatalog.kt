@@ -66,6 +66,13 @@ object GamingSettingsCatalog {
     const val GROUP_MORE_CONTROLS = "gaming_more_controls"
     const val ID_MORE_CONTROLS = "pref_gaming_more_controls"
 
+    /** Settings > System > Help's registered id (`:app`'s HelpCatalog, mytop-project/tracker#628). */
+    const val HELP_SCREEN_ID = "help"
+    /** Help's tile on the Quick Menu's Power and mode, beside Settings' own Help row ([ID_HELP]). */
+    const val ID_QUICK_HELP = "quick_help"
+    const val GROUP_HELP = "gaming_help"
+    const val ID_HELP = "screen_help"
+
     /** Settings > System > More controls' registered id (`AppSettingsCatalogs.SCREEN_MORE_CONTROLS`). */
     const val MORE_CONTROLS_SCREEN_ID = "more_controls"
     const val ID_INTERNET = "pref_gaming_internet"
@@ -180,6 +187,9 @@ object GamingSettingsCatalog {
     const val ID_DISPLAY_GAME_LAUNCH_TARGET = "pref_display_game_launch_target"
     const val ID_DISPLAY_SWAP = "action_display_swap"
     const val ID_DISPLAY_REINIT = "action_display_reinit"
+
+    /** The one Game folders screen (`:app`'s FoldersCatalog); every way in opens it by this id (mytop-project/tracker#571 row 1). */
+    const val GAME_FOLDERS_SCREEN = "rom_folders"
     const val ID_DISPLAY_KEYBOARD = "action_display_keyboard"
     const val ID_DISPLAY_KEYBOARD_ACCESSIBILITY = "action_display_keyboard_accessibility"
     const val ID_DISPLAY_KEYBOARD_PLACEMENT = "pref_display_keyboard_placement"
@@ -453,7 +463,7 @@ object GamingSettingsCatalog {
                         id = ID_GAME_FOLDERS,
                         title = words(R.string.gaming_game_folders),
                         subtitle = words(R.string.gaming_add_or_remove_the_folders_droidtop),
-                        registryId = "rom_folders",
+                        registryId = GAME_FOLDERS_SCREEN,
                         icon = CatalogIcon.GAME_FOLDERS,
                     ),
                 )
@@ -528,6 +538,8 @@ object GamingSettingsCatalog {
                 add(displayGameLaunchTargetItem(context))
                 add(interfaceSizeItem(context, dev.droidtop.runtime.DisplayRole.MAIN))
                 add(interfaceSizeItem(context, dev.droidtop.runtime.DisplayRole.COMPANION))
+                add(edgeMarginItem(context, dev.droidtop.runtime.DisplayRole.MAIN))
+                add(edgeMarginItem(context, dev.droidtop.runtime.DisplayRole.COMPANION))
                 addAll(screenNameItems(context))
             },
         ),
@@ -562,6 +574,21 @@ object GamingSettingsCatalog {
                     subtitle = words(R.string.gaming_more_controls_summary),
                     registryId = MORE_CONTROLS_SCREEN_ID,
                     icon = CatalogIcon.ANDROID_SETTINGS,
+                ),
+            ),
+        ),
+        // Help (mytop-project/tracker#628, the owner's option 2 on 2026-12-11): where to start, the badges, blocks and
+        // buttons. The page is :app's, registered as HELP_SCREEN_ID; an empty library links to it too.
+        CatalogGroup(
+            id = GROUP_HELP,
+            title = null,
+            category = "System",
+            items = listOf(
+                NestedScreenItem(
+                    id = ID_HELP,
+                    title = words(R.string.help_title),
+                    subtitle = words(R.string.help_summary),
+                    registryId = HELP_SCREEN_ID,
                 ),
             ),
         ),
@@ -677,7 +704,9 @@ object GamingSettingsCatalog {
                 // Tab/arrows/function keys, and it cannot silently set the
                 // system input method -- that needs WRITE_SECURE_SETTINGS,
                 // which a normal app is not granted. So: say why, then
-                // open Android's own pickers.
+                // open Android's own pickers. The Settings tree re-reads itself when the keyboard changes
+                // (Keyboards.changes, SettingsRoot's live flow), since the picker is a dialog that never resumes it.
+                Keyboards.watch(context)
                 add(
                     ActionItem(
                         id = ID_KEYBOARD_PICK,
@@ -1069,7 +1098,7 @@ object GamingSettingsCatalog {
                             id = ID_SYSTEM_SLEEP,
                             title = words(R.string.gaming_sleep),
                             value = "Power button",
-                            run = { _, _ -> "Press the power button to sleep. With More controls set up, droidtop can do it from here" },
+                            run = { _, _ -> "Press the power button to sleep. With More controls set up, OniiDroid can do it from here" },
                         ),
                     )
                 }
@@ -1121,6 +1150,16 @@ object GamingSettingsCatalog {
                 )
                 // No Social or Updates tile (mytop-project/tracker#621 M5): Social is a section of the Quick Menu's own
                 // rail, and Updates a page of Downloads and Updates, which the Downloads section hosts.
+                // Help, last on Power and mode (OniiDroid plan 2026-12-11, item 5): R2 is where a stuck person looks,
+                // and Settings > System > Help was three menus away from there. The same page, opened by id.
+                add(
+                    NestedScreenItem(
+                        id = ID_QUICK_HELP,
+                        title = words(R.string.help_title),
+                        subtitle = words(R.string.help_quick_summary),
+                        registryId = HELP_SCREEN_ID,
+                    ),
+                )
             },
         ),
         CatalogGroup(
@@ -1281,7 +1320,7 @@ object GamingSettingsCatalog {
             ChoiceItem(
                 id = ID_SCREEN_ROLE_PREFIX + facts.uniqueId,
                 title = names[output.androidDisplayId] ?: output.name.ifBlank { dev.droidtop.runtime.ScreenNames.EXTERNAL },
-                subtitle = "$kind, ${facts.nativeWidthPx}x${facts.nativeHeightPx}. What droidtop shows on it",
+                subtitle = "$kind, ${facts.nativeWidthPx}x${facts.nativeHeightPx}. What OniiDroid shows on it",
                 options = listOfNotNull(ChoiceOption("", "Not answered yet").takeIf { answered == null }) +
                     dev.droidtop.runtime.ScreenRole.entries.map { ChoiceOption(it.name, it.label) },
                 current = answered?.name.orEmpty(),
@@ -1447,7 +1486,7 @@ object GamingSettingsCatalog {
     private val COMPANION_TAB_CHOICES = listOf(
         CompanionPrefs.id(ControlPanel.HOME) to "Home",
         CompanionPrefs.id(ControlPanel.DEVICE) to "Device",
-        CompanionPrefs.id(ControlPanel.DROIDTOP) to "droidtop",
+        CompanionPrefs.id(ControlPanel.DROIDTOP) to "OniiDroid",
         CompanionPrefs.id(ControlPanel.PERFORMANCE) to "Performance",
         CompanionPrefs.id(ControlPanel.INPUT) to "Input",
         CompanionPrefs.id(ControlPanel.SOCIAL) to "Social",
@@ -1462,8 +1501,8 @@ object GamingSettingsCatalog {
         CompanionPrefs.DEVICE_NETWORK to "Device: Network",
         CompanionPrefs.pageId(ControlPanel.DEVICE, "controllers") to "Device: Controllers",
         CompanionPrefs.DEVICE_APPS to "Device: Apps",
-        CompanionPrefs.DROIDTOP_COMPANION to "droidtop: Companion",
-        CompanionPrefs.DROIDTOP_DOWNLOADS to "droidtop: Downloads",
+        CompanionPrefs.DROIDTOP_COMPANION to "OniiDroid: Companion",
+        CompanionPrefs.DROIDTOP_DOWNLOADS to "OniiDroid: Downloads",
     )
 
     /** The names of plugin panels last offered as tab choices, so a bar's summary can name them without reading manifests. */
@@ -1499,7 +1538,12 @@ object GamingSettingsCatalog {
                         // One plugin's panel can be a tab of its own (docs/SPEC.md "The companion's tabs").
                         val pluginTabs = PluginShellHooks.companionTabs(ctx, mode.lowercase())
                         companionPluginTabNames = companionPluginTabNames + pluginTabs
-                        val modeTabOptions = tabOptions + pluginTabs.map { (id, label) -> ChoiceOption(id, label) }
+                        // The Plugins tab shows only while a plugin has a panel for this mode (CompanionTabs' slots), so it is
+                        // offered only then, or while it is already chosen here (mytop-project/tracker#826 item 7).
+                        val pluginsId = CompanionPrefs.id(ControlPanel.PLUGINS)
+                        val keepPlugins = pluginTabs.isNotEmpty() || pluginsId in chosen || pluginsId == now.opening(mode)
+                        val modeTabOptions = tabOptions.filter { keepPlugins || it.value != pluginsId } +
+                            pluginTabs.map { (id, label) -> ChoiceOption(id, label) }
                         listOf(
                             CatalogGroup(
                                 id = "companion_tabs_${mode}_bar",
@@ -1733,7 +1777,7 @@ object GamingSettingsCatalog {
                 id = "screen_name_${output.uniqueId}",
                 title = words(R.string.gaming_name_x, names[output.androidDisplayId] ?: output.name),
                 subtitle = "$kind, Android calls it \"${output.name.ifBlank { "display ${output.androidDisplayId}" }}\". " +
-                    "Leave empty for droidtop's own name",
+                    "Leave empty for OniiDroid's own name",
                 value = custom[output.uniqueId].orEmpty(),
                 onChange = { ctx, value -> dev.droidtop.runtime.ScreenNaming.rename(ctx, output.uniqueId, value) },
             )
@@ -2165,7 +2209,7 @@ private fun keyboardSubtitle(context: android.content.Context): String {
         current.isDroidtops -> "Has the full desktop key set. Select to switch"
         // A hint only (docs/SPEC.md 4c): with a companion screen, droidtop's own keyboard is what sends other apps'
         // fields to the companion; droidtop never switches it for the person.
-        hasCompanionScreen(context) -> "Choose droidtop's keyboard so other apps type on the companion too"
+        hasCompanionScreen(context) -> "Choose OniiDroid's keyboard so other apps type on the companion too"
         else -> "Select to switch keyboards"
     }
 }
@@ -2176,6 +2220,24 @@ private fun hasCompanionScreen(context: android.content.Context): Boolean =
 
 /** The companion Home sections that always draw when turned on; every other one hides itself while empty. */
 private val ALWAYS_SHOWN_HOME = setOf(CompanionHomeSection.NOTIFICATIONS, CompanionHomeSection.SYSTEM)
+
+/**
+ * Edge margin for one screen role (OniiDroid plan 2026-12-11, item 15): Off, or a border of 2, 4 or 6 percent on every
+ * side, for a TV that cuts off the edges of the picture. Four choices, so Left/Right step it in place; the border
+ * changes at once.
+ */
+private fun edgeMarginItem(context: Context, role: dev.droidtop.runtime.DisplayRole): ChoiceItem {
+    val margin = dev.droidtop.runtime.EdgeMargin
+    val main = role == dev.droidtop.runtime.DisplayRole.MAIN
+    return ChoiceItem(
+        id = margin.key(role),
+        title = if (main) "Edge margin, main screen" else "Edge margin, companion screen",
+        subtitle = words(R.string.gaming_edge_margin_for_tvs),
+        options = listOf(ChoiceOption(margin.OFF, "Off")) + margin.PERCENTS.map { ChoiceOption(it.toString(), "$it%") },
+        current = margin.value(context, role),
+        onSelect = { ctx, value -> margin.set(ctx, role, value) },
+    )
+}
 
 /**
  * Interface size for one screen role (owner, 2026-10-29, mytop-project/tracker#656 point 3): Auto, then 75 to 150 percent

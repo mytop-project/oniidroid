@@ -17,7 +17,7 @@ internal object BrowserBodyCopy {
             val count = try {
                 input.read(bytes)
             } catch (failure: IOException) {
-                throw IOException("Droidtop could not read the download from the browser. Open the page and start it again.", failure)
+                throw IOException("OniiDroid could not read the download from the browser. Open the page and start it again.", failure)
             }
             if (count < 0) break
             if (count == 0) continue
@@ -30,7 +30,7 @@ internal object BrowserBodyCopy {
                 output.write(bytes, 0, count)
             } catch (failure: IOException) {
                 throw BrowserDownloadDestinationFailure(
-                    "Droidtop could not write the download. Check available space and start the download again.", failure,
+                    "OniiDroid could not write the download. Check available space and start the download again.", failure,
                 )
             }
             done += count

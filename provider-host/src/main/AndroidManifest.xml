@@ -4,6 +4,7 @@
     <!-- droidtop, the only app that drives the host (ProviderHostService checks the caller's user id against it). -->
     <queries>
         <package android:name="dev.droidtop.app" />
+        <package android:name="com.oniimediaworks.oniidroid" />
     </queries>
     <!--
       tools:node="replace": the host carries droidtop's plugin runtime as a library, and none of that library's own

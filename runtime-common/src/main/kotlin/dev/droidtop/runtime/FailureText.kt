@@ -21,15 +21,22 @@ object FailureText {
     }
 
     /** The plain clause for [failure], without logging. Pure. */
-    fun reason(failure: Throwable): String = when (failure) {
-        is PlainFailure -> failure.message.orEmpty()
+    fun reason(failure: Throwable): String = specific(failure) ?: "something went wrong (the details are in the log)"
+
+    /**
+     * The plain clause for [failure] when it says what kind of thing went wrong, or null for a failure with no plain
+     * words: for a page that already says what failed and has its own way to the details (the desktop's failed page,
+     * docs/SPEC.md 3, "The desktop's pages speak plainly"). Pure.
+     */
+    fun specific(failure: Throwable): String? = when (failure) {
+        is PlainFailure -> failure.message?.takeIf { it.isNotBlank() }
         is UnknownHostException, is ConnectException, is NoRouteToHostException -> "there is no connection"
         is SocketTimeoutException -> "the connection timed out"
         is FileNotFoundException -> "the file could not be found"
         is SecurityException -> "Android did not allow it"
         is IOException -> "reading or writing failed"
         is OutOfMemoryError -> "there was not enough memory"
-        else -> "something went wrong (the details are in the log)"
+        else -> null
     }
 }
 

@@ -32,7 +32,7 @@ internal data class HeldKey(val id: String, val title: String, val usedFor: Stri
 internal fun AppSettingsCatalogs.keysAndAccountsRow(count: Int): NestedScreenItem = NestedScreenItem(
     id = "accounts_keys",
     title = "Keys and accounts",
-    subtitle = "Every key, token and sign-in droidtop holds, where each is used, and Remove",
+    subtitle = "Every key, token and sign-in OniiDroid holds, where each is used, and Remove",
     inline = keysAndAccountsScreen(),
     valueLabel = { if (count == 0) "None" else "$count held" },
 )
@@ -40,7 +40,7 @@ internal fun AppSettingsCatalogs.keysAndAccountsRow(count: Int): NestedScreenIte
 internal fun AppSettingsCatalogs.keysAndAccountsScreen() = CatalogScreen(
     id = SCREEN_KEYS_AND_ACCOUNTS,
     title = "Keys and accounts",
-    subtitle = "What droidtop holds for you. Removing one here removes it everywhere",
+    subtitle = "What OniiDroid holds for you. Removing one here removes it everywhere",
     groups = { context ->
         keysGroups(withContext(Dispatchers.IO) { heldKeys(context) })
     },
@@ -51,7 +51,7 @@ internal fun keysGroups(held: List<Pair<String, HeldKey>>): List<CatalogGroup> =
     held.groupBy { it.first }.map { (group, keys) ->
         CatalogGroup(id = "keys_${group.lowercase().replace(' ', '_')}", title = group, items = keys.map { keyRow(it.second) })
     }.ifEmpty {
-        listOf(CatalogGroup(id = "keys_none", title = null, items = listOf(ActionItem(id = "keys_none_row", title = "droidtop holds no keys or sign-ins"))))
+        listOf(CatalogGroup(id = "keys_none", title = null, items = listOf(ActionItem(id = "keys_none_row", title = "OniiDroid holds no keys or sign-ins"))))
     }
 
 /** One key's row: its name, where it is used, and Remove, asked first. Pure. */

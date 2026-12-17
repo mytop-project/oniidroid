@@ -244,7 +244,7 @@ object PluginCatalog {
         if (source.official) {
             return if (originOffered(origin.origin, origin.keySha256)) OriginState.Offered else OriginState.Unusable("its origin's key isn't pinned in this build")
         }
-        if (PluginOriginKeys.isOfficial(origin.origin)) return OriginState.Unusable("an unofficial catalog cannot offer droidtop's own plugins")
+        if (PluginOriginKeys.isOfficial(origin.origin)) return OriginState.Unusable("an unofficial catalog cannot offer OniiDroid's own plugins")
         val declared = origin.keySha256?.lowercase() ?: return OriginState.Unusable("the catalog gives no usable key for it")
         val stored = userKeys[origin.origin] ?: return OriginState.NotTrusted
         val storedSha = UserOriginKeys.keySha256(stored.keyBase64)
@@ -325,11 +325,14 @@ object PluginCatalog {
     ): PluginCatalogRelease? = index.pluginById(record.manifest.id)?.let { updateFor(it, record, channel) }
 
     /** [updateFor] for [plugin], the catalog's entry of [record]'s id. */
-    fun updateFor(plugin: PluginCatalogPlugin, record: PluginRecord, channel: PluginChannel): PluginCatalogRelease? {
+    fun updateFor(plugin: PluginCatalogPlugin, record: PluginRecord, channel: PluginChannel): PluginCatalogRelease? =
+        // A newer release this droidtop cannot run is not an update (mytop-project/tracker#932).
+        newerRelease(plugin, record, channel)?.takeIf { it.incompatibility() == null }
+
+    /** The release [updateFor] would offer if this droidtop could run every release: the newest [channel] takes, when newer than [record]. */
+    private fun newerRelease(plugin: PluginCatalogPlugin, record: PluginRecord, channel: PluginChannel): PluginCatalogRelease? {
         val latest = latest(plugin, channel) ?: return null
         if (latest.manifestSha256.equals(record.archiveDigest, ignoreCase = true)) return null
-        // A newer release this droidtop cannot run is not an update (mytop-project/tracker#932).
-        if (latest.incompatibility() != null) return null
         val installed = plugin.releases.firstOrNull { it.manifestSha256.equals(record.archiveDigest, ignoreCase = true) }
         if (installed != null && (compareReleases(latest, installed) ?: 0) <= 0) return null
         // A build the catalog does not list (from a repository's unstable line, a file) is judged by its own version:
@@ -340,6 +343,48 @@ object PluginCatalog {
         val version = Versions.compareLoose(latest.version, record.manifest.version)
         if (installed == null && (version < 0 || (version == 0 && !record.signatureFailed()))) return null
         return latest
+    }
+
+    /**
+     * Why [record] has no update to install, for its page's Version row (UI review 2026-12-11 item 7): it said "Up to date"
+     * whenever any catalog was fetched, also when [latest] gave nothing because a catalog's version and date orders disagree,
+     * when no catalog lists the plugin, and when the newer release needs another OniiDroid. Read only when [offerFor] is null.
+     */
+    sealed interface NoUpdate {
+        /** A catalog lists it and nothing newer is out. */
+        data object Current : NoUpdate
+
+        /** No catalog the person uses offers it (side-loaded, from a repository, or under an origin no catalog offers). */
+        data object NotListed : NoUpdate
+
+        /** [source] lists its releases in an order where version and date disagree, so nothing is offered (SPEC 12a "What the catalog offers"). */
+        data class OrderConflict(val source: PluginCatalogSource) : NoUpdate
+
+        /** [release] is newer, but its plugin contract is outside what this OniiDroid runs; [newerApp] when it needs a newer OniiDroid. */
+        data class Incompatible(val release: PluginCatalogRelease, val newerApp: Boolean) : NoUpdate
+
+        /** [held] is newer, listed under a key the person has not trusted for its origin ([heldOfferFor]). */
+        data class KeyToReview(val held: HeldOffer) : NoUpdate
+    }
+
+    fun noUpdateReason(listings: List<Listing>, record: PluginRecord, userKeys: Map<String, UserOriginKey>): NoUpdate {
+        val id = record.manifest.id
+        var listed = false
+        for (listing in listings) {
+            val origin = listing.index.origins.firstOrNull { o -> o.plugins.any { it.id == id } } ?: continue
+            if (!originOffered(listing.source, origin, userKeys)) continue
+            listed = true
+            val plugin = origin.plugins.first { it.id == id }
+            val channel = channelFor(listing.source, id)
+            if (hasOrderConflict(plugin, channel)) return NoUpdate.OrderConflict(listing.source)
+            val newer = newerRelease(plugin, record, channel)
+            if (newer != null && newer.incompatibility() != null) {
+                val newerApp = (newer.contractVersion ?: 0) > dev.droidtop.pluginhost.PLUGIN_MANIFEST_CONTRACT_VERSION
+                return NoUpdate.Incompatible(newer, newerApp)
+            }
+        }
+        heldOfferFor(listings, record, userKeys)?.let { return NoUpdate.KeyToReview(it) }
+        return if (listed) NoUpdate.Current else NoUpdate.NotListed
     }
 
     /** Every plugin in [installed] that has an update in [index], in the given order. */
@@ -645,7 +690,7 @@ object PluginCatalog {
         val text = PlatformDatabaseTransport.getOrNull(url, token(context)) ?: throw NotPublished()
         if (source.official) {
             val parsed = PluginCatalogIndexParser.parse(text)
-                ?: error("the catalog index at $url no longer has a format this build of droidtop reads")
+                ?: error("the catalog index at $url no longer has a format this build of OniiDroid reads")
             PlatformDatabaseTransport.write(cacheFile(context, source), text)
             refreshRevocations(context)
             return parsed
@@ -747,10 +792,10 @@ object PluginCatalog {
         sibling: (String) -> String?,
     ): Checked {
         val index = PluginCatalogIndexParser.parse(text)
-            ?: error("the catalog at $url is not in a format this build of droidtop reads")
+            ?: error("the catalog at $url is not in a format this build of OniiDroid reads")
         val info = index.catalog
             ?: error("$url is a plugin index without a catalog block, so it can't be added as a catalog")
-        if (index.disclaimer == null) error("the catalog at $url has no disclaimer, and droidtop shows one before it lists anything")
+        if (index.disclaimer == null) error("the catalog at $url has no disclaimer, and OniiDroid shows one before it lists anything")
         if (expected != null && info.id != expected.id) {
             error("$url now serves another catalog (\"${info.id}\", not \"${expected.id}\"), so it was not read")
         }
@@ -775,14 +820,14 @@ object PluginCatalog {
             if (info.origin != null) error("the catalog names its origin \"${info.origin}\" but no master key for it")
             return Checked(index, signed = false)
         }
-        val masterSha256 = UserOriginKeys.keySha256(declared) ?: error("the catalog's master key is not a key droidtop can use")
+        val masterSha256 = UserOriginKeys.keySha256(declared) ?: error("the catalog's master key is not a key OniiDroid can use")
         info.origin?.let { own ->
             val listed = index.origins.firstOrNull { it.origin == own }
             if (listed != null && listed.keySha256?.lowercase() != masterSha256) {
                 error("the catalog lists its own origin \"$own\" under a key other than its master, so it was not read")
             }
         }
-        val master = PluginOriginKeys.anchorForKey(declared) ?: error("the catalog's master key is a droidtop root that is no longer trusted")
+        val master = PluginOriginKeys.anchorForKey(declared) ?: error("the catalog's master key is an OniiDroid root that is no longer trusted")
         val signature = sibling(PluginCatalogSources.INDEX_SIGNATURE_FILE)
         if (signature == null) {
             if (expected?.indexSigned == true) error("the catalog's index was signed before and this copy is not, so it was not read")
@@ -822,7 +867,7 @@ object PluginCatalog {
                 "That isn't a catalog address. Use the catalog's GitHub repository (https://github.com/<owner>/<repo>) " +
                     "or the https address of its index.json; plain http is refused",
             )
-        if (url == indexUrl(context)) return@withContext ProposeResult.Failed("That's droidtop's own catalog")
+        if (url == indexUrl(context)) return@withContext ProposeResult.Failed("That's OniiDroid's own catalog")
         val text = try {
             PlatformDatabaseTransport.getOrNull(url, token(context))
         } catch (failure: Exception) {

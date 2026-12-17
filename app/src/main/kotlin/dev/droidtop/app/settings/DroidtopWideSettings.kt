@@ -76,9 +76,6 @@ object DroidtopWideSettings {
                     title = "Home screen",
                     category = "Modes",
                     items = listOf(
-                        // DROIDTOP <-> NONE only: a person on ALTERNATIVE
-                        // (another launcher droidtop forwards to) chose that
-                        // in onboarding, and leaves it there too.
                         // On means droidtop's launcher IS what Home opens, as
                         // Android says, not only that it is enabled: on the
                         // Android 14 rig this row read "On" while Pixel
@@ -87,7 +84,7 @@ object DroidtopWideSettings {
                         // screen, the only place that choice is made.
                         ToggleItem(
                             id = "pref_global_home_role",
-                            title = "droidtop is your home screen",
+                            title = "OniiDroid is your home screen",
                             subtitle = homeRoleSubtitle(context),
                             current = HomeRolePrefs.activeHomeImplementation(context) ==
                                 HomeRolePrefs.HomeImplementation.DROIDTOP && HomeRolePrefs.isDroidtopHome(context),
@@ -149,7 +146,7 @@ object DroidtopWideSettings {
                         ChoiceItem(
                             id = AccessibilityPrefs.KEY_COLOR_VISION,
                             title = "Colour vision",
-                            subtitle = "droidtop's own screens only",
+                            subtitle = "OniiDroid's own screens only",
                             options = listOf(
                                 ChoiceOption(AccessibilityPrefs.VISION_NONE, "Off"),
                                 ChoiceOption(AccessibilityPrefs.VISION_PROTAN, "Protanopia (red-weak)"),
@@ -192,6 +189,25 @@ object DroidtopWideSettings {
                     category = "System",
                     items = listOf(
                         ActionItem(
+                            id = "pref_global_app_migration",
+                            title = "Import from the other installation",
+                            subtitle = "Approve a one-time transfer from the other app",
+                            run = { ctx ->
+                                ctx.startActivity(Intent(ctx, BackupMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            },
+                        ),
+                        // The emergency option for a lost signing key (owner, 2026-12-11, docs/SPEC.md "Moving to OniiDroid").
+                        ActionItem(
+                            id = "pref_global_app_migration_different_key",
+                            title = "Allow a transfer with a different key",
+                            subtitle = "Only if this app's signing key was lost. Turns itself off after 10 minutes",
+                            run = { ctx ->
+                                ctx.startActivity(
+                                    Intent(ctx, DifferentKeyMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            },
+                        ),
+                        ActionItem(
                             id = "pref_global_rerun_onboarding",
                             title = "Rerun onboarding",
                             run = { ctx ->
@@ -221,14 +237,14 @@ object DroidtopWideSettings {
                         // One archive of what a person did in droidtop (docs/SPEC.md "Data", mytop-project/tracker#625).
                         DocumentPickItem(
                             id = "pref_global_backup",
-                            title = "Back up droidtop",
+                            title = "Back up OniiDroid",
                             mimeType = "application/zip",
                             createName = "droidtop-backup.zip",
                             onPicked = { ctx, uri -> writeBackup(ctx, uri) },
                         ),
                         DocumentPickItem(
                             id = "pref_global_backup_with_plugin_data",
-                            title = "Back up droidtop with plugin data",
+                            title = "Back up OniiDroid with plugin data",
                             subtitle = "Includes saved files from supported signed plugins. These files may contain credentials.",
                             mimeType = "application/zip",
                             createName = "droidtop-backup-with-plugin-data.zip",
@@ -236,15 +252,15 @@ object DroidtopWideSettings {
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore",
-                            title = "Restore droidtop",
-                            subtitle = "The rest applies on next start",
+                            title = "Restore OniiDroid",
+                            subtitle = "Choose a backup from OniiDroid or Droidtop, then restart OniiDroid",
                             mimeType = "*/*",
                             confirmTitle = "Replace this device's library data with the backup's?",
                             onPicked = ::readBackup,
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore_with_plugin_data",
-                            title = "Restore droidtop with plugin data",
+                            title = "Restore OniiDroid with plugin data",
                             subtitle = "Keeps plugin files for reinstalling the matching signed plugins",
                             mimeType = "*/*",
                             confirmTitle = "Restore library and plugin data from a backup you trust?",
@@ -257,7 +273,7 @@ object DroidtopWideSettings {
                 // Which droidtop this is; seven taps on it turn on the Developer menu, where it then opens from.
                 CatalogGroup(
                     id = "global_about",
-                    title = "About droidtop",
+                    title = "About OniiDroid",
                     category = "System",
                     items = listOfNotNull(
                         // The one Updates screen, in About where people look for it (mytop-project/tracker#792: "There's no plugin,
@@ -270,7 +286,7 @@ object DroidtopWideSettings {
                             icon = dev.droidtop.library.settings.CatalogIcon.SYSTEM_UPDATES,
                             // Read here, as the screen is built off the main thread; the label is drawn in composition.
                             valueLabel = (
-                                dev.droidtop.app.update.AppSelfUpdate.newerSeenVersionName(context)?.let { "droidtop $it is out" }
+                                dev.droidtop.app.update.AppSelfUpdate.newerSeenVersionName(context)?.let { "OniiDroid $it is out" }
                                     ?: "Check for updates"
                                 ).let { label -> { _: android.content.Context -> label } },
                         ),
@@ -669,7 +685,7 @@ object DroidtopWideSettings {
                             title = "Learn what Wine reaches",
                             subtitle = "No protection while on: each game launched runs under the sandbox broker in " +
                                 "learning mode, which allows everything and records what a lockdown would refuse, " +
-                                "to droidtop's files, wine-sandbox (the newest five launches)",
+                                "to OniiDroid's files, wine-sandbox (the newest five launches)",
                             current = dev.droidtop.runtime.windows.WineSandbox.learning(context),
                             onToggle = { ctx, on -> dev.droidtop.runtime.windows.WineSandbox.setLearning(ctx, on) },
                         ),
@@ -696,7 +712,7 @@ object DroidtopWideSettings {
         return ActionItem(
             id = "pref_global_debug_crash",
             title = "Debug: force a crash",
-            confirmTitle = "Crash droidtop now?",
+            confirmTitle = "Crash OniiDroid now?",
             run = { _ ->
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     throw RuntimeException("Debug: forced crash from Global settings")
@@ -740,13 +756,13 @@ object DroidtopWideSettings {
     }
 
     private fun homeRoleSubtitle(context: Context): String {
-        if (HomeRolePrefs.isDroidtopHome(context)) return "The Home button opens droidtop"
+        if (HomeRolePrefs.isDroidtopHome(context)) return "The Home button opens OniiDroid"
         // Who holds Home now, by name: the Mobile settings row it replaces said "???" when nothing resolved.
         val other = currentHomeLabel(context)
         return if (other != null) {
-            "$other is your home screen. Turn this on to choose droidtop in Android's Default home app screen"
+            "$other is your home screen. Turn this on to choose OniiDroid in Android's Default home app screen"
         } else {
-            "Turn this on to choose droidtop in Android's Default home app screen"
+            "Turn this on to choose OniiDroid in Android's Default home app screen"
         }
     }
 
@@ -789,9 +805,13 @@ object DroidtopWideSettings {
      * The settings file as JSON, with the credentials only when the person chose to back them up (encoded) and
      * [mayCarryCredentials]: a backup sent to a share the person trusts in plain never carries them (SPEC 7p).
      */
-    private fun settingsJson(context: Context, mayCarryCredentials: Boolean = true): JSONObject {
+    private fun settingsJson(
+        context: Context,
+        mayCarryCredentials: Boolean = true,
+        includeCredentials: Boolean = mayCarryCredentials && CatalogPrefs.prefs(context).getBoolean(KEY_BACKUP_CREDENTIALS, false),
+        allowDeviceSignIn: Boolean = true,
+    ): JSONObject {
         val json = JSONObject()
-        val includeCredentials = mayCarryCredentials && CatalogPrefs.prefs(context).getBoolean(KEY_BACKUP_CREDENTIALS, false)
         val credentials = JSONObject()
         for ((key, value) in CatalogPrefs.prefs(context).all) {
             if (key == KEY_BACKUP_CREDENTIALS) continue
@@ -809,7 +829,9 @@ object DroidtopWideSettings {
         json.put(PcScraperSourcePrefs.KEY_SOURCE, PcScraperSourcePrefs.key(context))
         if (includeCredentials) {
             // The user's own keys live in the encrypted store, not the preferences file.
-            CredentialStore.snapshot(context).forEach { (key, value) -> credentials.put(key, value) }
+            CredentialStore.snapshot(context).forEach { (key, value) ->
+                if (allowDeviceSignIn || key != CredentialStore.REALDEBRID_SIGNIN) credentials.put(key, value)
+            }
             json.put(BACKUP_CREDENTIALS_FIELD, Base64.encodeToString(credentials.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
         }
         return json
@@ -841,16 +863,16 @@ object DroidtopWideSettings {
             staged.settings?.let { applySettings(context, it) }
             val plugins = if (staged.plugins.isEmpty()) "" else
                 " Reinstall these plugins from Plugins: ${staged.plugins.joinToString(", ")}."
-            return@runCatching "Restored the settings. The rest (${staged.files} files) is put in place the next time droidtop " +
-                "starts: restart droidtop now.$plugins"
+            return@runCatching "Restored the settings. The rest (${staged.files} files) is put in place the next time OniiDroid " +
+                "starts: restart OniiDroid now.$plugins"
         }
         val text = open()?.use { it.bufferedReader().readText() }
             ?: error("the file could not be opened")
         applySettings(context, JSONObject(text))
-        "Restored. Restart droidtop for every setting to apply."
+        "Restored. Restart OniiDroid for every setting to apply."
     }.getOrElse {
         android.util.Log.w("droidtop.settings", "Restore failed", it)
-        "Restore failed. Check that the file is a droidtop backup and try again."
+        "Restore failed. Check that the file is an OniiDroid backup and try again."
     }
 
     /**
@@ -894,7 +916,7 @@ object DroidtopWideSettings {
                                         dev.droidtop.library.settings.TextBlockItem(id = "${id}_failed", text = backups.line),
                                     )
                                     is ShareBackups.Listed.Found -> if (backups.backups.isEmpty()) {
-                                        listOf(dev.droidtop.library.settings.TextBlockItem(id = "${id}_none", text = "No droidtop backups on ${share.name} yet"))
+                                        listOf(dev.droidtop.library.settings.TextBlockItem(id = "${id}_none", text = "No OniiDroid backups on ${share.name} yet"))
                                     } else {
                                         backups.backups.map { backup ->
                                             AsyncActionItem(
@@ -919,8 +941,44 @@ object DroidtopWideSettings {
             )
         }
 
-    /** Writes a backup's settings into the settings file; credentials only from the backup's encoded section. */
-    private fun applySettings(context: Context, json: JSONObject) {
+    /**
+     * The move between the two installations on one device carries as much as an archive can (owner, 2026-12-11:
+     * "Update the migration API to transfer as much of that as possible"): settings, library, play history, plugins'
+     * own data, and with [credentials] the sign-ins, the device sign-in and the remote desktop pairing. Both apps sit
+     * on the same device, so nothing device-bound leaves it.
+     */
+    internal fun exportMigration(context: Context, output: java.io.OutputStream, credentials: Boolean) {
+        DroidtopBackup.write(
+            context,
+            output,
+            settingsJson(context, includeCredentials = credentials, allowDeviceSignIn = credentials),
+            includePluginData = true,
+            includePairing = credentials,
+        )
+    }
+
+    internal fun restoreMigration(
+        context: Context,
+        input: java.io.InputStream,
+        credentials: Boolean,
+        verifyComplete: () -> Unit,
+    ) {
+        val staged = DroidtopBackup.stage(
+            context,
+            input,
+            includePluginData = true,
+            includePairing = credentials,
+            verifyComplete = verifyComplete,
+        )
+        staged.settings?.let { applySettings(context, it, allowCredentials = credentials, allowDeviceSignIn = credentials) }
+    }
+
+    private fun applySettings(
+        context: Context,
+        json: JSONObject,
+        allowCredentials: Boolean = true,
+        allowDeviceSignIn: Boolean = true,
+    ) {
         val editor = CatalogPrefs.prefs(context).edit()
         for (key in json.keys()) {
             if (key == BACKUP_CREDENTIALS_FIELD || key == KEY_BACKUP_CREDENTIALS || isCredentialKey(key)) continue
@@ -937,9 +995,10 @@ object DroidtopWideSettings {
                 is JSONArray -> editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
             }
         }
-        json.optString(BACKUP_CREDENTIALS_FIELD).takeIf { it.isNotEmpty() }?.let { encoded ->
+        json.optString(BACKUP_CREDENTIALS_FIELD).takeIf { allowCredentials && it.isNotEmpty() }?.let { encoded ->
             val credentials = JSONObject(String(Base64.decode(encoded, Base64.NO_WRAP), Charsets.UTF_8))
             for (key in credentials.keys()) {
+                if (!allowDeviceSignIn && key == CredentialStore.REALDEBRID_SIGNIN) continue
                 if (key in CredentialStore.KEYS) {
                     CredentialStore.put(context, key, credentials.getString(key))
                 } else if (key in CREDENTIAL_KEYS) {

@@ -88,8 +88,8 @@ class DesktopFixtureTest {
         assertTrue(call("windows", "focus", JSONObject().put("id", 7L)).ok)
         assertEquals(listOf(7L), session.focused)
         assertEquals("copied", call("clipboard", "get_text").data.getString("text"))
-        assertTrue(call("clipboard", "set_text", JSONObject().put("text", "droidtop desktop fixture")).ok)
-        assertEquals("droidtop desktop fixture", clipboard.held)
+        assertTrue(call("clipboard", "set_text", JSONObject().put("text", "OniiDroid desktop fixture")).ok)
+        assertEquals("OniiDroid desktop fixture", clipboard.held)
         assertNotNull(env.audits.firstOrNull { (_, e) -> e.api == "clipboard" && e.op == "set_text" })
     }
 }

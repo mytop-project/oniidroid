@@ -101,7 +101,8 @@ object PluginViews {
         itemPage: ((Context, JSONObject, MutableList<String>) -> SourceItemPage.Page?)? = null,
         // A page that only works online (a source's item page): headed by the offline notice while there is no network.
         needsNetwork: Boolean = false,
-    ): CatalogScreen = PluginPage(record, point, op, args, hostContext, emptyMap(), null, fallback, onJobDone, extraWhenFailed, extraGroups, leadGroups, onCommit, itemPage)
+        settingsReply: Boolean = false,
+    ): CatalogScreen = PluginPage(record, point, op, args, hostContext, emptyMap(), null, fallback, onJobDone, extraWhenFailed, extraGroups, leadGroups, onCommit, itemPage, settingsReply)
         .screen(id, title, panel, iconFile, needsNetwork)
 
     /**
@@ -126,6 +127,20 @@ object PluginViews {
     internal const val FINISHED_TITLE = "Finished"
 
     /** droidtop's notice for a finished job: [FINISHED_TITLE], and the plugin's `message` as its body unless it only says "Done". */
+    /**
+     * A download that failed because there is no games folder yet ([AcquireDownload.NO_GAMES_FOLDER]): said as that, with
+     * Choose a games folder opening Game folders, the same screen the empty libraries' Add a folder opens (the UI
+     * review, owner, 2026-12-11; it read "the game folder is not available" with nothing to press).
+     */
+    internal fun noGamesFolderNotice(): ViewNode.Notice =
+        ViewNode.Notice(
+            "no_games_folder", NO_GAMES_FOLDER_TITLE, "Choose a games folder, then download again.", null, "caution",
+            banner = false, action = null, opensGameFolders = true,
+        )
+
+    /** [noGamesFolderNotice]'s title. */
+    internal const val NO_GAMES_FOLDER_TITLE = "No games folder yet"
+
     internal fun finishedNotice(message: String?): ViewNode.Notice {
         val said = message?.trim()?.takeIf { it.isNotEmpty() && !it.equals("Done", ignoreCase = true) }
         return ViewNode.Notice("job_finished", FINISHED_TITLE, said?.let { cutBody(it) }, null, "info", banner = false, action = null)
@@ -218,6 +233,8 @@ object PluginViews {
                     // says so on the page that started it, with the plugin's sentence when it gave one.
                     result.values["notice"]?.let { text -> runCatching { PluginViewCall.replyNotice(JSONObject().put("notice", JSONObject(text)), messages) }.getOrNull() }
                         ?: finishedNotice(said)
+                } else if (result.error == AcquireDownload.NO_GAMES_FOLDER) {
+                    noGamesFolderNotice()
                 } else {
                     val code = when (failure) {
                         SourceFailures.SIGN_IN, SourceFailures.NEEDS_SIGN_IN -> PluginErrorCode.SIGN_IN_REQUIRED
@@ -391,6 +408,7 @@ private class PluginPage(
     private val leadGroups: suspend (Context) -> List<CatalogGroup> = { emptyList() },
     private val onCommit: ((Context, ViewNode, String) -> Unit)? = null,
     private val itemPage: ((Context, JSONObject, MutableList<String>) -> SourceItemPage.Page?)? = null,
+    private val settingsReply: Boolean = false,
 ) {
     @Volatile private var view: PluginView? = initial
 
@@ -456,7 +474,12 @@ private class PluginPage(
         // screen it links to and come back with B, and a refused call never reaches the plugin (docs/plugin-api.md 4.3).
         if (!stale && !denied && !refusedOne) return
         val started = System.currentTimeMillis()
-        val answered = PluginViews.call(context, record, point, op, PluginViewCall.args(args, values, hostContext))
+        val callArgs = PluginViewCall.args(args, values, hostContext)
+        val answered = if (settingsReply) {
+            PluginSettingsRows.awaitReply { timeoutMs -> PluginViews.call(context, record, point, op, callArgs, timeoutMs) }
+        } else {
+            PluginViews.call(context, record, point, op, callArgs)
+        }
         // A plugin that passed on droidtop's refusal of one of its declared permissions without naming it (#518): the
         // page is about that one permission, never "not allowed to show this", which is for a refused point.
         val refused = if (!answered.ok && answered.code == PluginErrorCode.PERMISSION_DENIED && answered.permission == null) {
@@ -714,6 +737,7 @@ private class PluginPage(
         val action = node.action
         val opens: CatalogScreen? = when {
             node.opensPermissions -> SettingsScreenRegistry.get(AcquireContentSources.PLUGINS_SCREEN_ID, AcquireContentSources.permissionsLink(record.manifest.id))
+            node.opensGameFolders -> SettingsScreenRegistry.get(dev.droidtop.library.settings.GamingSettingsCatalog.GAME_FOLDERS_SCREEN)
             action?.kind == ViewAction.Kind.VIEW ->
                 PluginPage(record, point, action.op, action.args(), hostContext, HashMap(values), null, null, onJobDone, extraWhenFailed, extraGroups)
                     .screen("${screenId}_${action.op}_${itemId.hashCode()}", action.title ?: node.title)
@@ -721,6 +745,7 @@ private class PluginPage(
         }
         val label = when {
             node.opensPermissions -> "Permissions"
+            node.opensGameFolders -> "Choose a games folder"
             action != null -> action.title ?: "Open"
             else -> null
         }
@@ -760,8 +785,7 @@ private class PluginPage(
                 body = node.subtitle,
                 details = node.details,
                 action = NoticeAction(label) { context ->
-                    val kept = withContext(Dispatchers.IO) { PluginWebAccount.open(context, record, need) }
-                    if (kept && need == PluginWebAccount.Need.SIGN_IN) notifyWebSignedIn(context, record)
+                    val kept = SourceAccess.open(context, record, need)
                     if (kept) {
                         keepChosen = true
                         stale = op != null

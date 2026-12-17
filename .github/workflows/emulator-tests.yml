@@ -1,6 +1,6 @@
 name: Emulator tests
 
-# The on-device tests, run (mytop-project/tracker#735): the x86_64 debug build and its test APK from one android-build run
+# The on-device tests, run (mytop-project/tracker#735): the universal debug build (installed as x86_64 on the emulator) and its test APK from one android-build run
 # on an Android emulator, with the rig tests that make sense on a stock emulator and a start-up check
 # (scripts/emulator-tests.sh). Nightly, by hand (optionally for one channel or a given android-build run), and when this
 # workflow, its script or the tests change. It tests the APKs android-build already made, so it does not build droidtop

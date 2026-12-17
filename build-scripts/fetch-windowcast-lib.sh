@@ -17,9 +17,11 @@ version=${tag#v}
 aar="windowcast-android-$version.aar"
 pom="windowcast-android-$version.pom"
 dir="$DEST/repo/dev/windowcast/windowcast-android/$version"
-if [ -f "$DEST/.pin" ] && [ "$(cat "$DEST/.pin")" = "$tag $sha" ] \
+# FIX_LINKS names the fix below; a change to it re-fetches. .pin holds the pin and the SHA-256 of the fixed AAR.
+FIX_LINKS=host-soname-1
+if [ -f "$DEST/.pin" ] && [ "$(sed -n 1p "$DEST/.pin")" = "$tag $sha $FIX_LINKS" ] \
     && [ -s "$dir/$pom" ] && [ -f "$dir/$aar" ] \
-    && printf '%s  %s\n' "$sha" "$dir/$aar" | sha256sum -c --status; then
+    && printf '%s  %s\n' "$(sed -n 2p "$DEST/.pin")" "$dir/$aar" | sha256sum -c --status; then
     echo "windowcast library $tag already in place"
     exit 0
 fi
@@ -36,7 +38,36 @@ if [ "$listed" != "$sha" ]; then
 fi
 # A changed pin writes its version beside any older one; Gradle resolves only the pinned version.
 mkdir -p "$dir"
-cp "$work/$aar" "$dir/"
+# Windowcast 0.40.0's libwindowcast_host_android.so has no DT_SONAME, so libwindowcast_host_jni.so was linked
+# against it by the path on windowcast's build machine (/home/runner/work/windowcast/...), which no device has:
+# loading the host side would fail, and scripts/check-native-links.py stops the APK build on it. Until windowcast
+# sets the SONAME itself, give the library its SONAME and point the JNI library at it by name. The pinned AAR is
+# checked above before this touches it; only these two entries change.
+python3 - "$work/$aar" "$dir/$aar" <<'PY'
+import os, shutil, subprocess, sys, tempfile, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+patchelf = shutil.which("patchelf")
+if not patchelf:
+    sys.exit("fetch-windowcast-lib.sh needs patchelf (apt-get install patchelf)")
+with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout, tempfile.TemporaryDirectory() as tmp:
+    for info in zin.infolist():
+        data = zin.read(info.filename)
+        name = os.path.basename(info.filename)
+        if info.filename.startswith("jni/") and name in ("libwindowcast_host_android.so", "libwindowcast_host_jni.so"):
+            path = os.path.join(tmp, "lib.so")
+            with open(path, "wb") as f:
+                f.write(data)
+            if name == "libwindowcast_host_android.so":
+                subprocess.run([patchelf, "--set-soname", name, path], check=True)
+            else:
+                needed = subprocess.run([patchelf, "--print-needed", path], check=True, capture_output=True, text=True).stdout.split()
+                for n in needed:
+                    if "/" in n and os.path.basename(n) == "libwindowcast_host_android.so":
+                        subprocess.run([patchelf, "--replace-needed", n, "libwindowcast_host_android.so", path], check=True)
+            with open(path, "rb") as f:
+                data = f.read()
+        zout.writestr(info, data)
+PY
 # The AAR has no dependencies of its own beyond the Kotlin standard library, which droidtop already has.
 cat > "$dir/$pom" <<POM
 <?xml version="1.0" encoding="UTF-8"?>
@@ -48,5 +79,5 @@ cat > "$dir/$pom" <<POM
   <packaging>aar</packaging>
 </project>
 POM
-echo "$tag $sha" > "$DEST/.pin"
+printf '%s\n%s\n' "$tag $sha $FIX_LINKS" "$(sha256sum "$dir/$aar" | cut -d' ' -f1)" > "$DEST/.pin"
 find "$DEST" -maxdepth 8 -type f

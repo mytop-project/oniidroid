@@ -2,7 +2,6 @@ package dev.droidtop.app.settings
 
 import android.content.Context
 import android.content.Intent
-import dev.droidtop.app.MainActivity
 import dev.droidtop.app.LibraryCore
 import dev.droidtop.app.update.AppSelfUpdate
 import dev.droidtop.app.update.UpdateChecks
@@ -13,6 +12,7 @@ import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.LibraryKinds
 import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.integrations.AppCatalogs
+import dev.droidtop.library.integrations.EngineCoreList
 import dev.droidtop.library.integrations.GetGamesEntry
 import dev.droidtop.library.integrations.PluginCatalog
 import dev.droidtop.library.integrations.PluginCatalogScreen
@@ -29,8 +29,6 @@ import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogScreen
-import dev.droidtop.library.settings.Mode
-import dev.droidtop.library.settings.Modes
 import dev.droidtop.library.settings.ChoiceItem
 import dev.droidtop.library.settings.ChoiceOption
 import dev.droidtop.library.settings.NestedScreenItem
@@ -44,7 +42,6 @@ import dev.droidtop.pluginhost.JobState
 import dev.droidtop.pluginhost.PluginJobsCenter
 import dev.droidtop.pluginhost.PluginStore
 import dev.droidtop.pluginhost.UserOriginKeys
-import dev.droidtop.shell.standard.BackButtonMenu
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +77,7 @@ object UpdatesPage {
                     "Debug builds are much slower"
                 AppSettingsCatalogs.ctxIsDebuggable(context) ->
                     "Running a debug build"
-                else -> "Much slower. For finding droidtop bugs"
+                else -> "Much slower. For finding OniiDroid bugs"
             },
             current = update.debugBuilds(context),
             onToggle = { ctx, value -> update.setDebugBuilds(ctx, value) },
@@ -113,6 +110,14 @@ object UpdatesPage {
         // Live (mytop-project/tracker#748): a kind that finished reading, an update that started or ended, each rebuilds
         // the rows at once.
         live = kotlinx.coroutines.flow.combine(changes, dev.droidtop.pluginhost.PluginJobsCenter.entries()) { _, _ -> },
+        // The view on the strip decides what Update all takes (UI review 2026-12-11 item 9); the page opens on All.
+        onStripView = { id ->
+            if (id != openView) {
+                openView = id
+                changes.value++
+            }
+        },
+        onLeave = { openView = null },
     )
 
     private fun settingsRow() = NestedScreenItem(
@@ -122,28 +127,21 @@ object UpdatesPage {
     )
 
     /**
-     * Get new games, in Gaming only: the page is Gaming's, which opens it in place by the row's id; in another mode the
-     * row is not listed, since it would open Gaming over that mode (mytop-project/tracker#639). Under Downloads and Updates'
-     * Get games (mytop-project/tracker#749).
+     * Get new games, in every mode (owner, 2026-12-11, "Yes to 1, 2 and 3" to the declutter pick "Get new games row on
+     * Updates in every mode"). Gaming opens its page in place by the row's id; anywhere else the row opens the same page
+     * over the screen in front ([dev.droidtop.app.LauncherSearchActivity.newGamesIntent]), so it never switches the mode
+     * (mytop-project/tracker#639). Under Downloads and Updates' Get games (mytop-project/tracker#749).
      */
-    fun getNewGamesRow(context: Context): CatalogItem? {
-        if (Modes.lastMode(context) != Mode.GAMING.id) return null
-        return ActionItem(
-            id = GetGamesEntry.UPDATES_ROW_ID,
-            title = GetGamesEntry.NEW_GAMES,
-            run = { ctx ->
-                ctx.startActivity(
-                    Intent(ctx, MainActivity::class.java)
-                        .putExtra(BackButtonMenu.EXTRA_MODE, Mode.GAMING.id)
-                        .putExtra(BackButtonMenu.EXTRA_GAMING_START_SECTION, GAMING_NEW_GAMES)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            },
-        )
-    }
+    fun getNewGamesRow(): CatalogItem = ActionItem(
+        id = GetGamesEntry.UPDATES_ROW_ID,
+        title = GetGamesEntry.NEW_GAMES,
+        run = { ctx -> ctx.startActivity(dev.droidtop.app.LauncherSearchActivity.newGamesIntent(ctx)) },
+    )
 
     /** The kinds the page's strip names after All, in this order. */
-    internal enum class Kind(val label: String) { DROIDTOP("droidtop"), PLUGINS("Plugins"), APPS("Apps"), GAMES("Games") }
+    private const val SELF_UPDATE_ROW_ID = "updates_droidtop"
+
+    internal enum class Kind(val label: String) { DROIDTOP("OniiDroid"), PLUGINS("Plugins"), CORES("Engine cores"), APPS("Apps"), GAMES("Games") }
 
     /** Where one update stands, the value its row shows: one model for every kind. */
     internal enum class State(val label: String) {
@@ -193,7 +191,7 @@ object UpdatesPage {
     /** The strip's views: All with every update, then each kind that has any, each titled with its count. Pure. */
     internal fun viewTitles(counts: Map<Kind, Int>, withStatus: Set<Kind> = emptySet()): List<Pair<Kind?, String>> =
         listOf<Pair<Kind?, String>>(null to "All · ${counts.values.sum()}") +
-            Kind.entries.mapNotNull { kind ->
+            Kind.entries.filter { it != Kind.DROIDTOP }.mapNotNull { kind ->
                 val count = counts[kind] ?: 0
                 when {
                     count > 0 -> kind to "${kind.label} · $count"
@@ -202,13 +200,29 @@ object UpdatesPage {
                 }
             }
 
+    /** The id of [kind]'s view on the strip; All's for null. */
+    internal fun viewId(kind: Kind?): String = "updates_view_${kind?.name?.lowercase() ?: "all"}"
+
+    /** The kind whose view has [id], or null for All (and for an id the page did not draw). */
+    internal fun kindOfView(id: String?): Kind? = Kind.entries.firstOrNull { viewId(it) == id }
+
+    /**
+     * What Update all starts from the view of [kind]: the [installable] updates of that kind, every kind on All. It
+     * took every row from every view, so Update all on Games also updated plugins (UI review 2026-12-11 item 9).
+     */
+    internal fun updateAllTakes(installable: List<Update>, kind: Kind?): List<Update> =
+        installable.filter { kind == null || it.kind == kind }
+
+    /** Update all's label in the view of [kind]: it names what it updates when that is one kind. */
+    internal fun updateAllLabel(kind: Kind?): String = if (kind == null) "Update all" else "Update all ${kind.label.lowercase()}"
+
     /**
      * One update. [install] runs it (Update, Retry and Update all) and returns its line; null for a row that opens a page
      * instead (a folder game's source) or explains why it cannot be installed ([own] draws those). [job] finds the
      * update's newest job in the jobs center, given the download jobs by their update tag ([DownloadJobs.updateJobs]).
      * [running] is true while droidtop itself is running it without a press (droidtop's own pass).
      */
-    private class Update(
+    internal class Update(
         val kind: Kind,
         val id: String,
         val title: String,
@@ -220,6 +234,7 @@ object UpdatesPage {
         val own: CatalogItem? = null,
         val job: (Map<String, PluginJobsCenter.Entry>) -> PluginJobsCenter.Entry? = { null },
         val running: () -> Boolean = { false },
+        val selfUpdateVersion: String? = null,
     )
 
     /**
@@ -248,6 +263,8 @@ object UpdatesPage {
 
     /** Check now's line, drawn in place at the top of the page: its live status while it runs, then what it found (#837). */
     @Volatile private var checkLine: String? = null
+    /** The id of the view the strip shows ([viewId]); null before the renderer said, which is All. */
+    @Volatile private var openView: String? = null
     @Volatile private var checkRunning = false
     @Volatile private var checkFailed = false
     private val scope = dev.droidtop.runtime.util.AppScopes.io
@@ -307,7 +324,7 @@ object UpdatesPage {
             refresh(context, section, force = attemptedAt < checkedAt)
         }
         val slow = Section.entries.associateWith { kept[it]?.second }
-        val updates = droidtop(context) + plugins(context) + slow[Section.APPS].orEmpty() + games(context)
+        val updates = droidtop(context) + plugins(context) + cores(context) + slow[Section.APPS].orEmpty() + games(context)
         return updates to Section.entries.filter { slow[it] == null && (it !in readFailedAt.keys || it in reading) }
     }
 
@@ -326,7 +343,7 @@ object UpdatesPage {
      * One update's row: the one shape for every kind. While its job runs or waits, the row is that job: its percent and
      * bar, or its own reason for waiting; a failed job's line is said beside Retry.
      */
-    private fun rowOf(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): CatalogItem {
+    internal fun rowOf(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): CatalogItem {
         update.own?.let { return it }
         val (state, job) = stateOf(update, jobs)
         val versionLine = line(update.step, update.sizeBytes, update.from)
@@ -365,6 +382,8 @@ object UpdatesPage {
         val installable = updates.filter { update ->
             update.install != null && update.kind != Kind.DROIDTOP && stateOf(update, jobs).first.let { it == State.AVAILABLE || it == State.FAILED }
         }
+        val openKind = kindOfView(openView)
+        val takes = updateAllTakes(installable, openKind)
         val checkingRows = unread.associate { section ->
             section.kind to ActionItem(id = "updates_checking_${section.name.lowercase()}", title = section.checking, progress = -1f)
         }
@@ -372,6 +391,12 @@ object UpdatesPage {
         val heldBack = heldBackRows(context, updates.map { it.id }.toSet())
         val upToDate = !checkRunning && !checkFailed && checked != null && failure == null && updates.isEmpty() &&
             unread.isEmpty() && readFailedAt.isEmpty() && heldBack.isEmpty()
+        val selfUpdate = updates.firstOrNull { it.kind == Kind.DROIDTOP }
+        val selfUpdateRow = selfUpdate?.let { rowOf(it, jobs) } ?: droidtopStatusRow(context, failure)
+        val checkInProgress = checkRunning
+        val displayedCheckLine = checkLine?.let { summary ->
+            if (checkInProgress) summary else updatesCheckSummary(summary, displayedVersion = selfUpdate?.selfUpdateVersion)
+        }
         val counts = updates.groupingBy { it.kind }.eachCount()
         val withStatus = buildSet {
             addAll(checkingRows.keys)
@@ -379,15 +404,17 @@ object UpdatesPage {
             if (heldBack.isNotEmpty()) add(Kind.PLUGINS)
         }
         val views = viewTitles(counts, withStatus).map { (kind, title) ->
-            val shown = updates.filter { kind == null || it.kind == kind }
+            val shown = updates.filter { it.kind != Kind.DROIDTOP && (kind == null || it.kind == kind) }
             CatalogGroup(
-                id = "updates_view_${kind?.name?.lowercase() ?: "all"}",
+                id = viewId(kind),
                 title = title,
                 items = buildList {
                     if (kind == null) {
-                        checkLine?.let { line ->
+                        add(selfUpdateRow)
+                        oniiDroidRow(context)?.let(::add)
+                        displayedCheckLine?.let { line ->
                             add(
-                                if (checkRunning) {
+                                if (checkInProgress) {
                                     ActionItem(id = "updates_check_now", title = line, progress = -1f)
                                 } else {
                                     TextBlockItem(id = "updates_check_now", text = line)
@@ -402,12 +429,6 @@ object UpdatesPage {
                     // What is out but held back, and why (mytop-project/tracker#882): never an update, so not counted and not in
                     // Update all.
                     if (kind == null || kind == Kind.PLUGINS) addAll(heldBack)
-                    // droidtop always has its row: an update when one is known, else where it stands and the way to ask
-                    // again (mytop-project/tracker#837; the owner: "there's nowhere to download/install an update to droidtop
-                    // anymore"). Not an update, so it is not counted and Update all does not run it.
-                    if ((kind == null || kind == Kind.DROIDTOP) && updates.none { it.kind == Kind.DROIDTOP }) {
-                        add(droidtopStatusRow(context, failure))
-                    }
                     checkingRows.filterKeys { kind == null || it == kind }.values.forEach(::add)
                     failedReads.filter { kind == null || it.kind == kind }.forEach { section ->
                         add(ActionItem(
@@ -464,10 +485,10 @@ object UpdatesPage {
                 },
                 PageButton(
                     id = "updates_all",
-                    label = "Update all",
-                    enabled = installable.isNotEmpty(),
+                    label = updateAllLabel(openKind),
+                    enabled = takes.isNotEmpty(),
                     // Short, or nothing (owner, 2026-11-15, mytop-project/tracker#153): the rows say the rest.
-                    disabledReason = if (updates.any { it.install != null && it.kind != Kind.DROIDTOP }) "Updating" else null,
+                    disabledReason = if (updates.any { it.install != null && it.kind != Kind.DROIDTOP && (openKind == null || it.kind == openKind) }) "Updating" else null,
                 ) { ctx ->
                     // Every update starts at once as its own job; their pools decide the order, and each row shows its
                     // job's place in it (Waiting, then its bar) (#833). Not one after the other from here.
@@ -477,7 +498,7 @@ object UpdatesPage {
                     // An update that failed before any job existed (a store this build cannot update, a refused plugin)
                     // has no row of its own to say so: once the batch is done, its line is flashed (review of #153).
                     scope.launch {
-                        val said = installable.map { update -> async { update to update.install!!(ctx) { } } }.awaitAll()
+                        val said = takes.map { update -> async { update to update.install!!(ctx) { } } }.awaitAll()
                         val now = DownloadJobs.updateJobs()
                         val failed = said.filter { (update, line) -> line.isNotBlank() && update.job(now) == null && update.id !in pressed }
                             .map { it.second }
@@ -489,24 +510,23 @@ object UpdatesPage {
         )
     }
 
-    // Gaming's section name for Get new games (GamingSection is internal to the shell; its names are the deep link's).
-    private const val GAMING_NEW_GAMES = "NEW_GAMES"
 
     /** droidtop itself, while a check has seen a newer build: Update installs it (Android asks). */
     private fun droidtop(context: Context): List<Update> {
         val newer = AppSelfUpdate.newerSeenVersionName(context) ?: return emptyList()
-        val id = "updates_droidtop"
+        val id = SELF_UPDATE_ROW_ID
         return listOf(
             Update(
                 kind = Kind.DROIDTOP,
                 id = id,
-                title = "droidtop",
+                title = "OniiDroid",
                 step = GameUpdates.step(AppSelfUpdate.installedVersionName(context), newer),
-                from = "droidtop's releases",
+                from = "OniiDroid releases",
                 install = pressing(id, null) { ctx, onStatus -> UpdateNow.startAndAwait(ctx, onStatus) },
                 job = { dev.droidtop.app.update.UpdateDownload.liveJob() },
                 // A pass droidtop started itself (an automatic update) is this row's too.
                 running = { UpdateNow.pass.value.running },
+                selfUpdateVersion = newer,
             ),
         )
     }
@@ -517,22 +537,66 @@ object UpdatesPage {
      * page reads again and [droidtop] gives the Update row in its place.
      */
     private fun droidtopStatusRow(context: Context, failure: String?): CatalogItem = AsyncActionItem(
-        id = "updates_droidtop_status",
-        title = "droidtop",
-        subtitle = if (failure != null) {
-            "v${AppSelfUpdate.installedVersionName(context)} · The last check failed: $failure"
-        } else {
-            "v${AppSelfUpdate.installedVersionName(context)} · Up to date as far as droidtop knows"
-        },
+        id = SELF_UPDATE_ROW_ID,
+        title = "OniiDroid",
+        subtitle = selfUpdateStatusLine(
+            AppSelfUpdate.installedVersionName(context), AppSelfUpdate.lastAttempt(context) != null, failure,
+        ),
         value = if (failure != null) "Try again" else "Check",
         run = { ctx, onStatus ->
             onStatus("Checking")
             // A network call: never on the main thread.
-            val said = withContext(Dispatchers.IO) { AppSelfUpdate.check(ctx) }
+            val result = withContext(Dispatchers.IO) {
+                val summary = AppSelfUpdate.check(ctx)
+                val displayedVersion = droidtop(ctx).firstOrNull()?.selfUpdateVersion
+                updatesCheckSummary(summary, displayedVersion).orEmpty()
+            }
             changes.value++
-            said
+            result
         },
     )
+
+    /**
+     * On the last Droidtop only: the way to OniiDroid (docs/SPEC.md, "Moving to OniiDroid"). Install OniiDroid until it
+     * is installed beside Droidtop, then Open OniiDroid, where Import from the other installation brings the data over.
+     * OniiDroid itself shows neither.
+     */
+    private fun oniiDroidRow(context: Context): CatalogItem? {
+        if (!AppSelfUpdate.isDroidtop(context)) return null
+        if (AppSelfUpdate.oniiDroidInstalled(context)) {
+            return ActionItem(
+                id = "updates_open_oniidroid",
+                title = "Open OniiDroid",
+                subtitle = "Then bring your data: Settings > Data > Import from the other installation",
+                value = "Open",
+                run = { ctx -> dev.droidtop.app.update.OniiDroidHandoff.open(ctx) },
+            )
+        }
+        return AsyncActionItem(
+            id = "updates_install_oniidroid",
+            title = "Install OniiDroid",
+            subtitle = "Droidtop's next version. It installs beside Droidtop, then takes your data",
+            value = "Install",
+            run = { ctx, onStatus ->
+                val line = dev.droidtop.app.update.OniiDroidHandoff.installAndAwait(ctx, onStatus)
+                changes.value++
+                line
+            },
+        )
+    }
+
+    internal fun updatesCheckSummary(summary: String, displayedVersion: String?): String? {
+        if (displayedVersion == null) return summary
+        val duplicate = AppSelfUpdate.checkOutcome(availableVersion = displayedVersion)
+        return summary.lineSequence().filterNot { it == duplicate }.joinToString("\n").ifBlank { null }
+    }
+
+    internal fun selfUpdateStatusLine(version: String, attempted: Boolean, failure: String?): String =
+        "v$version · " + when {
+            failure != null -> "The last check failed: $failure"
+            !attempted -> "Not checked yet"
+            else -> "No newer version found"
+        }
 
     /**
      * Installed plugins with a newer version, from both of their sources as last read: a catalog (what Settings > Plugins
@@ -560,7 +624,7 @@ object UpdatesPage {
                     title = label,
                     step = GameUpdates.step(record.manifest.version, offer.release.version),
                     sizeBytes = offer.release.bundle.size,
-                    from = if (offer.source.official) "droidtop's catalog" else "${offer.source.name}, unofficial",
+                    from = if (offer.source.official) "OniiDroid catalog" else "${offer.source.name}, unofficial",
                     iconFile = PluginStore.iconFile(context, record),
                     install = pressing(id, null) { ctx, onStatus ->
                         val outcome = PluginCatalog.installOutcome(ctx, offer.plugin, offer.release) { status -> onStatus("$label: $status") }
@@ -634,6 +698,48 @@ object UpdatesPage {
         }
         return held + newKey + catalogs
     }
+
+    /**
+     * Engine cores with a newer version, as each app (Enginehost) last listed them ([EngineCoreList], docs/plugin-api.md 3
+     * A7b; mytop-project/tracker#792 names "Enginehost and its cores"). `engines.cores@1` has no install operation, so a
+     * core's row opens its app, which installs it; it is not part of Update all.
+     */
+    private fun cores(context: Context): List<Update> {
+        val installed = PluginStore.installed(context).associateBy { it.manifest.id }
+        return EngineCoreList.answers(context).flatMap { (pluginId, answer) ->
+            val record = installed[pluginId] ?: return@flatMap emptyList()
+            answer.cores.filter { it.installed && it.updateAvailable }.map { core ->
+                val id = "updates_core_${pluginId}_${core.id}"
+                val step = GameUpdates.step(core.installedVersion, core.availableVersion ?: GameUpdates.NEWER_BUILD)
+                Update(
+                    kind = Kind.CORES,
+                    id = id,
+                    title = core.label,
+                    step = step,
+                    own = coreRow(id, core.label, step, record.manifest.label, record.manifest.app?.packageName, PluginStore.iconFile(context, record)),
+                )
+            }
+        }.sortedBy { it.title.lowercase() }
+    }
+
+    /** An engine core's row ([cores]): the one row line, and A opens [appLabel], where the core is updated. */
+    internal fun coreRow(id: String, title: String, step: String, appLabel: String, packageName: String?, iconFile: String?): CatalogItem =
+        AsyncActionItem(
+            id = id,
+            title = title,
+            subtitle = line(step, null, appLabel),
+            value = "Open $appLabel",
+            iconFile = iconFile,
+            run = { ctx, _ ->
+                val launch = packageName?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+                if (launch == null) {
+                    "Couldn't open $appLabel"
+                } else {
+                    withContext(Dispatchers.Main) { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    "Update $title in $appLabel"
+                }
+            },
+        )
 
     /** Android apps (emulators among them) with a newer version in an app catalog, as last fetched. */
     private fun apps(context: Context): List<Update> {

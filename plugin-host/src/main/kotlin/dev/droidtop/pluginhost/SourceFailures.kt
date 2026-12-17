@@ -16,7 +16,7 @@ object SourceFailures {
     const val SLOW_DOWN = "The site asked for a pause. Try again in a minute"
     const val OFFLINE = "It could not reach the site. Check the connection and try again"
     const val NOT_READY = "This source is not ready to run here yet"
-    const val UNREADABLE = "The site answered in a way droidtop could not read"
+    const val UNREADABLE = "The site answered in a way OniiDroid could not read"
     const val TIMED_OUT = "It did not answer in time; try again in a moment"
     const val GENERIC = "It did not answer. Try again in a moment"
 

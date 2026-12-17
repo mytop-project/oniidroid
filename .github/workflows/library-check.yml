@@ -53,15 +53,18 @@ jobs:
     if: github.repository != 'mytop-project/droidtop' || github.ref != 'refs/heads/develop'
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout droidtop (with submodules)
+      - name: Checkout droidtop
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Called from a library, github.repository is the library's, so name droidtop and its mainline, develop.
           repository: mytop-project/droidtop
           ref: ${{ github.repository == 'mytop-project/droidtop' && github.ref || 'develop' }}
-          submodules: recursive
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Fetch the vendored sources
+        # Recursive, minus two dead Droidspaces submodules; see the script.
+        run: ./build-scripts/fetch-submodules.sh
 
       - name: Move the library to the commit under test
         env:

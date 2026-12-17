@@ -84,7 +84,7 @@ object ComponentSourcesCatalog {
                     ActionItem(
                         id = "component_source_${source.id}",
                         title = source.label,
-                        subtitle = listOfNotNull(source.about, "Linux builds need droidtop's Linux engine, which is not available yet")
+                        subtitle = listOfNotNull(source.about, "Linux builds need OniiDroid's Linux engine, which is not available yet")
                             .joinToString(". "),
                         value = "Not available",
                     )
@@ -123,7 +123,7 @@ object ComponentSourcesCatalog {
                     ActionItem(
                         id = "wine_component_${c.entry}",
                         title = "${c.kind} ${c.name}",
-                        subtitle = if (c.bundled) "$size. Comes with droidtop" else "$size. A prefix or a game's own choices use it, so it stays",
+                        subtitle = if (c.bundled) "$size. Comes with OniiDroid" else "$size. A prefix or a game's own choices use it, so it stays",
                         value = if (c.bundled) "Built in" else "In use",
                     )
                 }

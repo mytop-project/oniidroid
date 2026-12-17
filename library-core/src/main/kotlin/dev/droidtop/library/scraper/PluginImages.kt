@@ -66,7 +66,7 @@ internal object PluginImages {
     /** Moves [fetched] to [destination] when its first bytes say it is a picture droidtop shows; throws otherwise. */
     internal fun place(fetched: File, destination: File) {
         val head = fetched.inputStream().use { input -> ByteArray(16).let { it.copyOf(input.read(it).coerceAtLeast(0)) } }
-        if (kindOf(head) == null) throw IOException("not a picture droidtop shows")
+        if (kindOf(head) == null) throw IOException("not a picture OniiDroid shows")
         if (fetched.length() > MAX_BYTES) throw IOException("larger than ${MAX_BYTES / (1024 * 1024)} MiB")
         destination.parentFile?.mkdirs()
         DownloadJobs.moveFile(fetched, destination)

@@ -211,7 +211,7 @@ object KdeConnectNotification {
             ClipRead.Sensitive -> "The clipboard holds something marked sensitive, so it is not sent"
             ClipRead.Empty -> "The clipboard is empty"
             ClipRead.NotText -> "The clipboard holds something other than text"
-            ClipRead.Unavailable -> "Android did not let droidtop read the clipboard"
+            ClipRead.Unavailable -> "Android did not let OniiDroid read the clipboard"
         }
 
     /** Sends this device's clipboard now (the screen's Send clipboard row). */

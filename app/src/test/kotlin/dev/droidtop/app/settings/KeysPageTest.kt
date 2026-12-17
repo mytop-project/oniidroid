@@ -31,6 +31,6 @@ class KeysPageTest {
     fun `holding nothing says so in one line`() {
         val groups = keysGroups(emptyList())
         assertNull(groups.single().title)
-        assertEquals("droidtop holds no keys or sign-ins", groups.single().items.single().title)
+        assertEquals("OniiDroid holds no keys or sign-ins", groups.single().items.single().title)
     }
 }

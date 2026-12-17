@@ -115,7 +115,7 @@ object ContainerEnter {
         appendLine("n=0")
         appendLine("while [ ! -e \"\$d/taken\" ] && [ \$n -lt 100 ]; do sleep 0.1 2>/dev/null || sleep 1; n=\$((n + 1)); done")
         appendLine("if [ ! -e \"\$d/taken\" ]; then")
-        appendLine("  echo 'droidtop-enter: droidtop did not answer; is the desktop running?' >&2")
+        appendLine("  echo 'droidtop-enter: OniiDroid did not answer; is the desktop running?' >&2")
         appendLine("  rm -f \"\$d/in\" \"\$d/out\" \"\$d/err\" \"\$d/args\" \"\$d/cwd\"")
         appendLine("  rmdir \"\$d\" 2>/dev/null || true")
         appendLine("  exit 125")
@@ -140,7 +140,7 @@ object ContainerEnter {
     /** An exported command's wrapper: the command's own name on the PATH, running it through [HELPER]. */
     fun wrapperScript(export: ExportedCommand): String = buildString {
         appendLine("#!/bin/sh")
-        appendLine("# ${export.name} from ${export.containerName.replace('\n', ' ')}, exported by droidtop (docs/SPEC.md 3d).")
+        appendLine("# ${export.name} from ${export.containerName.replace('\n', ' ')}, exported by OniiDroid (docs/SPEC.md 3d).")
         appendLine("exec sh $HELPER ${export.token} \"\$@\"")
     }
 

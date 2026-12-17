@@ -152,7 +152,7 @@ class ElevatedAccessTest {
         // Shizuku running over ADB that has not allowed droidtop: the console case behind "Not confirmed".
         val notAllowed = ElevatedAccess.unavailableReason(ElevatedChoice.AUTO, needs, absent)!!
         assertTrue(notAllowed.contains("not allowed in Shizuku"))
-        assertTrue(notAllowed.contains("Allow droidtop in Shizuku"))
+        assertTrue(notAllowed.contains("Allow OniiDroid in Shizuku"))
         assertEquals(notAllowed, ElevatedAccess.unavailableReason(ElevatedChoice.SHIZUKU_APP, needs, ready))
         // Nothing installed: say what would let droidtop close apps.
         val nothing = ElevatedAccess.unavailableReason(ElevatedChoice.AUTO, absent, absent)!!

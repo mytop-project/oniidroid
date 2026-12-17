@@ -69,7 +69,7 @@ class WirelessDebuggingOps(context: Context) : ElevatedBackend {
     override fun unavailableReason(): String? = when (state()) {
         BackendState.READY -> null
         BackendState.NEEDS_PERMISSION -> dev.droidtop.runtime.tasks.ElevatedAccess.WIRELESS_OFF
-        BackendState.ABSENT, BackendState.UNBACKED -> "droidtop isn't paired with wireless debugging yet"
+        BackendState.ABSENT, BackendState.UNBACKED -> "OniiDroid isn't paired with wireless debugging yet"
     }
 
     /**
@@ -153,7 +153,7 @@ class WirelessDebuggingOps(context: Context) : ElevatedBackend {
         if (manager.isConnected) return
         val port = discoverPort(CONNECT_SERVICE, DISCOVER_MS) ?: error("Wireless debugging isn't answering")
         val answer: Any? = manager.connect(LOCALHOST, port)
-        check(answer != false && manager.isConnected) { "Wireless debugging refused droidtop" }
+        check(answer != false && manager.isConnected) { "Wireless debugging refused OniiDroid" }
     }
 
     /** The port of [type] advertised on this device, found by Android's own service discovery. */

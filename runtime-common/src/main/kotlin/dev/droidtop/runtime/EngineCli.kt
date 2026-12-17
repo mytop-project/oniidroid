@@ -35,15 +35,15 @@ class EngineCli private constructor(val front: Front) {
     val usage: String = buildList {
         add("Usage: ${front.command} COMMAND")
         add("")
-        add("droidtop's containers, through droidtop's own engine (${front.daemon}):")
+        add("OniiDroid's containers, through OniiDroid's own engine (${front.daemon}):")
         add("  ps [-a] [-q]                 List containers (running ones without -a)")
-        add("  images [-q]                  List the images droidtop holds")
+        add("  images [-q]                  List the images OniiDroid holds")
         add("  logs [-n N] [-f] CONTAINER   Show the last lines of a container's program (-f follows it)")
         add("  start CONTAINER...           Start a container's own program")
         add("  stop CONTAINER...            Stop a container's own program")
         add("  exec [-e K=V] [-w DIR] CONTAINER COMMAND [ARG...]")
         add("                               Run a command in another container (pipes, no terminal)")
-        add("  pull IMAGE                   Download an image into droidtop's store")
+        add("  pull IMAGE                   Download an image into OniiDroid's store")
         add("  run [-d] [--name NAME] IMAGE Make a container from an image and start its program")
         add("  create [--name NAME] IMAGE   Make a container from an image without starting its program")
         add("  restart CONTAINER...         Stop a container's own program and start it again")
@@ -105,8 +105,8 @@ class EngineCli private constructor(val front: Front) {
                 if (images.isEmpty()) return EngineRequest.Answer("${front.command} rmi: name at least one image\n", 1)
                 EngineRequest.RemoveImages(images, force = rest.any { it == "-f" || it == "--force" })
             }
-            in later -> EngineRequest.Answer("${front.command} $sub: not built in droidtop yet\n", 1)
-            in NEVER -> EngineRequest.Answer("${front.command} $sub: droidtop's containers do not have this (${front.daemon})\n", 1)
+            in later -> EngineRequest.Answer("${front.command} $sub: not built in OniiDroid yet\n", 1)
+            in NEVER -> EngineRequest.Answer("${front.command} $sub: OniiDroid's containers do not have this (${front.daemon})\n", 1)
             else -> EngineRequest.Answer("${front.command}: '$sub' is not a ${front.command} command. See '${front.command} --help'\n", 1)
         }
     }
@@ -241,10 +241,10 @@ class EngineCli private constructor(val front: Front) {
             when {
                 a == "--type" || a.startsWith("--type=") -> {
                     val type = if (a == "--type") args.getOrNull(++i) else a.substringAfter('=')
-                    if (type != "container") return EngineRequest.Answer("${front.command} inspect: --type ${type ?: ""} is not built in droidtop yet; it inspects containers\n", 1)
+                    if (type != "container") return EngineRequest.Answer("${front.command} inspect: --type ${type ?: ""} is not built in OniiDroid yet; it inspects containers\n", 1)
                 }
                 a == "-f" || a == "--format" || a.startsWith("--format=") ->
-                    return EngineRequest.Answer("${front.command} inspect: --format is not built in droidtop yet; it prints the whole JSON\n", 1)
+                    return EngineRequest.Answer("${front.command} inspect: --format is not built in OniiDroid yet; it prints the whole JSON\n", 1)
                 a.startsWith("-") -> return error("inspect", a)
                 else -> names += a
             }
@@ -275,7 +275,7 @@ class EngineCli private constructor(val front: Front) {
             return null to EngineRequest.Answer("${front.command} $sub: not a port: $spec\n", 1)
         }
         if (address != null && address.isNotEmpty() && address != "0.0.0.0" && address != "::") {
-            return null to EngineRequest.Answer("${front.command} $sub: -p on one address ($address) is not built in droidtop yet\n", 1)
+            return null to EngineRequest.Answer("${front.command} $sub: -p on one address ($address) is not built in OniiDroid yet\n", 1)
         }
         if (host.isNullOrEmpty() || host.toInt() != number) {
             return null to EngineRequest.Answer(EngineOptions.refusal("${front.command} $sub", "-p", features) + " (here a port is the device's own: -p $number:$number is what happens)\n", 1)
@@ -421,7 +421,7 @@ class EngineCli private constructor(val front: Front) {
                         a == "--name" || a == "-n" -> name = rest.getOrNull(++i) ?: return EngineRequest.Answer("podman pod create: $a needs a name\n", 1)
                         a.startsWith("--name=") -> name = a.substringAfter('=')
                         a == "-p" || a == "--publish" || a.startsWith("--publish=") ->
-                            return EngineRequest.Answer("podman pod create: $a is not built in droidtop yet\n", 1)
+                            return EngineRequest.Answer("podman pod create: $a is not built in OniiDroid yet\n", 1)
                         else -> return error("pod create", a)
                     }
                     i++
@@ -442,7 +442,7 @@ class EngineCli private constructor(val front: Front) {
                 if (rest.isEmpty()) return EngineRequest.Answer("podman pod $sub: name at least one pod\n", 1)
                 if (sub == "start") EngineRequest.PodStart(rest) else EngineRequest.PodStop(rest)
             }
-            else -> EngineRequest.Answer("podman pod $sub: not built in droidtop yet\n", 1)
+            else -> EngineRequest.Answer("podman pod $sub: not built in OniiDroid yet\n", 1)
         }
     }
 
@@ -464,12 +464,12 @@ class EngineCli private constructor(val front: Front) {
                     when {
                         a == "-d" || a == "--driver" -> {
                             val driver = rest.getOrNull(++i) ?: return EngineRequest.Answer("$cmd create: $a needs a driver\n", 1)
-                            if (driver != "bridge") return EngineRequest.Answer("$cmd create: the $driver driver is not built in droidtop yet\n", 1)
+                            if (driver != "bridge") return EngineRequest.Answer("$cmd create: the $driver driver is not built in OniiDroid yet\n", 1)
                         }
                         a.startsWith("--driver=") -> if (a.substringAfter('=') != "bridge") {
-                            return EngineRequest.Answer("$cmd create: the ${a.substringAfter('=')} driver is not built in droidtop yet\n", 1)
+                            return EngineRequest.Answer("$cmd create: the ${a.substringAfter('=')} driver is not built in OniiDroid yet\n", 1)
                         }
-                        a.startsWith("-") -> return EngineRequest.Answer("$cmd create: $a is not built in droidtop yet\n", 1)
+                        a.startsWith("-") -> return EngineRequest.Answer("$cmd create: $a is not built in OniiDroid yet\n", 1)
                         name == null -> name = a
                         else -> return error("network create", a)
                     }
@@ -483,7 +483,7 @@ class EngineCli private constructor(val front: Front) {
                 rest.firstOrNull { it.startsWith("-") }?.let { return error("network rm", it) }
                 if (rest.isEmpty()) EngineRequest.Answer("$cmd rm: name at least one network\n", 1) else EngineRequest.NetworkRemove(rest)
             }
-            else -> EngineRequest.Answer("$cmd $sub: not built in droidtop yet\n", 1)
+            else -> EngineRequest.Answer("$cmd $sub: not built in OniiDroid yet\n", 1)
         }
     }
 
@@ -513,7 +513,7 @@ class EngineCli private constructor(val front: Front) {
 
     private fun volumeRefused(spec: String, sub: String) = EngineRequest.Answer(
         "${front.command} $sub: -v takes the name of a folder you mapped in Containers (it appears at " +
-            "${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one droidtop can mount\n",
+            "${ContainerLayout.EXTRA_MOUNTS_DIR}/<name>); $spec is not one OniiDroid can mount\n",
         1,
     )
 
@@ -530,7 +530,7 @@ class EngineCli private constructor(val front: Front) {
 
     /** `info`'s answer: droidtop's engine, the backend running now if the desktop is up, and [features]. Pure. */
     fun formatInfo(features: EngineFeatures, backend: ContainerBackend?): String = buildString {
-        append("Engine: droidtop's own (${front.daemon})\n")
+        append("Engine: OniiDroid's own (${front.daemon})\n")
         append(
             "Backend: " + when (backend) {
                 ContainerBackend.DROIDSPACES -> "root (namespaces and cgroups through the root helper)"
@@ -609,7 +609,7 @@ class EngineCli private constructor(val front: Front) {
         val actions = Regex("""\{\{(.*?)\}\}""").findAll(body).map { it.groupValues[1].trim() }.toList()
         actions.forEach { action ->
             val field = Regex("""^\.([A-Za-z]+)$""").find(action)?.groupValues?.get(1)
-                ?: return "--format: {{$action}} is not built in droidtop yet; it fills fields such as {{.Names}}"
+                ?: return "--format: {{$action}} is not built in OniiDroid yet; it fills fields such as {{.Names}}"
             if (field !in PS_FIELDS) return "--format: there is no field .$field; the fields are ${PS_FIELDS.keys.joinToString(", ") { ".$it" }}"
         }
         return null
@@ -787,7 +787,7 @@ class EngineCli private constructor(val front: Front) {
     /** This front's wrapper on every container's PATH. */
     fun wrapperScript(): String = buildString {
         appendLine("#!/bin/sh")
-        appendLine("# droidtop's ${front.command} command (docs/SPEC.md 3d). Installed by droidtop.")
+        appendLine("# OniiDroid's ${front.command} command (docs/SPEC.md 3d). Installed by droidtop.")
         appendLine("exec sh ${ContainerEnter.HELPER} $token \"\$@\"")
     }
 

@@ -116,12 +116,27 @@ sealed interface DesktopSessionMessage {
     /**
      * [detail]: the latest line the booting container reported (a first boot installs the desktop), if any.
      * [firstStart]: this start downloads and sets up the Linux system, so the page says it takes minutes.
+     * [downloading]: the Linux system is being downloaded, before its first boot.
      */
-    data class Connecting(val detail: String? = null, val firstStart: Boolean = false) : DesktopSessionMessage
-    /** [stopped]: the desktop was running and stopped on its own, rather than failing to start. */
-    data class Failed(val reason: String, val stopped: Boolean = false) : DesktopSessionMessage
+    data class Connecting(
+        val detail: String? = null,
+        val firstStart: Boolean = false,
+        val downloading: Boolean = false,
+    ) : DesktopSessionMessage
+    /**
+     * [stopped]: the desktop was running and stopped on its own, rather than failing to start. [lastLine]: the boot's
+     * last line of output, if it printed any; [details]: the whole failure as text, for Copy details.
+     */
+    data class Failed(
+        val reason: String,
+        val stopped: Boolean = false,
+        val lastLine: String? = null,
+        val details: String? = null,
+    ) : DesktopSessionMessage
     /** No desktop image has been chosen, so there is no session to start until Desktop setup runs. */
     data object NeedsSetup : DesktopSessionMessage
+    /** Desktop setup's check found that Desktop can't run on this device; [reason] is what it said. */
+    data class CantRun(val reason: String) : DesktopSessionMessage
 }
 
 /**
@@ -324,13 +339,32 @@ internal fun BoxScope.DesktopViewport(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+                    // The phase in plain words (UI review 2026-12-11, item 19): the download, then the first boot's
+                    // install. A later start has no phase to name.
+                    val phase = when {
+                        sessionMessage.downloading -> R.string.desktop_phase_downloading
+                        sessionMessage.firstStart -> R.string.desktop_phase_installing
+                        else -> null
+                    }
+                    phase?.let {
+                        Text(
+                            stringResource(it),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                    // The boot's own latest line (raw apk or apt output), small and cut to two lines under the phase.
                     sessionMessage.detail?.let { detail ->
                         Text(
                             detail,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 16.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = if (phase != null) 4.dp else 16.dp),
                         )
                     }
                 }
@@ -343,11 +377,30 @@ internal fun BoxScope.DesktopViewport(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    // The boot's last line, small: what a failed install or compositor said last (UI review
+                    // 2026-12-11, item 2). The rest is behind Copy details.
+                    sessionMessage.lastLine?.let { line ->
+                        Text(
+                            stringResource(R.string.desktop_last_output, line),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     // The failure may be the setup itself (an image the catalog no longer has), so the
                     // way to fix it sits beside the retry rather than in the sentence (mytop-project/tracker#370).
+                    val context = LocalContext.current
                     Row(modifier = Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = onStartSession) { Text(stringResource(R.string.desktop_try_again)) }
                         androidx.compose.material3.OutlinedButton(onClick = onOpenSetup) { Text(stringResource(R.string.desktop_setup)) }
+                        sessionMessage.details?.let { details ->
+                            androidx.compose.material3.TextButton(onClick = { copyFailureDetails(context, details) }) {
+                                Text(stringResource(R.string.desktop_copy_details))
+                            }
+                        }
                     }
                 }
                 is DesktopSessionMessage.NeedsSetup -> {
@@ -362,6 +415,22 @@ internal fun BoxScope.DesktopViewport(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Button(onClick = onOpenSetup, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.desktop_setup)) }
+                }
+                is DesktopSessionMessage.CantRun -> {
+                    // Not "Set up the desktop" again: setup ran its check, said no and offered "Continue without
+                    // Desktop", and its button would only loop back there. The reason is the answer; Check again
+                    // runs the check once more, for a device that has since been rooted (UI review 2026-12-11, item 3).
+                    Text(stringResource(R.string.desktop_cant_run), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        sessionMessage.reason,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    androidx.compose.material3.OutlinedButton(onClick = onOpenSetup, modifier = Modifier.padding(top = 16.dp)) {
+                        Text(stringResource(R.string.desktop_check_again))
+                    }
                 }
                 is DesktopSessionMessage.Idle -> {
                     // The one thing to do here is start it, so the screen
@@ -380,6 +449,13 @@ internal fun BoxScope.DesktopViewport(
             }
         }
     }
+}
+
+/** Puts a failed start's [details] on the clipboard, for a bug report, and says so. */
+private fun copyFailureDetails(context: Context, details: String) {
+    context.getSystemService(android.content.ClipboardManager::class.java)
+        ?.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.desktop_failure_clip_label), details))
+    dev.droidtop.library.settings.Notices.flash(context.getString(R.string.desktop_details_copied), context = context)
 }
 
 /**

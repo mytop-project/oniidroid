@@ -133,18 +133,24 @@ object BackButtonMenu {
      * orchestration to re-run and re-assert droidtop's surfaces.
      */
     fun reinitializeDisplays(context: Context) {
-        context.startActivity(
-            Intent(Intent.ACTION_MAIN).apply {
-                setClassName(context.packageName, StandardComponents.MAIN)
-                putExtra(EXTRA_DISPLAY_REINIT_FORCE, true)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
+        context.startActivity(reinitializeDisplaysIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /**
-     * Opens the Android home screen droidtop holds -- its own launcher, or
-     * the one "Alternative" forwards to -- and records it as the last mode.
+     * The intent behind [reinitializeDisplays], for a caller outside the shell that needs it as a PendingIntent (the
+     * companion widget). The shell turns it into DisplayArrangement.reinitialize, the one reinitialize every way in
+     * shares (docs/SPEC.md 4c), so this only adds starting the shell when it isn't running.
+     */
+    @JvmStatic
+    fun reinitializeDisplaysIntent(context: Context): Intent =
+        Intent(Intent.ACTION_MAIN).apply {
+            setClassName(context.packageName, StandardComponents.MAIN)
+            putExtra(EXTRA_DISPLAY_REINIT_FORCE, true)
+        }
+
+    /**
+     * Opens the Android home screen droidtop holds, its own launcher, and
+     * records it as the last mode.
      * The one way into Launcher mode: this menu's "Android" and the end of
      * onboarding both come here. The intent names the mode explicitly, so
      * the home activity shows itself instead of forwarding to the default
@@ -156,8 +162,8 @@ object BackButtonMenu {
         context.startActivity(home)
         // Straight to droidtop's own launcher skips the trampoline, the one place Standard put its second-screen
         // surface back (HomeEntry.enterStandard), so the add-on display kept the last mode's page: a switch from
-        // Gaming left Gaming Home there, with no companion tabs (mytop-project/tracker#347, RP5 3061). The Alternative
-        // forwarder and the trampoline do this themselves.
+        // Gaming left Gaming Home there, with no companion tabs (mytop-project/tracker#347, RP5 3061). The trampoline
+        // does this itself.
         val ownLauncher = implementation == HomeRolePrefs.HomeImplementation.DROIDTOP && HomeRolePrefs.isDroidtopHome(context)
         if (ownLauncher) reassertSecondaryDisplays(context)
     }
@@ -167,7 +173,6 @@ object BackButtonMenu {
     fun homeIntent(context: Context, implementation: HomeRolePrefs.HomeImplementation): Intent {
         val activityName = when (implementation) {
             HomeRolePrefs.HomeImplementation.DROIDTOP -> StandardComponents.LAUNCHER
-            HomeRolePrefs.HomeImplementation.ALTERNATIVE -> StandardComponents.ALTERNATIVE
             HomeRolePrefs.HomeImplementation.NONE -> null
         }
         if (activityName == null || !HomeRolePrefs.isDroidtopHome(context)) {

@@ -289,6 +289,8 @@ sealed interface ViewNode {
          * site in the plugin's session ([PluginWebAccount]), when the plugin declares a `web.session` site.
          */
         val opensAccount: PluginWebAccount.Need? = null,
+        /** Set by the host only (a download with no games folder to go to): the notice opens Game folders. */
+        val opensGameFolders: Boolean = false,
     ) : ViewNode
 
     companion object {
@@ -344,7 +346,7 @@ sealed interface ViewNode {
             val subtitle = cutLogged("subtitle", PluginViewLimits.length("noticeSubtitle"))
             val details = cutLogged("details", PluginViewLimits.length("noticeDetails"))
             if (title.lowercase() in PluginViewLimits.reservedTitles) {
-                messages?.add("notice \"$id\" uses droidtop's own title \"$title\" and was drawn as a plain row")
+                messages?.add("notice \"$id\" uses OniiDroid's own title \"$title\" and was drawn as a plain row")
                 return Info(id, title, subtitle, null)
             }
             val rawTone = json.optString("tone", "info")

@@ -22,12 +22,12 @@ class PluginCatalogIncompatibleTest {
         // mytop-project/tracker#932: listed with a red tag, never installed by Install all.
         val why = release(PLUGIN_MANIFEST_MIN_CONTRACT_VERSION - 1).incompatibility()
         assertNotNull(why)
-        assertTrue(why!!.contains("older droidtop"))
+        assertTrue(why!!.contains("older OniiDroid"))
     }
 
     @Test
     fun `a release newer than this droidtop runs asks for a droidtop update`() {
-        assertTrue(release(PLUGIN_MANIFEST_CONTRACT_VERSION + 1).incompatibility()!!.contains("newer droidtop"))
+        assertTrue(release(PLUGIN_MANIFEST_CONTRACT_VERSION + 1).incompatibility()!!.contains("newer OniiDroid"))
     }
 
     @Test

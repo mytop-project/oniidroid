@@ -275,7 +275,7 @@ fun downloadRows(record: UpdateSources.Record, picked: String?, steamCopy: Boole
     val lines = DownloadLines.of(record.downloads, picked)
     // droidtop's own pick first (mytop-project/tracker#838): one press, no link to choose; the rows below stay for picking by hand.
     val get = listOfNotNull(
-        RecordRow("Get the update", subtitle = "droidtop picks the build and the host, and tries the next if one fails", action = RecordAction.GetBest)
+        RecordRow("Get the update", subtitle = "OniiDroid picks the build and the host, and tries the next if one fails", action = RecordAction.GetBest)
             .takeIf { DownloadPick.offers(record.downloads, updateSystems) },
     )
     // Links that do not differ by system: the source's own list, as it gives it.
@@ -308,7 +308,7 @@ const val OPEN_THREAD = "Open thread"
 
 /** The Downloads tab's last row, when the record has a page: [OPEN_THREAD]. Null for a record with no page. Pure. */
 fun openThreadRow(record: UpdateSources.Record): RecordRow? =
-    RecordRow(OPEN_THREAD, subtitle = "Start the download on the page. droidtop places it as this game's", action = RecordAction.OpenThread)
+    RecordRow(OPEN_THREAD, subtitle = "Start the download on the page. OniiDroid places it as this game's", action = RecordAction.OpenThread)
         .takeIf { record.url?.startsWith("https://") == true }
 
 /** Where a record's Downloads keep the system last picked per source. */

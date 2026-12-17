@@ -26,10 +26,9 @@ object QuickMenuOrder {
         ControlPanel.PERFORMANCE to "Performance",
         ControlPanel.AUDIO to "Audio",
         ControlPanel.DISPLAY to "Display",
-        ControlPanel.DOWNLOADS to "Downloads",
         ControlPanel.PLUGINS to "Plugins",
-        // The person's own name and picture (owner, 2026-10-28, mytop-project/tracker#586).
-        ControlPanel.PROFILE to "Profile",
+        // Downloads and Profile were sections too; the declutter cut (owner, 2026-12-11) made Downloads the left menu's
+        // alone and Profile a tile on Power and mode. A stored order that names them drops them ([complete]).
     )
 
     private val names = DEFAULT.toMap()

@@ -70,6 +70,16 @@ runs:
         # Validated by the step below instead, which can allow one checksum.
         validate-wrappers: false
 
+    - name: Put Maven Central's mirror first in every Gradle build
+      # Maven Central's HTTP 429 stops a run instead of letting Gradle try the next repository, and the included
+      # builds and buildSrc projects (vendor/javasteam's among them) list their own repositories, which
+      # settings.gradle.kts's mirror does not reach (Android build 48848190036). See the init script.
+      shell: bash
+      run: |
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp build-scripts/maven-central-mirror.init.gradle "$init_dir/"
+
     - name: Set up Go
       # For cross-compiling crane (vendor/go-containerregistry), the OCI
       # registry client CraneRootfsPuller shells out to; see
@@ -380,28 +390,36 @@ runs:
       shell: bash
       run: bash build-scripts/fetch-sqlite.sh
 
-    - name: Cache the aria2 download engine
+    - name: Find the download engine's commit
+      id: aria2engine-rev
+      shell: bash
+      run: echo "rev=$(git rev-parse HEAD:vendor/mytop-android)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache libaria2 for the download engine
       id: aria2engine-cache
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
-        path: net-core/aria2-engine
-        key: aria2-engine-${{ hashFiles('net-core/aria2-engine.pin') }}
+        path: .aria2-out
+        # The engine's native build is the submodule's own scripts and sources: its commit is the key.
+        key: aria2-out-${{ steps.aria2engine-rev.outputs.rev }}-ndk-${{ env.NDK_VERSION }}
 
-    - name: Fetch the aria2 download engine
-      # aria2-engine-<version>.aar, built and released by
-      # bi0shacker001/aria2-engine, checked against its SHA256SUMS and
-      # net-core/aria2-engine.pin and laid out as the local Maven repository
-      # settings.gradle.kts reads (docs/SPEC.md 12a, "One download engine").
-      if: steps.aria2engine-cache.outputs.cache-hit != 'true'
+    - name: Build libaria2 for the download engine
+      # vendor/mytop-android/build/build.sh cross-compiles libaria2 (with OpenSSL and expat) for each ABI, from sources
+      # checked against that repository's vendor/SOURCES, into .aria2-out/<abi>/prefix, where the :aria2-engine module's
+      # CMake finds it (docs/SPEC.md 12a, "One download engine"). It is cheap when the cache has it.
       shell: bash
-      run: bash build-scripts/fetch-aria2-engine.sh
+      run: |
+        set -eu
+        for abi in arm64-v8a x86_64; do
+          [ -f ".aria2-out/$abi/prefix/lib/libaria2.a" ] || bash vendor/mytop-android/build/build.sh "$abi" ".aria2-out/$abi"
+        done
 
     - name: Cache windowcast's Android library
       id: windowcast-cache
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: app/windowcast-lib
-        key: windowcast-lib-${{ hashFiles('app/windowcast.pin') }}
+        key: windowcast-lib-${{ hashFiles('app/windowcast.pin', 'build-scripts/fetch-windowcast-lib.sh') }}
 
     - name: Fetch windowcast's Android library
       # windowcast-android-<version>.aar, attached to mytop-project/windowcast's release by its "Viewer release"
@@ -409,4 +427,6 @@ runs:
       # Maven repository settings.gradle.kts reads (docs/SPEC.md 7a).
       if: steps.windowcast-cache.outputs.cache-hit != 'true'
       shell: bash
-      run: bash build-scripts/fetch-windowcast-lib.sh
+      run: |
+        command -v patchelf >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq patchelf; }
+        bash build-scripts/fetch-windowcast-lib.sh

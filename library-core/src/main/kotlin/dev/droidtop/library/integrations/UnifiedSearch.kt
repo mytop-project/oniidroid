@@ -39,6 +39,13 @@ class LocalSearchRow(
     val title: String,
     val detail: String? = null,
     val icon: Bitmap? = null,
+    /**
+     * The system a game is for (its library system id, "pc" for a PC game), so a game is merged only with the same
+     * game on the same system (mytop-project/tracker#988). Null when the caller does not know.
+     */
+    val platform: String? = null,
+    /** The year the game came out, when the caller knows it: evidence for [dev.droidtop.library.GameIdentity]. */
+    val year: Int? = null,
     val open: () -> Unit,
 )
 
@@ -63,6 +70,10 @@ class SearchRow(
      * one row, and this holds every one of them as found, the front one first. Picking a row with others asks which.
      */
     val others: List<SearchRow> = emptyList(),
+    /** The system the row is for, as [LocalSearchRow.platform] or the source's result says; null when unknown. */
+    val platform: String? = null,
+    /** The year the game came out, as [LocalSearchRow.year] or the source's columns say; null when unknown. */
+    val year: Int? = null,
 ) {
     /** The places a pick offers: every row merged into this one, or this row alone. */
     val choices: List<SearchRow> get() = others.ifEmpty { listOf(this) }
@@ -98,15 +109,22 @@ enum class SourceFix(val label: String) {
     SIGN_IN("Sign in"),
     OPEN_SITE("Open the site"),
     OPEN_PAGE("Open its page"),
+
+    /**
+     * The source needs a sign-in or a check but declares no site droidtop can open: the sign-in is the plugin's own,
+     * on its page in Plugins or in its own app, so the row says so and opens that page rather than offering Try again
+     * forever (the UI review, owner, 2026-12-11).
+     */
+    SIGN_IN_ON_PAGE("Open its page"),
     GET_RUNTIME("Get the runtime"),
     TRY_AGAIN("Try again"),
     ;
 
     companion object {
         /**
-         * [access] is what the source needs the person to do in its site, honoured only when droidtop knows that site
-         * ([siteKnown]); [permissionOff] is droidtop's own permission check refusing it; [needsRuntime] a runtime it
-         * runs on is missing. Anything else is tried again.
+         * [access] is what the source needs the person to do in its site, opened by droidtop when it knows that site
+         * ([siteKnown]) and otherwise sent to the source's own page; [permissionOff] is droidtop's own permission check
+         * refusing it; [needsRuntime] a runtime it runs on is missing. Anything else is tried again.
          */
         fun of(
             access: dev.droidtop.pluginhost.PluginWebAccount.Need?,
@@ -117,6 +135,7 @@ enum class SourceFix(val label: String) {
             access == dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN && siteKnown -> SIGN_IN
             access != null && siteKnown -> OPEN_SITE
             permissionOff -> OPEN_PAGE
+            access != null -> SIGN_IN_ON_PAGE
             needsRuntime -> GET_RUNTIME
             else -> TRY_AGAIN
         }
@@ -156,32 +175,8 @@ class UnifiedState(
     }
 }
 
-/** The one rule for how well a title matches a query; lower is better. */
-object SearchRank {
-    const val EXACT = 0
-    const val PREFIX = 1
-    const val WORD = 2
-    const val CONTAINS = 3
-
-    /** The title does not show the query (a source matched on its description or another name). */
-    const val OTHER = 4
-
-    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
-    private val SPACES = Regex("\\s+")
-
-    fun score(title: String, query: String): Int {
-        val t = title.trim().lowercase()
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return OTHER
-        if (t == q) return EXACT
-        if (t.startsWith(q)) return PREFIX
-        val words = t.split(NON_WORD).filter { it.isNotEmpty() }
-        val tokens = q.split(SPACES).filter { it.isNotEmpty() }
-        if (words.any { it.startsWith(q) } || (tokens.size > 1 && tokens.all { token -> words.any { it.startsWith(token) } })) return WORD
-        if (t.contains(q)) return CONTAINS
-        return OTHER
-    }
-}
+// SearchRank, the one rule for how well a title matches a query, is mytop-ui's (format module, compiled into
+// runtime-common from vendor/mytop-ui): a second copy here put the class in the APK twice and stopped the APK build.
 
 /**
  * The ONE search (docs/SPEC.md 12a "One search", mytop-project/tracker#315): a
@@ -261,6 +256,7 @@ object UnifiedSearch {
                 },
                 fetch = { source -> Result.success(source.indexed(context, query.trim(), platform, MAX_ROWS_PER_SOURCE)) },
                 isOff = { it.id in off },
+                listWhenEmpty = featuredWhenEmpty,
             )
         }
         return stream(
@@ -316,11 +312,24 @@ object UnifiedSearch {
         featured: (suspend (GameSourceProvider) -> Result<List<AcquireContentResult>>)? = null,
         warm: suspend (GameSourceProvider) -> String? = { null },
         loadTimeoutMs: Long = LOAD_TIMEOUT_MS,
+        /**
+         * With no query and nothing featured asked ([featured] null): list the sources anyway, none of them called, so
+         * Get games before any search shows its source filter and the sources that wait for approval, are denied or off
+         * with their action, and does not say "No download source is installed" while sources are there (the UI review,
+         * owner, 2026-12-11).
+         */
+        listWhenEmpty: Boolean = false,
     ): Flow<UnifiedState> = channelFlow {
         val q = query.trim()
         // No query: nothing, or what the sources feature now when the surface asks for it (mytop-project/tracker#825).
         if (q.isEmpty() && featured == null) {
-            send(UnifiedState.empty(q))
+            if (!listWhenEmpty) {
+                send(UnifiedState.empty(q))
+                return@channelFlow
+            }
+            val (all, notRunnable) = loadSources()
+            val (offSources, sources) = all.partition(isOff)
+            send(UnifiedState(q, emptyList(), sources.map { SourceStatus(it, SourceOutcome(it, emptyList())) }, notRunnable, settled = true, off = offSources))
             return@channelFlow
         }
         val showFeatured = q.isEmpty()
@@ -413,7 +422,7 @@ object UnifiedSearch {
     ): List<SearchRow> {
         val rows = ArrayList<SearchRow>()
         local.sortedBy { it.title.lowercase() }.forEachIndexed { index, row ->
-            rows += SearchRow(row.key, row.kind, row.title, row.detail, row.icon, SearchRank.score(row.title, query), index, row.open, null)
+            rows += SearchRow(row.key, row.kind, row.title, row.detail, row.icon, SearchRank.score(row.title, query), index, row.open, null, platform = row.platform, year = row.year)
         }
         fun sourceRow(hit: SourceHit, index: Int) {
             val sourceIndex = sourceOrder.indexOfFirst { it.id == hit.source.id }.coerceAtLeast(0)
@@ -427,6 +436,8 @@ object UnifiedSearch {
                 order = if (interleave) index * SOURCE_ORDER_STRIDE + sourceIndex else sourceIndex * SOURCE_ORDER_STRIDE + index,
                 open = null,
                 hit = hit,
+                platform = hit.result.platform,
+                year = yearOf(hit.result),
             )
         }
         outcomes.forEach { outcome -> outcome.hits.take(MAX_ROWS_PER_SOURCE).forEachIndexed { i, hit -> sourceRow(hit, i) } }
@@ -435,39 +446,89 @@ object UnifiedSearch {
     }
 
     /**
-     * One row per game: a library game's row and the sources' rows whose titles fold to the same key
-     * (StoreIdentity.titleKey, the fold search matching and store matching use) are one row, the best-ranked in front
-     * and its detail naming every place it is from ("Game · F95zone · Nyaa"). Apps and the web row are never merged.
+     * One row per game: a library game's row and the sources' rows that [GameIdentity][dev.droidtop.library.GameIdentity]
+     * finds to be the same game (`SAME`, from the title with its roman numerals, subtitle, platform tag and edition
+     * read, the system and the year) are one row, the best-ranked in front and its detail naming every place it is from
+     * ("Game · F95zone · Nyaa"). Apps and the web row are never merged.
+     *
+     * A title alone is no evidence of the same game (mytop-project/tracker#988): rows for different systems stay apart,
+     * so a PC game and a console game called the same are two rows, and a row that names no system or year to confirm
+     * it is only "unconfirmed" and stays a row of its own. "Doom 2 (MS-DOS)" and "Doom II: Hell on Earth" for PC from
+     * the same year are one row (#133, #745). No row joins through a member it only resembles.
      */
     internal fun merge(ranked: List<SearchRow>): List<SearchRow> {
-        val groups = LinkedHashMap<String, MutableList<SearchRow>>()
-        val out = ArrayList<Any>()
-        ranked.forEach { row ->
-            val key = if (row.kind == SearchRowKind.GAME || row.kind == SearchRowKind.SOURCE) {
-                dev.droidtop.library.StoreIdentity.titleKey(row.title).takeIf { it.isNotEmpty() }
-            } else {
-                null
-            }
-            if (key == null) {
-                out.add(row)
-            } else {
-                val group = groups[key]
-                if (group == null) {
-                    val created = mutableListOf(row)
-                    groups[key] = created
-                    out.add(created)
-                } else {
-                    group += row
-                }
-            }
+        val games = ranked.indices.filter { ranked[it].kind == SearchRowKind.GAME || ranked[it].kind == SearchRowKind.SOURCE }
+        val groups = dev.droidtop.library.GameIdentity.groups(
+            games.map { ranked[it].let { row -> dev.droidtop.library.GameIdentity.Subject(row.title, row.platform, row.year) } },
+        )
+        // Each row of the result stands where its best-ranked member stood; the others are folded into it.
+        val front = HashMap<Int, List<SearchRow>>()
+        val folded = HashSet<Int>()
+        groups.forEach { members ->
+            val indexes = members.map { games[it] }
+            front[indexes.first()] = indexes.map { ranked[it] }
+            folded += indexes.drop(1)
         }
-        return out.map { item ->
-            @Suppress("UNCHECKED_CAST")
-            val group = item as? MutableList<SearchRow> ?: return@map item as SearchRow
-            val front = group.first()
-            if (group.size == 1) return@map front
+        return ranked.indices.mapNotNull { i ->
+            if (i in folded) return@mapNotNull null
+            val group = front[i]
+            if (group == null || group.size == 1) return@mapNotNull ranked[i]
+            val first = group.first()
             val places = group.map { placeOf(it) }.distinct().joinToString(" · ")
-            SearchRow(front.key, front.kind, front.title, places, front.icon, front.score, front.order, front.open, front.hit, group.toList())
+            SearchRow(
+                first.key, first.kind, first.title, places, first.icon, first.score, first.order, first.open, first.hit, group,
+                first.platform ?: group.firstNotNullOfOrNull { it.platform },
+                first.year ?: group.firstNotNullOfOrNull { it.year },
+            )
+        }
+    }
+
+    /** A source result's year: a column that is only a year ("1994"), as sources list it; null when none says. */
+    fun yearOf(result: AcquireContentResult): Int? =
+        result.columns.firstNotNullOfOrNull { column -> column.trim().takeIf { YEAR.matches(it) }?.toInt() }
+
+    /** A library game's year, from its release date ("19940930T000000"); null when it has none. */
+    fun yearOf(entry: dev.droidtop.library.LibraryEntry): Int? =
+        entry.releaseDate?.trim()?.take(4)?.takeIf { YEAR.matches(it) }?.toInt()
+
+    private val YEAR = Regex("(?:19|20)\\d\\d")
+
+    /**
+     * The system a library game is for, as [LocalSearchRow.platform] wants it: a console game's system, "android" for
+     * an Android game, "pc" for a game that runs as a PC game here (Wine, a game engine, a computer's game). Null for a
+     * Linux container's app, which a source could list under any system.
+     */
+    fun platformOf(entry: dev.droidtop.library.LibraryEntry): String? = when (entry.kind) {
+        dev.droidtop.library.LibraryEntryKind.CONSOLE_ROM -> entry.systemId
+        dev.droidtop.library.LibraryEntryKind.NATIVE_ANDROID_APP -> "android"
+        dev.droidtop.library.LibraryEntryKind.LINUX_CONTAINER_APP -> null
+        else -> entry.systemId ?: GetGamesEntry.PC_SYSTEM_ID
+    }
+
+    /**
+     * The one quiet line that says where the source results came from (mytop-project/tracker#937, owner, 2026-11-15:
+     * "I can't see when it is or isn't searching online"). Before the press: the sources whose saved lists were
+     * searched, with no network used. After it: each source's live state. A failed source has a row of its own and is
+     * left out here, and so, before the press, is a source whose last live answer wanted a sign-in or a browser check
+     * ([needs], [SourceAccess]): its own row says that and offers the sign-in. Null when no source is listed.
+     */
+    fun sourcesLine(
+        statuses: List<SourceStatus>,
+        live: Boolean,
+        needs: (GameSourceProvider) -> dev.droidtop.pluginhost.PluginWebAccount.Need? = { SourceAccess.of(it) },
+    ): String? {
+        val shown = statuses.filter { it.failure == null && (live || needs(it.source) == null) }
+        if (shown.isEmpty()) return null
+        if (!live) return "Saved lists, not searched online: " + shown.joinToString(", ") { it.source.label }
+        return "Searched online: " + shown.joinToString(" · ") { status ->
+            val outcome = status.outcome
+            val state = when {
+                status.starting -> "starting"
+                outcome == null -> "searching"
+                outcome.results.isEmpty() -> "no match"
+                else -> "${outcome.results.size} found"
+            }
+            "${status.source.label} $state"
         }
     }
 

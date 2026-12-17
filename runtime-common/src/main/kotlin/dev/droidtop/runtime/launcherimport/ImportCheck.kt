@@ -72,7 +72,7 @@ object ImportCheck {
             if (pack.isEmpty() || pack in device.iconPacks) {
                 pack
             } else {
-                notes += ImportNote("Icon pack", "Your icon pack ($pack) is not installed; droidtop's icons stay as they are")
+                notes += ImportNote("Icon pack", "Your icon pack ($pack) is not installed; OniiDroid's icons stay as they are")
                 null
             }
         }

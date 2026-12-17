@@ -239,7 +239,7 @@ This project is distributed under the GNU General Public License v3.0 (see
 ## Bundled themes
 
 Both ship inside the APK under
-`shell-gamepad/src/main/assets/themes/` and are rendered unmodified by
+`vendor/mytop-ui/gaming-ui/src/main/assets/themes/` (Gaming's shared module) and are rendered unmodified by
 droidtop's own ES-DE theme engine. Both are
 **CC-BY-NC-SA 4.0** (Attribution-NonCommercial-ShareAlike): attribution
 is required, changes must be indicated and published under the same
@@ -736,9 +736,9 @@ downloaded data carries their licence (`LICENSE-rime-data`) and `SOURCES.txt`. O
 
 ## Interface sounds
 
-The shell menu, dialog and toast sounds in `shell-gamepad/src/main/assets/ui-sounds/` are
+The shell menu, dialog and toast sounds in `vendor/mytop-ui/gaming-ui/src/main/assets/ui-sounds/` are
 eighteen files picked from "Interface Sounds" by Kenney (https://kenney.nl/assets/interface-sounds),
-released under CC0 1.0 (public domain); used unmodified.
+released under CC0 1.0 (public domain); mytop-ui carries them as WAV files.
 
 ## Design references (not vendored, no code copied)
 

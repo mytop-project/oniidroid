@@ -270,17 +270,17 @@ object ContainerLayout {
         appendLine("set -e")
         appendLine("if ! grep -qx $plan $PROVISIONED_MARKER 2>/dev/null; then")
         appendLine("  if [ -f $PROVISIONED_MARKER ]; then")
-        appendLine("    echo 'droidtop: the desktop setup changed; installing what it needs now'")
+        appendLine("    echo 'OniiDroid: the desktop setup changed; installing what it needs now'")
         appendLine("  else")
-        appendLine("    echo 'droidtop: provisioning the desktop (first boot)'")
+        appendLine("    echo 'OniiDroid: provisioning the desktop (first boot)'")
         appendLine("  fi")
         appendLine("  if ! { ${provisioning.installCommand}; }; then")
-        appendLine("    echo 'droidtop: provisioning failed' >&2")
+        appendLine("    echo 'OniiDroid: provisioning failed' >&2")
         appendLine("    exit 1")
         appendLine("  fi")
         appendLine("  mkdir -p ${PROVISIONED_MARKER.substringBeforeLast('/')}")
         appendLine("  echo $plan >> $PROVISIONED_MARKER")
-        appendLine("  echo 'droidtop: provisioning finished'")
+        appendLine("  echo 'OniiDroid: provisioning finished'")
         appendLine("fi")
         appendLine("mkdir -p $SOCKET_DIR")
         appendLine("chmod 700 $SOCKET_DIR")
@@ -299,17 +299,17 @@ object ContainerLayout {
             appendLine("mkdir -p ${log.substringBeforeLast('/')}")
             appendLine("$daemon </dev/null >$log 2>&1 &")
             appendLine("pid=$!")
-            appendLine("echo \"droidtop: started $name (pid ${'$'}pid)\"")
+            appendLine("echo \"OniiDroid: started $name (pid ${'$'}pid)\"")
             appendLine(
-                "( sleep $DAEMON_CHECK_SECONDS; if kill -0 ${'$'}pid 2>/dev/null; then echo 'droidtop: $name is running'; " +
-                    "else echo \"droidtop: $name stopped: ${'$'}(tail -n 3 $log | tr '\\n' ' ')\" >&2; fi ) </dev/null &",
+                "( sleep $DAEMON_CHECK_SECONDS; if kill -0 ${'$'}pid 2>/dev/null; then echo 'OniiDroid: $name is running'; " +
+                    "else echo \"OniiDroid: $name stopped: ${'$'}(tail -n 3 $log | tr '\\n' ' ')\" >&2; fi ) </dev/null &",
             )
         }
         // The compositor creates the socket; a WAYLAND_DISPLAY inherited
         // from the client environment would only name the one it is about
         // to create.
         appendLine("unset WAYLAND_DISPLAY")
-        appendLine("echo 'droidtop: starting ${provisioning.compositorCommand}'")
+        appendLine("echo 'OniiDroid: starting ${provisioning.compositorCommand}'")
         appendLine("exec ${provisioning.compositorCommand}")
     }
 

@@ -38,7 +38,7 @@ object ComputerLibrary {
      * mytop-project/tracker#870, owner 2026-11-05: "letters and digits only, but with space-to-hyphen conversion. Lutris's
      * standard"). "Being a DIK" is `title2:being-a-dik`.
      */
-    fun titleKey(title: String): String = TITLE2 + dev.droidtop.library.TitleKeys.slug(title)
+    fun titleKey(title: String): String = TITLE2 + dev.droidtop.library.TitleKeys.keySlug(title)
 
     /**
      * The key the agent used before `title2:`: `title:` and the words joined by single spaces. Still read, so marks a
@@ -56,7 +56,9 @@ object ComputerLibrary {
     /** Every key [entry] may arrive under: [keyOf], and for a title-keyed game its [legacyTitleKey] too. */
     fun keysOf(entry: LibraryEntry): List<String> {
         val key = keyOf(entry)
-        return if (key.startsWith(TITLE2)) listOf(key, legacyTitleKey(entry.title)) else listOf(key)
+        if (!key.startsWith(TITLE2)) return listOf(key)
+        // The key before non-Latin letters told titles apart (`title2:ver18`) is still read for a computer that sends it.
+        return listOfNotNull(key, dev.droidtop.library.TitleKeys.plainKeySlug(entry.title)?.let { TITLE2 + it }, legacyTitleKey(entry.title))
     }
 
     /** The key a game goes by on every device: its store id, a ROM's system and file name, or its title. */

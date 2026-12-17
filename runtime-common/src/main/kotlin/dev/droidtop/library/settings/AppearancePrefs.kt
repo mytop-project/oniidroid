@@ -43,9 +43,9 @@ object AppearancePrefs {
             id = KEY_APPEARANCE,
             title = words(R.string.appearance_light_or_dark),
             subtitle = scheme?.let {
-                "The Gaming theme's colour scheme is set to $it, which droidtop's screens keep whatever this says; " +
+                "The Gaming theme's colour scheme is set to $it, which OniiDroid's screens keep whatever this says; " +
                     "set Theme color scheme to Automatic to follow it"
-            } ?: "How droidtop draws its screens; the Gaming theme's matching colour scheme is used when it has one",
+            } ?: "How OniiDroid draws its screens; the Gaming theme's matching colour scheme is used when it has one",
             options = listOf(
                 ChoiceOption(FOLLOW_ANDROID, "Follow Android"),
                 ChoiceOption(LIGHT, "Light"),

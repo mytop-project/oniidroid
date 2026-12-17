@@ -201,8 +201,8 @@ object EmulatorSetup {
                 ),
                 ConfigSetting(
                     id = "network_cmd_enable",
-                    label = "Let droidtop control RetroArch while it runs",
-                    about = "RetroArch's network commands, on this device only, which droidtop's RetroArch manager uses to change the core in a running RetroArch",
+                    label = "Let OniiDroid control RetroArch while it runs",
+                    about = "RetroArch's network commands, on this device only, which OniiDroid's RetroArch manager uses to change the core in a running RetroArch",
                     section = null,
                     key = "network_cmd_enable",
                     options = listOf(ConfigOption("true", "On"), ConfigOption("false", "Off")),

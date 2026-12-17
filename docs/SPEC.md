@@ -1049,9 +1049,19 @@ monitors, by dragging or from a window's menu, D4 below). How it is put there:
   ext-foreign-toplevel-list, which host-bridge does not bind, so neither is
   a key here. Nothing about the focus is asked: it stays where sway leaves
   it. A move sway refused says "Couldn't move this window".
-- **Not yet:** under labwc no second output is made (D2), so a screen
-  answered Extend shows the second screen's window with nothing in it,
-  and no window offers a move.
+- **Under labwc nothing extends (2026-12-11).** labwc makes no second output
+  (D2), and until 2026-12-11 `extendTo` still returned true, so a screen
+  answered Extend opened the second screen's window with nothing in it
+  (`extendNow` only logged "the compositor is not sway"). Now the session
+  records whether its compositor can extend
+  (`DesktopSessionState.Connected.extendable`, true only under sway, with
+  the sway outputs set before the session is published): `extendTo`
+  returns false without it, `DesktopScreens` opens the desktop on no other
+  screen and leaves the companion where it is, and `ScreenRoleAsk` does
+  not ask Desktop's question. No window offers a move (UI review
+  2026-12-11, item 4; owner, 2026-12-11: "I want us to clean up the WHOLE
+  UI. We mostly want a UX review. The main problem is things not
+  working.", then "Yes to 1, 2 and 3" to fixing every item).
 
 ### Plugins in Desktop mode (mytop-project/tracker#221, designed 2026-11-06)
 
@@ -1157,12 +1167,12 @@ surface: droidtop as the thing the Home key reaches, and the place a game
 or a container app appears as an ordinary icon.
 
 Enablement follows the HOME role rather than a switch of its own —
-`HomeRolePrefs` enables exactly one of the fork's two HOME activities (or
-neither), and `Modes` reads that component state rather than a second
+`HomeRolePrefs` enables the fork's one HOME activity, the trampoline, or
+not, and `Modes` reads that component state rather than a second
 flag. It writes a HOME activity's state only when that state changes
 (mytop-project/tracker#736): each write is a package change on which Android
 re-reads the Home candidates, so asking again for the state already in place
-(onboarding, the "droidtop is your home screen" row, the Alternative forwarder)
+(onboarding, the "droidtop is your home screen" row)
 touches nothing. Turning droidtop's home off and on does change the set, and
 Android then asks for a Home again; that is Android's choice to make.
 
@@ -1213,8 +1223,7 @@ kept Pixel Launcher as Home while Global settings read "On"
 candidate. Onboarding's Home step asks Android for the role itself
 (`RoleManager.createRequestRoleIntent(ROLE_HOME)` on 10+, started for a
 result because the request asks who is calling; Android's Default home
-app screen below 10), as its hand-off work with the skip beside it; the
-Alternative choice asks the same way. Settings' "droidtop is your home
+app screen below 10), as its hand-off work with the skip beside it. Settings' "droidtop is your home
 screen" is On only when droidtop's launcher is enabled AND is what Home
 opens, says by name which app Home opens when it is another, and turning it
 on opens Android's Default home app screen. The mode switcher always lists "Mobile", and
@@ -1349,7 +1358,8 @@ counts every start of a mode's screen by file, now including Mobile's launcher n
 - Mobile's games screen goes Back to Mobile's home only when opened in Mobile;
 - a job row's game opens Mobile's games screen only in Mobile, Gaming's own page in Gaming, nothing in Desktop;
 - a store's library row in Settings opens Mobile's games screen only in Mobile;
-- Updates lists Get new games only in Gaming;
+- Updates lists Get new games in every mode (it listed it only in Gaming until 2026-12-11): outside Gaming its row opens
+  the same page over the screen in front (`LauncherSearchActivity.newGamesIntent`), so it switches no mode;
 - the Containers screen's Terminal row no longer switches to Desktop (it says the terminal is on the desktop), and
   "Start the desktop" became "Open Desktop", which says it switches;
 - the play-time and launch-problem notifications return to the mode in use (`ModeReturn`), and an ended app leaves
@@ -1373,8 +1383,8 @@ build reads its old name. Onboarding's Home step stays the first-run way in and 
 **Home goes to the default mode (decided 2026-09-25).** A Home press goes
 where `ModeGate.homeTarget` says: the default mode the person chose (in
 onboarding, or Settings > Home opens), when it is on; else the
-mode they last used; else the Android home screen. The Launcher3 fork and
-the Alternative forwarder both ask it, on a cold start and on every Home
+mode they last used; else the Android home screen. The Launcher3 fork
+asks it, on a cold start and on every Home
 press. It used to follow the last-used mode alone, so a person who
 answered "Opens into Android" and then opened Gaming once had every later
 Home press land back in Gaming (rig, dq-coordinator-24). An explicit
@@ -1456,9 +1466,11 @@ recreates the trampoline fresh).
 companion's screen, an explicit "Mobile", a crash-looping theme (to Gaming),
 the home target's mode with the display reinit (forced on a double tap within
 600 ms, timed once per press before any branch), else Mobile.
-`HomeTrampolineActivity` and `AlternativeLauncherActivity` both run it, so
-the Alternative forwarder now escapes a theme crash loop, brings the
-companion back on its screen and does the double-tap reinit as Mobile does.
+`HomeTrampolineActivity` and `AlternativeLauncherActivity` both ran it, so
+the Alternative forwarder escaped a theme crash loop, brought the
+companion back on its screen and did the double-tap reinit as Mobile does.
+The forwarder is gone since 2026-12-11 (see "The alternative home launcher is
+removed" below); `HomeTrampolineActivity` is the one HOME activity that runs it.
 On Mobile each does its own step after `HomeEntry.enterStandard`: the
 trampoline starts `com.android.launcher3.Launcher` marked as the explicit
 "Android" (`EXTRA_MODE=launcher`), and the forwarder starts the other
@@ -1470,6 +1482,21 @@ starts the other launcher a second time on the next frame, as farmerbb/Taskbar's
 HSLActivity does, because some launchers move to their default page only on a
 Home intent that reaches them while already in front. Which ones is not
 recorded here; the second start costs nothing on those that ignore it.
+
+**The alternative home launcher is removed (decided 2026-12-11).** The
+"Alternative" home implementation, `AlternativeLauncherActivity` forwarding
+Home to another installed launcher while droidtop held the role, is deleted
+with its manifest entry, `HomeImplementation.ALTERNATIVE`, the saved forward
+target and onboarding's per-launcher rows (owner, Mech, 2026-12-11, approving mytop-project/tracker#826 item 3 and the declutter picks: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working." then "Yes to 1, 2 and 3"). One mechanism per
+job (AGENTS.md): a person who wants another launcher keeps it as Android's
+Home, with onboarding's "Keep my home screen as it is" or Settings' "OniiDroid
+is your home screen" turned off, and opens OniiDroid from its icon. Mobile's
+Home decision is untouched: `HomeTrampolineActivity` and `HomeEntry.route`.
+A device that was on Alternative reads as NONE after the update (its
+trampoline was already disabled), and a saved onboarding run that chose it
+resumes on "Keep my home screen as it is". The second screen follows droidtop's
+Home role as before, so it no longer shows Mobile's content behind another
+launcher.
 
 **The cold-start splash shows droidtop's own icon, not the platform's
 (decided 2026-09-26).** The UX review found droidtop's Android 12+
@@ -1577,8 +1604,11 @@ mytop-project/tracker#522).** With droidtop's launcher on but another app holdin
 the switcher would start that launcher, which on a dual-screen device takes the companion's screen while the
 shell stays up, with no word (rig, review D1). `ModeGate.androidAsksForHome` (droidtop's launcher on, not Home)
 makes that row ask instead, in the same sheet: "Android mode needs droidtop as Home", Set (Android's own
-Home role request, then Android mode if it was granted) or Cancel. With no droidtop launcher there is nothing to
-ask for and "Android" is the other launcher as chosen. And coming back works without "Reinitialize displays":
+Home role request, then Android mode if it was granted) or Cancel. A request answered no keeps the sheet up with one
+line, "Mobile mode needs OniiDroid as the Home app", and Ask again or Cancel, where it used to close with no word (UI
+review 2026-12-11, item 15; the owner: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main
+problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item). With no droidtop launcher there is
+nothing to ask for and "Android" is the other launcher as chosen. And coming back works without "Reinitialize displays":
 the switcher's Gaming and Desktop rows carry `EXTRA_DISPLAYS_BACK`, `MainActivity.onNewIntent` calls
 `SecondScreenOrchestrator.companionBack`, which releases `CompanionCover` (the mark that an app took the companion's
 screen, so the orchestrator no longer keeps the companion off it) and the next pass places the companion as after
@@ -2620,7 +2650,13 @@ mode checks first (`DesktopSetupPrefs.isSetUp`): without an image it starts
 no session and asks nothing, and the viewport says "Set up the desktop" with
 one button, Desktop setup, which runs onboarding's Desktop setup step alone
 (`DesktopSetupPrefs.setupIntent`, the same link Settings' Desktop setup row
-uses). Coming back with an image chosen starts the session. A failed start
+uses). Coming back with an image chosen starts the session. On a device where Desktop setup's check found that
+Desktop can't run, the viewport says "The desktop can't run here" with the check's own reason
+(`DesktopSetupPrefs.cantRunReason`, kept by the setup step) and one button, Check again, which runs the step and its
+check once more. Before, such a device got "Set up the desktop", whose step only said no again and offered "Continue
+without Desktop", round and round with no reason on the Desktop page (UI review 2026-12-11, item 3; owner,
+2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not
+working.", then "Yes to 1, 2 and 3" to fixing every item). A failed start
 (including an image the catalog has since dropped) has Desktop setup beside
 Try again.
 
@@ -2631,7 +2667,13 @@ it; on the start that makes the Linux system (`DesktopSessionState.Connecting.fi
 set where the primary container is created) it also says the first start downloads a
 Linux system and sets up the desktop, which takes several minutes. A restart or a later
 start, which reuses the system and is back in seconds, does not say so (rig 2026-11-04,
-build 2852, #687 and #693: Restart desktop showed the first-start sentence). It no longer tells a rooted device to grant root when
+build 2852, #687 and #693: Restart desktop showed the first-start sentence). On that first start the page also names
+the phase in plain words, "Downloading the Linux system" while the image is pulled
+(`DesktopSessionState.Connecting.downloading`) and then "Installing the desktop" through the first boot, with the
+boot's raw line (apk or apt output) small under it and cut to two lines. Until 2026-12-11 the download read
+"Downloading library/alpine" and the raw line was the only text (UI review 2026-12-11, item 19; owner, 2026-12-11: "I
+want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working.", then "Yes to
+1, 2 and 3" to fixing every item). It no longer tells a rooted device to grant root when
 asked: droidtop never asks for root itself (root goes through Shizuku). A failed
 start reads "The desktop didn't start", with Try again and Desktop setup (worded
 once #688's "The desktop stopped" beside it in the same file had landed). Its reason
@@ -2640,7 +2682,14 @@ is plain: "Couldn't install the Linux system", "The Linux system didn't start",
 catalog, "No Linux system is chosen yet" or "The Linux system chosen for the desktop isn't offered any more", each
 pointing at Desktop setup. The container, compositor and socket details, the runtime's own error text included, go to
 logcat only (`DesktopSessionService.fail`'s `log`); until 2026-11-05 two reasons still carried that text in brackets
-(mytop-project/tracker#693). A desktop that stopped on its own says "It closed unexpectedly, and the windows that were open
+(mytop-project/tracker#693). Since 2026-12-11 a failed start also says why when the cause has plain words
+(`FailureText.specific`, the clause the terminal shows too: "Couldn't install the Linux system: there is no
+connection."), shows the boot's last line of output small under it ("Last output: ..."), and has Copy details beside
+Try again and Desktop setup, which puts the whole failure (the logcat text, the cause's class, the last line) on the
+clipboard for a bug report (`desktopFailure`). Before, the page said only "Couldn't install the Linux system" or "The
+Linux system didn't start", and the cause reached logcat alone (UI review 2026-12-11, item 2; owner, 2026-12-11: "I
+want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working.", then "Yes to
+1, 2 and 3" to fixing every item). A desktop that stopped on its own says "It closed unexpectedly, and the windows that were open
 on it closed with it.", not that a compositor exited. A view that
 cannot present the output says "Couldn't show the desktop. Restart it from Start,
 under System."
@@ -2920,7 +2969,8 @@ set holding an ELF of another machine type counts as invalid. Forcing the
 ABI at install (`pm install --abi x86_64`) crashed the rig's package
 installer instead (AIOOBE in `NativeLibraryHelper.copyNativeBinariesWithOverride`,
 dq-desktop-03). So the fat APK's x86_64 set must hold every library the
-arm64 set does (§10b, "Fat APKs only"). The proot check names this case
+arm64 set does (§10b, "Fat APKs only"; CI enforces it with `abi_sets.py
+--require-complete`, and there is no per-ABI APK to install instead). The proot check names this case
 outright (installed ABI versus `Build.SUPPORTED_64_BIT_ABIS[0]`). A real arm64 device (the Retroid) is unaffected.
 
 **Not every Android lets an app trace its children.** The BlueStacks rig
@@ -5159,6 +5209,10 @@ the `ContainerRuntime` interface that already exists (§3):
   place ("1st", "2nd"), and picking a section for a place swaps it with the one there (`QuickMenuOrder`, the one list in
   preferences the rail and that screen both read, with the section names). A section droidtop adds later comes in at
   its own place.
+  **Nine sections at most, eight while Notifications is empty (owner, 2026-12-11, "Sure" to the declutter cut):** the Downloads section went (the left
+  menu's Downloads place holds everything it did, the Updates shortcut row and the jobs, and that place's badge
+  stays; the status cluster's activity spot opens it there), Profile became a tile on Power and mode, and
+  Notifications shows only when it holds something. A stored order that names a section that went drops it.
   - **No Game section (moved to L2, 2026-10-30, mytop-project/tracker#740;** the owner: "r2 is the global menu. L2 is
     everything we can do contextually for this app/game/etc", answering "6: Yes" to moving it). What it held (Resume,
     Emulator, Report a problem, Mouse mode, Controls, the console's search, Quit, Restart and Kill) is the running
@@ -5171,7 +5225,10 @@ the `ContainerRuntime` interface that already exists (§3):
     not part of it: the power policy ("Power policy", mytop-project/tracker#841: its rules, the game's first, and its journal
     that puts a package's mode back) is the one mechanism for it.
   - **Running apps**: the task manager's list with Close and Clear all (`AppsTab`, #245, #252).
-  - **Notifications**: unchanged (`NotificationsTab`, grant row when access is missing, #180).
+  - **Notifications** (`NotificationsTab`, grant row when access is missing, #180): shown only while it holds a
+    notification or a recent notice (2026-12-11), and once shown it stays until the sheet closes, so clearing the last
+    one does not pull it from under the cursor. With access missing and nothing recent it is hidden; the grant step is
+    also in Settings > Social.
   - **Social** (moved off the left menu 2026-10-24, mytop-project/tracker#644 slice 3; owner: "Game sources go into the
     qam, as does social", and "Its own section", Steam's Friends model): the Social place (`SocialCatalog`, below)
     drawn in the sheet by `PlaceCatalogView`, so friends who are online and what they play lead, then the
@@ -5189,7 +5246,7 @@ the `ContainerRuntime` interface that already exists (§3):
     game, `QuickMenuStandalone(onSearch)`), so the companion's System card and Desktop's tray, which have no search,
     never draw it, and Kiosk and Kid leave it out. There is no Social or Updates tile (M5, owner 2026-10-23:
     "yeah, let's do all nine of those proposals"): Social is a section of this rail, and Updates a page of Downloads and
-    Updates, which the Downloads section hosts. Android gives an ordinary app
+    Updates, the left menu's place. A Profile tile ends the grid (2026-12-11, `QuickTiles.withProfile`). Android gives an ordinary app
     no write to airplane mode and no call that opens the power menu, so Airplane mode shows the
     real state and opens the system screen, and Power menu is a tile marked "Needs privilege"
     that says so when pressed (a privilege helper plugin is the route that could do it); nothing
@@ -5209,18 +5266,17 @@ the `ContainerRuntime` interface that already exists (§3):
     shell's orientation (`GamingSettingsCatalog.ID_ORIENTATION`, the current mode's own per-mode
     setting; Mobile and Desktop keep theirs on their own screens) and the screen assignment
     rows (shell display, game launch display, swap, reinitialize).
-  - **Downloads** (was "Downloads and jobs", one name with the left menu's place): the one jobs screen (`PluginJobsScreen`, the same as Settings'
-    "Downloads and installs") hosted in the sheet by `CatalogNavigator`, without its own heading
-    (`PluginJobsScreen.screen(headed = false)`: the rail header already names it). Its empty state is
-    one short row, "Nothing running", with the longer sentence as its HintTip.
-  - **Profile** (owner, 2026-10-28, mytop-project/tracker#586: "a, but autofill from all the profiles we have and let users
+  - **No Downloads section** (2026-12-11, the declutter cut): it was the jobs screen with the Updates shortcut row
+    (`UpdatesPage.quickMenuScreen`), all of which the left menu's Downloads place already shows.
+  - **Profile, a tile on Power and mode** (a section until the 2026-12-11 declutter cut, `QuickTiles.withProfile`;
+    owner, 2026-10-28, mytop-project/tracker#586: "a, but autofill from all the profiles we have and let users
     pick/override"): droidtop's own name and picture for the person (`ProfileStore`, `:library-core`). Name is "From
     your accounts" by default, the first name droidtop knows (a social provider's own name, Steam's persona among them,
     then a store that keeps an account name: itch, Epic), or any one of them picked, or the person's own typed name.
     No account gives droidtop a picture (avatars are not read from any service), so the picture is an image the
     person picks from their files, copied into droidtop's storage (8 MB at most), and removable. Home's top band
     shows the picture, or the name's first letter, and the name on its left; a tap opens the Quick Menu. Only Full
-    has it: Kiosk, Kid and Guest leave the owner's profile out.
+    has the tile: Kiosk, Kid and Guest leave the owner's profile out.
   - **Plugins** (whenever a plugin is installed or plugins can be managed from here; Decky-style since
     2026-10-07, mytop-project/tracker#316, 12a "Plugin UI, Decky-style"; the one home of plugin menus since
     2026-10-24, mytop-project/tracker#644): every installed plugin, one row each with its icon, its name and one
@@ -6505,7 +6561,7 @@ had not moved.
   - no live shell while Gaming or Desktop (set up) is the mode in use: it starts the shell (`ModeReturn`) on the main
     screen of the arrangement and closes, so the shell comes back first and starts the companion where it belongs;
   - on the main screen while the shell is on another: it closes and the screens are reinitialized
-    (`MainActivity.reinitializeDisplays`), and a notice says "The screens were mixed up, so droidtop set them up
+    (`DisplayArrangement.reinitialize`), and a notice says "The screens were mixed up, so droidtop set them up
     again";
   - covered by the shell on its own screen it finishes by itself, as before; in Mobile it stays.
   Either action at most once in five seconds, so a shell that cannot start is not started in a loop.
@@ -6884,6 +6940,18 @@ shortcut (chord) was considered and dropped for this pass: everywhere this menu 
 opens from is reachable without inventing new key-combo plumbing to audit against every
 bundled emulator's own hotkeys first.
 
+**One reinitialize (2026-12-11, mytop-project/tracker#571 row 8):** the menu audit found three
+implementations behind one name: the settings row's soft refresh (`DisplayArrangement.reinitialize`, which
+bumped the arrangement and so already cleared the parked display, the covers and the cooldown), the mode
+switcher's force intent, and `MainActivity.reinitializeDisplays` (the shell's pill, the companion's mixed-up
+check). Now there is one, `DisplayArrangement.reinitialize`, and every way in ends there: the settings row, the
+companion's Displays card and pill, the shell's pill, the companion's mixed-up check, and, through the force
+intent (`BackButtonMenu.reinitializeDisplaysIntent`, which only adds starting the shell when it isn't running),
+a double tap of Home, the mode switcher's row and the companion widget. `SecondScreenOrchestrator.reinitialize`
+is gone: its reset is the arrangement change's. One difference a person can notice: a reinitialize from the mode
+switcher or a double tap of Home now also re-runs the desktop's own screens (`DesktopScreens`), as the settings row
+already did. The owner asked for the audit's fixes in order ("As for ui/ux, fix them in order", 2026-12-11).
+
 ### Self-detection, built (2026-09-25): a pill, and a periodic self-heal
 
 The self-detection recorded as open scope above is now built, alongside the companion
@@ -6920,8 +6988,8 @@ read on `Dispatchers.IO`.
 `ReinitializeDisplaysPill` (app module) reads `CompanionState.dualScreenBroken` and draws
 itself, over whichever shell is showing (Gaming or Desktop -- both put the addon in play
 by default per this section's "External screen priority"), only while the state reads
-broken; a tap calls the same `reinitializeDisplays()` the mode switcher's row and the
-double-tap-Home gesture already call. It is the backstop the design brief asked for, not
+broken; a tap calls the same `DisplayArrangement.reinitialize()` the mode switcher's row and the
+double-tap-Home gesture end in (see "One reinitialize, 2026-12-11" below). It is the backstop the design brief asked for, not
 the fix: the periodic self-heal above is the fix, and in the common case the pill either
 never appears or clears itself within one health-check tick. Drawn by `MainActivity`
 itself, over both shells' own content, rather than inside either shell's chrome (the
@@ -7045,6 +7113,10 @@ gated on a mode piece at all -- the platform only ever places SecondaryDisplayAc
 would only matter in a state nothing can show it in anyway.
 
 ### The Alternative forwarder keeps the second screen (directed 2026-09-27, corrected)
+
+History: the Alternative forwarder was removed on 2026-12-11 (2c, "The alternative home launcher is
+removed"). The fixes below that are not about forwarding (`Modes.setLastMode(LAUNCHER)` on the Home path,
+`reassertSecondaryDisplays`, `SecondaryDisplayActivity.onNewIntent`, `modeDeparted`) still serve Mobile.
 
 Second owner requirement, same pass, relayed wrong the first time and corrected: droidtop
 does not need its second screen to work while some OTHER app holds Home outright -- the real
@@ -7561,7 +7633,9 @@ droidtop lists its pages in groups, each row drawing its state ("3 approvals wai
 - **Plugins.** Installed plugins with their status glyphs, updates, approvals waiting at the top, each plugin's
   permissions with revoke, repositories and keys (typed or picked), and each plugin's panel in the one panel frame
   (`CompanionPluginsTab`, mytop-project/tracker#515), its Game rows on the Game tab and its tiles in Edit pins. Any one panel
-  can be a tab of its own. **Approvals:** one pending record serves both screens; the first answer wins and the other
+  can be a tab of its own. The tab is on the bar only while a plugin has a panel for the mode, so Settings' tab choices
+  offer it only then, or while it is already chosen there (2026-12-11, mytop-project/tracker#826 item 7, the owner:
+  "work on it"). **Approvals:** one pending record serves both screens; the first answer wins and the other
   screen's sheet closes; the companion shows exactly what the shell's sheet shows; Deny comes first; root is a separate
   choice; a denied plugin is not asked again in the same session.
 - **Look.** Theme, scheme, variant, aspect, icon pack and columns as rows, applied live on the main screen; light or dark;
@@ -7605,11 +7679,20 @@ broker sheets open on the companion's screen and return to the row; where Androi
 - **Performance.** Processor, memory, battery and heat, a graph each (`PerformanceMonitor`, the one sampler the Quick Menu
   also reads, sampling only while shown), with a value as each headline and what Android hides said, not drawn; the
   top-apps card in Full only; Logs in Full with the developer menu only (filters, Pause, Save, Share); and Send a report.
-  In Kid and Kiosk it is figures only.
-- **Input.** Fills the screen: the bar becomes a "Show tabs" handle. The header names where keys go (in Desktop the Linux
+  In Kid and Kiosk it is figures only. The tab has no controls in any mode, so nothing marks it read-only: the restricted
+  modes leave out the Logs card (`ControlRow.LOGS`). The unused read-only declaration and its two rows went
+  (2026-12-11, mytop-project/tracker#826 item 4, the owner: "work on it").
+- **Input.** Fills the screen: the bar becomes a "Show tabs" handle. Filling it stops at Android's navigation bar where
+  that bar shows, so the last lines and the handle are never under it (UI review 2026-12-11, item 18; the owner: "I want
+  us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working.", then "Yes to 1, 2
+  and 3" to fixing every item). The header names where keys go (in Desktop the Linux
   desktop's seat; elsewhere the shell's screen by its droidtop name, never the companion's own), with Pin. Chord keys
   (Alt+Tab, Ctrl+C, Ctrl+V, Ctrl+Z) above a whole keyboard's slab (`SlabView(extras = true)`: Esc, Tab, Ctrl, Alt, Super,
-  F1 to F12, arrows), laid out from its real size so no key is ever cut off, the trackpad taking the rest. Keys go down on
+  F1 to F12, arrows, and a navigation row of Ins, Del, Home, End, PgUp and PgDn under the top row of both layers, UI
+  review 2026-12-11, item 21; the owner: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main
+  problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item. F1 to F12 stay on the symbols layer:
+  the slab lays its rows out by height only, with no width test to tell when a letters layer has room), laid out from
+  its real size so no key is ever cut off, the trackpad taking the rest. Keys go down on
   touch and up on release, modifiers latch, held keys repeat where the far side does not. The trackpad follows libinput's
   options and defaults; three fingers swiped sideways switch the desktop's workspace. Outside Desktop it is a pointer on
   the target screen: the shell's selection while the shell shows, the game's mouse on droidtop's Windows game screen, else
@@ -9403,6 +9486,11 @@ open Android's own pickers.
 `Keyboards` (`:runtime-common`) is the single surface for all of this,
 and the settings catalog shows the active keyboard, says what it is, and
 offers the switch. It never nags and never changes the setting itself.
+The row follows the switch at once (UI review 2026-12-11, item 14; the owner: "I want us to clean up the WHOLE UI. We
+mostly want a UX review. The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item): the
+switcher is a dialog over Settings, so nothing resumes the screen, and the row kept naming the old keyboard. `Keyboards.watch`
+observes `DEFAULT_INPUT_METHOD` and `ENABLED_INPUT_METHODS` once per process, and the Settings tree's live flow
+(`SettingsRoot`, `Keyboards.changes`) reads the tree again on each change.
 
 ### Editing helpers (mytop-project/tracker#340, mytop-project/tracker#336)
 
@@ -11308,6 +11396,96 @@ app-drawer icon or a floating switcher button:
     one external launcher needs supporting via `JoiPlayGameProvider`; not
     done in this pass.
 
+### Moving to OniiDroid
+
+**User text says OniiDroid, and the modes are Gaming, Mobile and Desktop (2026-12-11).** The owner approved
+the UI plan's item 2 ("One name per mode and OniiDroid in user text") with "As for ui/ux, fix them in order"
+(2026-12-11). Every label, row, notice, error and script message a person reads says OniiDroid where it said
+droidtop (or Droidtop), and the one Android-named mode is Mobile everywhere (the Desktop Start menu's "Switch mode"
+subtitle and the Home requirement were the last two that said Android). What stays: the `dev.droidtop.*` packages
+and every id, key, file name, link scheme (`droidtop://`), header, container and network name and the user agent
+(none of them is read as text); the agent's own names (droidtop-agent, Droidtop Agent, Pythia) and the Droidtop
+Browser plugin's name, until those rename themselves; and "Droidtop" where it names the older installation (this
+section's import, the backup chooser). Quotes of on-screen text elsewhere in this file that still say droidtop
+now read OniiDroid on screen.
+
+OniiDroid has its own app ID (`com.oniimediaworks.oniidroid`), so it installs
+beside Droidtop (`dev.droidtop.app`) rather than over it, and the person's data
+moves across once, on the device, through the migration provider
+(`MigrationTransferProvider`, Settings > Data > **Import from the other
+installation**, approved on the sending app each time).
+
+- **As much as an archive can carry (the owner, 2026-12-11: "Update the
+  migration API to transfer as much of that as possible").** The move carries
+  the archive above plus the plugins' own data (restored when the same plugin
+  is reinstalled from its source, as a file restore does), and, when the
+  person ticks the sign-ins box, the sign-ins, the device sign-in (Real-Debrid)
+  and the remote desktop pairing: windowcast's client folder
+  (`ComputerLaunch.windowcastDir`, its identity seed and trusted hosts), which
+  replaces the receiving app's folder whole, so OniiDroid stays paired with
+  every desktop Droidtop was. Both apps are on the same device, so nothing
+  device-bound leaves it. A backup to a file or a share still never carries the
+  device sign-in or the pairing (`DroidtopBackup.pairingDestinationOf` is
+  only read on the migration path).
+- **The last Droidtop update.** No Droidtop build published before
+  2026-12-11 has the migration provider, so OniiDroid has nothing to import
+  from until Droidtop gets one more update. It is the same code built with
+  `DROIDTOP_LEGACY_IDENTITY=1` (android-build.yml's **Build the last Droidtop
+  update under the old app ID** input): app ID `dev.droidtop.app`, label
+  Droidtop, its own copy of the app shortcuts (`res-identity/droidtop`),
+  signed with the same key so it installs over the Droidtop already there.
+  The workflow uploads it as `droidtop-bridge-apk`. Publishing it is the
+  owner's call (2026-12-11: "yeah, push the bridge"): with the **Publish the
+  last Droidtop update** input too, the publish-bridge job checks the APK's app
+  ID, versionCode and signing certificate against the newest published
+  Droidtop build, then publishes it as the next per-build release, where an
+  installed Droidtop's updater finds it.
+- **OniiDroid's own update list, and Install OniiDroid (the owner, 2026-12-12: "OniiDroid: yes. Let's also pop
+  it in the droidtop updater and swap over").** Both apps publish to this repository's releases, kept apart by
+  tag (`build-scripts/release_channel.py`): a build's `release-info.json` names its app (`applicationId`), and an
+  OniiDroid build's tags carry the `oniidroid-` prefix (`oniidroid-v0.2.0-dev.<versionCode>` per build,
+  `oniidroid-testing` and `oniidroid-stable` for the channels) and its APKs are `oniidroid.apk` and
+  `oniidroid-debug.apk`. Every Droidtop takes the newest `v0.2.0-dev.` tag, which no OniiDroid tag matches, so
+  it is never offered an OniiDroid build, and OniiDroid's updater reads only its own tags
+  (`AppSelfUpdate.oniiDroidFeed`). android-build.yml's **Publish this OniiDroid build to OniiDroid's update
+  list** input publishes a dispatched OniiDroid build from any branch. On the last Droidtop only, Updates shows
+  **Install OniiDroid**: it downloads OniiDroid's newest build on the channel Droidtop follows, checks its digest
+  and app ID, and asks Android to install it beside Droidtop (Android always asks). Once OniiDroid is installed
+  the row is **Open OniiDroid**, with the next step under it: Settings > Data > Import from the other
+  installation. Nothing in Droidtop starts or applies the transfer.
+- **A different signing key (the owner, 2026-12-11: an emergency "allow
+  different key" toggle, "in case an agent nukes my keys again"; "It presents
+  a big warning box with scary bright red letters that makes you confirm
+  multiple times before allowing an app with a different key to accept the
+  transfer, and checks for shared signatures and stuff").** The ordinary path
+  needs the two apps to share a signer: the same certificates, or on Android
+  9 and later one app's signing lineage vouching for the other's (key
+  rotation). When they don't, Import shows a red warning with both keys'
+  SHA-256 fingerprints and asks for a code. The code comes from Settings >
+  Data > **Allow a transfer with a different key** on the sending
+  app: off by default, two red confirmations (the second shows the other
+  app's fingerprint beside its own and a separate box for sign-ins and the
+  pairing), then a six-digit code. While it is on, a second provider
+  (`DifferentKeyMigrationProvider`, disabled in the manifest otherwise) takes
+  requests only from the other known app's UID with the right code; every
+  check but the signer still runs, and the sending app's approval warns in
+  red once more before anything is sent. It turns itself off after ten
+  minutes, after one transfer, after three wrong codes, or by hand, and an app
+  start turns off one left on. It only helps where the installed app already
+  has it: an update under the same app ID can't install over an app whose key
+  was lost, so the keyless fallback stays Back up droidtop to a file and
+  Restore droidtop from it.
+- **Needs a rig check.** (1) Install the bridge build over a Droidtop with a
+  library, a plugin with data, a saved Real-Debrid sign-in and a paired
+  desktop; Droidtop still opens with everything. (2) Install OniiDroid, Import
+  with the sign-ins box ticked, approve in Droidtop, restart OniiDroid: the
+  library, play history, plugin (after reinstalling it, with its data),
+  Real-Debrid and **Stream from** the paired desktop all work without pairing
+  again. (3) With a debug build signed by another key, Import shows the red
+  warning and refuses without a code; with the option on in Droidtop and the
+  code, the transfer runs, and the option is off afterwards. (4) Three wrong
+  codes turn the option off.
+
 ### Developer menu (mytop-project/tracker#579)
 
 The owner, 2026-10-17: "It's probably worth moving a lot of the advanced
@@ -11407,6 +11585,19 @@ windowcast address and optionally part of a window's title). droidtop has its
 own windowcast identity (`filesDir/windowcast`): a computer it has not paired
 with asks for the PIN its windowcast shows, then connects.
 
+**Whole desktop (2026-12-11, owner: "getting all the stuff we need to make it
+an actual computer-in-a-box and console-in-a-box").** A paired computer is
+reachable as itself, not only through its games: its screen under
+Computers has a first row, "Show <computer>", that opens the stream screen
+with no window named. With no window named, the screen offers the
+computer's whole screens first ("Whole desktop", or "Whole desktop: <name>"
+when it has more than one), then its program windows. Windowcast marks a
+whole screen with the window kind `display` (protocol 17); a host on an older
+protocol lists none, and only windows are offered. A dialog, popup or menu is
+part of its program's window and is not offered on its own
+(`RemoteChoices`). Computers is also a place (7j, "Places in every mode"),
+so Desktop's Start menu and Mobile's settings list reach it in one step.
+
 **A stream is the running game (mytop-project/tracker#428).** Opening a computer's
 application (`REMOTE_STREAM`) or a computer's game (`COMPUTER_GAME`, which
 streams it, mytop-project/tracker#860) starts the stream screen through the one
@@ -11494,7 +11685,7 @@ its first successful raw fetch.
 moment it is installed, and a person may make it the Home app before or during setup: in Android's
 chooser, in Settings > Default apps, or through the Home screen step itself. So every droidtop entry
 point asks `OnboardingGate.resumeIfUnfinished` first: the Launcher3 fork (cold start and every Home
-press), the Alternative forwarder, droidtop's icon and `MainActivity`. While setup is unfinished each
+press), droidtop's icon and `MainActivity` (the Alternative forwarder too, until it was removed on 2026-12-11). While setup is unfinished each
 of them hands over to the running onboarding (one instance: `CLEAR_TOP` with `SINGLE_TOP`) instead of
 drawing itself; the rig found the home screen drawn over an unfinished setup with nothing saying so,
 and only Recents (labelled "Games") or the icon (which restarted at step 1) as ways back
@@ -11651,12 +11842,11 @@ line.
    that cause it). Rows, with the chosen mode's name where "Gaming" stands here: **Keep my home
    screen as it is** (title only; preselected, so a straight run through never changes the home
    screen); **droidtop** ("Home opens Gaming. Android asks you to confirm."); **droidtop's home
-   screen** ("Its own app drawer and widgets"); and one row per other installed launcher, by its own
-   application label and icon, title only (never a class name; Android's FallbackHome is not a
-   launcher). More rows than fit scroll, by D-pad or by swipe. Forward: Next. What the rows mean: "droidtop" is Mobile with the chosen mode as
+   screen** ("Its own app drawer and widgets"). The rows for other installed launchers went with the
+   Alternative forwarder on 2026-12-11 (2c, "The alternative home launcher is removed"): a person who
+   wants another launcher keeps it, with the first row. More rows than fit scroll, by D-pad or by swipe. Forward: Next. What the rows mean: "droidtop" is Mobile with the chosen mode as
    the default mode (Home goes to the default mode, §2c); "droidtop's home screen" is Mobile with
-   the home screen as the default mode (the old "Opens into Android" answer, folded in here); a
-   launcher row is Alternative with that launcher as the target. Next enables the matching HOME
+   the home screen as the default mode (the old "Opens into Android" answer, folded in here). Next enables the matching HOME
    activity and, when droidtop does not hold Home, asks Android for the role (§2c, "Holding the
    role"): Android's own screen appears over the next step, and the summary says whether it took.
    droidtop never picks a launcher for anyone; the default is to change nothing.
@@ -11705,8 +11895,20 @@ line.
    situation first, as a value ("Desktop can run here (not rooted, a little slower)."; rooted: "(rooted,
    full speed)"), never a backend error string, which goes to the log. When the
    mode cannot run on this device, droidtop says so, presents no list, and the forward action is
-   "Continue without Desktop"; a Desktop ticked on such a device stays off. When it can, the Linux
-   systems are the one choice component, each named, with "Official" or "Community build" as its value. droidtop never pre-selects an image the person did not choose (§3a):
+   "Continue without Desktop"; a Desktop ticked on such a device stays off, and its reason is kept for Desktop
+   mode's page (§3, `DesktopSetupPrefs.cantRunReason`, cleared when a later check passes). When it can, the Linux
+   systems are the one choice component, each named in plain words ("Alpine Linux with the Sway desktop",
+   `desktopChoiceName`; until 2026-12-11 the catalog's ids, "alpine with sway"), with "Official" or "Community build"
+   as its value. The catalog's one `recommended` entry, Alpine with Sway, reads "Recommended · Official": a label,
+   not a pre-selection. No download size is shown, because the catalog carries none and droidtop does not guess one
+   (UI review 2026-12-11, item 19, which asked for a size only where the catalog knows it). The list
+   holds only systems OniiDroid can set up (`CompositorProvisioning.desktopChoices`: built for arm64, meant for the
+   primary, and with a provisioning plan). It used to filter on arm64 and role alone, so it offered "alpine with
+   hyprland", which has no plan, and choosing it ended the first start on "This Linux system has no desktop OniiDroid
+   can set up" (UI review 2026-12-11, item 1; owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want
+   a UX review. The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item). A saved
+   choice the list no longer holds is not shown as chosen. The catalog keeps the entry, visible to the code and its
+   tests (§3a). droidtop never pre-selects an image the person did not choose (§3a):
    forward is "Skip this step" until one is chosen, then "Next". Desktop counts as set up only when a
    system was chosen and the check passed.
 6. **Keyboard** (`KEYBOARD`; Desktop only). Body: "Terminals and Windows programs need Ctrl, Alt, Esc and
@@ -11952,6 +12154,11 @@ declines them). Everything the person chose is a plain value, never a banner or 
 - no internal names: a permission or API no registry names reads "Access from another plugin", the Waiting row reads
   "Waiting for another plugin", Activity names the permission in words and "Refused" (the API and op only with the
   Developer menu), and "Provided by" names an API by its offer words.
+- a source whose "Get games from a source" permission is Blocked is never "Running": its state word is "Can't get
+  games", with no glyph, and its page has one Info notice saying why with Allow, the same ask a source's row in Get
+  games makes (`PluginStatus.gamesBlocked`, `AcquireContentSources.askSource`). It used to read "Running" while no
+  search ever asked it (UI review 2026-12-11 item 8; the owner: "The main problem is things not working.", then
+  "Yes to 1, 2 and 3" to fixing every item of the review). Info, not caution, because blocking it was a choice.
 
 **Facets are drawn with all they declare (2026-11-27, mytop-project/tracker#965).** A plugin's facets reach the one
 renderer (`FacetViews`, `PluginViews`, `CatalogNavigator`) with everything docs/plugin-api.md 1.10 gives them, where
@@ -12057,7 +12264,8 @@ point at a real button. Resolution order, strongest first:
 
 1. **The console's own layout switch**, for the pad built into a known console whose toggle reads a value the
    table lists: it alone decides, each time it changes, and no capture overrides it (owner, 2026-11-06,
-   mytop-project/tracker#935: a capture kept confirm on the bottom button in Retro mode).
+   mytop-project/tracker#935: a capture kept confirm on the bottom button in Retro mode). A capture saved for that
+   pad is dropped the first time the switch decides it, so a console that had one recovers without capturing again.
 2. **A capture** the person made for this pad that still holds (below), for a pad droidtop cannot read.
 3. **The console table** without a readable toggle, and **the glyph family of an external pad**, from SDL's
    controller list.
@@ -12125,7 +12333,8 @@ For everything else a capture is invalidated by change triggers: (a) `InputManag
 `onInputDeviceChanged` for that device marks its capture stale; (b) the snapshot of readable properties
 whose names look like a layout toggle (`persist.`, `vendor.` and similar, never `ro.`, matching gamepad,
 joystick, abxy, swap or keymap, taken with `getprop`) is compared with the one the capture was made
-against, and a difference makes it stale. A stale capture is ignored: a pad that something else identifies
+against, and a difference makes it stale. Stale is saved and is for good: properties that change back do not
+make the capture current again (mytop-project/tracker#935, 2026-12-11). A stale capture is ignored: a pad that something else identifies
 falls back to that, and a pad nothing identifies gets a light one-press re-confirm ("Your controller
 changed", press the button labelled A; "Not now" keeps the best guess and stays quiet until something
 changes again), not the onboarding step. A watched property that changed is written to the log (tag
@@ -14774,7 +14983,13 @@ sets, so an added mode fails until its sets are written.
   pins only), Game (Resume and Quit, both always asking) and Performance
   read-only (stats, no controls); no notifications, Now playing, recent
   apps, Social, plugin pins, long-press, Open on the companion screen or
-  provider line. The Quick Menu keeps every section Full shows. On every
+  provider line. The Quick Menu keeps every section Full shows, and its
+  Performance section keeps the overlay rows but leaves out the performance
+  mode control (`ControlRow.GAME_PERFORMANCE_MODE`, the one rule for that
+  control on the companion's Game tab and in the Quick Menu; the same in
+  Guest). Source: the owner, 2026-12-11, "Yes to 1, 2 and 3" to the
+  declutter pick "Kid, Kiosk and Guest: hide Performance mode in the Quick
+  Menu, keep the overlay". On every
   surface the items that control the restriction itself are hidden: the
   companion's own preferences (the Companion catalog group), Kid's volume
   cap, the passkey and the UI mode choice. The way out (Leave Kid, Leave
@@ -15028,6 +15243,18 @@ wireless debugging, the Helper app, Allow droidtop in Shizuku) and the device se
 System > More controls (`more_controls`), and the reasons a privileged action cannot run name that place. Desktop's and
 Windows games' "Child processes" row is shown only while Android's limit applies to droidtop, the hint where it bites;
 lifting it lives on More controls.
+
+**Help (mytop-project/tracker#628, owner's option 2, 2026-12-11).** Settings > System > Help (`help`, `:app`'s
+`HelpCatalog`) is four short pages in the catalog's form: **Where to start** (Game folders, Game sources, how to play,
+the two menus, the companion screen), **What the badges mean** (the kind words on a game's picture from `HelpBadges`,
+which a mytop-ui test checks against Gaming's `BadgeKind`; every `RowTag` under its own word; every `PluginTrustState`),
+**Why something is blocked** (each block with a row that opens the place that lifts it: Plugins, Risky actions, the
+metered-connection rule; Kid, Kiosk and Guest limits and the unsandboxed warning say where they are lifted), and
+**Controller buttons** (each button by `GamepadKeyMap.labelFor`, so the active pad's swap and "Hold Select" show).
+The tags and states are exhaustive `when`s, so a new one does not compile without its sentence. Gaming's empty library
+carries a "Where to start" chip that opens the page in a sheet, and the Quick Menu's Power and mode ends with a Help
+tile (`quick_help`, the same page by id), since R2 is where a stuck person looks. Not yet: Info's "What this means"
+link and a block notice's link to its entry.
 
 **One place for automatic updates (mytop-project/tracker#964, step 6).** Update settings (Updates' settings screen)
 decides what updates by itself: each kind's policy (droidtop, Plugins, Android apps, Store games; `UpdateKinds`),
@@ -15846,8 +16073,14 @@ it over the screen it is on and never navigates away to reach it:
   page): Available and Installed first, then Downloads (a System choice when the links differ by system, sign-in and
   the site's check when it asks, each link asking once more before it is got), the changelog, the overview and the
   details. Its rows are the record page's own (`recordRows`, `downloadRows`) and a download is the record page's one
-  sequence (`getDownload`). A game with no source page says so; it does not open anything. Change link is the game
-  page's, where its sources are.
+  sequence (`getDownload`). A game with no source page says why, with a way on, and still opens nothing else (UI
+  review, owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is
+  things not working.", then "Yes to 1, 2 and 3" to fixing every item; item 12, where an update opened before the
+  library was read said "No source page for this update" with nothing to press). `SourceRecordScreen.lookUp` waits
+  for the library to be read (up to 20 seconds, the page's loading row meanwhile, joining a read already running);
+  still unread, it says so with Try again; a game no longer in the library leads to Game folders; a linked source
+  that is gone leads to Plugins; a game that links no source now says to link one under Sources on its page, with
+  Try again. Change link is the game page's, where its sources are.
 - **A source's item page** (mytop-project/tracker#737, handed over from the plugins lane on #602: four source plugins'
   moves wait on it, Nyaa, LewdCorner, Repacks and BIOS). A source result's detail (`library.sources` `detail`) whose
   reply is the item's facets is drawn the way the update screen draws a record, not as a plugin view
@@ -19678,7 +19911,7 @@ Alternative Android runners remain an open part of #965 until a real launch mech
 What I was playing, what changed, who is around, and the way into my library. Home is not a list, so it has no Filter, no Sort By and no List options: Select does nothing there, **Y is Search**, L1/R1 step the strip, L2 (or a long press) is the focused game's Options, A opens and X plays (mytop-project/tracker#641). Top to bottom:
 
 - **The top band** (48 dp, `HomeTopBand`): touch only, in the accessibility tree, never a stop of the pad. Only what carries state (owner, 2026-10-29, mytop-project/tracker#742: "2 is my choice. Have a contextual spot that shows an icon for whatever's currently happening"). Over a scrim from the ground at 60 percent to clear, right to left: the status pill (`StatusPill`: `StatusCluster` on a solid plate in full ink, tapping it opens the Quick Menu) with the activity spot leading it, a divider, Friends while a social service reports the person's presence (the avatar in a ring, green unless Offline), and the bell while something is unread, with the count (opens the Quick Menu). Search is gone from the band: Y is Search everywhere, and the icon carried no state. On the band's left, the person (mytop-project/tracker#586, decided 2026-10-28): the Quick Menu's Profile picture, or the name's first letter, and the name; a tap opens the Quick Menu, and nothing is drawn while droidtop knows neither. Every target is 48 dp with a content description. The floating status cluster is not drawn on Home: the band carries the facts.
-- **The activity spot** (`ActivitySpot`, on `StatusPill`, so Home's band and the pill floating over every other page carry the same one): the icon of what is happening now, in a `JobRing` that fills as it goes and turns while it does not know, with a small count when more than one thing runs; nothing while nothing runs. What is happening is read from the one jobs center and nothing else (`HappeningNow`): a download or install (every download kind), a save sync (`store_saves`), a library scan (`library_rescan`), a scrape (`library_scrape`), an update check (`update_check`: Check now and the scheduled check now run as a job, `UpdateChecks.checkAll` starting or following it) and a plugin's job, the first of those that runs leading. A tap opens the Quick Menu's Downloads tab, where the jobs are. Its TalkBack label says what is happening and how many things run. Syncthing-style folder sync has no running state droidtop can read, so it has no icon until it does.
+- **The activity spot** (`ActivitySpot`, on `StatusPill`, so Home's band and the pill floating over every other page carry the same one): the icon of what is happening now, in a `JobRing` that fills as it goes and turns while it does not know, with a small count when more than one thing runs; nothing while nothing runs. What is happening is read from the one jobs center and nothing else (`HappeningNow`): a download or install (every download kind), a save sync (`store_saves`), a library scan (`library_rescan`), a scrape (`library_scrape`), an update check (`update_check`: Check now and the scheduled check now run as a job, `UpdateChecks.checkAll` starting or following it) and a plugin's job, the first of those that runs leading. A tap opens the left menu's Downloads place, where the jobs are (the Quick Menu's Downloads tab until the 2026-12-11 declutter cut). Its TalkBack label says what is happening and how many things run. Syncthing-style folder sync has no running state droidtop can read, so it has no icon until it does.
 - **Recent games**, headed: Continue playing, else Recently added, across every library (`homeShelves`, one row, id `recent-games`). Up from it does nothing.
 - **The strip** (`HomeStripRow`): What's new, Friends · n and Downloads · n, stepped with L1/R1 from anywhere on Home; the pills are not a stop, Down from Recent games goes to the active tab's first card, and Up goes back. What's new is always there ("You're up to date" when empty); Friends while a social service is on; Downloads while a job runs or is paused.
   - **What's new** (`HomeModel.whatsNew`): at most 12 cards, newest first: a game update ("v0.9.6", opens the game's page), games one scan added to one place ("212 games added to SNES", counted as the library counts, hidden games left out; one game reads by its name, "Added 2 days ago"; opens that library), one card for plugin updates, "+N more" past the cap (opens Updates), and **last, at most one Needs attention card** ("3 things need attention"). Chores are never news.
@@ -19689,7 +19922,18 @@ What I was playing, what changed, who is around, and the way into my library. Ho
   from everything Home holds, PC games, Retro games and game apps, never a hidden one (`HomeModel.randomGame`), and
   opens its page (a PC game) or its options (a Retro game or a game app), so Play is one press from there. Home has no
   filter or system of its own, so the pick is from the whole library; a list's own Random game (List options) keeps to
-  that list.
+  that list. With no game at all it bumps and says "No games yet. Add a folder or get games first." (a bump alone
+  told nothing, UI review item 13). The pick is from Home's search pool, so a Retro game with no time to place it
+  by on the strip can still be picked.
+- **Computers** (decided 2026-12-11; owner, Mech: "I want us to clean up the WHOLE UI. We mostly want a UX review. The
+  main problem is things not working." then "Yes to 1, 2 and 3" to the declutter picks, "Computers in Gaming: a Home
+  shelf, one tile per paired computer"): after Your library, one large tile per paired computer (`Computers.list`, read
+  off the main thread when Home shows, when Gaming comes back and when a computer's page closes), by its name, with its
+  device identity where two share a name (`computerLabels`, as Settings does). Down from Your library reaches it, Up
+  goes back, Left and Right step the tiles, and A or a tap opens that computer's page over Home: the same page as
+  Settings > Computers and handhelds, deep-linked by the computer's id (`ComputersCatalog`'s `forDeepLink`). Nothing is
+  drawn when no computer is paired, and nothing in Kiosk, Kid and Guest, which hide the places (`Place.reachable`). It is
+  a Home row, never a left-menu row: the left menu is kept short (mytop-project/tracker#621).
 
 **Needs attention** (`needsAttentionScreen`): one row per item, each with one verb as its value. A system that has games in the library and is missing a BIOS file ("PlayStation needs a BIOS") or has one that matches no known good dump ("PlayStation BIOS doesn't match") are separate items with **Set up PlayStation**, which opens that system's settings (its BIOS files); the check reads every game folder's `bios` files against `BiosDatabase`, off the main thread, once per change in the set of systems with games. Games with no artwork are one item, **Find artwork**, which starts the scrape job. A seen item is meant to stay quiet until its state changes (`HomeModel.unseen`, keyed by the item's state).
 
@@ -20077,15 +20321,17 @@ folder name when the name contains one under §7m's naming rules.
 An empty library shows **one empty state** (`EmptyLibrary`, mytop-project/tracker#533), the same on
 Retro Games, PC Games and Home: a glyph, one line ("No games yet"; PC Games says "No PC games yet"), and
 two buttons side by side in the middle of the page, the place's own action first and **Get games**
-beside it (it opens the one search, scoped to the place; "There is no Get games sheet", 13). Retro Games' action is **Add a folder** (the Game folders page drawn in place); PC Games'
-and Home's is **Game sources**, which opens the Game sources place; the options menu's "Game sources" row does
+beside it (it opens the one search, scoped to the place; "There is no Get games sheet", 13). Retro Games' and Home's action is **Add a folder** (the Game folders page drawn in place; Home's used to be
+Game sources, and Home showed no empty state at all on a device with any app installed, (UI review item 13; the owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review. The main problem is things not working." and "Yes to 1, 2 and 3")); PC Games'
+is **Game sources**, which opens the Game sources place; the options menu's "Game sources" row does
 the same. It used to open **PC setup** (`pc_stores`), a settings screen of links to game folders, the Windows
 system files, Downloads and Download rules, each of which already has a home; it is deleted (2026-10-16,
 mytop-project/tracker#571 row 4; the owner: "Yep").
 Neither button is drawn filled, so the focus ring is the only highlight (a filled first button beside
 a ringed second read as two chosen at once). PC Games and Home used to open on PC setup by
-themselves, which read as a redirect into Game sources. Home counts its Retro games and launcher apps
-too: it is empty only when all three are. Known empty, not merely unfolded:
+themselves, which read as a redirect into Game sources. Home counts its Retro games and game apps
+too: it is empty only when all three are. Launcher apps that are not games do not count, and Home shows no empty state
+until it has sorted the game apps from the rest, so it never flashes one. Known empty, not merely unfolded:
 the fold runs off the main thread and the tab shows a spinner, never a
 false "you have nothing", while it runs.
 
@@ -21374,6 +21620,12 @@ is the shell's 48dp of the canvas (`Measure.padTarget`), as through 2026-10-28. 
 place that choice is made, and `check-ui-rules.sh` (press-target) fails a screen that reads the finger size directly.
 Desktop's bar follows the input mode instead (`ShellWindow.barTarget`, mytop-project/tracker#690): a finger's size after a
 touch, `Measure.padTarget` while the pad drives.
+Each screen also takes an **Edge margin** (Settings > Displays: "Edge margin, main screen" and "Edge margin, companion
+screen"; Off, 2, 4 or 6 percent; OniiDroid plan 2026-12-11, item 15). Many TVs cut off the edges of the picture over
+HDMI; the margin pads every OniiDroid activity's content by that share of the screen's width at the sides and of its
+height at the top and bottom (`EdgeMargin`, applied by `AccessibilityPrefs` on resume and on a change), by the same
+screen role as Interface size. Off, the default, leaves the content as it was; a Lapdock or a monitor shows the whole
+picture and needs none. Dialogs and popups own separate windows and keep the whole screen.
 **The Quick Menu stays dense** (owner, 2026-10-30, mytop-project/tracker#740: "the QAM redesign made it significantly less
 dense, which is a terrible decision"; "something REALLY wants it to be heavily padded or scaled"). Two things
 together made it sparse. Since 2026-10-29 a finger is 0.3 inch of the panel: about 80dp of the console's canvas, and
@@ -21702,7 +21954,11 @@ capitalised literal fails `--check`. It is on, with the modules not yet cleared 
 allowlist in the commit that moves its words into resources. `:shell-gamepad` is the first cleared
 (`shell-gamepad/src/main/res/values/strings.xml`), then `:shell-desktop`, `:ui-shared` and `:app`, whose names carry the
 module or screen (`desktop_`, `ui_shared_`, `pair_computer_`, `companion_power_`) because Android merges every module's strings into one set and a second module's
-`close` would silently replace the first's. Catalog titles and lines are
+`close` would silently replace the first's. The mode switcher's Home question, the pairing screen's hint row and command
+line, and the companion Input header ("Typing to: ...", `InputTarget.label`, now a resource and its name) moved into
+`:app`'s strings in the UI review (2026-12-11, item 20; the owner: "I want us to clean up the WHOLE UI. We mostly want a
+UX review. The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item); the command line
+lost its brackets, as on-screen text takes no parenthetical asides. Catalog titles and lines are
 string resources too, written `title = words(R.string.x)`: a catalog screen is often built where no Context is at
 hand, so `Words` holds the Application's, set in `DroidtopApplication.attachBaseContext` before the content
 providers that register the catalogs, and a word read before that fails loudly. Renderers and the settings search
@@ -21891,8 +22147,11 @@ menu still list every `listed` place.
   stores first (registry order), then **Folders**, then the stores not signed
   in, then **Imported** once a game came through another launcher
   (`PcLaunchers.viaByEntry`); a store row reads "Signed in · 1,193 games" or
-  "Not signed in", Folders "3 folders · 412 games". The column can be scanned by glyph: the
-  stores keep the globe, Folders the folder, Add a game and Imported the game controller, Storage the
+  "Not signed in", Folders "3 folders · 412 games". The column can be scanned by glyph: a
+  store with no mark yet shows its initial on a small plate ("S", "G"; both letters of a two-letter name, "EA", so it
+  differs from Epic; `storeInitial`, `CatalogItem.iconLetter`), since every store not signed in used to show the same
+  globe (UI review item 23; the owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review.
+  The main problem is things not working." and "Yes to 1, 2 and 3"). Folders shows the folder, Add a game and Imported the game controller, Storage the
   disk (mytop-project/tracker#503); the store's own mark is the rule (owner, 2026-10-14, mytop-project/tracker#503: "yep. we should always be able to show it even when we can't bundle it, by caching it on login"): each store shows its own mark; where the mark cannot be bundled, droidtop caches it from the store when the user logs in; the generic glyphs above are only the fallback before login. Marks are never drawn from memory. Built (`StoreMarks`, `:library-core`): each store names its own site (`StoreLibrary.siteUrl`). Right after a sign-in, and in the background when Game sources lists a store already signed in without a mark, droidtop reads the site's home page for the icon it declares (a touch icon first, then icons by declared size, then `/favicon.ico`; `StoreMarks.iconCandidates`, tested), keeps it as a 96 px PNG in its own files (`store-marks/<store>.png`), and draws it in the store's row and category entry (`CatalogItem.iconFile`, drawn by both surfaces off the main thread). A fetch is tried once per process. **Get games moved to Downloads and Updates (2026-10-24,
   mytop-project/tracker#644 slice 3; owner: game sources "Split, plus a status list"):** this page is where a source is set
   up, and getting games is a use, so its Get games group and Add a game lead Downloads and Updates
@@ -22130,7 +22389,12 @@ menu still list every `listed` place.
     droidtop's row keeps its own Update. The press says "Updating all" and nothing more; each row shows its own
     progress and result (owner, 2026-11-15, mytop-project/tracker#153: "it should be simple, like 'updating all' to
     confirm"). A disabled Update all gives no explanation beyond "Updating" (the old "Each one opens its own page"
-    and "droidtop updates from its own row" are gone).
+    and "droidtop updates from its own row" are gone). It takes the rows of the view the strip shows, every kind's on
+    All, and its label names the kind on a kind's view ("Update all games"): it took every view's rows, so Update all
+    on Games also updated plugins (UI review 2026-12-11 item 9; the owner: "The main problem is things not working.",
+    then "Yes to 1, 2 and 3" to fixing every item of the review). The renderer tells the page which view it shows
+    (`CatalogScreen.onStripView`), and leaving the page puts it back on All; a surface that draws only All (the
+    companion) tells it nothing.
   - **One row per update**, each naming both versions in words (owner, 2026-10-24, mytop-project/tracker#639: "the
     updates page should show current and newest available version, in a way that makes it obvious which is which"):
     the version on offer in the value column, emphasised ("Available: v0.38"), and the version here first on the
@@ -22203,8 +22467,12 @@ menu still list every `listed` place.
     repositories under its one origin, and F95zone's manifest names no repository of its own. So on a device that
     trusts another gamegrab repository and has not added the catalog, F95zone's own releases are not read at all.
     That is a decision for the owner, and the rig's state decides whether it is the cause.
-    Enginehost's engine cores ("update … waiting" on its plugin page) are not listed: droidtop can only read that
-    list (`engines.cores@1` has no install operation), so the update is Enginehost's own to install.
+    Enginehost's engine cores are listed too, under their own view ("Engine cores"): one row per installed core
+    whose app last listed a newer version (`EngineCoreList`, the one record of every app's cores; #792: "Enginehost
+    and its cores"). droidtop can only read that list (`engines.cores@1` has no install operation), so the update is
+    Enginehost's own to install: the row says "Open Enginehost" and opens the app, and Update all leaves it out
+    (UI review 2026-12-11 item 24; the owner: "The main problem is things not working.", then "Yes to 1, 2 and 3"
+    to fixing every item of the review). Windowcast has no row: it is a library inside OniiDroid and updates with it.
   - **Update settings**: how often droidtop checks, the build channel, debug builds, and
     Update apps without asking (on by default; the owner's setting of 2026-10-01: it only matters where Android or a
     privilege allows a silent install), after the jobs. Get apps and Get new games are Downloads and Updates' Get games
@@ -22299,11 +22567,16 @@ whatever the mode (with Gaming off, Desktop or nothing). Now:
   default mode, so B from Social landed in Gaming (rig, build 1535). A place
   asked for in Kiosk or Kid is refused with a toast, so a shortcut or a
   notification is not a way around the UI mode.
-- **Mobile**: the settings list has a "droidtop" group with the five places
+- **Mobile**: the settings list has a "droidtop" group with the places
   (`SettingsRootFragment` fills titles and links from `Place`), and droidtop's
   icon has Social, Downloads and Updates as app shortcuts beside Games.
 - **Desktop**: the Start menu lists the places under "droidtop", after what is
   pinned to the taskbar, Social with its unread count.
+- **Computers** (2026-12-11, 7a "Whole desktop") is a place: the same screen
+  as Settings > Accounts > Computers and handhelds, so the Start menu and
+  Mobile's settings list reach a computer's desktop in two steps. Gaming
+  gives it no left-menu row (the menu is kept short, mytop-project/tracker#621);
+  Gaming's Settings reaches it.
 - **Links from outside** (`PlaceLinks`): a notification opens Gaming on the
   place when Gaming is the mode in use (`Place.opensInGaming`: the last mode
   is Gaming and Gaming is on), else the host. Message notifications and the
@@ -22630,7 +22903,7 @@ A condition the person should know about (an unofficial plugin, a feature that i
   - **Asked once, never in a loop:** nothing retries by itself; a background call that meets a check fails with the error and waits for the person. A download asked again right after the person passed the check says so once ("<source>'s site still asked for its check after it was passed, so nothing was downloaded") and does not open the check again for it.
 - **Sign-in and browser checks.** A source answers `SIGN_IN_REQUIRED` or the new `BROWSER_CHECK_REQUIRED` (no made-up "Sign in to <site>" result row, no paragraph about opening Settings). The search shows "Sign in to search here" / "The site checks the browser first" under the source's name with droidtop's own Sign in / Open the site, which searches again after; a view page offers the same as its notice's action and reads the page again. Both open the plugin's `web.session` in droidtop's web view (`PluginWebAccount`, a new `CHECK` mode with Done for the browser check): the `signIn` page the plugin declares on its `web.session` entry, or the site's home page.
 - **The account row.** A plugin holding `web.session` gets "<site> account", Signed in / Not signed in, with Sign in or Sign out and "Your sign-in stays in droidtop: <plugin> never sees your password", on its page, from the session droidtop keeps (the vault entry the plugin cannot read). Pressing droidtop's Sign in is the person allowing `web.session`: an unanswered grant becomes allowed when a session is kept; a refused one is never overridden, and the row says to turn it on in Permissions.
-- **A plugin's settings open at once, with no call (mytop-project/tracker#880, owner 2026-11-05).** The owner: "opening the f95zones settings page gets me a spinner? why the hell should settings have to load?" and "The plugin should have exposed a Settings facet, or exposed things in advance. It should not have to be asked or loaded for any of it". A plugin declares its settings in its signed manifest (`settings`: input, action and info rows, docs/plugin-api.md 1.10 "Declared settings"), and droidtop draws the page from that and from the values it keeps itself (`PluginSettings`). Opening the page never starts or calls the plugin. The plugin reads the values with `settings.get` when it runs, hears `settings.changed` the next time it runs after a change, and pushes the text only it knows (a count, a last-synced line) with `settings.set_text`, which droidtop keeps. A row's `when` shows it only while a state droidtop knows holds (signed in to its site, a computer paired, a permission allowed). The `settings.page` facet target is retired in the same change. A plugin that has not declared its settings yet keeps its older `ui.settings` view until it does. F95 moves to two declared rows ("Sync the watch list now" when signed in, "Watch list" otherwise) in its own repository.
+- **A plugin's settings open at once, with no call (mytop-project/tracker#880, owner 2026-11-05).** The owner: "opening the f95zones settings page gets me a spinner? why the hell should settings have to load?" and "The plugin should have exposed a Settings facet, or exposed things in advance. It should not have to be asked or loaded for any of it". A plugin declares its settings in its signed manifest (`settings`: input, action and info rows, docs/plugin-api.md 1.10 "Declared settings"), and droidtop draws the page from that and from the values it keeps itself (`PluginSettings`). Opening the page never starts or calls the plugin. The plugin reads the values with `settings.get` when it runs, hears `settings.changed` the next time it runs after a change, and pushes the text only it knows (a count, a last-synced line) with `settings.set_text`, which droidtop keeps. A row's `when` shows it only while a state droidtop knows holds (signed in to its site, a computer paired, a permission allowed). A plugin that has yet to declare its settings can still provide a `settings.page` facet or an older `ui.settings` view. The settings screen gives those requests a five-second reply budget and shows the plugin-page timeout notice when the provider does not answer. F95 moves to two declared rows ("Sync the watch list now" when signed in, "Watch list" otherwise) in its own repository.
 - **A plugin's site account: the row is the one way in (2026-10-17).** The owner, from the console: "There's an f95zone account line on the plugin's settings screen. i should be able to tap it to sign in. Tapping it should NOT tell me I'll be asked to sign in automatically, with a login screen hidden in a submenu." So, for every plugin account row on a plugin's page:
   - **Signed out:** pressing the row opens the site's sign-in at once in droidtop's web view: the `signIn` page the plugin declares on its `web.session` entry, else the site's home page. It never answers with a sentence about being asked later. With the permission turned off, the row says to turn it on in the plugin's Permissions.
   - **Signed in:** the row's value is the account's name, when the plugin told it (`web.session set_account`, docs/plugin-api.md 3 G3), else "Signed in". Pressing it opens Sign out (asked first) and, where the plugin declares a `signIn` page, Switch account: the session is forgotten and that page opens for another account.
@@ -25418,14 +25691,19 @@ heap on 2026-10-08, after both fixes above (run 37808986646).
 
 **ABIs.** droidtop ships `arm64-v8a` (real hardware) and `x86_64` (x86
 devices and emulators). The release channel publishes one universal APK
-holding both; ABI splits also build an `x86_64`-only APK, uploaded but not
-published, for x86 devices whose package manager installs the universal
-APK as arm64 under ARM translation (`app/build.gradle.kts`, `splits`).
+holding both, and the build makes no other APK: no arm64-only and no
+x86_64-only APK (owner, 2026-12-04: "no arch-specific APKs"). The app has
+no `splits` block (`app/build.gradle.kts`): AGP's single `app-<type>.apk`
+holds both ABIs. The updater needs no ABI choice: `release-info.json` names one APK
+per channel and build type, and the package manager picks the ABI at
+install from the device's own ABI list, as Play does with its ABI-matched
+split. What keeps that pick right is the library sets (below).
 
 **Shared UI components (owner handoff, 2026-11-27).** "Switch to mytop-ui
-0.5.0 components and delete droidtop's copies." `vendor/mytop-ui` is pinned
+0.5.0 components and delete droidtop's copies." `vendor/mytop-ui` was pinned
 at the 0.5.2 source `72bc2bf16ea2707d40dd0bed9a54eec883e8e030`
-(including the packed-key fix). Its neutral job model, palette and notice arithmetic compile as
+(including the packed-key fix); it is at v0.6.1 now ("Gaming Mode from
+mytop-ui", below). Its neutral job model, palette and notice arithmetic compile as
 source in `:runtime-common`; the pure Compose components compile as source
 in `:ui-shared`, using the same pinned-source mechanism already used for
 notices and trust. Each source has exactly one consuming module, so no
@@ -25447,6 +25725,37 @@ itself exposes indeterminate progress semantics, including its Android catalog
 text-block and Pythia loading-status consumers. Android keeps its existing
 localized row state and input handling; no parallel local progress wrapper is
 introduced. Source and CI checks do not replace screen-reader or rig checks.
+
+**Gaming Mode from mytop-ui (owner, 2026-12-12).** The owner gave the work
+access to mytop-ui and said "Tag 0.6.1". Gaming's shell is mytop-ui's shared
+Gaming Mode, which Pythia also runs, so a Gaming fix is made once.
+`vendor/mytop-ui` is pinned at v0.6.1, which carries every Gaming change
+droidtop made through 2026-12-11. `:shell-gamepad` is mounted from
+`vendor/mytop-ui/gaming-ui` (settings.gradle.kts; `-PgamingUiDir=` names
+another checkout), and `:ui-shared` compiles that module's `android-support`
+sources and tests beside the shared components. droidtop's own
+`shell-gamepad/` and `ui-shared/src/` copies are deleted; the module names stay,
+and `:shell-gamepad` still builds into `shell-gamepad/build`, outside vendor/.
+The game library record (`LibraryEntry` and the records it holds), the
+ES-DE theme model and the screensaver settings types are mytop-ui's too
+(components, `dev/droidtop/library`, from 0.6.0): `:runtime-common` compiles
+them, `:library-core` exposes it as an api dependency, and droidtop's copies
+are deleted. What needs Android stays in droidtop: the artwork lookup over the
+media folders (`LibraryEntry.mediaForImageTypes(types)`), how game links are
+stored (`GameLink.encode`/`decode`), the theme file checks
+(`EsDeThemeValue.Path.isFile`, `existingPathOrNull`) and where the screensaver
+settings are kept (`ScreensaverPrefs`). The record is `@Serializable` in
+mytop-ui with the same field names, so the stored library index still reads.
+The shared shell asks its host for two things (`dev.mytop.gaming`, also from
+components): a `GameLauncher`, which is the library's own launch, and a
+`GamingLibraryFeed`, whose Games and Apps streams are the library's two
+background scans (`app/.../GamingHost.kt`). The library also answers the
+shell's `createCollectionWithGame` (a new collection that already holds the
+game, or nothing left behind) and `PcRunnerOptions.resolveAndPlay`'s
+`onRunnerResolved`, which tells the launch screen which runner starts the game.
+A Gaming change is now a mytop-ui change, released, then pinned here. The UI
+rules script (scripts/check-ui-rules.sh) scans droidtop's tree only, so it no
+longer reads the Gaming screens until mytop-ui runs the same rules.
 
 **Dependency versions.** One version source per dependency: module
 build files name catalog aliases, never inline version strings.
@@ -25473,6 +25782,15 @@ module writes its own list (`writeComposeVersions`), as Gradle 9 refuses to reso
 configuration from a root task.
 
 ## 10b. Releases and updates (directed 2026-09-02)
+
+**OniiDroid self-update entry (owner feedback, 2026-12-03 ET).** The checked
+availability message could not start the update, while the actual action was
+farther down. Put one OniiDroid row first in All, with the existing Update
+action when the check finds a candidate. The check summary reports progress
+and errors without repeating the candidate. Give the row the same focus key
+as it moves between available, checking and in-progress states. Update all
+still excludes OniiDroid itself.
+
 
 **Migrations to delete at the next release (owner, 2026-10-29,
 mytop-project/tracker#766).** A one-shot migration moves something an older
@@ -25850,7 +26168,7 @@ rig: 3955/3765/4023 ms debug against 685/738/728 ms release), because a person
 who leaves it on has quietly chosen a build that starts five times slower.
 
 **64-bit only (decided 2026-10-24; owner: "Drop 32-bit ABIs everywhere").** droidtop and every one of its native modules
-build arm64-v8a and x86_64 and nothing else: the app's ABI splits list those two, its packaging excludes
+build arm64-v8a and x86_64 and nothing else: the app has no ABI splits, its packaging excludes
 `lib/armeabi*` and `lib/x86`, each module with native code filters to the two (`abiFilters`), and the CI workflows
 build only them. `build-scripts/abi_sets.py` fails the build when the universal APK carries a library for any other
 ABI. (`libproot-loader32.so` is not a 32-bit ABI: it is proot's 64-bit loader for 32-bit guest programs.)
@@ -25862,13 +26180,15 @@ arm64-v8a only when its x86_64 library set is incomplete (the ABI picker's
 rule, §3), so the fix for such a device is a COMPLETE x86_64 set: every
 native library the arm64 set ships (gamenative's included) is built for
 x86_64 too. The AGP `splits` block and the x86_64-only artifact that were
-added the same day as a stopgap are removed once the set is complete.
+added the same day as a stopgap were removed on 2026-12-04, once the set was complete.
 
 The list of what is missing is read from each build, not kept here:
 `build-scripts/abi_sets.py` runs on the universal release APK in
-`android-build.yml` and prints every arm64 name with no x86_64 build. It
-reports while the splits exist and becomes a failing gate
-(`--require-complete`) in the change that removes them. On 2026-09-24
+`android-build.yml` and prints every arm64 name with no x86_64 build. It is a failing gate
+(`--require-complete`) since the change that removed the splits (2026-12-04):
+a native library for arm64-v8a with no x86_64 build fails the build. On 2026-12-04
+the arm64 set held 54 libraries and the x86_64 set 55 (the extra one,
+`libvirgl_vtest.so`, is x86_64-only), so the check passes. On 2026-09-24
 (build of `ce75426`) 24 of the 39 arm64 libraries were missing, all
 gamenative's. `:runtime-windows` builds their x86_64 half with AGP's
 CMake (`runtime-windows/native/CMakeLists.txt`, GameNative's sources in
@@ -26183,8 +26503,14 @@ start to the launch. It does not work where the kernel refuses
 `ptrace(PTRACE_TRACEME)` (the BlueStacks rig, §3); there the Steam path is
 unavailable and says so.
 
-The splits block, the x86_64-only artifact and the proot check's
-install-the-other-APK text go when `abi_sets.py` reports nothing missing.
+The x86_64-only artifact and the proot check's install-the-other-APK text
+went on 2026-12-04, when `abi_sets.py` reported nothing missing, with the
+`splits` block (the APK is AGP's plain `app-release.apk` / `app-debug.apk`).
+
+Tested: the universal APK installs with `primaryCpuAbi=x86_64` on the Android
+34 `google_apis` x86_64 emulator (ABI list `x86_64,arm64-v8a`). Not tested
+(BlueStacks is gone): other Android-x86 derivatives (Waydroid and the like);
+the library-set rule is the one their ABIPicker is documented to follow.
 
 Copying an arm64 binary into the x86_64 set does not count: the picker
 treats an x86_64 set that holds an ELF of another machine type as invalid.
@@ -26299,7 +26625,7 @@ removes its tasks; on the console (2026-10-14, build 1773 to 1790) neither scree
 until Home was pressed. A Home press is replayed: before the pass asks the installer it records the moment
 (`UpdateRelaunch.arm`), and the new build's `UpdateRelaunchReceiver` (`MY_PACKAGE_REPLACED`) consumes the
 record and starts the same `ACTION_MAIN` + `CATEGORY_HOME` intent addressed to droidtop's own package, which
-resolves to the enabled home implementation (`HomeTrampolineActivity`, or the Alternative forwarder). That
+resolves to droidtop's enabled home activity, `HomeTrampolineActivity`. That
 decides the person's mode and, as on a real Home press, places droidtop on the second screen too
 (`reassertSecondaryDisplays`). Only an update the person or UPDATE_NOW asked for relaunches (the record
 lasts three hours and is cleared when the update fails); an update that arrives any other way never takes
@@ -28317,7 +28643,15 @@ what the index says is display data, never a trust decision.
   missing, the other decides; when both speak they must agree. A newer
   version published before an older one means the index was built wrong,
   so that plugin is offered nothing and its row says the catalog is
-  inconsistent, rather than droidtop guessing. A testing or unstable
+  inconsistent, rather than droidtop guessing. A plugin's page says "Up
+  to date" only when a catalog offers it and nothing newer is out; with
+  no update to install it otherwise says which: the update is held
+  because that catalog's versions and dates disagree, no catalog the
+  person uses offers it, the newer release needs a newer OniiDroid (or
+  was made for an older one), or the newer release is under a key to
+  review (`PluginCatalog.noUpdateReason`; UI review 2026-12-11 item 7,
+  the owner: "The main problem is things not working.", then "Yes to 1,
+  2 and 3" to fixing every item of the review). A testing or unstable
   release is offered only on a channel that takes it. An installed plugin has
   an UPDATE when the newest stable release's `manifestSha256` differs
   from the installed record's `archiveDigest`, the digest being the identity,
@@ -28902,7 +29236,13 @@ what the index says is display data, never a trust decision.
    droidtop restarted. `PluginProcesses.retire` drops the plugin from whatever process holds it on an install of
    other bytes, an uninstall and an approval or denial: a contained plugin's own isolated process is ended,
    a plugin in a shared slot is unloaded, and the next call loads what is on disk. The process logs the version
-   it loads (`<id> <version>: loading ...`).
+   it loads (`<id> <version>: loading ...`). The unload in a shared slot runs in the background, so a call that
+   reaches the same process before it has run waits for it (`PluginProcesses.acquire`, suspended, never on the main
+   thread), and fails rather than answer with the old code if it never ends; a call that came first got the old
+   code. A Python plugin's unload drops its module and every module under its id (`<id>.<name>`) from the
+   interpreter, except another loaded plugin's, and does so even when its `on_unload` raises (UI review 2026-12-11
+   item 16; the owner: "The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing every item of
+   the review).
    A visible web session releases the exact process it kept alive, even if
    an update or trust change replaced the process while the page was open.
 1. A hash is always required and always verified — every payload file's
@@ -29682,6 +30022,52 @@ match" for games Gaming listed (console, 2026-10-17).
   or left off alike, reads "<Source> can't get games yet" and a press asks on the
   first-use sheet (`AcquireContentSources.askSource`); the same ask is Game
   sources' way on for it.
+  Get games with nothing typed and nothing asked yet calls no source but still
+  lists them (`UnifiedSearch.stream`'s `listWhenEmpty`): the source filter's
+  chips, the sources that wait for approval, are denied or off with their
+  action, and a source that last wanted a sign-in with its Sign in. It says
+  neither "Nothing featured right now" (only once the sources were asked what
+  they feature) nor "No download source is installed" while sources are there,
+  and no "Saved lists" line, since nothing was searched (UI review, owner,
+  2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX review.
+  The main problem is things not working.", then "Yes to 1, 2 and 3" to fixing
+  every item; item 11).
+  One quiet line says whether the search went online (2026-12-11, owner,
+  2026-11-15: "I can't see when it is or isn't searching online";
+  `UnifiedSearch.sourcesLine`): before the press, "Saved lists, not searched
+  online:" and the sources whose indexes were read; after it, "Searched
+  online:" and each source's state (searching, starting, no match, N found). A
+  failed source has its own row and is left out of the line.
+  **A source that wanted a sign-in says so before the press too** (UI review,
+  owner, 2026-12-11: "I want us to clean up the WHOLE UI. We mostly want a UX
+  review. The main problem is things not working.", then "Yes to 1, 2 and 3" to
+  fixing every item; item 6). Each live answer of a source records what it
+  needed (`SourceAccess`, in memory by plugin id: a sign-in or a browser check,
+  cleared by the next answer that worked or a kept sign-in). Before the press
+  such a source leaves the saved-list line and has the failed source's row
+  instead ("<Source>: Sign in to search here", Sign in on A). Its page under
+  Game sources shows the same notice with Sign in before any search, and a
+  search there that fails is worded by its code ("<Source> wants you to sign
+  in", with Sign in) rather than "<Source> stopped". A source that wants a
+  sign-in but declares no site OniiDroid can open (`SourceFix.SIGN_IN_ON_PAGE`)
+  says "Sign in on its page in Plugins or in its own app, then search again"
+  and opens its page in Plugins, never an endless Try again.
+- **One row per game, on one system** (2026-12-11, mytop-project/tracker#988: a
+  title alone is no evidence of the same game). Rows are one row only when
+  `GameIdentity` (see "Same game, decided on evidence") finds them `SAME`:
+  `UnifiedSearch.merge` groups the game and source rows with `GameIdentity.groups`
+  from each row's title, system (a library game's from `UnifiedSearch.platformOf`,
+  a source's `platform`) and year (a library game's release date, a source column
+  that is only a year; `UnifiedSearch.yearOf`). A PC game and a console game
+  called the same stay two rows, each naming its system in its detail, and so do
+  the 1993 Doom and the 2016 one. A row that names no system is only unconfirmed
+  and stays a row of its own. "Doom 2 (MS-DOS)" and "Doom II: Hell on Earth" for
+  PC from the same year are one row (UI review, owner, 2026-12-11: "I want us to
+  clean up the WHOLE UI. We mostly want a UX review. The main problem is things
+  not working.", then "Yes to 1, 2 and 3" to fixing every item; the review's item 5
+  was these two showing as two rows). `GameIdentity` reads "&" as "and", as the
+  title fold does, and groups by core title first so a search over a large
+  library is not squared.
 - **Streaming, off the main thread.** The device's rows are emitted at once.
   Once asked, the sources answer after the text has rested 350 ms, concurrently,
   each bounded by `PER_SOURCE_TIMEOUT_MS`, and a source's rows join the list
@@ -29734,7 +30120,7 @@ match" for games Gaming listed (console, 2026-10-17).
   mytop-project/tracker#746), below the results and never between them: the plugin's icon, the attention glyph and
   "<source>: <sentence>", and A runs the one action that fixes it (`SourceFix.of`): Sign in or Open the site when
   the source needs the person in a site droidtop knows, Open its page when droidtop's own permission check refused
-  it, Get the runtime when a runtime is missing, else Try again; each searches again after. Its Technical details
+  it or when it needs a sign-in in a site droidtop does not know, Get the runtime when a runtime is missing, else Try again; each searches again after. Its Technical details
   row sits under it: the first press shows the lines, the next copies them. Two or more failed sources fold into
   one "N sources need attention" row naming them, and pressing it opens the rows; a new query folds them again.
   The source's settings are on its page, not a row here. There is no "Get games" row (2026-10-16, mytop-project/tracker#218, "There is no
@@ -29859,9 +30245,17 @@ match" for games Gaming listed (console, 2026-10-17).
   under Nintendo DS by its own file name, in a folder that resolved as another
   system, left DS without a folder and Get games said "No games folder for
   Nintendo DS yet"). When no games folder exists at all the result
-  still opens, on a page that says which games folder is missing and where to
-  add it, so a row is never a dead end and nothing is sent to `startJob`
-  with an invented path.
+  still opens, on a page that says which games folder is missing and offers
+  Choose a games folder (the one Game folders screen the empty libraries' Add a
+  folder opens), so a row is never a dead end and nothing is sent to `startJob`
+  with an invented path. A download that reaches the queue with no games
+  folder named at all fails as "There is no games folder yet"
+  (`AcquireDownload.NO_GAMES_FOLDER`), and the page that started it shows "No
+  games folder yet" with Choose a games folder (`PluginViews.noGamesFolderNotice`),
+  not "OniiDroid doesn't know the system X" or "the game folder is not
+  available" with nothing to press (UI review, owner, 2026-12-11: "I want us to
+  clean up the WHOLE UI. We mostly want a UX review. The main problem is things
+  not working.", then "Yes to 1, 2 and 3" to fixing every item; item 10).
 - **Paging.** The one search shows ten rows per source, so it asks for ten:
   `library.sources` `search` args carry `limit` (docs/plugin-api.md 1.8), and
   the host cuts a longer answer to it. A source that honours `limit` sends a
@@ -29991,7 +30385,7 @@ composition so neither API needs to know about the other:
 
 **The decision.** The owner, 2026-10-16: "Yeah, let's use Aria2. It gets us torrents (such as for rpdl), other source grabs, and etc. We can centralize and control it." And: "We'll use the libaria2 library internally in droidtop AND in enginehost, and centralize downloads." So aria2 is droidtop's download engine, and the shared component is its own repository, `bi0shacker001/aria2-engine` (libaria2 built with the NDK for arm64-v8a and x86_64, an engine service, a broker, a JNI layer and a small Kotlin API), bundled by both apps and pinned by digest. The same repository's `docs/design.md` is the engine's own design; this section is what droidtop decides about using it.
 
-**How it gets into the build.** `net-core/aria2-engine.pin` holds the release tag and the AAR's SHA-256, as `net-core/agent-lib.pin` does for the agent library. `build-scripts/fetch-aria2-engine.sh`, which the `android-setup` action runs before Gradle, downloads `aria2-engine-<version>.aar`, fails unless the pin's digest matches and the release's own `SHA256SUMS` lists the same digest, and lays the AAR out as a local Maven repository under `net-core/aria2-engine/repo` (git-ignored). `settings.gradle.kts` reads that directory as a repository holding only the group `io.github.bi0shacker001`, and `:net-core` depends on `io.github.bi0shacker001:aria2-engine` at the version the pin's tag names, so the version is written once. No aria2 binary and no source of it is in this repository. aria2-engine 0.1.5 (2026-11-04, mytop-project/tracker#862) logs a file aria2 looks for before creating it (its `.aria2` control file, the download itself) once per download at debug level, not as a warning on every look: a Steam download's chunks had flooded logcat with `refused stat` lines and pushed every other line out; a refusal is still a warning every time.
+**How it gets into the build.** From source, since 2026-12-12. The engine's Android code (the service, the broker, the JNI layer, the NDK build of libaria2) lives in `mytop-project/mytop-android`, pinned as the submodule `vendor/mytop-android`, which carries mytop-downloads's neutral types (the request and status types, the option rules, the job model) as a submodule of its own. `settings.gradle.kts` includes its `engine` directory as the module `:aria2-engine`, and `:net-core` depends on it with `api`, so every module that reads the job model gets it from there once. The `android-setup` action runs `vendor/mytop-android/build/build.sh` for each ABI into `.aria2-out/` before Gradle (git-ignored; cached by the submodule commit); no aria2 binary is committed and no AAR is downloaded. It replaced the AAR that `bi0shacker001/aria2-engine` released, pinned in `net-core/aria2-engine.pin` and fetched by `build-scripts/fetch-aria2-engine.sh`. aria2-engine 0.1.5 (2026-11-04, mytop-project/tracker#862) logs a file aria2 looks for before creating it (its `.aria2` control file, the download itself) once per download at debug level, not as a warning on every look: a Steam download's chunks had flooded logcat with `refused stat` lines and pushed every other line out; a refusal is still a warning every time.
 
 **Where it runs.** The owner: "We have our own sandbox library, remember? That's the bare minimum. Isolate it as a separate process if we CAN, but if not, sandboxing it ourselves is better than nothing", and "all my devices run 11 or later, so once we've tested it with just our sandbox, we should build the android isolation path". So libaria2 always runs in a process of its own, `:aria2_open` (droidtop's UID), under the sandbox library's lockdown with droidtop's broker (`EngineHost` in `:net-core`, the engine's own `EngineBroker`), on every API level. The broker opens every file the engine touches (only its download folder) and makes every socket; the engine process can open nothing else. Android isolation (`:aria2`, a UID of its own, API 30 and later) is an option, off by default: Settings, Download rules, "Isolate the download engine with Android" (`EnginePrefs`); it stays off until it has passed its own rig check, and a change takes effect for the next download. Below Android 11 only the sandboxed engine exists. droidtop's `Application` starts nothing in either engine process (`IsolatedProcess.runsDownloadEngine`, beside `runsPluginCode`), since libaria2 reads untrusted network data there and the default process has droidtop's UID. The engine is started on the first download that needs it, not at app start, and started again when its process ended (`EngineHost`).
 
@@ -30047,7 +30441,7 @@ composition so neither API needs to know about the other:
    - aria2 starts with `max-concurrent-downloads` at every pool full, so the pools alone decide what runs.
    - **Next on this step:** the engine's broker refuses loopback, LAN and link-local addresses (the owner: "Block local network"), since a torrent's peers and web seeds and a Metalink's mirrors are reached by the engine itself, outside the redirect walk and a plugin's site list.
 4. **Store transfers** (itch.io, GOG, Amazon, Epic and Steam installers): single files and archives, and the chunked stores' chunks, each one engine transfer.
-   **Chunked stores (2026-10-23).** The owner: "The downloader has threads, so we can give each chunk a thread." Epic's chunks and GOG's Gen 2 chunks are each one engine transfer (`DownloadJobs.fetchForJob`, `tellJob = false`), fetched whole into the downloads area under a name of the install's own (`epic_<install key>_<guid>`, `gog_<chunk cache key>_<md5>`), then decompressed or checked into the chunk cache as before; each store's pool of chunk workers (6 to 16 at once, `DownloadSpeedConfig`) is unchanged, and a pause stops the chunks still on the engine with the call, their partial files kept for the next run. A store's Discard deletes its partial chunks with its chunk cache (`DownloadJobs.discardAllForJob`). An engine failure keeps aria2's error number (`DownloadJobs.EngineFailure`), so a CDN's refusal is still the 401, 403 or 404 GOG asks for fresh secure links on. Epic asks for fresh CDN links on an expired or refused link (401, 403, 404, 410), on 429, and on any 5xx (`EpicDownloadManager.refreshesLinks`; before mytop-project/tracker#732 only 500 was retried, so a 502 or 503 failed the chunk for good); another 4xx fails it. The checks a download rests on are unit-tested off the network (`EpicDownloadTest`, `GogDownloadTest`, mytop-project/tracker#732): an Epic chunk decoded from both header versions, stored or compressed, and refused (its partial output deleted) on a wrong SHA-1, size or magic; a GOG chunk unpacked at its offset and refused on a wrong MD5 or size; a resume keeping a file only when its size and hash are the manifest's (never for a manifest with no hash); an Epic binary manifest written and read back into the chunk plan and its CDN paths; a GOG Gen 2 depot manifest, zlib, gzip or plain, into files, chunks, folders and links. **One store retry (2026-11-06, mytop-project/tracker#766).** The engine already carries a transfer through dropped connections with its own backoff and failure budget, so the stores no longer wrap it in three hand-written loops of three tries each, which made one failing chunk cost three times the engine's budget. `ChunkRetry` (stores/util) is the one retry. It is there for what the engine cannot do: GOG tries the next CDN (one try per CDN, two to three), Epic tries a chunk again that arrived damaged or whose links went stale (its `downloadChunk` already walks the ranked CDNs), and Amazon tries a file again whose SHA-256 was wrong. Each gets two tries by default, a second apart. Amazon fetches its files six at a time, a new file starting as soon as any ends, instead of in batches of six that waited for their slowest file; the files still waiting are not started once one has failed. Its manifest comes on the shared store client (`StoreHttp.http`), not a client of its own, as do GOG's API and wishlist requests (2026-11-12), which had a client each. Amazon checks a file's SHA-256 in one place, `AmazonManifest.ManifestFile.matches`, on the shared `Sha256.hex(File)`, both after a download and on Verify; before, each had its own read loop. The Windows runtime's own client with a DNS-over-HTTPS fallback (`utils.Net`) had no callers left and is gone, with its `okhttp-dnsoverhttps` dependency. A folder's size is `File.sizeOnDisk()` (runtime-common), which does not follow links, so GOG's `rootdir` link to the install root is not counted twice. It replaces four copies, one of them unused, and Epic's debug-only walk of the whole install after a download is gone. GOG's Gen 2 and Epic share one chunk bookkeeping, `ChunkAssembler` (stores/util). It is built once from the plan and records where each chunk goes, how many positions of each file are left and how many uses each cached chunk has left, so placing a chunk no longer searches every file of the game. GOG places a chunk all or nothing (a chunk that missed a position counts nothing and is fetched again) and checks each file's MD5 when its last position is written. Epic counts each position written, as it did before. **Steam's downloads** go the same way through droidtop's fork of JavaSteam (`vendor/javasteam`, mytop-project/javasteam, branch `droidtop`, built from source in place of GameNative's snapshot; the owner chose the fork, under the Droidtop organisation, over an HTTP interceptor): its `Fetcher`, set on the Steam client's configuration (`SteamFetcher`), gets every depot chunk, web file and Workshop file as one engine transfer named `steam_<name>` in the downloads area, and the depot downloader's own Ktor client is gone. `DepotDownloader` still chooses the chunks and how many at once, and still decrypts, decompresses and assembles them; a CDN's refusal comes back as the 401, 403 or 404 JavaSteam asks for a CDN token on, a cancelled install cancels its transfers, and the Steam connection, manifests and the web API stay requests on the client's own HTTP client. **GOG Gen 1** reads each file as a byte range of one `main.bin`, which aria2 could not fetch as shipped; the owner: "Patch aria2". aria2-engine 0.1.4 adds `byte-range=START-END` (its patch on the pinned tarball): a download is exactly those bytes, only a `206` with that Content-Range is taken, and a resume asks for the rest. Each Gen 1 file is one such transfer (`DownloadJobs.fetchForJob`'s `range`), several at once like the other pools, checked by size and MD5 and moved into place; a server that will not send the range fails the file (aria2's 8) rather than starting it again.
+   **Chunked stores (2026-10-23).** The owner: "The downloader has threads, so we can give each chunk a thread." Epic's chunks and GOG's Gen 2 chunks are each one engine transfer (`DownloadJobs.fetchForJob`, `tellJob = false`), fetched whole into the downloads area under a name of the install's own (`epic_<install key>_<guid>`, `gog_<chunk cache key>_<md5>`), then decompressed or checked into the chunk cache as before; each store's pool of chunk workers (6 to 16 at once, `DownloadSpeedConfig`) is unchanged, and a pause stops the chunks still on the engine with the call, their partial files kept for the next run. A store's Discard deletes its partial chunks with its chunk cache (`DownloadJobs.discardAllForJob`). An engine failure keeps aria2's error number (`DownloadJobs.EngineFailure`), so a CDN's refusal is still the 401, 403 or 404 GOG asks for fresh secure links on. Epic asks for fresh CDN links on an expired or refused link (401, 403, 404, 410), on 429, and on any 5xx (`EpicDownloadManager.refreshesLinks`; before mytop-project/tracker#732 only 500 was retried, so a 502 or 503 failed the chunk for good); another 4xx fails it. The checks a download rests on are unit-tested off the network (`EpicDownloadTest`, `GogDownloadTest`, mytop-project/tracker#732): an Epic chunk decoded from both header versions, stored or compressed, and refused (its partial output deleted) on a wrong SHA-1, size or magic; a GOG chunk unpacked at its offset and refused on a wrong MD5 or size; a resume keeping a file only when its size and hash are the manifest's (never for a manifest with no hash); an Epic binary manifest written and read back into the chunk plan and its CDN paths; a GOG Gen 2 depot manifest, zlib, gzip or plain, into files, chunks, folders and links. **One store retry (2026-11-06, mytop-project/tracker#766).** The engine already carries a transfer through dropped connections with its own backoff and failure budget, so the stores no longer wrap it in three hand-written loops of three tries each, which made one failing chunk cost three times the engine's budget. `ChunkRetry` (stores/util) is the one retry. It is there for what the engine cannot do: GOG tries the next CDN (one try per CDN, two to three), Epic tries a chunk again that arrived damaged or whose links went stale (its `downloadChunk` already walks the ranked CDNs), and Amazon tries a file again whose SHA-256 was wrong. Each gets two tries by default, a second apart. Amazon fetches its files six at a time, a new file starting as soon as any ends, instead of in batches of six that waited for their slowest file; the files still waiting are not started once one has failed. Its manifest comes on the shared store client (`StoreHttp.http`), not a client of its own, as do GOG's API and wishlist requests (2026-11-12), which had a client each. Amazon checks a file's SHA-256 in one place, `AmazonManifest.ManifestFile.matches`, on the shared `Sha256.hex(File)`, both after a download and on Verify; before, each had its own read loop. The Windows runtime's own client with a DNS-over-HTTPS fallback (`utils.Net`) had no callers left and is gone, with its `okhttp-dnsoverhttps` dependency. A folder's size is `File.sizeOnDisk()` (runtime-common), which does not follow links, so GOG's `rootdir` link to the install root is not counted twice. It replaces four copies, one of them unused, and Epic's debug-only walk of the whole install after a download is gone. GOG's Gen 2 and Epic share one chunk bookkeeping, `ChunkAssembler` (stores/util). It is built once from the plan and records where each chunk goes, how many positions of each file are left and how many uses each cached chunk has left, so placing a chunk no longer searches every file of the game. GOG places a chunk all or nothing (a chunk that missed a position counts nothing and is fetched again) and checks each file's MD5 when its last position is written. Epic counts each position written, as it did before. **Steam's downloads** go the same way through droidtop's fork of JavaSteam (`vendor/javasteam`, mytop-project/javasteam, branch `droidtop`, built from source in place of GameNative's snapshot; the owner chose the fork, under the Droidtop organisation, over an HTTP interceptor): its `Fetcher`, set on the Steam client's configuration (`SteamFetcher`), gets every depot chunk, web file and Workshop file as one engine transfer named `steam_<name>` in the downloads area, and the depot downloader's own Ktor client is gone. `DepotDownloader` still chooses the chunks and how many at once, and still decrypts, decompresses and assembles them; a CDN's refusal comes back as the 401, 403 or 404 JavaSteam asks for a CDN token on, a cancelled install cancels its transfers, and the Steam connection, manifests and the web API stay requests on the client's own HTTP client. **GOG Gen 1** reads each file as a byte range of one `main.bin`, which aria2 could not fetch as shipped; the owner: "Patch aria2". `byte-range=START-END` is a commit in aniki-dl (mytop-project/aniki-dl, our fork of aria2, built from `vendor/mytop-android`'s `vendor/aniki-dl` submodule instead of a patch on aria2's release tarball; the owner, 2026-12-16: "we should not be grabbing a tarball and patching it", and aria2 is to be "our transfer library" behind sync and session code): a download is exactly those bytes, only a `206` with that Content-Range is taken, and a resume asks for the rest. Each Gen 1 file is one such transfer (`DownloadJobs.fetchForJob`'s `range`), several at once like the other pools, checked by size and MD5 and moved into place; a server that will not send the range fails the file (aria2's 8) rather than starting it again.
 5. **Android isolation** becomes the default on API 30 and later once the rig check passes (the owner's order: test with the sandbox alone first).
 6. **The Downloads UI rework** on aria2's model. The owner, 2026-10-17: "When we do the aria2 implementation, we also have to rework most, if not all, of the download UI." This slice changes no screen; the rework replaces them and deletes what it replaces.
 7. **Enginehost** embeds the same AAR for its core and catalog downloads.
@@ -30393,6 +30787,12 @@ without its runtime said "Running". Decisions:
   download sources and the sites to search on, under the heading **Get new games** (`SearchRow.isNew`). Updates has a
   **Get new games** row (`GetGamesEntry.UPDATES_ROW_ID`), beside Get apps, that opens the Get new games page
   (`GamingSection.NEW_GAMES`, `GetNewGamesPage`); Back returns to Updates, and the left menu marks Updates meanwhile.
+  **In every mode (owner, 2026-12-11, "Yes to 1, 2 and 3" to the UI review's declutter pick "Get new games row on
+  Updates in every mode").** The row was listed only in Gaming, because in another mode it opened Gaming over that mode
+  (#639). It is listed in Mobile and Desktop too, and there it opens the same `GetNewGamesPage` over the screen in front
+  (`LauncherSearchActivity`, the host Get games already uses outside Gaming), on the library as first read; its
+  updates rows open the Updates place in the screen host, and Back closes it. Gaming still opens it in place by the
+  row's id.
   **The page opens on a list, never on a blank search bar** (owner, 2026-10-23, mytop-project/tracker#612: "The 'get new
   games' page should NOT open to a blank search bar. It should open to a recommendations list, with the ability to
   search at the top"). Everything on it comes from the library and the person's sources (`NewGames`):
@@ -30587,3 +30987,49 @@ EA uses offer metadata only for the game offer requested by the installer. The d
 EA snapshots the cached catalog while holding the same lock that changes the account and writes the catalog. Install preparation also requires that snapshot to belong to the account that started the operation. Installed files remain tracked independently.
 
 EA verifies the starting account under the token lock when obtaining initial credentials and before retrying an unauthorized install or library request.
+
+### Same game, decided on evidence (decided 2026-12-11, mytop-project/tracker#870, #988, #133, #745)
+
+`GameIdentity` (`game-runner-model`, beside `TitleKeys`) is the one place that answers "are these two records the
+same game". `TitleKeys` folds a title into a key; two different games can share a key and one game can carry two, so a
+title alone is never enough to merge. `GameIdentity.compare` reads what else each record says and returns:
+
+- `SAME`: the same game and edition. Only this may share a search row, a library entry or a cross-device link.
+- `EDITION`: the same game, another edition (remastered, GOTY, anniversary). Related, not merged.
+- `UNCONFIRMED`: the titles agree and nothing contradicts them, but a platform, a year or a subtitle is missing. A
+  screen may offer it as "might be the same game"; it must not merge it. This is what a source row with no platform
+  gets against a library game.
+- `DIFFERENT`: another store id, core title, subtitle, platform family or release year (more than one year apart).
+
+Rules, in order: a shared id (`steam:220`) is `SAME`; another id from the same store is `DIFFERENT`. Core titles must
+fold equal, after reading roman numerals II to IX (not a bare V or X, not the first word) as numbers, and after taking
+the platform tag ("(MS-DOS)", "[PC]"), the year, the edition words and the subtitle off. Two subtitles must agree; one
+side having none needs a matching platform and year to confirm. Platforms compare by family (every PC OS and
+launcher is `pc`; each console is its own). Search (`UnifiedSearch.merge`), the library's grouping and the agent's and
+Pythia's links are to call this rather than fold titles themselves; `GameIdentity.groups` returns rows in which every
+member is `SAME` as every other, so a record that only resembles a member never chains rows together.
+
+**Game files and devices (owner, 2026-12-11).** Sending a game from one device to another (handheld to handheld,
+computer to handheld, either way) is allowed and is the person's call; nothing in droidtop forbids moving the person's
+own games between their devices. The standing rule is narrower: never duplicate a game on the device it is already on
+(into RAM, or from the game drive into another storage such as BlueStacks'). Sync of game updates and versions between
+devices (mytop-project/tracker#469 point 3, #863 gaps 1 and 2) is therefore unblocked, and a copy keeps the previous
+version for rollback where space allows.
+
+### Titles in another script keep their own key (decided 2026-12-11)
+
+`title2:` and the Lutris slug (7o) gave every title with a Latin remnant the remnant's key:
+"新生活は妹ちゃんと!ver1.8" was `title2:ver18`, as was any other title ending in "ver1.8". A title with
+non-Latin letters the slug dropped (not Latin letters outside ASCII such as é, ß, ø, which stay the slug's) now
+carries the first eight characters of its UUID-5 (URL namespace) after the slug: `title2:ver18-106a6f80`. A title
+with nothing Latin left was already its whole UUID and is unchanged. `TitleKeys.keySlug` and the computer's
+`titles::title_key` (mytop-games) are the one function; the key before is the game's alias (`TitleKeys.plainKeySlug`,
+read by `ComputerLibrary.keysOf`), so favourites and marks stored under it are found. Owner, 2026-12-11: yes to the
+matching and junk-key fix with its migration. An alias is the old, ambiguous key, so two titles that shared it share
+what was stored under it until each is marked again.
+
+A glued "of" (decided 2026-12-11): in a name with no space, a lower-case `of` that four lower-case letters lead
+and a capital follows is a word: `CompanionofDarkness` is "Companion of Darkness", `ThiefofHearts` "Thief of Hearts",
+where each was "Companionof Darkness" and "Thiefof Hearts", a different game from the spaced "Thief of Hearts". Shorter
+stems (`Proof`, `Hereof`) are left. `GameTitleParser` and the computer's `split_run_together` are the one rule. The title
+key follows the title, and marks stored under the glued key are not carried over.

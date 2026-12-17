@@ -39,7 +39,7 @@ class UnifiedSearchTest {
         }
     }
 
-    private fun local(kind: SearchRowKind, title: String) = LocalSearchRow(title, kind, title) {}
+    private fun local(kind: SearchRowKind, title: String, platform: String? = null) = LocalSearchRow(title, kind, title, platform = platform) {}
 
     private fun run(
         query: String,
@@ -73,12 +73,12 @@ class UnifiedSearchTest {
     fun `a source exact match outranks a device substring match, and ties go to the device`() {
         val s = source("s")
         val hits = listOf(
-            SourceHit(s, result("1", "Sonic")),
+            SourceHit(s, result("1", "Sonic").copy(platform = "Windows")),
             SourceHit(s, result("2", "Sonic Mania")),
         )
         val rows = UnifiedSearch.rank(
             "sonic",
-            listOf(local(SearchRowKind.GAME, "Ultrasonic"), local(SearchRowKind.GAME, "Sonic"), local(SearchRowKind.APP, "Sonic")),
+            listOf(local(SearchRowKind.GAME, "Ultrasonic"), local(SearchRowKind.GAME, "Sonic", "pc"), local(SearchRowKind.APP, "Sonic")),
             listOf(SourceOutcome(s, hits.map { it.result })),
             emptyList(),
             listOf(s),
@@ -106,7 +106,7 @@ class UnifiedSearchTest {
         val b = source("b")
         val rows = UnifiedSearch.rank(
             "x", emptyList(),
-            listOf(SourceOutcome(b, listOf(result("b1", "X"))), SourceOutcome(a, listOf(result("a1", "X")))),
+            listOf(SourceOutcome(b, listOf(result("b1", "X").copy(platform = "PC"))), SourceOutcome(a, listOf(result("a1", "X").copy(platform = "Windows")))),
             emptyList(), listOf(a, b),
         )
         assertEquals(listOf("a1", "b1"), rows.single().choices.map { it.hit!!.result.id })
@@ -241,8 +241,8 @@ class UnifiedSearchTest {
         // from multiple sources".
         val rows = UnifiedSearch.rank(
             "love",
-            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Love and Sex: Second Base", "Game") {}),
-            listOf(SourceOutcome(source("f95"), listOf(result("1", "Love & Sex: Second Base")))),
+            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Love and Sex: Second Base", "Game", platform = "pc") {}),
+            listOf(SourceOutcome(source("f95"), listOf(result("1", "Love & Sex: Second Base").copy(platform = "Windows")))),
             emptyList(),
             listOf(source("f95")),
         )
@@ -257,13 +257,94 @@ class UnifiedSearchTest {
         // Owner, 2026-10-23: "Get new games should be presented under the search results" (mytop-project/tracker#612).
         val rows = UnifiedSearch.rank(
             "love",
-            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Love and Sex: Second Base", "Game") {}),
-            listOf(SourceOutcome(source("f95"), listOf(result("1", "Love & Sex: Second Base"), result("2", "Lovely Day")))),
+            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Love and Sex: Second Base", "Game", platform = "pc") {}),
+            listOf(SourceOutcome(source("f95"), listOf(result("1", "Love & Sex: Second Base").copy(platform = "Windows"), result("2", "Lovely Day")))),
             emptyList(),
             listOf(source("f95")),
         )
         assertFalse(rows.single { it.key == "lib" }.isNew)
         assertTrue(rows.single { it.title == "Lovely Day" }.isNew)
+    }
+
+    @Test
+    fun `a game is merged only with the same game on the same system`() {
+        // mytop-project/tracker#988: a title alone is no evidence of the same game.
+        fun on(id: String, platform: String?) = AcquireContentResult(
+            id = id, title = "Doom", subtitle = null, sizeLabel = null, platform = platform, artUrl = null, raw = "{}",
+        )
+        val rows = UnifiedSearch.rank(
+            "doom",
+            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Doom", "PC · Installed", platform = "pc") {}),
+            listOf(SourceOutcome(source("s"), listOf(on("win", "Windows"), on("snes", "SNES"), on("plain", null)))),
+            emptyList(),
+            listOf(source("s")),
+        )
+        assertEquals(3, rows.size)
+        val pc = rows.single { it.key == "lib" }
+        assertEquals(listOf("lib", "s/win"), pc.choices.map { it.key })
+        val snes = rows.single { it.key == "s/snes" }
+        assertTrue(snes.others.isEmpty())
+        // A row that names no system is only unconfirmed (GameIdentity): offered on its own, never folded in.
+        assertTrue(rows.single { it.key == "s/plain" }.others.isEmpty())
+    }
+
+    @Test
+    fun `one game from two sources spelled two ways is one row, a remake of the same name is not`() {
+        // The UI review (owner, 2026-12-11): "Doom 2 (MS-DOS)" and "Doom II: Hell on Earth" showed as two rows.
+        val a = source("a")
+        val b = source("b")
+        val rows = UnifiedSearch.rank(
+            "doom",
+            emptyList(),
+            listOf(
+                SourceOutcome(a, listOf(result("d2", "Doom 2 (MS-DOS)").copy(columns = listOf("1994")))),
+                SourceOutcome(b, listOf(result("hoe", "Doom II: Hell on Earth").copy(platform = "Windows", columns = listOf("1994")))),
+            ),
+            emptyList(),
+            listOf(a, b),
+        )
+        assertEquals(1, rows.size)
+        assertEquals(listOf("a/d2", "b/hoe"), rows.single().choices.map { it.key })
+        assertEquals("A · B", rows.single().detail)
+    }
+
+    @Test
+    fun `Doom from 2016 and the 1993 Doom stay two rows`() {
+        val rows = UnifiedSearch.rank(
+            "doom",
+            listOf(LocalSearchRow("lib", SearchRowKind.GAME, "Doom", "PC · Installed", platform = "pc", year = 1993) {}),
+            listOf(SourceOutcome(source("s"), listOf(result("2016", "DOOM (2016)").copy(platform = "Windows")))),
+            emptyList(),
+            listOf(source("s")),
+        )
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.others.isEmpty() })
+    }
+
+    @Test
+    fun `a source's year is a column that is only a year`() {
+        assertEquals(1994, UnifiedSearch.yearOf(result("x").copy(columns = listOf("Shooter", " 1994 "))))
+        assertEquals(null, UnifiedSearch.yearOf(result("x").copy(columns = listOf("v1994", "12 GB"))))
+    }
+
+    @Test
+    fun `the sources line says whether the search went online`() {
+        // mytop-project/tracker#937, owner, 2026-11-15: "I can't see when it is or isn't searching online".
+        val a = source("a")
+        val b = source("b")
+        val c = source("c")
+        val statuses = listOf(
+            SourceStatus(a, SourceOutcome(a, listOf(result("1"), result("2")))),
+            SourceStatus(b, null),
+            SourceStatus(c, SourceOutcome(c, emptyList(), failure = "unreachable")),
+        )
+        assertEquals("Saved lists, not searched online: A, B", UnifiedSearch.sourcesLine(statuses, live = false) { null })
+        assertEquals("Searched online: A 2 found · B searching", UnifiedSearch.sourcesLine(statuses, live = true) { null })
+        assertEquals(null, UnifiedSearch.sourcesLine(emptyList(), live = true) { null })
+        // A source whose last live answer wanted a sign-in has its own row with Sign in, not a place on the saved line.
+        val signIn: (GameSourceProvider) -> dev.droidtop.pluginhost.PluginWebAccount.Need? = { if (it.id == "b") dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN else null }
+        assertEquals("Saved lists, not searched online: A", UnifiedSearch.sourcesLine(statuses, live = false, needs = signIn))
+        assertEquals("Searched online: A 2 found · B searching", UnifiedSearch.sourcesLine(statuses, live = true, needs = signIn))
     }
 
     @Test
@@ -302,8 +383,8 @@ class UnifiedSearchTest {
         val a = source("a")
         val b = source("b")
         val features = mapOf(
-            "a" to listOf(result("a1", "Alpha"), result("a2", "Shared Game")),
-            "b" to listOf(result("b1", "Beta"), result("b2", "Shared Game")),
+            "a" to listOf(result("a1", "Alpha"), result("a2", "Shared Game").copy(platform = "Windows")),
+            "b" to listOf(result("b1", "Beta"), result("b2", "Shared Game").copy(platform = "PC")),
         )
         val last = UnifiedSearch.stream(
             query = "", local = { listOf(local(SearchRowKind.GAME, "Not asked")) }, debounceMs = 0, timeoutMs = 2_000,
@@ -322,6 +403,29 @@ class UnifiedSearchTest {
         val last = run("", sources = listOf(source("s", results = listOf(result("r", "R"))))).toList().last()
         assertTrue(last.rows.isEmpty())
         assertFalse(last.featured)
+    }
+
+    @Test
+    fun `Get games with nothing typed lists its sources and the waiting ones, and calls none`() = runBlocking {
+        // The UI review (owner, 2026-12-11): the waiting sources were missing, and "Nothing featured right now" and "No
+        // download source is installed" showed before anything was asked.
+        val on = source("on")
+        val off = source("off")
+        val waiting = UnavailableSource("Waiting", "is waiting for your approval", "waiting.plugin", waitingForApproval = true)
+        val last = UnifiedSearch.stream(
+            query = "", local = { error("the library is not searched with no text") }, debounceMs = 0, timeoutMs = 2_000,
+            loadSources = { listOf(on, off) to listOf(waiting) },
+            fetch = { error("no source is called with no text") },
+            isOff = { it.id == "off" },
+            listWhenEmpty = true,
+        ).toList().last()
+        assertTrue(last.settled)
+        assertFalse(last.featured)
+        assertTrue(last.rows.isEmpty())
+        assertEquals(listOf("on"), last.sources.map { it.source.id })
+        assertTrue(last.sources.none { it.pending || it.failure != null })
+        assertEquals(listOf("off"), last.off.map { it.id })
+        assertEquals(listOf("waiting.plugin"), last.unavailable.map { it.pluginId })
     }
 
     @Test

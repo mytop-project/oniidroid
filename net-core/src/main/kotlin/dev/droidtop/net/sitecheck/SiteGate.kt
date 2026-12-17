@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A request met a site's browser check that was not passed (yet): the site checks the browser first. */
-class SiteCheckRequired(val host: String) : IOException("$host checks the browser first; open it in droidtop to continue")
+class SiteCheckRequired(val host: String) : IOException("$host checks the browser first; open it in OniiDroid to continue")
 
 /**
  * The one place a browser check is dealt with for the requests droidtop makes (docs/SPEC.md 12a, mytop-project/tracker#751):

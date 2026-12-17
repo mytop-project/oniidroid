@@ -50,7 +50,7 @@ internal object Favorites {
                 else -> rules.dockColumn(row)?.let { PlanContainer.DOCK to 0 }
             }
             if (place == null) {
-                notes += ImportNote(label, if (container == CONTAINER_HOTSEAT) "It was on another dock page; droidtop's dock has one page" else "Its home page could not be read")
+                notes += ImportNote(label, if (container == CONTAINER_HOTSEAT) "It was on another dock page; OniiDroid's dock has one page" else "Its home page could not be read")
                 continue
             }
             val (where, page) = place
@@ -102,7 +102,7 @@ internal object Favorites {
                         continue
                     }
                     if (where == PlanContainer.DOCK) {
-                        notes += ImportNote(widgetName(provider), "It was in the dock; droidtop's dock holds icons only")
+                        notes += ImportNote(widgetName(provider), "It was in the dock; OniiDroid's dock holds icons only")
                         continue
                     }
                     out += Placement.Raw(where, page, x, y, spanX, spanY, widgetName(provider)) { p, cx, cy, sx, sy ->
@@ -111,13 +111,13 @@ internal object Favorites {
                 }
                 TYPE_CUSTOM_WIDGET, 1001L, 1002L -> notes += ImportNote(
                     label.takeIf { title.isNotBlank() } ?: "${rules.launcher.label}'s own widget",
-                    "${rules.launcher.label}'s own widgets are part of ${rules.launcher.label}; droidtop has no equivalent",
+                    "${rules.launcher.label}'s own widgets are part of ${rules.launcher.label}; OniiDroid has no equivalent",
                 )
                 TYPE_DEEP_SHORTCUT -> notes += ImportNote(
                     label,
                     "An app's pinned shortcut can only be pinned by that app: add it again from the app's long-press menu",
                 )
-                else -> notes += ImportNote(label, "An item of a kind droidtop does not know (type $type)")
+                else -> notes += ImportNote(label, "An item of a kind OniiDroid does not know (type $type)")
             }
         }
         return out
@@ -132,7 +132,7 @@ internal object Favorites {
                 notes += ImportNote(label, "Its target could not be read"); null
             }
             action != null -> {
-                notes += ImportNote(label, "A shortcut to ${rules.launcher.label}'s \"${ImportActions.describe(action)}\"; droidtop's home screen has no icon for that (set it as a gesture instead)"); null
+                notes += ImportNote(label, "A shortcut to ${rules.launcher.label}'s \"${ImportActions.describe(action)}\"; OniiDroid's home screen has no icon for that (set it as a gesture instead)"); null
             }
             intent.isAppLaunch -> intent.component
             else -> {
@@ -143,8 +143,8 @@ internal object Favorites {
 
     private fun notInFolderReason(type: Long?) = when (type) {
         TYPE_DEEP_SHORTCUT -> "An app's pinned shortcut can only be pinned by that app: add it again from the app's long-press menu"
-        TYPE_WIDGET, TYPE_CUSTOM_WIDGET -> "A widget cannot be in a folder in droidtop"
-        else -> "An item of a kind droidtop does not keep in folders"
+        TYPE_WIDGET, TYPE_CUSTOM_WIDGET -> "A widget cannot be in a folder in OniiDroid"
+        else -> "An item of a kind OniiDroid does not keep in folders"
     }
 
     private fun describeType(type: Long) = when (type) {

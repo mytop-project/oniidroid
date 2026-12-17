@@ -25,7 +25,10 @@ android {
             kotlin.srcDir("../vendor/mytop-ui/format/src/commonMain/kotlin")
             // The portable notice model; Android supplies Context for its actions.
             kotlin.srcDir("../vendor/mytop-plugins/ui-data/src/main/kotlin")
-            kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/library/settings")
+            // The shared game library record, the ES-DE theme model and the settings types (mytop-ui 0.6, components
+            // dev/droidtop/library): plain Kotlin, no UI code. Droidtop's Android parts of them (the media folders, the
+            // file checks, where settings are kept) stay in this module and :library-core.
+            kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/library")
             // Mytop Naming owns the portable version implementation (mytop-project/tracker#960).
             kotlin.srcDir("../vendor/mytop-naming/version/src/main/kotlin")
             // The archive entry-name guard every unpacker shares (mytop-project/mytop-archives, pinned as a submodule).

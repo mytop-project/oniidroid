@@ -8,6 +8,10 @@ plugins {
 // Desktop, the companion and Standard (whose forked Launcher3 settings are
 // Preference rows, through a ComposeView this module builds) all draw these,
 // so none of them depends on another shell for them.
+// The shared Gaming module's folder (settings.gradle.kts mounts it as :shell-gamepad; vendor/mytop-ui/gaming-ui unless
+// -PgamingUiDir names another checkout).
+val gamingUi: File = project(":shell-gamepad").projectDir
+
 android {
     namespace = "dev.droidtop.ui.shared"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -18,9 +22,20 @@ android {
 
     sourceSets.getByName("main") {
         // Pinned shared source, like notices and trust in :runtime-common. JobLook is compiled by :runtime-common;
-        // these two roots contain only the pure Compose components. Android adapters stay in this module.
+        // these two roots contain only the pure Compose components.
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell")
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui")
+        // What a Gaming host hands the shared shell: its launcher and its library streams (dev.mytop.gaming).
+        kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/mytop")
+        // The answer every Gaming host call gives (mytop-ui contract), which the shared shell's GamingHost speaks.
+        kotlin.srcDir("../vendor/mytop-ui/contract/kotlin/src/commonMain/kotlin")
+        // The Android adapters are the shared Gaming module's android-support (gaming-ui/README.md: ":ui-shared
+        // compiles android-support/src/main/kotlin"), from the same checkout :shell-gamepad is mounted from.
+        kotlin.srcDir(gamingUi.resolve("android-support/src/main/kotlin"))
+        res.srcDir(gamingUi.resolve("android-support/src/main/res"))
+    }
+    sourceSets.getByName("test") {
+        kotlin.srcDir(gamingUi.resolve("android-support/src/test/kotlin"))
     }
 
     buildFeatures {
@@ -44,6 +59,8 @@ dependencies {
     // The text-entry slab (Slab, SlabView) that TextEntry hosts (docs/SPEC.md 4c, mytop-project/tracker#485 S7).
     api(project(":input-keyboard"))
     implementation(libs.androidx.core.ktx)
+    // The contract's answers are JSON (the library only; no serialization plugin, as in mytop-ui).
+    implementation(libs.kotlinx.serialization.json)
     // The design tokens and the theme palette (docs/SPEC.md, mytop-project/tracker#827 F1b): GamingTheme holds the palette
     // for its host's lifecycle.
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -74,6 +91,8 @@ dependencies {
 // A failing check over the bundled themes names the theme and scheme in its message; print it in the CI log,
 // where the HTML report is out of reach.
 tasks.withType<Test>().configureEach {
+    // NoticeThemesTest reads the bundled themes from the shared Gaming module's assets.
+    systemProperty("gaming.ui.dir", gamingUi.absolutePath)
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }

@@ -53,6 +53,11 @@ data class KnownImageRepository(
     val arm64Available: Boolean,
     /** Free-text caveat citing the actual research finding — e.g. why arm64Available is false, or a known upstream regression. */
     val notes: String? = null,
+    /**
+     * The one PRIMARY entry Desktop setup marks "Recommended" (docs/SPEC.md 7b, step 5): a label, never a
+     * pre-selection, since droidtop never picks an image the person didn't (§3a).
+     */
+    val recommended: Boolean = false,
 )
 
 /** Docker Hub — droidtop's default OCI registry when a [KnownImageRepository] doesn't specify one. */
@@ -171,7 +176,7 @@ suspend fun ImageCatalogResolver.resolveCurrent(repository: KnownImageRepository
     val tag = ImageTags.current(tags)
         ?: error(
             "${repository.registry}/${repository.repository} publishes no \"${ImageTags.LATEST}\" tag and no plain " +
-                "version number, so droidtop cannot tell which is current. Enter the reference you want under Custom.",
+                "version number, so OniiDroid cannot tell which is current. Enter the reference you want under Custom.",
         )
     return resolve(repository, tag)
 }

@@ -28,7 +28,7 @@ object AppInterfaceNotification {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Apps that work with droidtop", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Apps that work with OniiDroid", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(
                 context,
                 0,
@@ -43,7 +43,7 @@ object AppInterfaceNotification {
                 // One per app, replaced by its next version's.
                 ("app:" + app.packageName).hashCode(),
                 Notification.Builder(context, CHANNEL_ID)
-                    .setContentTitle("${app.appLabel} can work with droidtop")
+                    .setContentTitle("${app.appLabel} can work with OniiDroid")
                     .setContentText(text)
                     .setStyle(Notification.BigTextStyle().bigText(text))
                     .setSmallIcon(R.drawable.ic_launcher_monochrome)

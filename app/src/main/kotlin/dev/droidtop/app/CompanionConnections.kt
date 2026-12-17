@@ -85,7 +85,7 @@ internal fun CompanionConnections() {
         val list = devices
         when {
             list == null -> {
-                CompanionNote("Bluetooth access lets droidtop list your devices")
+                CompanionNote("Bluetooth access lets OniiDroid list your devices")
                 CompanionPill("Allow") {
                     val activity = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
                     if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

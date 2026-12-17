@@ -358,7 +358,7 @@ internal fun AppSettingsCatalogs.appInterfacesGroup(context: Context, installed:
 internal fun AppSettingsCatalogs.unreadableRow(plugin: PluginStore.Unreadable): CatalogItem = AsyncActionItem(
     id = "plugins_unreadable_${plugin.id}",
     title = plugin.label,
-    subtitle = "Needs an update to work with this droidtop: droidtop can't read it as it was installed. " +
+    subtitle = "Needs an update to work with this OniiDroid: OniiDroid can't read it as it was installed. " +
         "Remove it, then add it again from its app or its catalog",
     value = "Remove",
     confirmTitle = "Remove ${plugin.label}? Its data and permissions go with it",
@@ -382,7 +382,7 @@ internal fun AppSettingsCatalogs.appInterfaceRow(app: dev.droidtop.pluginhost.Ap
     if (refusal != null) {
         return ActionItem(id = id, title = app.appLabel, subtitle = "Can't be added: $refusal")
     }
-    val runsIn = "Runs in its own app, outside droidtop; it reaches droidtop only through droidtop's checks"
+    val runsIn = "Runs in its own app, outside OniiDroid; it reaches OniiDroid only through OniiDroid's checks"
     fun add(ctx: Context): String {
         val result = dev.droidtop.pluginhost.AppInterfaces.install(ctx, dev.droidtop.pluginhost.AppInterfaces.inspect(ctx, app.packageName, app.serviceName))
         val record = result.getOrElse { return "${app.appLabel} can't be added: ${it.message}" }
@@ -403,7 +403,7 @@ internal fun AppSettingsCatalogs.appInterfaceRow(app: dev.droidtop.pluginhost.Ap
             title = app.appLabel,
             subtitle = "Unofficial: signed by a key you haven't trusted, $fingerprint. $runsIn",
             value = "Trust and add",
-            confirmTitle = "Trust the key ${app.appLabel} is signed with ($fingerprint)? droidtop hasn't checked who holds it. " +
+            confirmTitle = "Trust the key ${app.appLabel} is signed with ($fingerprint)? OniiDroid hasn't checked who holds it. " +
                 "Its updates signed by the same key are trusted too",
             run = { ctx, _ ->
                 UserOriginKeys.trustApp(UserOriginKeys.storeFile(ctx), app.packageName, verdict.certSha256)
@@ -429,7 +429,7 @@ internal fun AppSettingsCatalogs.getPluginsGroup(catalogsSummary: String?) = Cat
     items = listOf(
         NestedScreenItem(
             id = "plugins_add_official",
-            title = "droidtop plugins",
+            title = "OniiDroid plugins",
             subtitle = "Official",
             inline = PluginCatalogScreen.officialScreen(),
         ),
@@ -470,7 +470,7 @@ internal fun AppSettingsCatalogs.pluginSourcesScreen() = CatalogScreen(
                     NestedScreenItem(
                         id = "plugins_sources_catalogs",
                         title = "Catalogs",
-                        subtitle = "droidtop's, and any you added",
+                        subtitle = "OniiDroid's, and any you added",
                         inline = PluginCatalogScreen.screen(),
                         valueLabel = { summary },
                     ),
@@ -542,6 +542,22 @@ internal fun AppSettingsCatalogs.pluginState(
     updateAvailable: Boolean,
     waiting: List<dev.droidtop.pluginhost.RequiredApi>?,
 ): String = dev.droidtop.library.integrations.PluginStatus.of(record, grants, runtimeNeed, updateAvailable, waiting).word
+
+/** The Version row's line when nothing can be installed: "Up to date" only when a catalog lists it and nothing newer is out (UI review 2026-12-11 item 7). */
+internal fun noUpdateLine(reason: PluginCatalog.NoUpdate): String = when (reason) {
+    PluginCatalog.NoUpdate.Current -> "Up to date"
+    PluginCatalog.NoUpdate.NotListed -> "Not in any of your catalogs, so OniiDroid can't check for updates"
+    is PluginCatalog.NoUpdate.OrderConflict ->
+        "Update held: \"${reason.source.name}\" lists its releases with versions and dates that disagree"
+    is PluginCatalog.NoUpdate.Incompatible ->
+        if (reason.newerApp) {
+            "Version ${reason.release.version} is out and needs a newer OniiDroid"
+        } else {
+            "Version ${reason.release.version} is out but was made for an older OniiDroid"
+        }
+    is PluginCatalog.NoUpdate.KeyToReview ->
+        "Version ${reason.held.release.version} is out under a new key. Review it on \"${reason.held.source.name}\"'s page"
+}
 
 /** The installed-plugins list row: what it's called, what it adds in plain words, its trust badge and its state -- the whole card, one tap into [pluginDetailScreen]. */
 internal fun AppSettingsCatalogs.pluginCard(
@@ -681,8 +697,8 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
             add(
                 ActionItem(
                     id = "plugin_${m.id}_app",
-                    title = "Runs in its own app, outside droidtop",
-                    subtitle = "${m.app?.packageName}: it reaches droidtop only through droidtop's checks. $trustLine",
+                    title = "Runs in its own app, outside OniiDroid",
+                    subtitle = "${m.app?.packageName}: it reaches OniiDroid only through OniiDroid's checks. $trustLine",
                 ),
             )
         }
@@ -714,6 +730,29 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
                             "Source: the catalog \"${catalogNames[unofficialFrom] ?: unofficialFrom}\", which is not part of droidtop.\n" +
                             "Maker: ${m.origin}, key ${PluginDangers.groupsOfFour(record.approvedKeySha256)}\n" +
                             "Digest: ${record.archiveDigest}",
+                    ),
+                    placement = NoticePlacement.Page,
+                ),
+            )
+        }
+        // A source whose Get games permission is Blocked: its state says "Can't get games", and this says why with the
+        // same ask a source's row in Get games makes (UI review 2026-12-11 item 8). Info, never caution: blocking it was
+        // the person's choice (docs/SPEC.md "No standing \"wants access\" flags on plugins").
+        if (record.trust == PluginTrustState.APPROVED && record.enabled && record.disabledReason == null &&
+            dev.droidtop.library.integrations.PluginStatus.gamesBlocked(record, grantSnapshot)
+        ) {
+            add(
+                NoticeItem(
+                    id = "plugin_${m.id}_games_blocked",
+                    notice = Notice(
+                        tone = NoticeTone.Info,
+                        title = "Can't get games",
+                        body = "Its \"Get games from a source\" permission is Blocked, so OniiDroid never asks it for games.",
+                        action = NoticeAction("Allow") { ctx ->
+                            val source = dev.droidtop.library.integrations.UnavailableSource(m.label, "was not allowed to give games", m.id, false, askable = true)
+                            if (dev.droidtop.library.integrations.AcquireContentSources.askSource(ctx, source)) pluginsChanged(ctx)
+                        },
+                        source = m.label,
                     ),
                     placement = NoticePlacement.Page,
                 ),
@@ -1062,7 +1101,7 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
                 ActionItem(
                     id = "plugin_${m.id}_version",
                     title = "Version ${m.version}",
-                    subtitle = if (listings.isEmpty()) "Checking" else "Up to date",
+                    subtitle = if (listings.isEmpty()) "Checking" else noUpdateLine(PluginCatalog.noUpdateReason(listings, record, userKeys)),
                 )
             },
         )
@@ -1131,7 +1170,7 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
             AsyncActionItem(
                 id = "plugin_${m.id}_force_crash",
                 title = "Debug: force a crash",
-                subtitle = "droidtop should survive and disable this plugin",
+                subtitle = "OniiDroid should survive and disable this plugin",
                 confirmTitle = "Force ${m.label} to crash now?",
                 run = { ctx, _ ->
                     val policy = PluginCrashPolicy(ctx.applicationContext)
@@ -1649,7 +1688,7 @@ internal fun AppSettingsCatalogs.runtimeItem(context: Context, kind: PluginKind,
 }
 
 /** The title of the access row of a plugin holding a permission with a caution (`gpu.render`, docs/plugin-api.md 5.3). */
-private const val CAUTION_TITLE = "Could reach past droidtop's checks"
+private const val CAUTION_TITLE = "Could reach past OniiDroid's checks"
 
 /** Where a notice's action that asks first (a red dialog) runs: the process's main scope, outliving the row that started it. */
 internal val noticeScope = kotlinx.coroutines.MainScope()
@@ -1738,7 +1777,7 @@ internal fun AppSettingsCatalogs.providesRows(record: dev.droidtop.pluginhost.Pl
 
 /** The subtitle of the full-access row (docs/plugin-api.md 4.6): the one warning, in plain words. */
 internal fun AppSettingsCatalogs.accessLine(record: dev.droidtop.pluginhost.PluginRecord, grants: PluginGrants.Snapshot): String =
-    "This plugin can do anything droidtop can. Only what it asks droidtop to do is listed under Activity. Allow it only if you trust the plugin."
+    "This plugin can do anything OniiDroid can. Only what it asks OniiDroid to do is listed under Activity. Allow it only if you trust the plugin."
 
 /** One line of the Permissions screen: a permission, a high-risk point it may provide, or an export, with its current state. */
 internal data class PermissionRow(val id: String, val label: String, val reason: String?, val tier: PermissionTier, val state: GrantState)
@@ -1798,11 +1837,11 @@ internal fun AppSettingsCatalogs.pluginActivityGroups(context: Context, pluginId
     val note = when {
         record == null -> "This plugin was removed; its activity is kept for 7 days"
         PluginTiers.of(record, grants) == PluginTier.FULL_TRUST ->
-            "This plugin has full access; only what it asks droidtop to do is listed."
+            "This plugin has full access; only what it asks OniiDroid to do is listed."
         PluginTiers.caution(record, grants) != null ->
-            "Everything this plugin asks droidtop to do is listed here. One permission it holds could let it reach past droidtop's checks, and anything it did that way would not be listed."
+            "Everything this plugin asks OniiDroid to do is listed here. One permission it holds could let it reach past OniiDroid's checks, and anything it did that way would not be listed."
         else ->
-            "droidtop carries out everything this plugin does. Its network and shared-file use and every sensitive action are listed here; everyday things (its own data, short messages) are not."
+            "OniiDroid carries out everything this plugin does. Its network and shared-file use and every sensitive action are listed here; everyday things (its own data, short messages) are not."
     }
     val format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
     val entries = PluginAudit.forContext(context).entries(pluginId).asReversed().take(ACTIVITY_SHOWN)
@@ -2142,7 +2181,7 @@ internal fun AppSettingsCatalogs.pluginConsentGroups(
         if (only != null) {
             null
         } else if (view.asksFullAccess) {
-            group("access", "Access", listOf(info("access", "Asks for full access", "Allowed, it can do anything droidtop can; only what it asks droidtop to do is listed under Activity. Allow it only if you trust the plugin")))
+            group("access", "Access", listOf(info("access", "Asks for full access", "Allowed, it can do anything OniiDroid can; only what it asks OniiDroid to do is listed under Activity. Allow it only if you trust the plugin")))
         } else {
             // The safe default carries no access line: the lists below are the one thing the person decides.
             null
@@ -2157,7 +2196,7 @@ internal fun AppSettingsCatalogs.pluginConsentGroups(
             view.asks.mapIndexed { i, a ->
                 line(
                     "asks_$i", a.line,
-                    trail = if (a.needed) "Needed: if you leave it off, droidtop asks when the plugin first uses it" else null,
+                    trail = if (a.needed) "Needed: if you leave it off, OniiDroid asks when the plugin first uses it" else null,
                     value = if (a.tier == PermissionTier.CRITICAL) "Critical" else "Asks first",
                 )
             },
@@ -2173,7 +2212,7 @@ internal fun AppSettingsCatalogs.pluginConsentGroups(
                 )
             },
         ),
-        group("unsupported", "Not supported by this version of droidtop", view.unsupported.mapIndexed { i, l -> info("unsupported_$i", l.title, l.detail) }),
+        group("unsupported", "Not supported by this version of OniiDroid", view.unsupported.mapIndexed { i, l -> info("unsupported_$i", l.title, l.detail) }),
     )
 }
 
@@ -2279,7 +2318,7 @@ internal fun AppSettingsCatalogs.pluginKeysScreen() = CatalogScreen(
                         ActionItem(
                             id = "plugin_keys_official",
                             title = PluginOriginKeys.OFFICIAL_ORIGIN,
-                            subtitle = "Official: certified inside droidtop itself. Signing root " +
+                            subtitle = "Official: certified inside OniiDroid itself. Signing root " +
                                 (rootFingerprint?.take(16)?.chunked(4)?.joinToString(" ") ?: "not pinned in this build"),
                         ),
                     )
@@ -2405,11 +2444,11 @@ internal fun AppSettingsCatalogs.proposedKeyGroup(proposal: ProposedKey): Catalo
                     "WARNING: ${proposal.sourceUrl} now publishes a DIFFERENT key for \"${proposal.origin}\""
                 },
                 subtitle = if (proposal.existing == null) {
-                    "Key fingerprint $fingerprint. Third-party, not official: droidtop has not vetted it, so trusting it " +
+                    "Key fingerprint $fingerprint. Third-party, not official: OniiDroid has not vetted it, so trusting it " +
                         "is your call; plugins from it will show as \"Added by you\"."
                 } else {
                     "You trusted fingerprint $existingFingerprint; this fetch publishes $fingerprint. A changed key can " +
-                        "mean the source rotated it, or that the source or this fetch is compromised, and droidtop cannot " +
+                        "mean the source rotated it, or that the source or this fetch is compromised, and OniiDroid cannot " +
                         "tell the two apart. Nothing has been changed yet. Replacing the stored key keeps its plugins " +
                         "approved: each runs again once it updates to a version signed by the new key."
                 },

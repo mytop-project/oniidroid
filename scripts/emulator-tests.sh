@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The on-device tests, run on the emulator .github/workflows/emulator-tests.yml starts (mytop-project/tracker#735):
-# the x86_64 debug build and its test APK from one android-build run are installed, the rig tests that make sense on
+# the universal debug build (it installs as x86_64 on the emulator) and its test APK from one android-build run are installed, the rig tests that make sense on
 # a stock emulator are run with `am instrument`, and droidtop is started once to see that it stays up.
 #
-#   scripts/emulator-tests.sh <dir holding app-x86_64-debug.apk and app-debug-androidTest.apk, at any depth> <results dir>
+#   scripts/emulator-tests.sh <dir holding app-debug.apk and app-debug-androidTest.apk, at any depth> <results dir>
 #
 # Fails when the contained-files test fails or droidtop does not start. PluginStartRigTest is run and reported, and
 # does not fail the run: it holds a start-time budget that the BlueStacks rig itself does not yet meet, and a CI
@@ -15,7 +15,7 @@ set -u
 
 apks="${1:?usage: $0 <apk dir> <results dir>}"
 out="${2:?usage: $0 <apk dir> <results dir>}"
-app_id="dev.droidtop.app"
+app_id="com.oniimediaworks.oniidroid"
 runner="$app_id.test/androidx.test.runner.AndroidJUnitRunner"
 mkdir -p "$out"
 failed=0
@@ -81,10 +81,10 @@ instrument() {
 say "## Emulator tests"
 
 # The artifacts keep the folders the build wrote them in, so the two APKs are found by name.
-app_apk="$(find "$apks" -name app-x86_64-debug.apk | head -1)"
+app_apk="$(find "$apks" -name app-debug.apk | head -1)"
 test_apk="$(find "$apks" -name app-debug-androidTest.apk | head -1)"
 if [ -z "$app_apk" ] || [ -z "$test_apk" ]; then
-  say "- the build's APKs are not all there: app-x86_64-debug.apk '${app_apk}', app-debug-androidTest.apk '${test_apk}'"
+  say "- the build's APKs are not all there: app-debug.apk '${app_apk}', app-debug-androidTest.apk '${test_apk}'"
   exit 1
 fi
 
@@ -100,6 +100,7 @@ say "- installed $(basename "$app_apk") and the test APK"
 adb logcat -c
 
 instrument dev.droidtop.app.ContainedFilesRigTest || failed=1
+instrument dev.droidtop.app.settings.BackupMigrationTest || failed=1
 instrument dev.droidtop.app.PluginStartRigTest || say "  (reported only: this test's start-time budget is the rig's, not an emulator's)"
 instrument dev.droidtop.app.PythonPluginStartRigTest || say "  (reported only: it times the python start path, which the console runs, not this emulator)"
 

@@ -188,6 +188,9 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
      */
     private var desktopSetUp by mutableStateOf(true)
 
+    /** Why Desktop can't run on this device, from Desktop setup's check ([DesktopSetupPrefs.cantRunReason]); null when it can. */
+    private var desktopCantRun by mutableStateOf<String?>(null)
+
     // Android's own prompt, after droidtop's reason. The desktop runs
     // either way, so the answer needs no handling here.
     private val notificationPermission =
@@ -196,17 +199,6 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
     // This instance's companion tap-to-launch seam -- kept so onDestroy
     // can identity-check before clearing the process-wide hook.
     private var companionLaunchSeam: ((dev.droidtop.library.LibraryEntry) -> Unit)? = null
-
-    /**
-     * Re-runs orchestration from scratch: drops the parked display and the
-     * relocation cooldown so the next pass really acts rather than being
-     * suppressed as a repeat attempt. Called by the double-tap-home hard
-     * reinit and by [dev.droidtop.runtime.DisplayArrangement]'s own
-     * swap/reinitialize actions.
-     */
-    fun reinitializeDisplays() {
-        displayOrchestrator.reinitialize()
-    }
 
     /** When the Gaming shell stopped with a game running (elapsed realtime), or null: see [ShellReturn]. */
     private var stoppedWithGameAtMs: Long? = null
@@ -412,6 +404,8 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                     homePress = gamingHomePress,
                     triggerRescan = gamingTriggerRescan,
                     triggerBrowseThemes = gamingTriggerBrowseThemes,
+                    launcher = remember(library) { gamingLauncher(library) },
+                    libraryFeed = remember(library) { LibraryGamingFeed(applicationContext, library) },
                 )
                 Mode.DESKTOP -> {
                     val sessionState by DesktopSessionService.state.collectAsState()
@@ -437,10 +431,15 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                         windows = connected?.windows,
                         sessionMessage = when (val state = sessionState) {
                             is DesktopSessionState.Idle ->
-                                if (desktopSetUp) DesktopSessionMessage.Idle else DesktopSessionMessage.NeedsSetup
-                            is DesktopSessionState.Connecting -> DesktopSessionMessage.Connecting(state.detail, state.firstStart)
+                                when {
+                                    desktopSetUp -> DesktopSessionMessage.Idle
+                                    // Setup's check said Desktop can't run here: its reason, not the setup button again.
+                                    desktopCantRun != null -> DesktopSessionMessage.CantRun(desktopCantRun.orEmpty())
+                                    else -> DesktopSessionMessage.NeedsSetup
+                                }
+                            is DesktopSessionState.Connecting -> DesktopSessionMessage.Connecting(state.detail, state.firstStart, state.downloading)
                             is DesktopSessionState.Connected -> DesktopSessionMessage.Idle
-                            is DesktopSessionState.Failed -> DesktopSessionMessage.Failed(state.message, state.stopped)
+                            is DesktopSessionState.Failed -> DesktopSessionMessage.Failed(state.message, state.stopped, state.lastLine, state.details)
                         },
                         // Programs (the terminal, the Start menu's Linux apps)
                         // run in the session, not in this screen: see
@@ -522,7 +521,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             }
             if (mode == Mode.GAMING || mode == Mode.DESKTOP) {
                 ReinitializeDisplaysPill(
-                    onClick = { reinitializeDisplays() },
+                    onClick = { dev.droidtop.runtime.DisplayArrangement.reinitialize() },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = 72.dp),
@@ -639,7 +638,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
         // display AND the relocation cooldown so the orchestration acts
         // immediately instead of waiting out the guard window.
         if (intent.getBooleanExtra(BackButtonMenu.EXTRA_DISPLAY_REINIT_FORCE, false)) {
-            reinitializeDisplays()
+            dev.droidtop.runtime.DisplayArrangement.reinitialize()
         } else {
             // Switch mode > Gaming or Desktop after Android: the companion's screen was taken by the launcher, and
             // the person asked for droidtop back (mytop-project/tracker#522).
@@ -768,6 +767,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
     private fun startDesktopSessionIfDesktop() {
         if (mode != Mode.DESKTOP) return
         desktopSetUp = DesktopSetupPrefs.isSetUp(this)
+        desktopCantRun = DesktopSetupPrefs.cantRunReason(this)
         if (!desktopSetUp) return
         DesktopSessionService.start(this)
         // The first start asks for the notification the session shows,
@@ -978,9 +978,9 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
         }
         // The other real reason to tear the companion down: MainActivity
         // itself is leaving its mode, not merely losing foreground to a
-        // launched game -- Home pressed to Standard/Alternative, or a mode
-        // switch. HomeTrampolineActivity/AlternativeLauncherActivity/
-        // BackButtonMenu all update Modes.lastMode BEFORE this Activity's
+        // launched game -- Home pressed to Mobile, or a mode
+        // switch. HomeTrampolineActivity/
+        // BackButtonMenu both update Modes.lastMode BEFORE this Activity's
         // onStop runs (the new foreground Activity's own onCreate always
         // precedes the old one's onStop in Android's transition order), so
         // comparing it against the mode THIS instance was showing tells

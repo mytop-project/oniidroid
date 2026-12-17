@@ -2,8 +2,8 @@ package dev.droidtop.shell.standard
 
 /**
  * The class names Standard starts by name across the one-way `:app` -> shells edge, written once
- * (mytop-project/tracker#771): `:app`'s main and companion activities, Launcher3's own activity, droidtop's HOME trampoline
- * and the Alternative forwarder. Start a mode's screen with [BackButtonMenu.appModeIntent].
+ * (mytop-project/tracker#771): `:app`'s main and companion activities, Launcher3's own activity and droidtop's HOME
+ * trampoline. Start a mode's screen with [BackButtonMenu.appModeIntent].
  */
 internal object StandardComponents {
     /** `:app`'s MainActivity, every app-hosted mode's screen. */
@@ -17,7 +17,4 @@ internal object StandardComponents {
 
     /** droidtop's HOME component for Standard ([HomeTrampolineActivity]). */
     const val HOME_TRAMPOLINE = dev.droidtop.library.settings.Modes.LAUNCHER_ACTIVITY
-
-    /** The HOME component that forwards to another launcher ([AlternativeLauncherActivity]). */
-    val ALTERNATIVE: String = AlternativeLauncherActivity::class.java.name
 }

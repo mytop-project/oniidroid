@@ -317,9 +317,9 @@ class RemoteStreamActivity : Activity() {
         }
     }
 
-    /** No window was asked for, or none appeared: the person picks one of the computer's. */
+    /** No window was asked for, or none appeared: the person picks the whole desktop or one of the computer's windows. */
     private fun choose(list: List<WindowInfo>) {
-        val capturable = list.filter { it.width > 0 && it.height > 0 }
+        val capturable = RemoteChoices.offered(list)
         val requestedTitle = request?.window
         dialog?.dismiss()
         when {
@@ -338,8 +338,8 @@ class RemoteStreamActivity : Activity() {
             }
             capturable.size == 1 && requestedTitle == null -> watch(capturable.single())
             else -> dialog = AlertDialog.Builder(this)
-                .setTitle(if (requestedTitle == null) "Show which window?" else "Choose another window")
-                .setItems(capturable.map { it.title.ifEmpty { it.appId } }.toTypedArray()) { _, which -> watch(capturable[which]) }
+                .setTitle(if (requestedTitle == null) "Show what?" else "Choose another window")
+                .setItems(capturable.map { RemoteChoices.label(it, capturable) }.toTypedArray()) { _, which -> watch(capturable[which]) }
                 .setNegativeButton("Cancel") { _, _ -> finish() }
                 .setCancelable(false)
                 .show()

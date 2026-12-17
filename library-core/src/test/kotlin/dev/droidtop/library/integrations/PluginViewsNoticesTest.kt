@@ -23,8 +23,17 @@ class PluginViewsNoticesTest {
     }
 
     @Test
+    fun `a download with no games folder says so and opens Game folders`() {
+        // The UI review (owner, 2026-12-11): it read "the game folder is not available" with nothing to press.
+        val notice = PluginViews.noGamesFolderNotice()
+        assertEquals(PluginViews.NO_GAMES_FOLDER_TITLE, notice.title)
+        assertEquals("caution", notice.tone)
+        assertTrue(notice.opensGameFolders)
+    }
+
+    @Test
     fun `droidtop's notice titles keep to the copy rules and are reserved from plugins`() {
-        for (title in listOf(PluginViews.FINISHED_TITLE, PluginViews.EMPTY_TITLE, PluginCatalogScreen.NOTICE_TITLE, PluginCatalogScreen.CHANGED_NOTICE_TITLE)) {
+        for (title in listOf(PluginViews.FINISHED_TITLE, PluginViews.EMPTY_TITLE, PluginViews.NO_GAMES_FOLDER_TITLE, PluginCatalogScreen.NOTICE_TITLE, PluginCatalogScreen.CHANGED_NOTICE_TITLE)) {
             assertTrue(title, title.length <= 40 && !title.endsWith("."))
         }
         assertTrue(PluginCatalogScreen.NOTICE_TITLE.lowercase() in PluginViewLimits.reservedTitles)

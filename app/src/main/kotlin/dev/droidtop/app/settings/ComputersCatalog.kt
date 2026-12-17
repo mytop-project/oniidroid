@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
  * plugin. A catalog screen, so both Settings surfaces draw it.
  */
 object ComputersCatalog {
-    const val SCREEN_ID = "computers"
+    const val SCREEN_ID = dev.droidtop.library.settings.Place.ID_COMPUTERS
     private const val TITLE = "Computers and handhelds"
 
     /** How long "Sync now" waits for the library's first scan before it gives up. */
@@ -60,6 +60,8 @@ object ComputersCatalog {
         id = SCREEN_ID,
         title = TITLE,
         groups = { context -> groups(context) },
+        // One computer's page, by its id: what Gaming Home's Computers row opens (docs/SPEC.md 7i, "Home").
+        forDeepLink = { id -> computerScreen(id) },
         live = pairingChanges,
     )
 
@@ -96,8 +98,8 @@ object ComputersCatalog {
                                 ActionItem(
                                     id = "computers_pair_handheld",
                                     title = "Pair a handheld",
-                                    subtitle = "Another device running Droidtop",
-                                    searchAliases = listOf("Pair another Droidtop", "Pair Android device", "Connect a handheld"),
+                                    subtitle = "Another device running OniiDroid",
+                                    searchAliases = listOf("Pair another OniiDroid", "Pair Android device", "Connect a handheld"),
                                     run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                                 ),
                             )
@@ -252,9 +254,9 @@ object ComputersCatalog {
         } + (last?.let { " ($it)" } ?: "") + ". "
         val away = when {
             Computers.rendezvousOn(context) && computer.disco != null ->
-                "Away from home, droidtop finds it through ${if (Computers.discoveryServer(context) == Computers.DEFAULT_DISCOVERY) "Syncthing's global discovery" else "your discovery server"} and punches through both routers"
+                "Away from home, OniiDroid finds it through ${if (Computers.discoveryServer(context) == Computers.DEFAULT_DISCOVERY) "Syncthing's global discovery" else "your discovery server"} and punches through both routers"
             computer.endpoints.isNotEmpty() -> "Away from home it is tried at ${computer.endpoints.joinToString(", ") { it.removePrefix("wg:") }}"
-            Computers.rendezvousOn(context) -> "Away from home it can be found once a sync on this network has told droidtop its discovery ID"
+            Computers.rendezvousOn(context) -> "Away from home it can be found once a sync on this network has told OniiDroid its discovery ID"
             else -> "Away from home it cannot be reached: turn on Find computers away from home, or forward UDP 47611 on its router"
         }
         return went + away + (computer.endpoints.takeIf { it.isNotEmpty() && computer.disco != null && Computers.rendezvousOn(context) }?.let { e -> "; it is also tried at ${e.joinToString(", ") { it.removePrefix("wg:") }}" } ?: "")
@@ -348,6 +350,24 @@ object ComputersCatalog {
         },
     )
 
+    /**
+     * Opens the stream screen on [computer] with no window named, so the person picks its desktop or a window, and
+     * returns the line to show. This device trusts the computer it paired with first, as a game's stream does
+     * ([dev.droidtop.library.computers.ComputerLaunch.stream]), so the screen asks no PIN on that side. Files: never on
+     * the main thread.
+     */
+    private suspend fun showScreen(context: Context, computer: Computer): String = withContext(Dispatchers.IO) {
+        val open = dev.droidtop.library.computers.ComputerLaunch.streamIntent(context, computer, null, "")
+            ?: return@withContext "${computer.name} has no address yet. Connect both devices to the same network, then sync it."
+        if (open.resolveActivity(context.packageManager) == null) {
+            return@withContext "This build of OniiDroid couldn’t open the Windowcast stream screen."
+        }
+        runCatching { dev.droidtop.library.computers.ComputerLaunch.trustHost(context, computer.id) }
+            .onFailure { android.util.Log.w("droidtop.Computers", "Show ${computer.name}: could not trust it for windowcast", it) }
+        withContext(Dispatchers.Main) { context.startActivity(open) }
+        "Opening ${computer.name}"
+    }
+
     private fun computerScreen(id: String) = CatalogScreen(
         id = "computer_$id",
         title = "Computer",
@@ -365,10 +385,18 @@ object ComputersCatalog {
                 id = "computer_state",
                 title = computer.name,
                 items = listOf(
+                    // The computer itself, not only its games (docs/SPEC.md 7a, "Whole desktop"): the stream screen offers
+                    // its whole desktop first, then its windows.
+                    AsyncActionItem(
+                        id = "computer_show_screen",
+                        title = "Show ${computer.name}",
+                        subtitle = "Its whole desktop or one window, through Windowcast",
+                        run = { ctx, _ -> showScreen(ctx, computer) },
+                    ),
                     ActionItem(
                         id = "computer_last",
                         title = "Last sync attempt",
-                        subtitle = computer.lastLine ?: "Saves sync when a game starts and ends; the library every few minutes while droidtop is open",
+                        subtitle = computer.lastLine ?: "Saves sync when a game starts and ends; the library every few minutes while OniiDroid is open",
                         value = last ?: "never",
                     ),
                     AsyncActionItem(

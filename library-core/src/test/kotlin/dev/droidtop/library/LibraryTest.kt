@@ -433,7 +433,7 @@ class LibraryTest {
         val provider = FakeProvider(
             LibraryEntryKind.NATIVE_ANDROID_APP,
             listOf(nativeEntry),
-            quitResult = QuitResult.NotEnded("Couldn't end the emulator's task; it may have been started outside droidtop"),
+            quitResult = QuitResult.NotEnded("Couldn't end the emulator's task; it may have been started outside OniiDroid"),
         )
         val library = Library(listOf(provider))
 

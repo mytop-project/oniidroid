@@ -102,6 +102,13 @@ class GameTitleParserTest {
     )
 
     @Test
+    fun `a glued of before a capital is a word of its own`() {
+        assertEquals("Companion of Darkness", GameTitleParser.words("CompanionofDarkness"))
+        assertEquals("Thief of Hearts", GameTitleParser.words("ThiefofHearts"))
+        assertEquals("Proof Darkness", GameTitleParser.words("ProofDarkness"))
+    }
+
+    @Test
     fun `every row of the table parses to what it says`() {
         for (row in table) {
             val parsed = parse(row.name)

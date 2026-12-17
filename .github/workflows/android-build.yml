@@ -10,6 +10,29 @@ on:
   push:
     branches: [unstable, testing, stable]
   workflow_dispatch:
+    inputs:
+      legacy_identity:
+        # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code under the old app ID
+        # dev.droidtop.app and the label Droidtop, so it installs over an existing Droidtop and carries the migration
+        # provider OniiDroid imports from. Uploaded as droidtop-bridge-apk; published only with publish_bridge.
+        description: Build the last Droidtop update under the old app ID
+        type: boolean
+        default: false
+      publish_bridge:
+        # Publishes that build to Droidtop's update feed (this repository's per-build releases, which
+        # AppSelfUpdate's legacy feed reads), after publish-bridge checks its app ID, version and signing key. The
+        # owner said yes to publishing it on 2026-12-11 ("yeah, push the bridge"). Ignored without legacy_identity.
+        description: Publish the last Droidtop update to Droidtop's update feed
+        type: boolean
+        default: false
+      publish_oniidroid:
+        # Publishes this OniiDroid build (not the legacy_identity one) as the next per-build release on OniiDroid's own
+        # update list (the "oniidroid-" tags, build-scripts/release_channel.py), from whichever branch it was built.
+        # The owner said yes on 2026-12-12 ("OniiDroid: yes. Let's also pop it in the droidtop updater and swap
+        # over"). Ignored with legacy_identity.
+        description: Publish this OniiDroid build to OniiDroid's update list
+        type: boolean
+        default: false
 
 # Read-only by default. Only the publish job, which runs no build code, gets
 # a token that can write releases: Gradle, its plugins and the vendor-deps
@@ -28,10 +51,9 @@ jobs:
     # workflow_dispatch on develop builds the APK. Only the publish job below is tied to a channel.
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout (with submodules)
+      - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          submodules: recursive
           # Vendored upstream sources (DroidSpaces, sway,
           # wlroots, moonlight-common-c, mbedtls, libffi, ...) are large;
           # we only ever need their current tip, not history.
@@ -39,6 +61,10 @@ jobs:
           # Gradle and the vendor builds run in this job; they have no
           # business with a git credential left in .git/config.
           persist-credentials: false
+
+      - name: Fetch the vendored sources
+        # Recursive, minus two dead Droidspaces submodules; see the script.
+        run: ./build-scripts/fetch-submodules.sh
 
       - name: XML comment dash check
         # "-" sequences (and em/en dashes one edit away from them) inside
@@ -102,6 +128,7 @@ jobs:
 
       - name: Build release and debug APKs
         env:
+          DROIDTOP_LEGACY_IDENTITY: ${{ inputs.legacy_identity && '1' || '' }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
@@ -147,24 +174,22 @@ jobs:
         # Beside the APKs, in the same artifact, so that release-promote.yml
         # can later publish exactly this run's bytes to Testing or Stable.
         # The changelog goes beside it, for the publish job's notes and the next build's history.
+        # The same switch as the build's app ID (app/build.gradle.kts), so release-info.json names the app it holds.
+        env:
+          DROIDTOP_LEGACY_IDENTITY: ${{ inputs.legacy_identity && '1' || '' }}
         run: |
           python3 build-scripts/release_channel.py info app/build/outputs "$VERSION_REVISION" "$GITHUB_SHA"
           cp app/build/generated/changelog/changelog.json app/build/outputs/changelog.json
 
       - name: Upload APK
-        # The universal APKs are what the channel publishes. The x86_64-only
-        # pair is for x86 devices whose package manager installs the
-        # universal APK as arm64-v8a under ARM translation (the BlueStacks
-        # rig; see app/build.gradle.kts `splits`): it is uploaded here, not
-        # published.
+        # The universal APKs are the only APKs the build makes (no per-ABI
+        # APK: docs/SPEC.md 10b); the channel publishes them.
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: droidtop-apk
+          name: ${{ inputs.legacy_identity && 'droidtop-bridge-apk' || 'droidtop-apk' }}
           path: |
-            app/build/outputs/apk/release/app-universal-release.apk
-            app/build/outputs/apk/debug/app-universal-debug.apk
-            app/build/outputs/apk/release/app-x86_64-release.apk
-            app/build/outputs/apk/debug/app-x86_64-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/release-info.json
             app/build/outputs/changelog.json
           if-no-files-found: error
@@ -219,7 +244,7 @@ jobs:
         # costs anyone the installable build. Lint and the unit tests are
         # in android-checks.yml.
         if: ${{ !cancelled() }}
-        run: python3 build-scripts/check_class_load_api.py app/build/outputs/apk/release/app-universal-release.apk
+        run: python3 build-scripts/check_class_load_api.py app/build/outputs/apk/release/app-release.apk
 
       - name: Native imports resolve
         # Every library in the APK finds each symbol it imports among the
@@ -233,7 +258,7 @@ jobs:
         run: |
           apk_dir="$RUNNER_TEMP/apk-libs"
           mkdir -p "$apk_dir"
-          unzip -q -o app/build/outputs/apk/release/app-universal-release.apk 'lib/*' -d "$apk_dir"
+          unzip -q -o app/build/outputs/apk/release/app-release.apk 'lib/*' -d "$apk_dir"
           ndk_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           READELF="$ndk_bin/bin/llvm-readelf" python3 scripts/check-native-links.py \
             "$apk_dir" "$ndk_bin/sysroot" \
@@ -242,13 +267,13 @@ jobs:
             --other-process libgstdroidtopff.so
 
       - name: ABI sets (arm64-v8a libraries without an x86_64 build)
-        # The fat APK installs as x86_64 on an Android-x86 device with ARM
-        # translation only when its x86_64 set holds every arm64 name
-        # (docs/SPEC.md 10b). A report, not a gate, while the per-ABI
-        # splits still cover that case; it gets --require-complete when
-        # they go.
+        # The universal APK installs as x86_64 on an Android-x86 device with
+        # ARM translation only when its x86_64 set holds every arm64 name
+        # (docs/SPEC.md 10b). With no per-ABI APK to fall back on this is a
+        # gate: a native library for arm64-v8a with no x86_64 build fails
+        # the build.
         if: ${{ !cancelled() }}
-        run: python3 build-scripts/abi_sets.py app/build/outputs/apk/release/app-universal-release.apk
+        run: python3 build-scripts/abi_sets.py app/build/outputs/apk/release/app-release.apk --require-complete
 
       - name: Sandbox host libraries packaged
         # Wine's tree attaches through libsbx_child.so and execs through the
@@ -259,7 +284,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -eu
-          apk=app/build/outputs/apk/release/app-universal-release.apk
+          apk=app/build/outputs/apk/release/app-release.apk
           for abi in arm64-v8a x86_64; do
             for lib in libdroidtopsbx.so libsbx_child.so libsbx_exec.so; do
               n=$(unzip -Z1 "$apk" | grep -cx "lib/$abi/$lib" || true)
@@ -273,8 +298,9 @@ jobs:
     # Unstable keeps versioned history, while Testing and Stable keep their updater tags.
     needs: [build, checks]
     if: >-
-      ${{ !cancelled() && needs.build.result == 'success' &&
-          (github.ref == 'refs/heads/unstable' ||
+      ${{ !cancelled() && needs.build.result == 'success' && !inputs.legacy_identity &&
+          ((github.event_name == 'workflow_dispatch' && inputs.publish_oniidroid) ||
+           github.ref == 'refs/heads/unstable' ||
            (needs.checks.result == 'success' &&
             (github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'))) }}
     concurrency:
@@ -302,10 +328,69 @@ jobs:
           CHANNEL: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "$CHANNEL" = unstable ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$CHANNEL" = unstable ]; then
             python3 build-scripts/release_channel.py publish-build outputs
           elif [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" = "$GITHUB_SHA" ]; then
             python3 build-scripts/release_channel.py publish "$CHANNEL" outputs
           else
             echo "A newer commit has been promoted to $CHANNEL. Keeping this APK as a workflow artifact."
           fi
+
+  publish-bridge:
+    # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"), published to the same per-build release list as
+    # every Droidtop build, so an installed Droidtop's updater offers it. Like publish, it runs no build code and is
+    # the only job here besides publish with a token that can write releases. Before publishing it checks that the
+    # APK really is the old app ID at this run's versionCode and is signed with the same certificate as the newest
+    # Droidtop build already published, since a wrong ID or key would leave every Droidtop install unable to take it.
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.legacy_identity && inputs.publish_bridge }}
+    concurrency:
+      group: android-release-bridge
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (release script only)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Download the bridge build's APKs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: droidtop-bridge-apk
+          path: outputs
+
+      - name: Check the app ID, version and signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          code=$(jq -r .versionCode outputs/release-info.json)
+          for apk in outputs/apk/release/app-release.apk outputs/apk/debug/app-debug.apk; do
+            "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+            badging=$(head -n 1 "$RUNNER_TEMP/badging.txt")
+            echo "$apk: $badging"
+            grep -q "name='dev.droidtop.app'" <<<"$badging" || { echo "::error::$apk is not dev.droidtop.app"; exit 1; }
+            grep -q "versionCode='$code'" <<<"$badging" || { echo "::error::$apk is not versionCode $code"; exit 1; }
+          done
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.tag_name | startswith("v0.2.0-dev."))][0].tag_name')
+          gh release download "$newest" --repo "$GITHUB_REPOSITORY" --pattern droidtop.apk --dir "$RUNNER_TEMP/published"
+          cert() { local out; out=$("$tools/apksigner" verify --print-certs "$1"); grep -m1 'certificate SHA-256 digest' <<<"$out"; }
+          published=$(cert "$RUNNER_TEMP/published/droidtop.apk")
+          bridge=$(cert outputs/apk/release/app-release.apk)
+          echo "Published $newest: $published"
+          echo "Bridge: $bridge"
+          [ "$published" = "$bridge" ] || { echo "::error::The bridge is not signed with $newest's certificate"; exit 1; }
+          gh release download "$newest" --repo "$GITHUB_REPOSITORY" --pattern release-info.json --dir "$RUNNER_TEMP/published"
+          old=$(jq -r .versionCode "$RUNNER_TEMP/published/release-info.json")
+          [ "$code" -gt "$old" ] || { echo "::error::versionCode $code is not newer than $newest's $old"; exit 1; }
+
+      - name: Publish the bridge build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 build-scripts/release_channel.py publish-build outputs

@@ -178,11 +178,11 @@ internal object HostFileApis {
     private fun invalid(message: String): Nothing = throw BrokerException(PluginErrorCode.INVALID_ARGS, message)
 
     private fun tokens(env: BrokerEnvironment): PluginFileTokens =
-        env.fileTokens() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this droidtop hands plugins no picked files")
+        env.fileTokens() ?: throw BrokerException(PluginErrorCode.UNSUPPORTED, "this OniiDroid hands plugins no picked files")
 
     private fun root(env: BrokerEnvironment, args: JSONObject): File {
         if (!env.sharedFilesAllowed()) {
-            throw BrokerException(PluginErrorCode.PERMISSION_DENIED, "droidtop itself has not been given access to all files; allow it in Android's settings first")
+            throw BrokerException(PluginErrorCode.PERMISSION_DENIED, "OniiDroid itself has not been given access to all files; allow it in Android's settings first")
         }
         val roots = env.storageRoots()
         val volume = args.optString("volume").ifBlank { roots.keys.firstOrNull() ?: invalid("no storage volume is mounted") }

@@ -77,13 +77,13 @@ object AddGame {
      * dispatcher whatever the caller.
      */
     suspend fun add(context: Context, picked: File): String = withContext(Dispatchers.IO) {
-        if (!picked.exists() || !picked.canRead()) return@withContext "droidtop cannot read that. Pick a file or folder on this device's storage"
+        if (!picked.exists() || !picked.canRead()) return@withContext "OniiDroid cannot read that. Pick a file or folder on this device's storage"
         val systems = runCatching { ConsoleSystemsRepository.allSystems(context) }.getOrDefault(emptyList())
         val kind = kindOf(picked.isDirectory, picked.name, systems.flatMap { it.extensions }.mapTo(HashSet()) { it.lowercase() })
         val roots = GamesRoots.current(context)
         val inGameFolder = roots.any { isUnder(picked, it) && picked.absolutePath.trimEnd('/') != it.absolutePath.trimEnd('/') }
         when (kind) {
-            Kind.UNKNOWN -> "droidtop does not know ${picked.name} as a game. Pick the game's folder, its .exe, its .html page or a ROM"
+            Kind.UNKNOWN -> "OniiDroid does not know ${picked.name} as a game. Pick the game's folder, its .exe, its .html page or a ROM"
             Kind.ROM -> when {
                 !inGameFolder ->
                     "${picked.name} is outside your game folders. ROMs are listed from the system folders of your game folders: add the folder that holds it under Game folders"
@@ -95,7 +95,7 @@ object AddGame {
                 }
             }
             Kind.FOLDER, Kind.WINDOWS_PROGRAM, Kind.WEB_PAGE -> {
-                val folder = (if (picked.isDirectory) picked else picked.parentFile) ?: return@withContext "droidtop cannot read that folder"
+                val folder = (if (picked.isDirectory) picked else picked.parentFile) ?: return@withContext "OniiDroid cannot read that folder"
                 refusalFor(folder, roots)?.let { return@withContext it }
                 if (inGameFolder) {
                     // Where the person keeps games already: the folder rule decides which folder is the game.

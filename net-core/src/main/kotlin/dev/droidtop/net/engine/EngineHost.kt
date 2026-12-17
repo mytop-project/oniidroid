@@ -1,14 +1,18 @@
 package dev.droidtop.net.engine
 
+import dev.droidtop.shared.downloads.EngineGoneException
+import dev.droidtop.shared.downloads.SwarmSource
+import dev.droidtop.shared.downloads.Transfer
+import dev.droidtop.shared.downloads.TransferEngine
 import android.content.Context
 import android.os.DeadObjectException
 import android.os.RemoteException
 import dev.droidtop.net.DownloadCategory
 import dev.droidtop.net.DownloadPools
 import io.github.bi0shacker001.aria2engine.DownloadEngine
-import io.github.bi0shacker001.aria2engine.DownloadKind
-import io.github.bi0shacker001.aria2engine.DownloadRequest
-import io.github.bi0shacker001.aria2engine.EngineEvent
+import dev.droidtop.shared.downloads.DownloadKind
+import dev.droidtop.shared.downloads.DownloadRequest
+import dev.droidtop.shared.downloads.EngineEvent
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket

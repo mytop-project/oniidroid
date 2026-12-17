@@ -17,18 +17,6 @@ import kotlinx.serialization.Serializable
  * facets and sorts read (docs/SPEC.md 7j, "Filters, sort and the hint
  * bar"). Null on every entry that is not an installed app.
  */
-@Serializable
-data class InstalledAppFacts(
-    /** When the app was first installed; 0 when the package manager does not say. */
-    val firstInstalledEpochMs: Long = 0L,
-    /** Android's own statement that this is a game (the manifest's game flag or its game category). */
-    val flaggedGame: Boolean = false,
-    /** A preinstalled system app. */
-    val system: Boolean = false,
-    /** The package that installed it, or null for a sideload. */
-    val installer: String? = null,
-)
-
 /** The categories the Apps view groups by. */
 enum class AppCategory(val label: String) {
     GAMES("Games"),

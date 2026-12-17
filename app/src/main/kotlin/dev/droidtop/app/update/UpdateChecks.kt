@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
  * default; droidtop and Android apps ask unless the person says otherwise.
  */
 object UpdateKinds {
-    enum class Kind(val label: String) { DROIDTOP("droidtop"), PLUGINS("Plugins"), APPS("Android apps"), GAMES("Store games") }
+    enum class Kind(val label: String) { DROIDTOP("OniiDroid"), PLUGINS("Plugins"), APPS("Android apps"), GAMES("Store games") }
 
     enum class Policy(val label: String) { ASK("Ask before installing"), AUTO("Install automatically") }
 
@@ -122,7 +122,7 @@ object UpdateChecks {
     private suspend fun checkNow(context: Context, onStatus: (String) -> Unit): String = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val metered = isMetered(app)
-        onStatus("Checking droidtop...")
+        onStatus("Checking OniiDroid...")
         val line = AppSelfUpdate.check(app)
         runCatching { dev.droidtop.library.consoles.PlatformDatabases.refresh(app) }
         onStatus("Checking the plugin catalogs...")
@@ -156,7 +156,7 @@ object UpdateChecks {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         val catalogFailures = PluginCatalog.refreshProblems(app).size
         buildList {
-            if (line.isNotBlank()) add(line)
+            add(line)
             if (catalogFailures > 0) {
                 add(app.resources.getQuantityString(
                     dev.droidtop.app.R.plurals.update_check_catalog_failures, catalogFailures, catalogFailures,

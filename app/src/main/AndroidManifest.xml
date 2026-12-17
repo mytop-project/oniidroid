@@ -2,6 +2,14 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <permission android:name="${applicationId}.migration" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.droidtop.app.migration" />
+    <uses-permission android:name="com.oniimediaworks.oniidroid.migration" />
+    <queries>
+        <package android:name="dev.droidtop.app" />
+        <package android:name="com.oniimediaworks.oniidroid" />
+    </queries>
+
     <!-- Secondary-display presentation (second screen / external lapdock monitor) -->
     <uses-feature android:name="android.software.presentation" android:required="false" />
 
@@ -463,7 +471,7 @@
         <activity
             android:name="dev.droidtop.app.LauncherGamesActivity"
             android:exported="true"
-            android:taskAffinity="dev.droidtop.app.games"
+            android:taskAffinity="${applicationId}.games"
             android:excludeFromRecents="true"
             android:label="@string/droidtop_app_name"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|navigation">
@@ -708,12 +716,47 @@
         <activity
             android:name="dev.droidtop.app.CatalogScreenActivity"
             android:exported="false"
-            android:taskAffinity="dev.droidtop.app.screen">
+            android:taskAffinity="${applicationId}.screen">
             <intent-filter>
                 <action android:name="dev.droidtop.app.action.OPEN_SCREEN" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name="dev.droidtop.app.settings.BackupMigrationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+
+        <activity
+            android:name="dev.droidtop.app.settings.MigrationApprovalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+
+        <provider
+            android:name="dev.droidtop.app.settings.MigrationTransferProvider"
+            android:authorities="${applicationId}.migration"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:permission="${applicationId}.migration" />
+
+        <!--
+          The emergency different-key bridge (docs/SPEC.md, "Moving to OniiDroid"): disabled until the person turns
+          the option on in Settings > Data, and disabled again after ten minutes, one transfer or three wrong codes.
+          No signature permission, since the other app's key is the thing that changed; the provider checks the
+          caller's UID, the option and a six-digit code instead.
+        -->
+        <provider
+            android:name="dev.droidtop.app.settings.DifferentKeyMigrationProvider"
+            android:authorities="${applicationId}.migration.differentkey"
+            android:enabled="false"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <activity
+            android:name="dev.droidtop.app.settings.DifferentKeyMigrationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
 
         <!--
           Every link droidtop answers goes to one router (docs/SPEC.md 12a "Links", mytop-project/tracker#459):

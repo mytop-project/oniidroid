@@ -43,12 +43,12 @@ class EngineFeaturesTest {
         val rootOnly = features(EngineFeature.CGROUPS to FeatureState(kernel = true, app = false, root = null))
         assertTrue(EngineOptions.refusal("docker run", "--cpus", rootOnly).contains("only with root"))
         val refused = features(EngineFeature.NETWORK_NAMESPACES to FeatureState(kernel = true, app = false, root = false))
-        assertTrue(EngineOptions.refusal("docker run", "--network", refused).contains("does not let droidtop use"))
+        assertTrue(EngineOptions.refusal("docker run", "--network", refused).contains("does not let OniiDroid use"))
         // Here but not built: said so, never taken and ignored.
         val here = features(EngineFeature.HOSTNAME_NAMESPACES to FeatureState(kernel = true, app = true))
-        assertTrue(EngineOptions.refusal("docker run", "--hostname", here).contains("not built in droidtop yet"))
+        assertTrue(EngineOptions.refusal("docker run", "--hostname", here).contains("not built in OniiDroid yet"))
         // Not probed: nothing claimed about the device.
-        assertEquals("docker run: --tmpfs is not built in droidtop yet", EngineOptions.refusal("docker run", "--tmpfs", null))
+        assertEquals("docker run: --tmpfs is not built in OniiDroid yet", EngineOptions.refusal("docker run", "--tmpfs", null))
     }
 
     @Test
