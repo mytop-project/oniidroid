@@ -2,6 +2,7 @@ package dev.droidtop.pluginhost.hosts
 
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.debrid.DebridTransport
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -199,14 +200,14 @@ class GoFileTest {
         assertNull(download.sha256)
         val args = mapOf("md5" to download.md5!!)
         val whole = File(dir, "whole.bin").also { it.writeBytes(ByteArray(0)) }
-        DownloadJobs.verifyDigest(whole, args)
+        DownloadFiles.verifyDigest(whole, args["sha256"], args["sha1"], args["md5"])
         assertTrue("a file with the right md5 is kept", whole.exists())
         val broken = File(dir, "broken.bin").also { it.writeBytes(byteArrayOf(1)) }
         try {
-            DownloadJobs.verifyDigest(broken, args)
+            DownloadFiles.verifyDigest(broken, args["sha256"], args["sha1"], args["md5"])
             fail("a file that does not match the md5 must fail the job")
         } catch (e: IllegalStateException) {
-            assertEquals(DownloadJobs.DIGEST_MISMATCH, e.message)
+            assertEquals(DownloadFiles.DIGEST_MISMATCH, e.message)
         }
         assertFalse(broken.exists())
     }

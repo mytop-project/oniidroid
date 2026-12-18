@@ -5,6 +5,7 @@ import dev.droidtop.library.EsDeArtwork
 import dev.droidtop.net.DownloadCategory
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.NetScope
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +70,7 @@ internal object PluginImages {
         if (kindOf(head) == null) throw IOException("not a picture OniiDroid shows")
         if (fetched.length() > MAX_BYTES) throw IOException("larger than ${MAX_BYTES / (1024 * 1024)} MiB")
         destination.parentFile?.mkdirs()
-        DownloadJobs.moveFile(fetched, destination)
+        DownloadFiles.moveFile(fetched, destination)
         EsDeArtwork.mediaWritten(destination)
     }
 }

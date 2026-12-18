@@ -1,5 +1,6 @@
 package dev.droidtop.pluginhost
 
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.io.File
 import java.security.MessageDigest
 import org.junit.Assert.*
@@ -35,7 +36,7 @@ class RuntimeArtifactInstallerTest {
             RuntimeArtifactInstaller.install(archive, dir, spec, extract = { _, _ -> fail("must not extract an unverified artifact") })
             fail("expected digest mismatch")
         } catch (expected: IllegalArgumentException) {
-            assertEquals(DownloadJobs.DIGEST_MISMATCH, expected.message)
+            assertEquals(DownloadFiles.DIGEST_MISMATCH, expected.message)
         }
         assertFalse(RuntimeArtifactInstaller.isInstalled(dir))
     }
