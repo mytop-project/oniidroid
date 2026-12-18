@@ -23,6 +23,7 @@ import dev.droidtop.net.engine.EngineHost
 import dev.droidtop.net.engine.EnginePrefs
 import dev.droidtop.shared.downloads.TransferException
 import dev.droidtop.shared.downloads.TransferRequest
+import dev.droidtop.shared.downloads.UploadRequest
 import dev.droidtop.pluginhost.hosts.HostDecryption
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -1380,6 +1381,57 @@ object DownloadJobs {
         fetchWithEngine(context, url, headers, file, maxBytes, numbers, { percent, line, _ -> report(percent, line) }, range = range)
         return file
     }
+
+    /**
+     * The other direction of [fetchForJob] (docs/SPEC.md 12a "One download engine"; the owner: the download library is for
+     * "grab thing from the internet" and "put thing on the internet"): [bytes] are sent as the raw body of a [method]
+     * (PUT or POST) to the https address [url] by the download engine, and the answer's body, cut to [ANSWER_LIMIT]
+     * bytes, is returned as text. Any 2xx answer is success; anything else fails with a sentence (EngineFailure). The
+     * bytes pass through two files of the downloads area named from [name] (a bare file name), deleted when the call ends.
+     */
+    suspend fun uploadForJob(
+        context: Context,
+        url: String,
+        name: String,
+        bytes: ByteArray,
+        headers: Map<String, String> = emptyMap(),
+        method: String = "PUT",
+    ): String {
+        val body = fileFor(context, "$name.body")
+        val answer = fileFor(context, "$name.answer")
+        val engine = engineFor(context, requireNotNull(body.parentFile) { "the upload has no folder" })
+        try {
+            withContext(Dispatchers.IO) {
+                body.parentFile?.mkdirs()
+                answer.delete()
+                TransferRequest.controlFile(answer).delete()
+                body.writeBytes(bytes)
+            }
+            try {
+                EngineFetch.upload(engine, UploadRequest(url, headers, method, body, answer), report = {}, size = ValueFormat::size)
+            } catch (e: TransferException) {
+                throw EngineFailure(e.code, e.message)
+            }
+            return withContext(Dispatchers.IO) {
+                if (!answer.isFile) return@withContext ""
+                answer.inputStream().use { input ->
+                    val buffer = ByteArray(ANSWER_LIMIT)
+                    val read = input.read(buffer).coerceAtLeast(0)
+                    String(buffer, 0, read, Charsets.UTF_8)
+                }
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                for (file in listOf(body, answer)) {
+                    file.delete()
+                    TransferRequest.controlFile(file).delete()
+                }
+            }
+        }
+    }
+
+    /** How much of an upload's answer [uploadForJob] returns. */
+    const val ANSWER_LIMIT = 64 * 1024
 
     /** Deletes what [fetchForJob] left under [name]: the partial file and aria2's control file beside it. */
     fun discardForJob(context: Context, name: String) {

@@ -279,7 +279,6 @@ class SteamStore : StoreLibrary {
                 SteamSession.logOn(context).getOrThrow()
                 val apps = SteamSession.apps ?: error("Steam is not connected")
                 val cloud = SteamSession.cloud ?: error("Steam is not connected")
-                val http = SteamSession.httpClient ?: error("Steam is not connected")
                 val db = db(context)
                 var fresh: SteamUfs? = null
                 val app = withContext(Dispatchers.IO) {
@@ -292,7 +291,7 @@ class SteamStore : StoreLibrary {
                 val clientId = SteamCredentials.clientId(context)
                 val outcome = SteamCloudSync.run(
                     filesDir = context.filesDir,
-                    http = http,
+                    transport = EngineCloudTransport(context),
                     cloud = cloud,
                     app = app,
                     layout = layout,
