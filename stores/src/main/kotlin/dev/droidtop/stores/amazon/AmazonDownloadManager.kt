@@ -2,10 +2,11 @@ package dev.droidtop.stores.amazon
 
 import android.content.Context
 import dev.droidtop.pluginhost.DownloadJobs
+import dev.droidtop.shared.downloads.DownloadFiles
 import dev.droidtop.stores.data.AmazonGame
 import dev.droidtop.stores.data.DownloadInfo
-import dev.droidtop.stores.util.Marker
 import dev.droidtop.stores.util.ChunkRetry
+import dev.droidtop.stores.util.Marker
 import dev.droidtop.stores.util.MarkerUtils
 import dev.droidtop.stores.util.StoreHttp
 import java.io.File
@@ -261,7 +262,7 @@ internal class AmazonDownloadManager(
                 }
             }
             if (counted < file.size) downloadInfo.updateBytesDownloaded(file.size - counted)
-            DownloadJobs.moveFile(fetched, tmpFile)
+            DownloadFiles.moveFile(fetched, tmpFile)
             DownloadJobs.discardForJob(context, areaName)
 
             // Verify SHA-256 hash (algorithm 0) when present

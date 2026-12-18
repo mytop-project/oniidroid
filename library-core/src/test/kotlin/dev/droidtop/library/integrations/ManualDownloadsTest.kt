@@ -1,6 +1,7 @@
 package dev.droidtop.library.integrations
 
 import dev.droidtop.pluginhost.DownloadJobs
+import dev.droidtop.shared.downloads.DownloadFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,7 +44,7 @@ class ManualDownloadsTest {
         assertNull(ManualDownloads.offerFile("Release.meta4", metalink))
         assertEquals(DownloadJobs.SWARM_METALINK, (ManualDownloads.pending as ManualDownloads.Offer.File).swarm)
         assertEquals("That file is not a .torrent or a Metalink", ManualDownloads.offerFile("notes.txt", "hello".toByteArray()))
-        assertTrue(DownloadJobs.looksLikeMetalink(metalink))
-        assertFalse(DownloadJobs.looksLikeMetalink("<html><body>metalink</body>".toByteArray().copyOf(0)))
+        assertTrue(DownloadFiles.looksLikeMetalink(metalink))
+        assertFalse(DownloadFiles.looksLikeMetalink("<html><body>metalink</body>".toByteArray().copyOf(0)))
     }
 }

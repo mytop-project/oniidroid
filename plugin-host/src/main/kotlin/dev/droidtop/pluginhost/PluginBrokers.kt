@@ -3,6 +3,7 @@ package dev.droidtop.pluginhost
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import dev.droidtop.shared.downloads.DownloadFiles
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
@@ -469,7 +470,7 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     store.withQuota(area.length(), file) {
                         file.parentFile?.mkdirs()
-                        DownloadJobs.moveFile(area, file)
+                        DownloadFiles.moveFile(area, file)
                     }
                 }
                 PluginReply.ok(JSONObject().put("name", name).put("size", file.length()))

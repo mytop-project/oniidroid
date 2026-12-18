@@ -1,6 +1,9 @@
 package dev.droidtop.stores.gog
 
 import android.content.Context
+import dev.droidtop.pluginhost.DownloadJobs
+import dev.droidtop.runtime.util.sizeOnDisk
+import dev.droidtop.shared.downloads.DownloadFiles
 import dev.droidtop.stores.data.DownloadInfo
 import dev.droidtop.stores.gog.api.DepotDirectory
 import dev.droidtop.stores.gog.api.DepotFile
@@ -13,49 +16,47 @@ import dev.droidtop.stores.gog.api.V1DepotFile
 import dev.droidtop.stores.util.CdnRankingUtils
 import dev.droidtop.stores.util.ChunkAssembler
 import dev.droidtop.stores.util.ChunkRetry
-import dev.droidtop.runtime.util.sizeOnDisk
 import dev.droidtop.stores.util.DownloadSpeedConfig
 import dev.droidtop.stores.util.Marker
 import dev.droidtop.stores.util.MarkerUtils
 import dev.droidtop.stores.util.StoreDiskSpace
 import dev.droidtop.stores.util.StoreHttp
-import org.json.JSONArray
-import org.json.JSONObject
-import dev.droidtop.pluginhost.DownloadJobs
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
-import java.util.zip.Inflater
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentHashMap.newKeySet
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.Inflater
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import timber.log.Timber
-import java.io.IOException
-import java.io.RandomAccessFile
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentHashMap.newKeySet
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Custom exception for HTTP status errors with typed status code
@@ -908,7 +909,7 @@ internal class GOGDownloadManager(
                     if (file.hash.isNotEmpty() && calculateMd5File(fetched) != file.hash) {
                         return Result.failure(Exception("MD5 mismatch ${file.path}"))
                     }
-                    DownloadJobs.moveFile(fetched, outFile)
+                    DownloadFiles.moveFile(fetched, outFile)
                     downloadInfo.updateBytesDownloaded(file.size)
                     downloadInfo.setProgress((downloadInfo.getBytesDownloaded().toFloat() / totalSize).coerceIn(0f, 1f))
                     downloadInfo.emitProgressChange()
@@ -1556,7 +1557,7 @@ internal class GOGDownloadManager(
                 }
                 downloadInfo.updateBytesDownloaded(fetched.length())
                 downloadInfo.emitProgressChange()
-                DownloadJobs.moveFile(fetched, chunkFile)
+                DownloadFiles.moveFile(fetched, chunkFile)
             } finally {
                 // Moved, or spent: a bad copy is fetched again, not checked again.
                 DownloadJobs.discardForJob(context, areaName)

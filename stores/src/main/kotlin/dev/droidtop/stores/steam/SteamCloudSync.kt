@@ -19,12 +19,6 @@ import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
-import okhttp3.Headers
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.ResponseBody
 import timber.log.Timber
 
 /**
@@ -37,6 +31,18 @@ import timber.log.Timber
  * target and checked against the SHA-1 Steam lists before they replace
  * anything.
  */
+/**
+ * How Steam Cloud's files travel: both directions are the download engine's (docs/SPEC.md 12a "One download engine"),
+ * which [SteamStore] hands in. A failure is an exception with a sentence.
+ */
+internal interface CloudTransport {
+    /** Gets [url] with [headers] into a file the caller owns and deletes. */
+    suspend fun get(url: String, headers: Map<String, String>): File
+
+    /** Sends [bytes] as the raw body of a PUT to [url] with [headers]. */
+    suspend fun put(url: String, headers: Map<String, String>, bytes: ByteArray)
+}
+
 internal object SteamCloudSync {
     /** What came of a sync, for the caller's follow-up call to Steam. */
     class Outcome(val result: SaveSyncResult, val uploadsRequired: Boolean, val uploadsCompleted: Boolean, val settled: Boolean)
@@ -45,7 +51,7 @@ internal object SteamCloudSync {
 
     suspend fun run(
         filesDir: File,
-        http: OkHttpClient,
+        transport: CloudTransport,
         cloud: SteamCloud,
         app: SteamApp,
         layout: SaveLayout,
@@ -100,8 +106,8 @@ internal object SteamCloudSync {
                 if (state.shas != localFacts.mapValues { it.value.sha }) CloudSaveState.save(stateFile(filesDir, app.id), CloudSaveState(localFacts))
                 Outcome(SaveSyncResult("Saves are up to date"), uploadsRequired = false, uploadsCompleted = true, settled = true)
             }
-            is Decision.Download -> download(filesDir, http, cloud, app, layout, state, decision, remote, local, localFacts, progress)
-            is Decision.Upload -> upload(filesDir, http, cloud, app, state, decision, remote, local, localFacts, clientId, machineName, buildId, progress)
+            is Decision.Download -> download(filesDir, transport, cloud, app, layout, state, decision, remote, local, localFacts, progress)
+            is Decision.Upload -> upload(filesDir, transport, cloud, app, state, decision, remote, local, localFacts, clientId, machineName, buildId, progress)
             is Decision.Conflict -> error("A conflict is settled before it is applied")
         }
     }
@@ -110,7 +116,7 @@ internal object SteamCloudSync {
 
     private suspend fun download(
         filesDir: File,
-        http: OkHttpClient,
+        transport: CloudTransport,
         cloud: SteamCloud,
         app: SteamApp,
         layout: SaveLayout,
@@ -129,7 +135,7 @@ internal object SteamCloudSync {
             progress("Downloading saves ${index + 1}/${decision.fetch.size}")
             val file = remote.getValue(key)
             val target = layout.localFile(file.name)
-            val written = target != null && runCatchingCancellable { fetch(http, cloud, app.id, file, target) }
+            val written = target != null && runCatchingCancellable { fetch(transport, cloud, app.id, file, target) }
                 .onFailure { Timber.tag(TAG).w(it, "Could not download ${file.apiName}") }.getOrDefault(false)
             if (written) {
                 downloaded++
@@ -156,7 +162,7 @@ internal object SteamCloudSync {
 
     private suspend fun upload(
         filesDir: File,
-        http: OkHttpClient,
+        transport: CloudTransport,
         cloud: SteamCloud,
         app: SteamApp,
         state: CloudSaveState,
@@ -187,7 +193,7 @@ internal object SteamCloudSync {
             progress("Uploading saves ${index + 1}/${decision.send.size}")
             val file = local.getValue(key).file
             val mine = localFacts.getValue(key)
-            val sent = runCatchingCancellable { send(http, cloud, app.id, batch.batchID, names.getValue(key), file, mine) }
+            val sent = runCatchingCancellable { send(transport, cloud, app.id, batch.batchID, names.getValue(key), file, mine) }
                 .onFailure { Timber.tag(TAG).w(it, "Could not upload ${names.getValue(key)}") }.getOrDefault(false)
             if (sent) {
                 uploaded++
@@ -223,21 +229,20 @@ internal object SteamCloudSync {
     }
 
     /** Downloads [file] over [target]; false when Steam gave no URL, the transfer failed or the SHA-1 did not match. */
-    private suspend fun fetch(http: OkHttpClient, cloud: SteamCloud, appId: Int, file: Remote, target: File): Boolean {
+    private suspend fun fetch(transport: CloudTransport, cloud: SteamCloud, appId: Int, file: Remote, target: File): Boolean {
         val info = cloud.clientFileDownload(appId, file.apiName).await()
         if (info.urlHost.isEmpty()) return false
         val url = (if (info.useHttps) "https://" else "http://") + info.urlHost + info.urlPath
-        val request = Request.Builder().url(url).headers(headersOf(info.requestHeaders.map { it.name to it.value })).build()
+        val raw = transport.get(url, info.requestHeaders.associate { it.name to it.value })
         return withContext(Dispatchers.IO) {
-            http.newCall(request).execute().use { response ->
-                val body = response.body
-                if (!response.isSuccessful || body == null || target.isDirectory) return@use false
+            try {
+                if (target.isDirectory) return@withContext false
                 target.parentFile?.mkdirs()
                 val temp = File(target.parentFile, ".${target.name}.droidtop-cloud")
                 try {
-                    if (!copyBody(info, body, temp)) return@use false
+                    if (!copyBody(info, raw, temp)) return@withContext false
                     val expected = hex(info.shaFile)
-                    if (temp.length() != info.rawFileSize.toLong() || (expected.isNotEmpty() && sha1Hex(temp) != expected)) return@use false
+                    if (temp.length() != info.rawFileSize.toLong() || (expected.isNotEmpty() && sha1Hex(temp) != expected)) return@withContext false
                     temp.setLastModified(info.timestamp.time)
                     if (!temp.renameTo(target)) {
                         temp.copyTo(target, overwrite = true)
@@ -247,27 +252,29 @@ internal object SteamCloudSync {
                 } finally {
                     temp.delete()
                 }
+            } finally {
+                raw.delete()
             }
         }
     }
 
-    /** Writes the body to [temp]; Steam zips a file it compressed (one entry, when the sizes differ). */
-    private fun copyBody(info: FileDownloadInfo, body: ResponseBody, temp: File): Boolean {
+    /** Writes the fetched file [raw] to [temp]; Steam zips a file it compressed (one entry, when the sizes differ). */
+    private fun copyBody(info: FileDownloadInfo, raw: File, temp: File): Boolean {
         temp.outputStream().use { out ->
             if (info.fileSize != info.rawFileSize) {
-                ZipInputStream(body.byteStream()).use { zip ->
+                ZipInputStream(raw.inputStream().buffered()).use { zip ->
                     if (zip.nextEntry == null) return false
                     zip.copyTo(out)
                 }
             } else {
-                body.byteStream().use { it.copyTo(out) }
+                raw.inputStream().use { it.copyTo(out) }
             }
         }
         return true
     }
 
     /** Uploads [file] as [name] in batch [batchId]; false when a block or the commit failed. */
-    private suspend fun send(http: OkHttpClient, cloud: SteamCloud, appId: Int, batchId: Long, name: String, file: File, facts: Facts): Boolean {
+    private suspend fun send(transport: CloudTransport, cloud: SteamCloud, appId: Int, batchId: Long, name: String, file: File, facts: Facts): Boolean {
         val size = facts.size.toInt()
         val sha = unhex(facts.sha)
         val info = cloud.beginFileUpload(
@@ -280,38 +287,36 @@ internal object SteamCloudSync {
             uploadBatchId = batchId,
         ).await()
         var ok = true
-        withContext(Dispatchers.IO) {
-            RandomAccessFile(file, "r").use { source ->
-                for (block in info.blockRequests) {
-                    val bytes = ByteArray(block.blockLength)
-                    source.seek(block.blockOffset)
-                    source.readFully(bytes)
-                    val contentType = block.requestHeaders.firstOrNull { it.name.equals("Content-Type", ignoreCase = true) }?.value
-                    val request = Request.Builder()
-                        .url((if (block.useHttps) "https://" else "http://") + block.urlHost + block.urlPath)
-                        .put(bytes.toRequestBody((contentType ?: "application/octet-stream").toMediaTypeOrNull()))
-                        .headers(headersOf(block.requestHeaders.map { it.name to it.value }))
-                        .addHeader("Accept", "text/html,*/*;q=0.9")
-                        .addHeader("accept-encoding", "gzip,identity,*;q=0")
-                        .addHeader("accept-charset", "ISO-8859-1,utf-8,*;q=0.7")
-                        .addHeader("user-agent", "Valve/Steam HTTP Client 1.0")
-                        .build()
-                    http.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            Timber.tag(TAG).w("Upload of %s failed: %s", name, response.message)
-                            ok = false
-                        }
+        RandomAccessFile(file, "r").use { source ->
+            for (block in info.blockRequests) {
+                val bytes = withContext(Dispatchers.IO) {
+                    ByteArray(block.blockLength).also {
+                        source.seek(block.blockOffset)
+                        source.readFully(it)
                     }
-                    if (!ok) break
                 }
+                val headers = LinkedHashMap<String, String>()
+                // The engine sends only https; Steam's block addresses answer on it as on http.
+                val url = "https://" + block.urlHost + block.urlPath
+                block.requestHeaders.forEach { headers[it.name] = it.value }
+                headers.putIfAbsent("Content-Type", "application/octet-stream")
+                headers["Accept"] = "text/html,*/*;q=0.9"
+                headers["Accept-Charset"] = "ISO-8859-1,utf-8,*;q=0.7"
+                headers["User-Agent"] = "Valve/Steam HTTP Client 1.0"
+                try {
+                    transport.put(url, headers, bytes)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.tag(TAG).w(e, "Upload of %s failed", name)
+                    ok = false
+                }
+                if (!ok) break
             }
         }
         val committed = cloud.commitFileUpload(transferSucceeded = ok, appId = appId, fileSha = sha, filename = name).await()
         return ok && committed
     }
-
-    private fun headersOf(pairs: List<Pair<String, String>>): Headers =
-        Headers.Builder().apply { pairs.forEach { (name, value) -> add(name, value) } }.build()
 
     fun sha1Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-1")
