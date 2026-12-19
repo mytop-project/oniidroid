@@ -82,7 +82,7 @@ class GamingScreenWalkTest {
         for (section in menuSectionsFor(UiMode.FULL)) {
             if (section == GamingSection.SETTINGS) {
                 val root = SettingsRoot.screen(hidden)
-                val context = RuntimeEnvironment.getApplication<Application>()
+                val context = RuntimeEnvironment.getApplication()
                 val groups = runBlocking(Dispatchers.IO) {
                     mergeShortScreens(root.groups(context)) { it.groups(context) }
                 }
