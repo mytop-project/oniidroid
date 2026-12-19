@@ -13574,20 +13574,12 @@ menu_displaylist.c and msg_hash_us.h). The rows and the manual steps read the sa
   target name comes from the database, never from the plugin; the file's md5 must be one the database lists for it.
   A failed placement keeps the download and says where. This is the one place droidtop fetches firmware, and only
   at the person's press, from a plugin they approved; without a provider nothing changes.
-- **One source of BIOS files: droidtop's own** (coordinator, 2026-10-16, after the 1923 rig: NetherSX2 sat black and
-  stalled while the PS2 BIOS was on the SD card and NetherSX2's own `files/bios` was empty, mytop-project/tracker#270).
-  droidtop keeps BIOS files in a games folder's `bios` folder (`bios/<system>/<name>` as the database names them,
-  or `bios/<name>`; `EmulatorSetup.droidtopBios`), and an emulator gets a copy in its own folder
-  (`EmulatorSetup.syncBios`, through the one write path, so another app's folder still needs Risky actions > Write
-  another app's files). The same pattern as RetroArch cores (7e2c): droidtop holds the file, the emulator's folder
-  is where it is handed over. It happens from the BIOS row's **Use droidtop's BIOS files** (shown when droidtop has
-  any of the missing files) and before every launch through a preset whose setup names a BIOS folder droidtop can
-  look in: copying a file droidtop already has into the emulator's own BIOS folder is not asking for file access
-  (the rule below stays), and nothing is asked. The BIOS row lists what the folder
-  lacks. The launch watchdog's sentence for that launch (`biosMissingSentence`) names the files and the folder only
-  when the folder holds none of the system's files after the copy (`BiosSync.none`): the database lists alternatives
-  and optional files (several PlayStation revisions, the DSi files beside the DS ones), and a folder with one of them
-  is not missing its BIOS. A row's `setup.biosFlat`
+- **Never copy BIOS files at launch** (owner, 2026-10-29, mytop-project/tracker#753: "We don't want droidtop
+  constantly writing bios files and stuff. We want it to offer to write them to a place, a quick and easy setup helper").
+  Launch reads the emulator's fixed BIOS folder or RetroArch's configured `system_directory`. The watchdog names
+  missing files only when the folder can be listed and contains none of the system's alternatives. The explicit
+  BIOS row action can still copy from a games folder's `bios/<system>/<name>` or `bios/<name>` through the existing
+  write path and permissions. A row's `setup.biosFlat`
   says the emulator reads BIOS files from the top of its folder under any name (the PCSX2 family: NetherSX2 and
   AetherSX2 scan one level), so a file goes there under the database's base name, not its `ps2/` subfolder; the
   "Add a BIOS file" and plugin rows use the same target (`EmulatorSetup.biosTarget`). Without a `setup` for the
