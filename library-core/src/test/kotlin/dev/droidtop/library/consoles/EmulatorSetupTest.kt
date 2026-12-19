@@ -133,6 +133,9 @@ class EmulatorSetupTest {
         val sync = EmulatorSetup.BiosSync("/storage/emulated/0/Android/data/xyz.aethersx2.tturnip/files/bios", emptyList(), listOf("ps2-0230a-20080220.bin"))
         val line = biosMissingSentence("NetherSX2", "PlayStation 2", sync)!!
         assertEquals(true, line.contains("ps2-0230a-20080220.bin is not in /storage/emulated/0/Android/data/xyz.aethersx2.tturnip/files/bios"))
+        assertEquals(true, line.contains("Settings > Library > Emulators > PlayStation 2"))
+        assertEquals(true, line.contains("Use OniiDroid's BIOS files"))
+        assertEquals(false, line.contains("copies it in"))
         assertNull(biosMissingSentence("NetherSX2", "PlayStation 2", sync.copy(missing = emptyList())))
         // A folder that already holds one of the system's files is not "no BIOS", whatever optional files it lacks.
         assertNull(biosMissingSentence("NooDS", "Nintendo DS", sync.copy(missing = listOf("dsi_bios7.bin"), present = 3)))

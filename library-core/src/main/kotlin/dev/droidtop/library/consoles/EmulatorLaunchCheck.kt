@@ -87,8 +87,9 @@ fun biosMissingSentence(emulator: String, systemName: String, sync: EmulatorSetu
     // Only a folder with none of the system's files: the database lists alternatives and optional files.
     if (!sync.none || sync.missing.isEmpty()) return null
     val names = sync.missing.joinToString(" or ")
-    return "$emulator has no $systemName BIOS: $names is not in ${sync.folder}. Put it in your " +
-        "games folder's bios folder and OniiDroid copies it in, or add it in Settings > Library > Emulators > $systemName."
+    return "$emulator has no $systemName BIOS: $names is not in ${sync.folder}. " +
+        "In Settings > Library > Emulators > $systemName, choose “Use OniiDroid's BIOS files” if available " +
+        "or “Add a BIOS file”."
 }
 
 /** Inspect the folder the emulator already uses. Only explicit setup may write BIOS files. */
