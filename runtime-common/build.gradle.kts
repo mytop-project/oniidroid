@@ -27,7 +27,8 @@ android {
             kotlin.srcDir("../vendor/mytop-plugins/ui-data/src/main/kotlin")
             // The shared game library record, the ES-DE theme model and the settings types (mytop-ui 0.6, components
             // dev/droidtop/library): plain Kotlin, no UI code. Droidtop's Android parts of them (the media folders, the
-            // file checks, where settings are kept) stay in this module and :library-core.
+            // file checks, where settings are kept) stay in this module and :library-core. The settings model is mytop-ui's now
+            // (SettingsCatalog.kt, CatalogPage.kt: tracker #1002, Design A); CatalogAndroid.kt here is its Android half.
             kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/library")
             // Mytop Naming owns the portable version implementation (mytop-project/tracker#960).
             kotlin.srcDir("../vendor/mytop-naming/version/src/main/kotlin")

@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.runtime.FailureText
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.runtime.PlainFailure
 import android.content.Context
 import dev.droidtop.library.LaunchDisplay
@@ -612,7 +613,7 @@ object EmulatorsCatalog {
                 mimeType = "*/*",
                 // Through the helper this writes into another app's folder (a risky action): say where, before the picker.
                 confirmTitle = if (reach == EmulatorSetup.Reach.HELPER) RiskyPrompts.addFileConfirm(name, folder) else null,
-                onPicked = { ctx, uri -> withContext(Dispatchers.IO) { placeBios(ctx, uri, bios, spec, folder, name) } },
+                onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); withContext(Dispatchers.IO) { placeBios(ctx, uri, bios, spec, folder, name) } },
             ),
         )
     }
@@ -720,7 +721,8 @@ object EmulatorsCatalog {
                     title = "Add from a file",
                     subtitle = null,
                     mimeType = "*/*",
-                    onPicked = { ctx, uri ->
+                    onPicked = { ctx, catalogUri ->
+                        val uri = catalogUri.toUri()
                         withContext(Dispatchers.IO) {
                             runCatching {
                                 val text = ctx.contentResolver.openInputStream(uri)?.use { input ->
@@ -887,7 +889,8 @@ object EmulatorsCatalog {
                                 subtitle = null,
                                 mimeType = "application/json",
                                 createName = player.name.replace(Regex("[^A-Za-z0-9._-]+"), "-") + ".json",
-                                onPicked = { ctx, uri ->
+                                onPicked = { ctx, catalogUri ->
+                                    val uri = catalogUri.toUri()
                                     withContext(Dispatchers.IO) {
                                         runCatching {
                                             val text = CustomPlayerPrefs.shareJson(system.id, listOf(player))

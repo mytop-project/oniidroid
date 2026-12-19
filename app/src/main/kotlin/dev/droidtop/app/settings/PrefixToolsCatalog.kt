@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.library.LinuxToolsScreen
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.ManageScreens
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -102,7 +103,8 @@ object PrefixToolsCatalog {
                             title = "Choose a program",
                             subtitle = ".exe, .msi, .bat or .cmd",
                             mimeType = "*/*",
-                            onPicked = { ctx, uri ->
+                            onPicked = { ctx, catalogUri ->
+                                val uri = catalogUri.toUri()
                                 val file = withContext(Dispatchers.IO) { PickedFiles.fileOf(uri) }
                                     ?: return@DocumentPickItem "Couldn't get that file's real path on this device; pick one on this device's storage, or type its path below"
                                 WinePrefixTools.run(ctx, entryId, file)

@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.runtime.systemstatus.SettingsLaunch
+import dev.droidtop.library.settings.toUri
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -240,7 +241,7 @@ object DroidtopWideSettings {
                             title = "Back up OniiDroid",
                             mimeType = "application/zip",
                             createName = "droidtop-backup.zip",
-                            onPicked = { ctx, uri -> writeBackup(ctx, uri) },
+                            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); writeBackup(ctx, uri) },
                         ),
                         DocumentPickItem(
                             id = "pref_global_backup_with_plugin_data",
@@ -248,7 +249,7 @@ object DroidtopWideSettings {
                             subtitle = "Includes saved files from supported signed plugins. These files may contain credentials.",
                             mimeType = "application/zip",
                             createName = "droidtop-backup-with-plugin-data.zip",
-                            onPicked = { ctx, uri -> writeBackup(ctx, uri, includePluginData = true) },
+                            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); writeBackup(ctx, uri, includePluginData = true) },
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore",
@@ -256,7 +257,7 @@ object DroidtopWideSettings {
                             subtitle = "Choose a backup from OniiDroid or Droidtop, then restart OniiDroid",
                             mimeType = "*/*",
                             confirmTitle = "Replace this device's library data with the backup's?",
-                            onPicked = ::readBackup,
+                            onPicked = { ctx, catalogUri -> readBackup(ctx, catalogUri.toUri()) },
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore_with_plugin_data",
@@ -264,7 +265,8 @@ object DroidtopWideSettings {
                             subtitle = "Keeps plugin files for reinstalling the matching signed plugins",
                             mimeType = "*/*",
                             confirmTitle = "Restore library and plugin data from a backup you trust?",
-                            onPicked = { ctx, uri ->
+                            onPicked = { ctx, catalogUri ->
+                                val uri = catalogUri.toUri()
                                 readBackupFrom(ctx, includePluginData = true) { ctx.contentResolver.openInputStream(uri) }
                             },
                         ),

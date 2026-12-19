@@ -1,6 +1,7 @@
 package dev.droidtop.library.integrations
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import android.net.Uri
 import android.os.Environment
 import dev.droidtop.library.settings.ActionItem
@@ -201,7 +202,8 @@ object ManualDownloads {
                             title = "A .torrent or .metalink file",
                             subtitle = "From this device",
                             mimeType = "*/*",
-                            onPicked = { ctx, uri ->
+                            onPicked = { ctx, catalogUri ->
+                                val uri = catalogUri.toUri()
                                 val bytes = withContext(Dispatchers.IO) { readSmallFile(ctx, uri) }
                                     ?: return@DocumentPickItem "That file could not be read, or is larger than a torrent can be"
                                 offerFile(uri.lastPathSegment?.substringAfterLast('/') ?: "Download", bytes) ?: "Choose where it goes"

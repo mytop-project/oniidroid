@@ -56,6 +56,7 @@ import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.TextInputItem
 import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.library.settings.confirmText
+import dev.droidtop.library.settings.launchIntent
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.QuickTiles
 import kotlinx.coroutines.CancellationException

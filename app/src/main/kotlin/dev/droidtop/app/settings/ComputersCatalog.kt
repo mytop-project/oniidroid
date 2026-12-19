@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import android.content.Intent
 import dev.droidtop.app.LibraryCore
 import dev.droidtop.app.PairComputerActivity
@@ -221,7 +222,8 @@ object ComputersCatalog {
                     } else {
                         "$label. On the computer: droidtop-agent share set <the same folder>"
                     },
-                    onPicked = { ctx, uri ->
+                    onPicked = { ctx, catalogUri ->
+                        val uri = catalogUri.toUri()
                         withContext(Dispatchers.IO) { ComputerShare.set(ctx, uri) }
                         null
                     },

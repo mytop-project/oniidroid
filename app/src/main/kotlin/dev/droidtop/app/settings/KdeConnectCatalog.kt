@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -226,7 +227,7 @@ object KdeConnectCatalog {
             id = "kdeconnect_send_file_${d.id}",
             title = "Send a file to ${d.name}",
             mimeType = "*/*",
-            onPicked = { ctx, uri -> KdeConnect.shareFile(ctx, d.id, uri) ?: "Sending to ${d.name}" },
+            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); KdeConnect.shareFile(ctx, d.id, uri) ?: "Sending to ${d.name}" },
         ),
         TextInputItem(
             id = "kdeconnect_type_${d.id}",

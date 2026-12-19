@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.library.settings.ActionItem
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
@@ -67,7 +68,7 @@ object ComponentSourcesCatalog {
                         title = "Add from a file",
                         subtitle = "A .wcp package on this device",
                         mimeType = "*/*",
-                        onPicked = { ctx, uri -> WineBuilds.addFromFile(ctx, uri) },
+                        onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); WineBuilds.addFromFile(ctx, uri) },
                     ),
                 )
             }

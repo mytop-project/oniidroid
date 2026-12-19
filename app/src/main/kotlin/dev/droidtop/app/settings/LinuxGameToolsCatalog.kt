@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.library.LinuxGameOptionsPrefs
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.LinuxToolsScreen
 import dev.droidtop.library.PcGameRuntimeRegistry
 import dev.droidtop.library.settings.ActionItem
@@ -146,7 +147,8 @@ object LinuxGameToolsCatalog {
                         id = "linux_tools_run_pick",
                         title = "Choose a program",
                         mimeType = "*/*",
-                        onPicked = { ctx, uri ->
+                        onPicked = { ctx, catalogUri ->
+                            val uri = catalogUri.toUri()
                             val file = withContext(Dispatchers.IO) { PickedFiles.fileOf(uri) }
                                 ?: return@DocumentPickItem "Couldn't get that file's real path on this device; type its path below"
                             run(ctx, target, gameRoot, file)

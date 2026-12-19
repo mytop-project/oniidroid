@@ -11121,8 +11121,12 @@ app-drawer icon or a floating switcher button:
   action until given — never a silent failure.
   **Settings architecture — shared catalogs, per-surface chrome**: the
   settings DATA and LAYOUT live in renderer-agnostic catalogs
-  (`dev.droidtop.library.settings` in `:runtime-common` —
-  `SettingsCatalog.kt` model + one catalog object per mode, e.g.
+  (`dev.droidtop.library.settings` — the model, `SettingsCatalog.kt` and `CatalogPage.kt`, is mytop-ui's, shared with
+  Pythia and compiled here as source since 2026-12-19 (mytop-project/tracker#1002, Design A, step A2: a catalog is
+  handed a `CatalogContext`, which on Android is `Context`, and a pick row's `onPicked` gets a `CatalogUri`, the text
+  of the URI, which `CatalogUri.toUri()` turns back into a `Uri`); the Android half, `CatalogAndroid.kt` in
+  `:runtime-common`, holds `CatalogPrefs`, the two pick-row intents and the `CatalogContext` alias; and one catalog
+  object per mode, e.g.
   `GamingSettingsCatalog`): which settings exist, their grouping and
   order, their live values, and their single write path each. Every UI
   surface just chromes a catalog in its own visual context — the unified

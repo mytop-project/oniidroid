@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import android.net.Uri
 import dev.droidtop.app.GamesRootPrefs
 import dev.droidtop.library.GamesRoots
@@ -79,7 +80,8 @@ internal object FoldersCatalog {
     fun addFolderItem(id: String) = FolderPickItem(
         id = id,
         title = "Add a folder",
-        onPicked = { ctx, uri: Uri ->
+        onPicked = { ctx, catalogUri ->
+            val uri = catalogUri.toUri()
             val resolved = GamesRootPrefs.resolveStoragePath(uri)
             if (resolved != null) {
                 GamesRootPrefs.addGamesRoot(ctx, resolved)

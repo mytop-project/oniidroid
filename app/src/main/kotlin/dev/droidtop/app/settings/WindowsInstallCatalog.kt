@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.app.GamesRootPrefs
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -50,7 +51,8 @@ object WindowsInstallCatalog {
                                 id = "windows_install_target",
                                 title = if (chosen == null) "Install into a folder of mine (optional)" else "Install into: ${chosen.path}",
                                 subtitle = "Seen as a drive by the installer",
-                                onPicked = { _, uri ->
+                                onPicked = { _, catalogUri ->
+                                    val uri = catalogUri.toUri()
                                     val folder = withContext(Dispatchers.IO) { GamesRootPrefs.resolveStoragePath(uri) }
                                     if (folder == null) {
                                         "Couldn't get that folder's real path on this device"
@@ -75,7 +77,8 @@ object WindowsInstallCatalog {
                                 id = "windows_install_pick",
                                 title = "Choose the installer",
                                 mimeType = "*/*",
-                                onPicked = { ctx, uri ->
+                                onPicked = { ctx, catalogUri ->
+                                    val uri = catalogUri.toUri()
                                     val file = withContext(Dispatchers.IO) { PickedFiles.fileOf(uri) }
                                         ?: return@DocumentPickItem "Couldn't get that file's real path on this device; pick one on this device's storage, or type its path below"
                                     WindowsInstalls.install(ctx, file, target) {}
