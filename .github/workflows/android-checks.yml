@@ -100,7 +100,7 @@ jobs:
       - name: Run unit tests
         # Every module that actually has a src/test tree (app,
         # library-core, runtime-common, shell-gamepad, input-seat,
-        # runtime-windows, input-keyboard and host-bridge), not just library-core — that
+        # runtime-windows, input-keyboard, host-bridge and plugin-host), not just library-core — that
         # narrower scope meant roughly 30% of this repo's test methods had
         # never once run in CI. Add the module here the moment it grows its
         # first test; a test nothing runs is not a test.

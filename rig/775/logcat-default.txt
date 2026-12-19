@@ -1,0 +1,60 @@
+--------- beginning of system
+10-29 14:30:27.421   517  1648 W ActivityTaskManager: Force removing ActivityRecord{fbd9410 u0 dev.droidtop.app/.CompanionActivity} t112 f}}: app died, no saved state
+10-29 14:30:27.915   517  1648 W ActivityTaskManager: Force removing ActivityRecord{a544501 u0 dev.droidtop.app/.MainActivity} t111 f}}: app died, no saved state
+10-29 14:30:28.385   517  1648 W WindowManager: Exception thrown during dispatchAppVisibility Window{311d1aa u0 dev.droidtop.app/dev.droidtop.app.MainActivity}
+10-29 14:30:28.385   517  1648 W WindowManager: android.os.DeadObjectException
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.BinderProxy.transactNative(Native Method)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.view.IWindow$Stub$Proxy.dispatchAppVisibility(IWindow.java:536)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.WindowState.sendAppVisibilityToClients(WindowState.java:3478)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.WindowContainer.sendAppVisibilityToClients(WindowContainer.java:1234)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.WindowToken.setClientVisible(WindowToken.java:392)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.setClientVisible(ActivityRecord.java:6825)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.onAnimationFinished(ActivityRecord.java:7647)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.postApplyAnimation(ActivityRecord.java:5508)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.commitVisibility(ActivityRecord.java:5468)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.commitVisibility(ActivityRecord.java:5472)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.onRemovedFromDisplay(ActivityRecord.java:4227)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.DisplayContent.removeAppToken(DisplayContent.java:1446)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.removeFromHistory(ActivityRecord.java:3887)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityRecord.handleAppDied(ActivityRecord.java:4158)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.WindowProcessController.handleAppDied(WindowProcessController.java:1298)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.wm.ActivityTaskManagerService$LocalService.handleAppDied(ActivityTaskManagerService.java:6131)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerService.handleAppDiedLocked(ActivityManagerService.java:3257)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ProcessList.removeProcessLocked(ProcessList.java:2872)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ProcessList.killPackageProcessesLSP(ProcessList.java:2817)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerService.forceStopPackageLocked(ActivityManagerService.java:4534)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerService.forceStopPackageLocked(ActivityManagerService.java:4332)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerService.forceStopPackage(ActivityManagerService.java:4064)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerShellCommand.runForceStop(ActivityManagerShellCommand.java:1177)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerShellCommand.onCommand(ActivityManagerShellCommand.java:248)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.modules.utils.BasicShellCommandHandler.exec(BasicShellCommandHandler.java:97)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.ShellCommand.exec(ShellCommand.java:38)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerService.onShellCommand(ActivityManagerService.java:9285)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.Binder.shellCommand(Binder.java:1049)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.Binder.onTransact(Binder.java:877)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:4731)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:2628)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.Binder.execTransactInternal(Binder.java:1285)
+10-29 14:30:28.385   517  1648 W WindowManager: 	at android.os.Binder.execTransact(Binder.java:1244)
+10-29 14:30:28.870   517   555 V WindowManager: Unknown focus tokens, dropping reportFocusChanged
+--------- beginning of main
+10-29 14:30:28.876   517   556 I Choreographer: Skipped 82 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:29.073   517   555 V WindowManager: Unknown focus tokens, dropping reportFocusChanged
+10-29 14:30:29.578  1093  1093 I Choreographer: Skipped 46 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:29.634   517  1668 W WindowManager: Failed looking up window session=Session{7fef4f2 15683:u0a10174} callers=com.android.server.wm.WindowManagerService.windowForClientLocked:6050 com.android.server.wm.WindowState$DeathRecipient.binderDied:3119 android.os.IBinder$DeathRecipient.binderDied:317 
+10-29 14:30:29.635   517  1668 I WindowManager: WIN DEATH: null
+10-29 14:30:29.659   517   556 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:29.806   517   555 V WindowManager: Unknown focus tokens, dropping reportFocusChanged
+10-29 14:30:30.390  1093  1093 I Choreographer: Skipped 47 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:31.506   517  1012 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=dev.droidtop.app/.MainActivity} from uid 2000
+10-29 14:30:31.573   754   754 I Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:31.946 11422 11422 I Choreographer: Skipped 141 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:34.455   517   742 W ActivityTaskManager: takeTaskSnapshot: taskId=103 not found or not visible
+10-29 14:30:42.353   517   555 W ActivityTaskManager: Launch timeout has expired, giving up wake lock!
+10-29 14:30:54.605   517  1655 I WindowManager: WIN DEATH: Window{f55d8d u0 dev.droidtop.app/dev.droidtop.app.MainActivity}
+10-29 14:30:55.119   517  1486 W ActivityTaskManager: Force removing ActivityRecord{b58eba9 u0 dev.droidtop.app/.MainActivity} t113}: app died, no saved state
+10-29 14:30:56.199   517   555 V WindowManager: Unknown focus tokens, dropping reportFocusChanged
+10-29 14:30:56.219   517   555 V WindowManager: Unknown focus tokens, dropping reportFocusChanged
+10-29 14:30:56.327   754   754 I Choreographer: Skipped 95 frames!  The application may be doing too much work on its main thread.
+10-29 14:30:56.683 11422 11422 I Choreographer: Skipped 88 frames!  The application may be doing too much work on its main thread.

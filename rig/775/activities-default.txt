@@ -1,0 +1,21 @@
+Display #0 (activities from top to bottom):
+      mLastPausedActivity: ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+      topResumedActivity=ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+      * Hist  #0: ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+    Resumed: ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+Display #2 (activities from top to bottom):
+      topResumedActivity=ActivityRecord{503e5fe u0 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher} t106}
+      * Hist  #0: ActivityRecord{503e5fe u0 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher} t106}
+    Resumed: ActivityRecord{503e5fe u0 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher} t106}
+  ResumedActivity: ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+  deepestLastOrientationSource=ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+  mFocusedApp=ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+          * ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}
+    mSystemBarColorApps={ActivityRecord{b47005c u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity} t6}}
+        source=ActivityRecord{c18d783 u0 dev.enginehost/.GameActivity} t109} SCREEN_ORIENTATION_UNSPECIFIED
+        source=ActivityRecord{3b6884c u0 dev.enginehost/.MainActivity} t109} SCREEN_ORIENTATION_UNSPECIFIED
+        source=ActivityRecord{3b6884c u0 dev.enginehost/.MainActivity} t109} SCREEN_ORIENTATION_UNSPECIFIED
+        source=ActivityRecord{33992f2 u0 dev.enginehost/.PluginCatalogActivity} t109} SCREEN_ORIENTATION_UNSPECIFIED
+  deepestLastOrientationSource=ActivityRecord{503e5fe u0 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher} t106}
+          * ActivityRecord{503e5fe u0 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher} t106}
+    mSystemBarColorApps={ActivityRecord{503e5fe u0 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher} t106}}

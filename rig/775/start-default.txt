@@ -1,0 +1,6 @@
+Starting: Intent { cmp=dev.droidtop.app/.MainActivity }
+Status: timeout
+LaunchState: UNKNOWN (-1)
+Activity: dev.droidtop.app/.MainActivity
+WaitTime: 14125
+Complete

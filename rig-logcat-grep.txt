@@ -1,0 +1,150 @@
+3370:09-27 15:51:34.832 25339 25339 W System.err: 	at dev.droidtop.app.DroidtopApplication.onCreate(DroidtopApplication.kt:57)
+3381:09-27 15:51:34.834 25339 25339 W ev.droidtop.ap: Class com.samsung.sdk.sperf.PerformanceManager failed lock verification and will run slower.
+3382:09-27 15:51:34.834 25339 25339 W ev.droidtop.ap: Common causes for lock verification issues are non-optimized dex code
+3383:09-27 15:51:34.834 25339 25339 W ev.droidtop.ap: and incorrect proguard optimizations.
+3384:09-27 15:51:34.848 25339 25339 W ev.droidtop.ap: Class com.samsung.sdk.sperf.SPerfManager failed lock verification and will run slower.
+3401:09-27 15:51:36.572 25339 25388 I AGA     : New SOCKET connection: dev.droidtop.app (pid 25339, tid 25388)
+3419:09-27 15:51:36.885 25339 25388 D emuglGLESv2_enc: check TTCDisabled with pkg[dev.droidtop.app] with res[1]
+3429:09-27 15:51:36.912 25339 25388 I AGA     : New SOCKET connection: dev.droidtop.app (pid 25339, tid 25388)
+3435:09-27 15:51:37.081 25339 25350 I ev.droidtop.ap: Background concurrent copying GC freed 13075(1841KB) AllocSpace objects, 1(20KB) LOS objects, 50% free, 5MB/10MB, paused 37us total 157.229ms
+3437:09-27 15:51:37.176 25339 25388 D emuglGLESv2_enc: check GLMBRH with pkg[dev.droidtop.app] with res[1]
+3438:09-27 15:51:37.177 25339 25388 D emuglGLESv2_enc: check GLUBPerf with pkg[dev.droidtop.app] with res[1]
+3439:09-27 15:51:37.181 25339 25388 D emuglGLESv2_enc: GL dev.droidtop.app ViewportNeedFlush 0
+3464:09-27 15:51:39.168 25339 25350 I ev.droidtop.ap: Background concurrent copying GC freed 70417(3MB) AllocSpace objects, 47(940KB) LOS objects, 49% free, 6MB/13MB, paused 59.509ms total 415.332ms
+3466:09-27 15:51:39.950 25339 25388 I chatty  : uid=10071(dev.droidtop.app) identical 28 lines
+3469:09-27 15:51:40.761 25339 25350 I chatty  : uid=10071(dev.droidtop.app) expire 6 lines
+3470:09-27 15:51:40.848 25339 25369 I chatty  : uid=10071(dev.droidtop.app) expire 3 lines
+3471:09-27 15:51:47.258 25339 25406 I chatty  : uid=10071(dev.droidtop.app) expire 13 lines
+3472:09-27 15:51:49.985 25339 25344 I chatty  : uid=10071(dev.droidtop.app) expire 4 lines
+3473:09-27 15:51:50.076 25339 25408 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+3474:09-27 15:51:50.076 25339 25410 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+3475:09-27 15:51:50.076 25339 25409 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+3476:09-27 15:51:50.076 25339 25372 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+3477:09-27 15:51:50.077 25339 25411 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+3478:09-27 15:51:50.100 25339 25339 I chatty  : uid=10071(dev.droidtop.app) expire 8 lines
+3481:09-27 15:51:54.276 25339 25388 I chatty  : uid=10071(dev.droidtop.app) expire 10 lines
+3529:09-27 15:53:32.118 11414 11445 I HCALL   : hcallOnActivityDisplayedRpc(com.android.documentsui, com.android.documentsui.picker.PickActivity, dev.droidtop.app)
+3544:09-27 15:53:32.253 25557 25557 W com.retroarch: Unexpected CPU variant for X86 using defaults: x86_64
+3551:09-27 15:53:32.379 25534 25555 D ProvidersAccess: Matched roots: [Root{authority=null, rootId=null, title=Recent, isUsb=false, isSd=false, isMtp=false} @ content:/root/null, Root{authority=com.android.providers.downloads.documents, rootId=downloads, title=Downloads, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.downloads.documents/root/downloads, Root{authority=com.android.providers.media.documents, rootId=images_root, title=Images, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/images_root, Root{authority=com.android.providers.media.documents, rootId=videos_root, title=Videos, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/videos_root, Root{authority=com.android.providers.media.documents, rootId=audio_root, title=Audio, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/audio_root, Root{authority=com.retroarch.documents, rootId=/data/user/0/com.retroarch, title=RetroArch, isUsb=false, isSd=false, isMtp=false} @ content://com.retroarch.documents/root/%2Fdata%2Fuser%2F0%2Fcom.retroarch, Root{authority=com.android.externalstorage.documents, rootId=primary, title=SM-G998B, isUsb=false, isSd=false, isMtp=false} @ content://com.android.externalstorage.documents/root/primary, Root{authority=com.android.externalstorage.documents, rootId=home, title=Documents, isUsb=false, isSd=false, isMtp=false} @ content://com.android.externalstorage.documents/root/home]
+3552:09-27 15:53:32.379 25534 25554 D ProvidersAccess: Matched roots: [Root{authority=null, rootId=null, title=Recent, isUsb=false, isSd=false, isMtp=false} @ content:/root/null, Root{authority=com.android.providers.downloads.documents, rootId=downloads, title=Downloads, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.downloads.documents/root/downloads, Root{authority=com.android.providers.media.documents, rootId=images_root, title=Images, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/images_root, Root{authority=com.android.providers.media.documents, rootId=videos_root, title=Videos, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/videos_root, Root{authority=com.android.providers.media.documents, rootId=audio_root, title=Audio, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/audio_root, Root{authority=com.retroarch.documents, rootId=/data/user/0/com.retroarch, title=RetroArch, isUsb=false, isSd=false, isMtp=false} @ content://com.retroarch.documents/root/%2Fdata%2Fuser%2F0%2Fcom.retroarch, Root{authority=com.android.externalstorage.documents, rootId=primary, title=SM-G998B, isUsb=false, isSd=false, isMtp=false} @ content://com.android.externalstorage.documents/root/primary, Root{authority=com.android.externalstorage.documents, rootId=home, title=Documents, isUsb=false, isSd=false, isMtp=false} @ content://com.android.externalstorage.documents/root/home]
+3571:09-27 15:53:32.703 25534 25549 D ProvidersAccess: Matched roots: [Root{authority=null, rootId=null, title=Recent, isUsb=false, isSd=false, isMtp=false} @ content:/root/null, Root{authority=com.android.providers.downloads.documents, rootId=downloads, title=Downloads, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.downloads.documents/root/downloads, Root{authority=com.android.providers.media.documents, rootId=images_root, title=Images, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/images_root, Root{authority=com.android.providers.media.documents, rootId=videos_root, title=Videos, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/videos_root, Root{authority=com.android.providers.media.documents, rootId=audio_root, title=Audio, isUsb=false, isSd=false, isMtp=false} @ content://com.android.providers.media.documents/root/audio_root, Root{authority=com.retroarch.documents, rootId=/data/user/0/com.retroarch, title=RetroArch, isUsb=false, isSd=false, isMtp=false} @ content://com.retroarch.documents/root/%2Fdata%2Fuser%2F0%2Fcom.retroarch, Root{authority=com.android.externalstorage.documents, rootId=primary, title=SM-G998B, isUsb=false, isSd=false, isMtp=false} @ content://com.android.externalstorage.documents/root/primary, Root{authority=com.android.externalstorage.documents, rootId=home, title=Documents, isUsb=false, isSd=false, isMtp=false} @ content://com.android.externalstorage.documents/root/home]
+3597:09-27 15:53:33.009 11414 11437 D ActivityManager: onWindowsDrawn: packageName = com.android.documentsui, name = com.android.documentsui.picker.PickActivity, mCallingPackage = dev.droidtop.app
+3621:09-27 15:53:38.317 25339 25355 I chatty  : uid=10071(dev.droidtop.app) expire 2 lines
+3629:09-27 15:54:01.479 25534 25534 D PickerActionHandler: onFinished() [content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Fdroidtop.retroarch.droidplugin.tar.xz]
+3633:09-27 15:54:01.538 11414 11445 I HCALL   : hcallOnActivityDisplayedRpc(dev.droidtop.app, dev.droidtop.app.MainActivity, dev.droidtop.app)
+3636:09-27 15:54:01.539 11414 11445 I HCALL   : hcallSetAppConfigDbParamsRpc(dev.droidtop.app, 0, 0, , 0)
+3641:09-27 15:54:01.543 11705 11792 E BstGCallService-JNI: gcallCommonCommandClbk called: code=1, name=dev.droidtop.app, data=
+3647:09-27 15:54:01.784 11414 11437 D ActivityManager: onWindowsDrawn: packageName = dev.droidtop.app, name = dev.droidtop.app.MainActivity, mCallingPackage = dev.droidtop.app
+3682:09-27 15:55:25.552 25725 25725 I chatty  : uid=10071 dev.droidtop.app:pluginhost identical 44 lines
+3685:09-27 15:55:34.407 25725 25736 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 2 lines
+3686:09-27 15:55:34.639 25725 25750 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 1 line
+3687:09-27 15:55:34.824 25725 25756 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 5 lines
+3688:09-27 15:55:35.111 25725 25755 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 1 line
+3689:09-27 15:55:35.191 25725 25754 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 7 lines
+3690:09-27 15:55:35.691 25771 25771 I chatty  : uid=10071(dev.droidtop.app) /system/bin/dex2oat expire 4 lines
+3691:09-27 15:55:35.819 25725 25739 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 2 lines
+3755:09-27 15:56:05.301 25725 25768 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 1 line
+4043:09-27 16:14:58.291 25339 25350 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4051:09-27 16:18:28.982 11414 11477 I ABIPicker: selected abi arm64-v8a(2) for dev.droidtop.app
+4061:09-27 16:18:32.777 11414 11429 I ActivityManager: Force stopping dev.droidtop.app appid=10071 user=-1: installPackageLI
+4062:09-27 16:18:32.777 11414 11429 I ActivityManager: Killing 25725:dev.droidtop.app:pluginhost/u0a71 (adj 902): stop dev.droidtop.app
+4064:09-27 16:18:32.796 11414 11429 I ActivityManager: Killing 25339:dev.droidtop.app/u0a71 (adj 0): stop dev.droidtop.app
+4065:09-27 16:18:32.796 11414 11429 W ActivityManager: Force removing ActivityRecord{e9c3c02 u0 dev.droidtop.app/.MainActivity t688}: app died, no saved state
+4066:09-27 16:18:32.800  1845  1972 W SurfaceFlinger: Attempting to destroy on removed layer: AppWindowToken{b4de750 token=Token{e5a5913 ActivityRecord{e9c3c02 u0 dev.droidtop.app/.MainActivity t688}}}#0
+4077:09-27 16:18:33.030 11414 11447 I PackageManager: Update package dev.droidtop.app code path from /data/app/dev.droidtop.app-Vs70gJiD8ejYYc4atl3xUQ== to /data/app/dev.droidtop.app-neqzmlVKWoB2SnkmqIqkbg==; Retain data and using new
+4078:09-27 16:18:33.030 11414 11447 I PackageManager: Update package dev.droidtop.app resource path from /data/app/dev.droidtop.app-Vs70gJiD8ejYYc4atl3xUQ== to /data/app/dev.droidtop.app-neqzmlVKWoB2SnkmqIqkbg==; Retain data and using new
+4099:09-27 16:18:33.396 11414 11445 I HCALL   : hcallOnActivityDisplayedRpc(com.uncube.launcher3, com.bluestacks.launcher.activity.HomeActivity, dev.droidtop.app)
+4134:09-27 16:18:33.793 11414 11437 D ActivityManager: onWindowsDrawn: packageName = com.uncube.launcher3, name = com.bluestacks.launcher.activity.HomeActivity, mCallingPackage = dev.droidtop.app
+4152:09-27 16:18:34.788 11414 11447 I ActivityManager: Force stopping dev.droidtop.app appid=10071 user=0: pkg removed
+4167:09-27 16:18:34.810 11705 11705 D BstCommandProcessor-PackageIntentReceiver: pkg is: dev.droidtop.app event is android.intent.action.PACKAGE_REMOVED
+4168:09-27 16:18:34.810 11705 11705 D BstCommandProcessor-PackageIntentReceiver: pkg is: dev.droidtop.app event is android.intent.action.PACKAGE_ADDED
+4182:09-27 16:18:34.828 11705 11705 D BstCommandProcessor-Application: in sendAppInstallRequest, pkgName: dev.droidtop.app updated: true
+4197:09-27 16:18:34.836 25170 25170 I Finsky  : [2] udi.d(73): IQ: onPackageRemoved dev.droidtop.app, replacing=true, uninstallingFromPlay=false
+4199:09-27 16:18:34.838 11414 16653 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.impl.PackageMonitorReceiverImpl$RegisteredReceiver
+4200:09-27 16:18:34.839 11705 11705 D BstCommandProcessor-Application: Got app info - Package: dev.droidtop.app Activity: dev.droidtop.app.LauncherGamesActivity
+4202:09-27 16:18:34.840 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.backgroundimpl.BackgroundPackageMonitorReceiverImpl$RegisteredReceiver
+4203:09-27 16:18:34.840 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.instantapps.appmanagement.InstantAppRemoveMonitor
+4204:09-27 16:18:34.840 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.bluestacks.gamecenter/.broadcast.PackageRemovedReceiver
+4206:09-27 16:18:34.845 11414 14036 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+4207:09-27 16:18:34.846 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+4226:09-27 16:18:34.870 11414 14036 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.impl.PackageMonitorReceiverImpl$RegisteredReceiver
+4227:09-27 16:18:34.871 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemonitor.backgroundimpl.BackgroundPackageMonitorReceiverImpl$RegisteredReceiver
+4232:09-27 16:18:34.875 11414 14036 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+4233:09-27 16:18:34.875 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+4234:09-27 16:18:34.875 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+4236:09-27 16:18:34.895 11705 11705 D BstCommandProcessor-Application: in saveIcontoFile, iconFilePath : /mnt/windows/BstSharedFolder/dev.droidtop.app.png
+4237:09-27 16:18:34.912 11705 11705 D BstCommandProcessor-Application: Icon file: dev.droidtop.app.png saved, returning 
+4238:09-27 16:18:34.914 11705 11705 D BstCommandProcessor-CommandHandler: calling native onAppInstalled function, pkgName: dev.droidtop.app activity: dev.droidtop.app.LauncherGamesActivity appLabel: droidtop, versionCode: 983, versionName: 0.1.0-dev-983 iconFileName: dev.droidtop.app.png, source: user, isUpdate: true, isHomeApp: true, orientation: 
+4241:09-27 16:18:34.937 11414 11445 I HCALL   : hcallOnAppInstalledRpc({"pkg":"dev.droidtop.app","activity":"dev.droidtop.app.LauncherGamesActivity","label":"droidtop","versionCode":983,"versionName":"0.1.0-dev-983","iconFileName":"dev.droidtop.app.png","source":"user","isUpdate":true,"isHomeApp":true,"orientation":"","attemptId":"","isSystemApp":false})
+4245:09-27 16:18:34.939 11705 11705 D BstCommandProcessor-PackageIntentReceiver: pkg is: dev.droidtop.app event is android.intent.action.PACKAGE_REPLACED
+4302:09-27 16:18:35.299 11414 12976 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+4303:09-27 16:18:35.300 11414 11429 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:dev.droidtop.app flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+4363:09-27 16:18:54.152 11414 18151 I HCALL   : hcallIsAppLaunchAllowedRpc(dev.droidtop.app, 0)
+4366:09-27 16:18:54.152 11414 18151 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=dev.droidtop.app/.LauncherGamesActivity} from uid 10045
+4369:09-27 16:18:54.153 11414 18151 D ActivityManager: TopActivityInfo, pkgName: dev.droidtop.app activityName: dev.droidtop.app.LauncherGamesActivity callingPackage: com.uncube.launcher3  bstSpecialAppKeyboardHandlingEnabled = false
+4373:09-27 16:18:54.242 11414 18151 D ActivityManager: TopActivityInfo, pkgName: dev.droidtop.app activityName: dev.droidtop.app/.LauncherGamesActivity callingPackage:   bstSpecialAppKeyboardHandlingEnabled = false
+4376:09-27 16:18:54.278 11414 11431 I ActivityManager: Start proc 26151:dev.droidtop.app/u0a71 for activity dev.droidtop.app/.LauncherGamesActivity
+4378:09-27 16:18:54.288 26151 26151 I chatty  : uid=10071(dev.droidtop.app) identical 43 lines
+4393:09-27 16:19:00.014 26151 26162 I chatty  : uid=10071(dev.droidtop.app) HeapTaskDaemon expire 5 lines
+4394:09-27 16:19:00.745 26151 26179 I chatty  : uid=10071(dev.droidtop.app) expire 5 lines
+4395:09-27 16:19:00.810 26151 26183 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4396:09-27 16:19:00.885 26151 26184 I chatty  : uid=10071(dev.droidtop.app) expire 8 lines
+4397:09-27 16:19:01.328 11414 14036 I ActivityManager: START u0 {flg=0x10000000 cmp=dev.droidtop.app/.MainActivity} from uid 10071
+4400:09-27 16:19:01.331 11414 14036 D ActivityManager: TopActivityInfo, pkgName: dev.droidtop.app activityName: dev.droidtop.app.MainActivity callingPackage: dev.droidtop.app  bstSpecialAppKeyboardHandlingEnabled = false
+4401:09-27 16:19:01.381  1845  1845 D SurfaceFlinger: duplicate layer name: changing Splash Screen dev.droidtop.app to Splash Screen dev.droidtop.app#1
+4405:09-27 16:19:01.451 11414 18151 D ActivityManager: TopActivityInfo, pkgName: dev.droidtop.app activityName: dev.droidtop.app/.MainActivity callingPackage:   bstSpecialAppKeyboardHandlingEnabled = false
+4420:09-27 16:19:03.191 11414 18151 D WindowManager: calling BstHostCallManagerService onActivityDisplayed method, packageName: dev.droidtop.app, activityName: dev.droidtop.app.MainActivity
+4422:09-27 16:19:03.192 11414 11445 I HCALL   : hcallOnActivityDisplayedRpc(dev.droidtop.app, dev.droidtop.app.MainActivity, dev.droidtop.app)
+4425:09-27 16:19:03.194 11414 18151 D WindowManager: calling BstHostCallManagerService setAppConfigDbParams method, packageName: dev.droidtop.app, macrosDisabled: false, showFeedbackPopup: false, mouseCursorStyle: , nativeGamepad: false
+4427:09-27 16:19:03.194 11414 11445 I HCALL   : hcallSetAppConfigDbParamsRpc(dev.droidtop.app, 0, 0, , 0)
+4430:09-27 16:19:03.194 11414 18151 D WindowManager: bstSendTopDisplayedOnFocusChange packageName : dev.droidtop.app  activityName : dev.droidtop.app.MainActivity  mouseAction  :   lastSentMouseAction : 
+4434:09-27 16:19:03.198 11705 11792 E BstGCallService-JNI: gcallCommonCommandClbk called: code=1, name=dev.droidtop.app, data=
+4436:09-27 16:19:03.198 26151 26201 I chatty  : uid=10071(dev.droidtop.app) RenderThread expire 70 lines
+4451:09-27 16:19:04.409 11414 14036 D InputMethodManagerService: packageName=dev.droidtop.app, activityName=.MainActivity
+4457:09-27 16:19:04.413 26151 26151 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4458:09-27 16:19:04.425 11414 11437 D ActivityManager: onWindowsDrawn: packageName = dev.droidtop.app, name = dev.droidtop.app.MainActivity, mCallingPackage = dev.droidtop.app
+4459:09-27 16:19:04.425 11414 11437 I ActivityManager: Displayed dev.droidtop.app/.MainActivity: +2s961ms (total +10s174ms)
+4463:09-27 16:19:04.427 11414 11428 W system_server: Failed to determine oat file name for dex location /data/app/dev.droidtop.app-neqzmlVKWoB2SnkmqIqkbg==/base.apk: Dalvik cache directory does not exist
+4465:09-27 16:19:04.602  1845  2119 W SurfaceFlinger: Attempting to destroy on removed layer: AppWindowToken{14c56e7 token=Token{24afca6 ActivityRecord{1efb601 u0 dev.droidtop.app/.LauncherGamesActivity t689}}}#0
+4466:09-27 16:19:04.675  1845  2119 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen dev.droidtop.app#1
+4467:09-27 16:19:04.675  1845  2119 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen dev.droidtop.app#1
+4470:09-27 16:19:09.272 26151 26216 I chatty  : uid=10071(dev.droidtop.app) DefaultDispatch expire 2 lines
+4513:09-27 16:19:10.288 26151 26221 I chatty  : uid=10071(dev.droidtop.app) droidtop-slow-r expire 11 lines
+4536:09-27 16:19:11.168 26151 26162 I chatty  : uid=10071(dev.droidtop.app) HeapTaskDaemon expire 3 lines
+4538:09-27 16:19:19.757 26151 26201 I chatty  : uid=10071(dev.droidtop.app) RenderThread expire 11 lines
+4539:09-27 16:19:20.113 11414 11510 I InputDispatcher: Window 'Window{42889ee u0 dev.droidtop.app/dev.droidtop.app.MainActivity}' spent 10153.7ms processing the last input event: MotionEvent
+4542:09-27 16:19:20.196 26151 26184 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4543:09-27 16:19:20.196 26151 26179 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4544:09-27 16:19:20.241 26151 26181 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4545:09-27 16:19:20.241 26151 26236 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4546:09-27 16:19:20.243 26151 26215 I chatty  : uid=10071(dev.droidtop.app) expire 1 line
+4547:09-27 16:19:20.308 26151 26151 I chatty  : uid=10071(dev.droidtop.app) expire 3 lines
+4548:09-27 16:19:21.090 26151 26156 I chatty  : uid=10071(dev.droidtop.app) Jit thread pool expire 3 lines
+4550:09-27 16:19:23.718 26151 26162 I chatty  : uid=10071(dev.droidtop.app) HeapTaskDaemon expire 1 line
+4551:09-27 16:19:23.860 26151 26221 I chatty  : uid=10071(dev.droidtop.app) droidtop-slow-r expire 3 lines
+4552:09-27 16:19:25.290 26151 26156 I chatty  : uid=10071(dev.droidtop.app) Jit thread pool expire 2 lines
+4572:09-27 16:19:43.618 26151 26151 I chatty  : uid=10071(dev.droidtop.app) expire 2 lines
+4573:09-27 16:19:43.771 26151 26201 I chatty  : uid=10071(dev.droidtop.app) RenderThread expire 3 lines
+4864:09-27 16:20:44.207 11414 11431 I ActivityManager: Start proc 26334:dev.droidtop.app:pluginhost/u0a71 for service dev.droidtop.app/dev.droidtop.pluginhost.PluginRuntimeService
+4866:09-27 16:20:44.229 26334 26334 I chatty  : uid=10071 dev.droidtop.app:pluginhost identical 6 lines
+4877:09-27 16:20:54.109 26334 26345 I chatty  : uid=10071(dev.droidtop.app) HeapTaskDaemon expire 1 line
+4878:09-27 16:20:54.558 26334 26360 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 1 line
+4879:09-27 16:20:54.729 26334 26363 I chatty  : uid=10071(dev.droidtop.app) DefaultDispatch expire 5 lines
+4880:09-27 16:20:54.909 26334 26345 I chatty  : uid=10071(dev.droidtop.app) HeapTaskDaemon expire 1 line
+4881:09-27 16:20:54.937 26334 26334 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 3 lines
+4882:09-27 16:20:54.954 26334 26365 I chatty  : uid=10071(dev.droidtop.app) DefaultDispatch expire 1 line
+4883:09-27 16:20:55.001 26334 26334 I chatty  : uid=10071 dev.droidtop.app:pluginhost expire 2 lines
+4885:09-27 16:20:55.069 26334 26363 D ContainerFilesDownloader$ensureContainerFileAvailable: Using cached container file: extras at /data/user/0/dev.droidtop.app/files/assets/container_files/extras.tzst
+4886:09-27 16:20:55.073 26334 26363 D ContainerFilesDownloader$ensureContainerFileAvailable: Using cached container file: container_pattern_common at /data/user/0/dev.droidtop.app/files/assets/container_files/container_pattern_common_20260821.tzst
+4889:09-27 16:20:55.098 26334 26363 D ContainerFilesDownloader$ensureContainerFileAvailable: Using cached container file: container_pattern_gamenative at /data/user/0/dev.droidtop.app/files/assets/container_files/container_pattern_gamenative.tzst
+4890:09-27 16:20:55.133 26334 26363 D ContainerFilesDownloader$ensureContainerFileAvailable: Using cached container file: proton-9.0-x86_64_container_pattern at /data/user/0/dev.droidtop.app/files/assets/container_files/proton-9.0-x86_64_container_pattern.tzst
+4891:09-27 16:20:55.139 26334 26363 D ContainerFilesDownloader$ensureContainerFileAvailable: Using cached container file: proton-9.0-arm64ec_container_pattern at /data/user/0/dev.droidtop.app/files/assets/container_files/proton-9.0-arm64ec_container_pattern.tzst
+4893:09-27 16:20:55.228 26334 26334 D TelephonyManager: creating subscriptionInfo Record, context : dev.droidtop.app.DroidtopApplication@b2148c8
+4894:09-27 16:20:55.284 26334 26334 W System.err: java.lang.UnsatisfiedLinkError: dalvik.system.PathClassLoader[DexPathList[[zip file "/data/app/dev.droidtop.app-neqzmlVKWoB2SnkmqIqkbg==/base.apk"],nativeLibraryDirectories=[/data/app/dev.droidtop.app-neqzmlVKWoB2SnkmqIqkbg==/lib/arm64, /data/app/dev.droidtop.app-neqzmlVKWoB2SnkmqIqkbg==/base.apk!/lib/arm64-v8a, /system/lib64, /system/vendor/lib64]]] couldn't find "libperfsdk.performance.samsung.so"
+4902:09-27 16:20:55.285 26334 26334 W System.err: 	at dev.droidtop.runtime.windows.WindowsBackbone.ensureStarted(WindowsBackbone.kt:37)
+4903:09-27 16:20:55.285 26334 26334 W System.err: 	at dev.droidtop.app.ModeStartup.ensureGamenative(ModeStartup.kt:120)
+4904:09-27 16:20:55.317 26334 26334 W System.err: 	at dev.droidtop.app.ModeStartup.apply(ModeStartup.kt:91)
+4905:09-27 16:20:55.338 26334 26334 W System.err: 	at dev.droidtop.app.ModeStartup.install(ModeStartup.kt:28)
+4906:09-27 16:20:55.338 26334 26334 W System.err: 	at dev.droidtop.app.DroidtopApplication.onCreate(DroidtopApplication.kt:57)
+4925:09-27 16:20:55.708 26151 26162 I ev.droidtop.ap: Background concurrent copying GC freed 217624(9MB) AllocSpace objects, 185(7MB) LOS objects, 50% free, 9MB/18MB, paused 43us total 218.017ms
+5154:09-27 16:22:18.170 26151 26162 I ev.droidtop.ap: Background concurrent copying GC freed 170851(7MB) AllocSpace objects, 72(1796KB) LOS objects, 50% free, 8MB/17MB, paused 25us total 324.607ms
