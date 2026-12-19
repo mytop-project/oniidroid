@@ -21,6 +21,9 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.droidtop.app.settings.AppSettingsCatalogs
 import dev.droidtop.library.Library
+import dev.droidtop.library.LibraryEntry
+import dev.droidtop.library.LibraryEntryKind
+import dev.droidtop.library.PcInfo
 import dev.droidtop.library.settings.GamingSettingsCatalog
 import dev.droidtop.library.settings.UiMode
 import dev.droidtop.library.settings.Words
@@ -74,6 +77,17 @@ class GamingScreenWalkTest {
 
     private val hidden = settingsHiddenPlaceScreens(UiMode.FULL)
     private val library = Library(emptyList())
+
+    // Exercise the shelves and system carousel, not the common empty-library prompt.
+    private val pc = listOf("Star Orchard", "Night Ferry", "Cloud Harbor").mapIndexed { index, title ->
+        LibraryEntry(id = "folder:sample$index", title = title, kind = LibraryEntryKind.WINE_PROFILE,
+            pcInfo = PcInfo(installed = true), lastPlayedEpochMs = 1700000000000L + index)
+    }
+    private val retro = listOf(
+        LibraryEntry("/roms/snes/Peak.sfc", "Peak", LibraryEntryKind.CONSOLE_ROM, systemId = "snes"),
+        LibraryEntry("/roms/nes/Moon.nes", "Moon", LibraryEntryKind.CONSOLE_ROM, systemId = "nes"),
+    )
+    private val apps = listOf(LibraryEntry("org.example.reader", "Reader", LibraryEntryKind.NATIVE_ANDROID_APP))
 
     private data class Page(val id: String, val section: GamingSection? = null, val category: SettingsCategory? = null)
 
@@ -131,7 +145,11 @@ class GamingScreenWalkTest {
             compose.waitForIdle()
             page.category?.let { category ->
                 check(category.link == null || category.link?.resolve() != null) { "Missing ${category.key}" }
-                val column = hasScrollToIndexAction() and hasAnyDescendant(hasText("Search settings"))
+                // Before the catalog finishes loading, a single-row list
+                // already contains Search settings. Wait for a real category.
+                val first = pages.firstNotNullOf { it.category }.label
+                val column = hasScrollToIndexAction() and hasAnyDescendant(hasText("Search settings")) and
+                    hasAnyDescendant(hasText(first))
                 compose.waitUntil(15000) { compose.onAllNodes(column).fetchSemanticsNodes().isNotEmpty() }
                 val list = compose.onNode(column)
                 // Search occupies index zero. Scroll by index as the search row
@@ -164,14 +182,14 @@ class GamingScreenWalkTest {
                     PcGamesState().apply { view = if (section == GamingSection.HOME) PcView.HOME else PcView.OVERVIEW }
                 }
                 PcGamesSection(
-                    entries = emptyList(), kidGamesOnly = false, retro = emptyList(), apps = emptyList(),
+                    entries = pc, kidGamesOnly = false, retro = retro, apps = apps,
                     library = library, state = state, onLaunch = {}, onToggleFavorite = {}, onShowDetail = {},
                     onFocusedEntryChanged = {}, onHelpRowClaim = {}, onCanGoBackChanged = {},
                     onRequestRescan = {}, onOpenSection = {},
                 )
             }
-            GamingSection.GAMES -> GamesSection(emptyList(), library, remember { ShellBackStack(GamingSection.GAMES) }, {}, {}, {}, {})
-            GamingSection.APPS -> AppsSection(emptyList(), {}, {}, {})
+            GamingSection.GAMES -> GamesSection(retro, library, remember { ShellBackStack(GamingSection.GAMES) }, {}, {}, {}, {})
+            GamingSection.APPS -> AppsSection(apps, {}, {}, {})
             GamingSection.SETTINGS -> SettingsCatalogView(onBack = {}, placeScreenIds = hidden)
             null -> when (page.id) {
                 "quick-menu" -> QuickMenu(null, {}, { false }, { true }, {}, onSearch = {})
