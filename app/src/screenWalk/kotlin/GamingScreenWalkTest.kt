@@ -50,6 +50,9 @@ import org.robolectric.annotation.GraphicsMode
 class WalkApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The Network catalog inspects the installation for native helpers.
+        // Robolectric has no APK lib directory, so model an empty one.
+        applicationInfo.nativeLibraryDir = getDir("lib", MODE_PRIVATE).absolutePath
         // App unit tests use the target manifest. Register the Compose host
         // only in Robolectric, before the rule launches the activity.
         shadowOf(packageManager).addActivityIfNotPresent(ComponentName(this, ComponentActivity::class.java))
