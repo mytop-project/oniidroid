@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.runtime.systemstatus.SettingsLaunch
+import dev.droidtop.library.settings.toUri
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -447,7 +448,7 @@ internal fun AppSettingsCatalogs.getPluginsGroup(catalogsSummary: String?) = Cat
             mimeType = "*/*",
             // A downloaded bundle is in Downloads; the picker otherwise opened on an empty Documents (rig, build 1535).
             startIn = "Download",
-            onPicked = { ctx, uri -> PluginStore.importFromPicker(ctx, uri) },
+            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); PluginStore.importFromPicker(ctx, uri) },
         ),
     ),
 )
@@ -2420,7 +2421,7 @@ internal fun AppSettingsCatalogs.pluginKeysScreen() = CatalogScreen(
                         // .json as octet-stream, which a narrower filter
                         // would hide. The file is parsed before it is kept.
                         mimeType = "*/*",
-                        onPicked = { ctx, uri -> importKeyFile(ctx, uri) },
+                        onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); importKeyFile(ctx, uri) },
                     ),
                 ),
             ),

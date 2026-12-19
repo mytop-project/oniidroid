@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.LinuxToolsScreen
 import dev.droidtop.library.ManageScreens
 import dev.droidtop.library.PcFolderClassifier
@@ -68,7 +69,8 @@ object RunInPrefixCatalog {
                     mimeType = "*/*",
                     // The game's own folder first, when it is on the shared storage the picker can open in.
                     startIn = target.gameRoot.removePrefix(SHARED_STORAGE).takeIf { it != target.gameRoot && it.isNotEmpty() },
-                    onPicked = { _, uri ->
+                    onPicked = { _, catalogUri ->
+                        val uri = catalogUri.toUri()
                         val file = withContext(Dispatchers.IO) { PickedFiles.fileOf(uri) }
                             ?: return@DocumentPickItem "Couldn't get that file's real path on this device; pick one on this device's storage"
                         if (!WinePrefixTools.isProgram(file)) return@DocumentPickItem "${file.name} is not a program Wine can run (.exe, .msi, .bat or .cmd)"

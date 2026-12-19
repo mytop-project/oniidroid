@@ -407,3 +407,27 @@ tasks.matching { it.name == "mergeDebugAndroidTestAssets" }.configureEach { depe
 
 // AGP 9 built-in Kotlin uses the same bytecode target as Java.
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
+// Opt in only for the Android screenshot job. Ordinary unit tests need neither
+// the merged app resources nor the recorder on their classpath.
+if (providers.gradleProperty("gamingScreenWalk").isPresent) {
+    android {
+        sourceSets.getByName("test").kotlin.srcDir("src/screenWalk/kotlin")
+        testOptions.unitTests.isIncludeAndroidResources = true
+    }
+    dependencies {
+        testImplementation(libs.robolectric)
+        testImplementation(platform(libs.androidx.compose.bom))
+        testImplementation(libs.androidx.compose.ui.test.junit4)
+        testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
+    }
+    tasks.withType<Test>().configureEach {
+        systemProperty("roborazzi.test.record", "true")
+        maxHeapSize = "2g"
+        outputs.upToDateWhen { false }
+        testLogging {
+            showStandardStreams = true
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
+}

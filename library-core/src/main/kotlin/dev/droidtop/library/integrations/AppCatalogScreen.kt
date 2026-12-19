@@ -1,6 +1,7 @@
 package dev.droidtop.library.integrations
 
 import dev.droidtop.library.settings.Notice
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.settings.NoticeItem
 import dev.droidtop.library.settings.NoticePlacement
 import dev.droidtop.library.settings.NoticeTone
@@ -252,7 +253,8 @@ object AppCatalogScreen {
                         title = "Read a QR code",
                         subtitle = null,
                         mimeType = "image/*",
-                        onPicked = { ctx, uri ->
+                        onPicked = { ctx, catalogUri ->
+                            val uri = catalogUri.toUri()
                             val text = PluginCatalogSources.qrText(ctx, uri)
                             if (text == null) {
                                 "No QR code found in that image"

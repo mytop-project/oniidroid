@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import android.content.Intent
 import android.util.Log
 import dev.droidtop.app.GamesRootPrefs
@@ -500,7 +501,8 @@ internal object StoresCatalog {
                         id = "stores_add_folder",
                         title = "A game's folder",
                         subtitle = "A Windows, engine or HTML game, in its own folder",
-                        onPicked = { ctx, uri ->
+                        onPicked = { ctx, catalogUri ->
+                            val uri = catalogUri.toUri()
                             val folder = GamesRootPrefs.resolveStoragePath(uri)
                                 ?: return@FolderPickItem "OniiDroid cannot reach that folder. Pick a folder on this device's storage"
                             AddGame.add(ctx, folder)
@@ -511,7 +513,8 @@ internal object StoresCatalog {
                         title = "A game's file",
                         subtitle = "A Windows program (.exe), an HTML game's page or a ROM",
                         mimeType = "*/*",
-                        onPicked = { ctx, uri ->
+                        onPicked = { ctx, catalogUri ->
+                            val uri = catalogUri.toUri()
                             val file = OpenWithSource.resolve(ctx, uri)
                                 ?: return@DocumentPickItem "OniiDroid cannot reach that file. Pick a file on this device's storage"
                             AddGame.add(ctx, file)

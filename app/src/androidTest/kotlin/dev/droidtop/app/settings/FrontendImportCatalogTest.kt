@@ -9,9 +9,11 @@ import dev.droidtop.app.LibraryCore
 import dev.droidtop.library.LibraryEntryKind
 import dev.droidtop.library.consoles.RomDatabase
 import dev.droidtop.library.settings.CatalogPrefs
+import dev.droidtop.library.settings.CatalogUri
 import dev.droidtop.library.settings.DocumentPickItem
 import dev.droidtop.library.settings.PlayLogStore
 import dev.droidtop.library.settings.SettingsScreenRegistry
+import dev.droidtop.library.settings.pickerIntent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +36,7 @@ class FrontendImportCatalogTest {
         try {
             file.writeText(text)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val result = row.onPicked(context, uri)
+            val result = row.onPicked(context, CatalogUri(uri.toString()))
             assertEquals(text, file.readText())
             return result
         } finally {

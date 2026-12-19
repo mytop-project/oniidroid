@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import android.net.Uri
 import androidx.room.withTransaction
 import dev.droidtop.app.LibraryCore
@@ -44,14 +45,14 @@ object FrontendImportCatalog {
                             subtitle = "Each Pegasus collection becomes a collection here, with the games found",
                             // A .txt is often labelled octet-stream by file managers; the file is parsed before use.
                             mimeType = "*/*",
-                            onPicked = { ctx, uri -> importPegasusCollections(ctx, uri) },
+                            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); importPegasusCollections(ctx, uri) },
                         ),
                         DocumentPickItem(
                             id = "frontend_import_pegasus_favorites",
                             title = "Favourites from favorites.txt",
                             subtitle = "In Pegasus's data folder. The games found become favourites here",
                             mimeType = "*/*",
-                            onPicked = { ctx, uri -> importPegasusFavorites(ctx, uri) },
+                            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); importPegasusFavorites(ctx, uri) },
                         ),
                     ),
                 ),
@@ -64,7 +65,7 @@ object FrontendImportCatalog {
                             title = "Favourites and play time",
                             subtitle = "One platform at a time, from Data/Platforms/<platform>.xml",
                             mimeType = "*/*",
-                            onPicked = { ctx, uri -> importLaunchBoxPlatform(ctx, uri) },
+                            onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); importLaunchBoxPlatform(ctx, uri) },
                         ),
                     ),
                 ),

@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.shared.containers.engine.ExposedPort
+import dev.droidtop.library.settings.toUri
 import dev.droidtop.shared.containers.engine.RestartPolicy
 import dev.droidtop.runtime.FailureText
 import dev.droidtop.runtime.PlainFailure
@@ -538,7 +539,8 @@ object ContainersCatalog {
                 title = "Back up its data",
                 mimeType = "application/x-tar",
                 createName = "$fileName-container.tar",
-                onPicked = { ctx, uri ->
+                onPicked = { ctx, catalogUri ->
+                    val uri = catalogUri.toUri()
                     runCatching {
                         withContext(Dispatchers.IO) {
                             val out = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw PlainFailure("the file could not be opened")
@@ -558,7 +560,8 @@ object ContainersCatalog {
                 title = "Restore its data from a backup",
                 subtitle = "What's in it now is lost",
                 mimeType = "*/*",
-                onPicked = { ctx, uri ->
+                onPicked = { ctx, catalogUri ->
+                    val uri = catalogUri.toUri()
                     runCatching {
                         withContext(Dispatchers.IO) {
                             val input = ctx.contentResolver.openInputStream(uri) ?: throw PlainFailure("the file could not be opened")
@@ -588,7 +591,8 @@ object ContainersCatalog {
                 id = "container_backup_restore_point",
                 title = "Restore from a scheduled backup",
                 mimeType = "*/*",
-                onPicked = { ctx, uri ->
+                onPicked = { ctx, catalogUri ->
+                    val uri = catalogUri.toUri()
                     val name = withContext(Dispatchers.IO) {
                         ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                             ?.use { if (it.moveToFirst()) it.getString(0) else null }
@@ -624,7 +628,8 @@ object ContainersCatalog {
                 title = "Where scheduled backups go",
                 subtitle = folder?.let { android.provider.DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifEmpty { "The folder you picked" } }
                     ?: "No folder yet: scheduled backups wait for one",
-                onPicked = { ctx, uri ->
+                onPicked = { ctx, catalogUri ->
+                    val uri = catalogUri.toUri()
                     withContext(Dispatchers.IO) { ContainerBackups.setFolder(ctx, id, uri) }
                     null
                 },
@@ -1174,7 +1179,8 @@ object ContainersCatalog {
                 id = "container_home_chosen",
                 title = "A folder you choose",
                 subtitle = chosen?.let { "Current: ${it.hostPath}" } ?: "A folder on this device becomes its home",
-                onPicked = { _, uri ->
+                onPicked = { _, catalogUri ->
+                    val uri = catalogUri.toUri()
                     val resolved = withContext(Dispatchers.IO) { GamesRootPrefs.resolveStoragePath(uri) }
                         ?: return@FolderPickItem "Couldn't resolve that folder to a real path on this device"
                     withContext(Dispatchers.IO) {
@@ -1212,7 +1218,8 @@ object ContainersCatalog {
                     id = "container_mount_add",
                     title = "Add a folder",
                     subtitle = "From its next start",
-                    onPicked = { _, uri ->
+                    onPicked = { _, catalogUri ->
+                        val uri = catalogUri.toUri()
                         val resolved = withContext(Dispatchers.IO) { GamesRootPrefs.resolveStoragePath(uri) }
                             ?: return@FolderPickItem "Couldn't resolve that folder to a real path on this device"
                         val name = uniqueMountName(resolved.name.ifBlank { "folder" }, mounts.map { it.name })

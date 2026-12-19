@@ -1,0 +1,38 @@
+name: Gaming Mode screen walk
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: ./build-scripts/fetch-submodules.sh
+      - uses: ./.github/actions/android-setup
+      - name: Record Gaming Mode in Robolectric
+        run: |
+          mkdir -p app/build/screen-walk
+          ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.shell.gamepad.GamingScreenWalkTest --stacktrace 2>&1 | tee app/build/screen-walk/walk.log
+        shell: bash
+      - name: Check captures and collect inventory
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/images"
+          "$RUNNER_TEMP/images/bin/pip" install Pillow
+          "$RUNNER_TEMP/images/bin/python" .github/scripts/gaming-inventory.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        id: upload
+        with:
+          name: gaming-screen-walk
+          path: app/build/screen-walk
+          retention-days: 90
+          if-no-files-found: error
+      - if: always()
+        run: echo '[Screenshots, inventory and log](${{ steps.upload.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import dev.droidtop.runtime.systemstatus.SettingsLaunch
+import dev.droidtop.library.settings.toUri
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -391,7 +392,8 @@ object AppSettingsCatalogs {
                         FolderPickItem(
                             id = "console_systems_choose_folder",
                             title = "Choose a system for another folder",
-                            onPicked = { ctx, uri: Uri ->
+                            onPicked = { ctx, catalogUri ->
+                                val uri = catalogUri.toUri()
                                 val picked = GamesRootPrefs.resolveStoragePath(uri)
                                 val roots = GamesRootPrefs.gamesRootPaths(ctx).map { it.trimEnd('/') + "/" }
                                 when {
@@ -1463,7 +1465,7 @@ object AppSettingsCatalogs {
                                 // narrower filter would hide. The file is
                                 // parsed before it is kept.
                                 mimeType = "*/*",
-                                onPicked = IntegrationStore::import,
+                                onPicked = { ctx, catalogUri -> IntegrationStore.import(ctx, catalogUri.toUri()) },
                             ),
                         )
                     },

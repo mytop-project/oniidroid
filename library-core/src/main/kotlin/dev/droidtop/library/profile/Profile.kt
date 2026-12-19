@@ -1,6 +1,7 @@
 package dev.droidtop.library.profile
 
 import android.content.Context
+import dev.droidtop.library.settings.toUri
 import android.net.Uri
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -167,7 +168,7 @@ object ProfileStore {
                                 title = "Picture",
                                 subtitle = if (profile.picture != null) "Set. Pick another image to change it" else "Pick an image from your files",
                                 mimeType = "image/*",
-                                onPicked = { ctx, uri -> setPicture(ctx, uri) },
+                                onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); setPicture(ctx, uri) },
                             ),
                             profile.picture?.let {
                                 AsyncActionItem(
