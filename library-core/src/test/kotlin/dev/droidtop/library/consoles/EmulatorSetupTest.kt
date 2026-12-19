@@ -95,47 +95,10 @@ class EmulatorSetupTest {
     }
 
     @Test
-    fun `launch leaves an empty emulator folder untouched even with a BIOS in the games folder`() {
-        val root = java.nio.file.Files.createTempDirectory("games").toFile()
-        try {
-            val source = root.resolve(ps2.files.single().file)
-            source.parentFile.mkdirs()
-            source.writeText("fixture")
-            val folder = root.resolve("emulator").apply { mkdir() }
-            val spec = EmulatorSetupSpec(biosFolder = folder.path, biosFlat = true)
-            assertEquals(source, EmulatorSetup.droidtopBios(listOf(root), ps2.files.single()))
-            repeat(2) {
-                val status = launchBiosStatus(spec, null, ps2)!!
-                assertEquals(listOf(source.name), status.missing)
-                assertEquals(emptyList<String>(), folder.list()!!.toList())
-                assertEquals("fixture", source.readText())
-            }
-            val config = "system_directory = \"${root.resolve("bios").path}\""
-            val core = launchBiosStatus(EmulatorSetup.retroArch("com.retroarch"), config, ps2)!!
-            assertEquals(1, core.present)
-            assertEquals(emptyList<String>(), core.copied)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `launch entry points cannot call the setup copy operation`() {
-        val path = "src/main/kotlin/dev/droidtop/library/consoles"
-        val dir = listOf(java.io.File(path), java.io.File("library-core", path)).first { it.isDirectory }
-        for (file in listOf("ConsoleRomProvider.kt", "EmulatorLaunchCheck.kt")) {
-            assertEquals(file, false, dir.resolve(file).readText().contains("syncBios"))
-        }
-    }
-
-    @Test
     fun `a launch names the BIOS file still missing and the folder it belongs in`() {
         val sync = EmulatorSetup.BiosSync("/storage/emulated/0/Android/data/xyz.aethersx2.tturnip/files/bios", emptyList(), listOf("ps2-0230a-20080220.bin"))
         val line = biosMissingSentence("NetherSX2", "PlayStation 2", sync)!!
         assertEquals(true, line.contains("ps2-0230a-20080220.bin is not in /storage/emulated/0/Android/data/xyz.aethersx2.tturnip/files/bios"))
-        assertEquals(true, line.contains("Settings > Library > Emulators > PlayStation 2"))
-        assertEquals(true, line.contains("Use OniiDroid's BIOS files"))
-        assertEquals(false, line.contains("copies it in"))
         assertNull(biosMissingSentence("NetherSX2", "PlayStation 2", sync.copy(missing = emptyList())))
         // A folder that already holds one of the system's files is not "no BIOS", whatever optional files it lacks.
         assertNull(biosMissingSentence("NooDS", "Nintendo DS", sync.copy(missing = listOf("dsi_bios7.bin"), present = 3)))

@@ -82,32 +82,31 @@ fun fileAccessAdvice(emulator: String, systemName: String, canGrant: Boolean): S
         "may not be able to open games that way. Give it access in Settings > Library > Emulators > $systemName: \"$row\"."
 }
 
-/** Name the missing alternatives only when the emulator has none of them. */
+/**
+ * The sentence a launch alert adds when [emulator]'s BIOS folder holds none of [systemName]'s BIOS files after droidtop
+ * copied in its own ([EmulatorSetup.syncBios]): which files would do, in which folder, and where droidtop takes them
+ * from. Null when the folder has any of them. Pure.
+ */
 fun biosMissingSentence(emulator: String, systemName: String, sync: EmulatorSetup.BiosSync): String? {
     // Only a folder with none of the system's files: the database lists alternatives and optional files.
     if (!sync.none || sync.missing.isEmpty()) return null
     val names = sync.missing.joinToString(" or ")
-    return "$emulator has no $systemName BIOS: $names is not in ${sync.folder}. " +
-        "In Settings > Library > Emulators > $systemName, choose “Use OniiDroid's BIOS files” if available " +
-        "or “Add a BIOS file”."
+    return "$emulator has no $systemName BIOS: $names is not in ${sync.folder}. Put it in your " +
+        "games folder's bios folder and OniiDroid copies it in, or add it in Settings > Library > Emulators > $systemName."
 }
 
-/** Inspect the folder the emulator already uses. Only explicit setup may write BIOS files. */
-internal fun launchBiosStatus(spec: EmulatorSetupSpec, configText: String?, bios: SystemBiosSpec): EmulatorSetup.BiosSync? {
-    val folder = EmulatorSetup.biosFolder(spec, configText) ?: return null
-    val present = EmulatorSetup.listFolder(folder) ?: return null
-    val missing = EmulatorSetup.missingBios(spec, bios, present).map { EmulatorSetup.biosTarget(spec, it) }
-    return EmulatorSetup.BiosSync(folder, emptyList(), missing, present = bios.files.size - missing.size)
-}
-
-/** Background only. An inaccessible folder tells us nothing about whether the BIOS is missing. */
+/**
+ * Copies droidtop's BIOS files the emulator's folder lacks into it ([EmulatorSetup.syncBios]) and returns the sentence
+ * naming what is still missing, or null when nothing is or droidtop cannot tell. Background only.
+ */
 fun biosAdvice(context: Context, system: ConsoleSystemDef, player: Player.AmStart): String? {
     val spec = EmulatorSetup.specFor(context, player) ?: return null
     val bios = BiosDatabase.forSystem(context, system.id)?.takeIf { it.files.isNotEmpty() } ?: return null
-    val status = runCatching {
-        launchBiosStatus(spec, spec.config?.file?.let { EmulatorSetup.read(it) }, bios)
-    }.getOrNull() ?: return null
-    return biosMissingSentence(player.name, system.displayName, status)
+    val configText = spec.config?.file?.let { EmulatorSetup.read(it) }
+    val sync = runCatching { EmulatorSetup.syncBios(spec, configText, bios, dev.droidtop.library.GamesRoots.current(context)) }.getOrNull()
+        ?: return null
+    if (sync.copied.isNotEmpty()) dev.droidtop.library.ScanLog.write("bios: copied ${sync.copied} into ${sync.folder} for ${player.packageName}")
+    return biosMissingSentence(player.name, system.displayName, sync)
 }
 
 /** [emulatorNeedsAllFilesAccess] for [player]. Reads AppOps and PackageManager, so not for the main thread. */
