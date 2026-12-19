@@ -5,6 +5,9 @@
 package dev.droidtop.shell.gamepad
 
 import android.app.Application
+import android.content.Context
+import android.content.ComponentName
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -20,6 +23,8 @@ import dev.droidtop.app.settings.AppSettingsCatalogs
 import dev.droidtop.library.Library
 import dev.droidtop.library.settings.GamingSettingsCatalog
 import dev.droidtop.library.settings.UiMode
+import dev.droidtop.library.settings.Words
+import dev.droidtop.library.settings.Modes
 import dev.droidtop.shell.gamepad.pc.PcGamesSection
 import dev.droidtop.shell.gamepad.pc.PcGamesState
 import dev.droidtop.shell.gamepad.pc.PcView
@@ -35,12 +40,28 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+class WalkApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // App unit tests use the target manifest. Register the Compose host
+        // only in Robolectric, before the rule launches the activity.
+        shadowOf(packageManager).addActivityIfNotPresent(ComponentName(this, ComponentActivity::class.java))
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Words.init(base)
+        Modes.load(base)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = Application::class, sdk = [34])
+@Config(application = WalkApplication::class, sdk = [34])
 @OptIn(ExperimentalRoborazziApi::class)
 class GamingScreenWalkTest {
     @get:Rule val compose = createComposeRule()
@@ -61,7 +82,10 @@ class GamingScreenWalkTest {
         for (section in menuSectionsFor(UiMode.FULL)) {
             if (section == GamingSection.SETTINGS) {
                 val root = SettingsRoot.screen(hidden)
-                val groups = runBlocking(Dispatchers.IO) { root.groups(RuntimeEnvironment.getApplication()) }
+                val context = RuntimeEnvironment.getApplication<Application>()
+                val groups = runBlocking(Dispatchers.IO) {
+                    mergeShortScreens(root.groups(context)) { it.groups(context) }
+                }
                 val native = setOf(GamingSettingsCatalog.ID_BROWSE_THEMES, GamingSettingsCatalog.ID_SCREENSAVER_PAGE)
                 val categories = settingsCategories(groups, root.title, native, root.categoryOrder)
                 check(categories.isNotEmpty())
@@ -113,10 +137,16 @@ class GamingScreenWalkTest {
                 // Search occupies index zero. Scroll by index as the search row
                 // itself leaves composition once the column scrolls.
                 list.performScrollToIndex(pages.take(index).count { it.category != null } + 1)
-                compose.onAllNodesWithText(category.label).onFirst().performClick()
+                compose.onAllNodesWithText(category.label).onFirst().assertIsDisplayed().performClick()
             }
             compose.mainClock.advanceTimeBy(800)
             compose.waitForIdle()
+            if (page.category != null || page.section?.isPlace == true) {
+                // Linked catalogs build on IO after the column cursor settles.
+                compose.waitUntil(15000) {
+                    compose.onAllNodesWithText("Loading", substring = true).fetchSemanticsNodes().isEmpty()
+                }
+            }
             val file = File(output, rows[index].getString("file"))
             captureScreenRoboImage(file)
             check(file.length() > 0)

@@ -419,7 +419,6 @@ if (providers.gradleProperty("gamingScreenWalk").isPresent) {
         testImplementation(libs.robolectric)
         testImplementation(platform(libs.androidx.compose.bom))
         testImplementation(libs.androidx.compose.ui.test.junit4)
-        testImplementation(libs.androidx.compose.ui.test.manifest)
         testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
     }
     tasks.withType<Test>().configureEach {
