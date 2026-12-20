@@ -43,3 +43,12 @@ object CatalogPrefs {
     fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 }
+
+/** One diagnostic line from catalog code; mytop-ui declares it `expect` for the programs that compile all of it. */
+fun catalogLog(tag: String, line: String) {
+    // runCatching: a JVM unit test has no android.util.Log.
+    runCatching { android.util.Log.i(tag, line) }
+}
+
+/** Where a catalog's blocking reads run; mytop-ui declares it `expect` for the programs that compile all of it. */
+val catalogIoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO

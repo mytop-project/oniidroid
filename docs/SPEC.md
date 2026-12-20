@@ -11125,7 +11125,8 @@ app-drawer icon or a floating switcher button:
   Pythia and compiled here as source since 2026-12-19 (mytop-project/tracker#1002, Design A, step A2: a catalog is
   handed a `CatalogContext`, which on Android is `Context`, and a pick row's `onPicked` gets a `CatalogUri`, the text
   of the URI, which `CatalogUri.toUri()` turns back into a `Uri`); the Android half, `CatalogAndroid.kt` in
-  `:runtime-common`, holds `CatalogPrefs`, the two pick-row intents and the `CatalogContext` alias; and one catalog
+  `:runtime-common`, holds `CatalogPrefs`, the two pick-row intents, `catalogLog`, `catalogIoDispatcher` and the `CatalogContext` alias; the
+  settings search (`SettingsSearchIndex`) moved to mytop-ui too (step A3); and one catalog
   object per mode, e.g.
   `GamingSettingsCatalog`): which settings exist, their grouping and
   order, their live values, and their single write path each. Every UI
