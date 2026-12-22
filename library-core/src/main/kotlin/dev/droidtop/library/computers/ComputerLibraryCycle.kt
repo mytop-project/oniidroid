@@ -106,9 +106,16 @@ object ComputerLibraryCycle {
         }
     }
 
+    /**
+     * Called after each successful exchange with a computer, on the cycle's IO thread: what else droidtop asks a
+     * computer it just reached (the apps it offers this device, mytop-project/tracker#1012). Set once at start.
+     */
+    @Volatile var afterSync: ((Context, Computer) -> Unit)? = null
+
     private suspend fun syncOne(context: Context, computer: Computer, lib: Library, games: List<LibraryEntry>): Boolean =
         runCatching { ComputerLibrary.sync(context, computer, lib, games) }
             .onSuccess { Log.i(TAG, it.line) }
+            .onSuccess { runCatching { afterSync?.invoke(context, computer) }.onFailure { e -> Log.w(TAG, "after the sync with ${computer.name}", e) } }
             .onFailure { Log.w(TAG, "library sync with ${computer.name} failed", it) }
             .getOrNull()?.arrived == true
 
