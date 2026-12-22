@@ -158,4 +158,14 @@ class ComputerLaunchTest {
         assertNull(ComputerLaunch.trustedHostsWith("${"a".repeat(64)}\n", id))
         assertNull(ComputerLaunch.trustedHostsWith("", "not an id"))
     }
+
+    @Test
+    fun `forgetting a host takes only it off windowcast's trusted hosts`() {
+        val id = "a".repeat(64)
+        val other = "b".repeat(64)
+        assertEquals("$other\n", ComputerLaunch.trustedHostsWithout("$other\n${id.uppercase()}\n\n", id))
+        assertEquals("", ComputerLaunch.trustedHostsWithout("$id\n", id))
+        assertNull(ComputerLaunch.trustedHostsWithout("$other\n", id))
+        assertNull(ComputerLaunch.trustedHostsWithout("", id))
+    }
 }

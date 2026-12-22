@@ -19936,7 +19936,7 @@ What I was playing, what changed, who is around, and the way into my library. Ho
   off the main thread when Home shows, when Gaming comes back and when a computer's page closes), by its name, with its
   device identity where two share a name (`computerLabels`, as Settings does). Down from Your library reaches it, Up
   goes back, Left and Right step the tiles, and A or a tap opens that computer's page over Home: the same page as
-  Settings > Computers and handhelds, deep-linked by the computer's id (`ComputersCatalog`'s `forDeepLink`). Nothing is
+  Settings > Network > Computer sync, deep-linked by the computer's id (`ComputersCatalog`'s `forDeepLink`). Nothing is
   drawn when no computer is paired, and nothing in Kiosk, Kid and Guest, which hide the places (`Place.reachable`). It is
   a Home row, never a left-menu row: the left menu is kept short (mytop-project/tracker#621).
 
@@ -22578,7 +22578,7 @@ whatever the mode (with Gaming off, Desktop or nothing). Now:
 - **Desktop**: the Start menu lists the places under "droidtop", after what is
   pinned to the taskbar, Social with its unread count.
 - **Computers** (2026-12-11, 7a "Whole desktop") is a place: the same screen
-  as Settings > Accounts > Computers and handhelds, so the Start menu and
+  as Settings > Network > Computer sync, so the Start menu and
   Mobile's settings list reach a computer's desktop in two steps. Gaming
   gives it no left-menu row (the menu is kept short, mytop-project/tracker#621);
   Gaming's Settings reaches it.
@@ -24191,36 +24191,37 @@ streamed by windowcast's host, which the agent embeds (Stream from
   `Computers.call` is the one way to reach a computer: it fills in this
   device's key and name, the computer's id and its known addresses, and
   remembers the address that answered.
-- **Pairing** (`PairComputerActivity`, opened from Settings > Accounts and
-  sources > Computers and handhelds). The settings row counts both kinds of
-  paired device and offers separate Pair a computer and Pair a handheld
-  actions. Two Droidtop devices can pair by entering the address and code
-  displayed by either handheld. Computer pairing works with Pythia or
-  droidtop-agent:
-  - the screens draw their text in the theme's text colour
-    (`onBackground`): they have no Surface to set it, and the default is
-    black on the ground (mytop-project/tracker#527);
-  - the screen shows windowcast's 6-digit SPAKE2 code, and a QR code of the
-    same invitation (`droidtop-pair:1?code=…&id=…&name=…&at=ip:port`);
-  - the person types `droidtop-agent pair <code>` on the computer;
-  - on narrow screens the QR code opens on request so the pairing
-    instructions and manual entry have the full width. The code field
-    opens a numeric keyboard and accepts six ASCII digits;
-  - to use a code from Pythia, open Devices and select
-    "Show a code for a handheld", then type the displayed address and
-    code into Droidtop;
-  - the handheld is the SPAKE2 host and listens only while that screen is
-    open; the code works once, and three wrong codes end the attempt;
-    each screen owns its listener, so closing an old screen cannot
-    cancel a new invitation;
-  - neither a desktop PC nor the Retroid Pocket 5 has a camera, so the QR
-    code is for a laptop webcam or a phone acting for the computer.
-  - the other way round, for a device the computer cannot reach (an
-    emulator, a guest network): `droidtop-agent pair` with nothing after it
-    shows the computer's addresses and a code (it listens on TCP 47612), and
-    "Use a code from the computer" on the same screen takes them and
-    connects (`pair_connect`); the computer is then kept at that address on
-    the agent's port 47610.
+- **Devices** (`DevicesActivity`, opened from Settings > Network > Devices; PRD-049, mytop-project/tracker#999, #1000,
+  #1015). The owner, 2026-12-18, Q-C28, asked whether the shared screen is called Devices and replaces OniiDroid's
+  Computers page: "Yes". It is mytop-ui's shared `DevicesScreen`, the screen Pythia draws; OniiDroid supplies the
+  host (`OniiDroidDevices`) over the agent core and `Computers`:
+  - the list is every paired device, computers and handhelds, by name with a Computer or Handheld label; a device's
+    details show its certificate fingerprint (or say it paired before fingerprints were kept) and Forget;
+  - Forget names the device and says Windowcast forgets it too: it removes the device and its folder
+    (`Computers.remove`) and takes it off Windowcast's trusted hosts (`ComputerLaunch.untrustHost`), once; on a failure
+    the details stay with the error;
+  - Pair a device shows a network explanation once before the first listener and stores the acknowledgement;
+  - **Invite** shows this device's address and pairing port, windowcast's 6-digit SPAKE2 code and a QR code of the same
+    invitation (`droidtop-pair:1?code=…&id=…&name=…&at=ip:port`); on the computer the person types
+    `droidtop-agent pair <code>`, or another handheld joins with the address and code. The handheld is the SPAKE2
+    host and listens only from Invite until the attempt ends (paired, cancelled, failed, the screen closed, or the
+    code expiring after ten minutes); the code works once and three wrong codes end the attempt. Each attempt owns its
+    listener (its session id is the agent's `owner`), so ending an old attempt cannot cancel a new one;
+  - **Join** takes the other device's address and code (`pair_connect`): the other way round, for a device that cannot
+    reach this one, or a Pythia showing a code. `droidtop-agent pair` with nothing after it shows the computer's
+    addresses and a code (it listens on TCP 47612); the computer is then kept at that address on the agent's port
+    47610. The code field keeps six ASCII digits;
+  - no Compare step yet: the agent core at mytop-sync v0.2.3 trusts the typed one-time code and has no comparison
+    value to show. Compare comes with the commit-and-reveal exchange (mytop-project/tracker#801) when the sync family
+    moves;
+  - neither a desktop PC nor the Retroid Pocket 5 has a camera, so the QR code is for a laptop webcam or a phone acting
+    for the computer, and Devices offers no scan;
+  - the screen draws its text in the theme's text colour (`onBackground`): it has no Surface to set it, and the
+    default is black on the ground (mytop-project/tracker#527).
+- **Computer sync** (`ComputersCatalog`, Settings > Network > Computer sync) is what OniiDroid does with paired
+  computers: a computer's page (Show its screen, Sync the library now, its games and apps, whether they show here, away
+  from home), the library switches, rendezvous and the cloud folder. It opens Devices for pairing and Forget. A newly
+  paired computer's games and apps stay hidden until turned on there.
 - **Paired devices have a kind** (mytop-project/tracker#556, droidtop-agent
   build-67): the core's pairing says whether the other side is a `computer`
   (droidtop-agent, or a desktop manager such as Pythia) or a `handheld`
@@ -24230,12 +24231,8 @@ streamed by windowcast's host, which the agent embeds (Stream from
   `Computers.devices` is every paired device. Since build-67 every session is
   mutual TLS, so a computer whose droidtop-agent is older than build-67
   cannot be reached until it updates; its pairing stays.
-- **Pairing a handheld** is the same screen (`PairComputerActivity` with
-  `EXTRA_HANDHELD`, Settings > Accounts and sources > Computers and handhelds > Pair a handheld): one handheld
-  shows its address and code, the other types both under "Use a code from
-  the other handheld". Handhelds share no library or saves yet; they are
-  paired for the plugins that keep them in step (below). Each paired
-  handheld has a page with when it was paired, its key and Forget.
+- **Pairing a handheld** is the same Devices screen: one handheld invites, the other joins with its address and code.
+  Handhelds share no library or saves yet; they are paired for the plugins that keep them in step (below).
 - **Moving a plugin's data to an equivalent plugin** (docs/plugin-api.md 3 H3, mytop-project/tracker#793). A data kind is a
   context whose copy carries files, published whole and made current in one rename (#794's syncable data). droidtop
   moves a whole copy from one plugin to another that declares the same kind and version, and only reads the source.
@@ -24556,7 +24553,7 @@ the right ones is the person's call, as in "Removing an older version"
   - its other applications, as `REMOTE_STREAM` entries in Apps.
 
   Each shows only while its computer's switch ("Show this computer's games",
-  "Show this computer's apps") and the global one (Settings > Computers and handhelds >
+  "Show this computer's apps") and the global one (Settings > Computer sync >
   "Show computers' games" and "Show computers' apps", on by default) are on.
   The pairing-finished screen asks once, with both switches, and leaving it
   without an answer keeps them off. A game this device has too stays one
@@ -24840,7 +24837,7 @@ The design's order (droidtop-agent docs/DESIGN.md section 10) holds:
        address kept 5 minutes, a miss asked again after a minute or the
        server's Retry-After). Addresses only; Syncthing's relays are never
        used, and every byte of a sync goes through the WireGuard tunnel.
-     - Settings > Computers and handhelds > "Find computers away from home" (on by
+     - Settings > Computer sync > "Find computers away from home" (on by
        default) and "Discovery server" (`default` is Syncthing's; droidtop's
        own, mytop-project/tracker#364, can be set there later).
      - The computer's screen says which way the last session went (this
@@ -24850,7 +24847,7 @@ The design's order (droidtop-agent docs/DESIGN.md section 10) holds:
        NAT) cannot be punched; the cloud folder (3.) is the path then.
 3. Store and forward through a folder of the person's own that their own
    sync tool carries to both sides (Drive, OneDrive, Dropbox, Nextcloud,
-   Syncthing-Fork, FolderSync): Settings > Computers and handhelds > "Cloud folder", picked
+   Syncthing-Fork, FolderSync): Settings > Computer sync > "Cloud folder", picked
    with the system's folder picker, and the same folder named on the computer
    with `droidtop-agent share set` (`ComputerShare`).
    - It is used only when the computer does not answer: a library sync then

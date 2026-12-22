@@ -60,6 +60,18 @@ fun QrCode(content: String, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * [content] as a QR image for a screen that draws a plain [androidx.compose.ui.graphics.ImageBitmap] (the shared
+ * Devices invitation, docs/SPEC.md 7o): [scale] pixels per module, so smoothing when it is drawn larger cannot blur the
+ * modules. Null when it cannot be encoded. Not on the main thread.
+ */
+internal fun qrImage(content: String, scale: Int = 8): androidx.compose.ui.graphics.ImageBitmap? {
+    val small = qrBitmap(content) ?: return null
+    return runCatching {
+        Bitmap.createScaledBitmap(small, small.width * scale, small.height * scale, false).asImageBitmap()
+    }.getOrNull()
+}
+
 private fun qrBitmap(content: String): Bitmap? = runCatching {
     val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0)
     val pixels = IntArray(matrix.width * matrix.height) { index ->
