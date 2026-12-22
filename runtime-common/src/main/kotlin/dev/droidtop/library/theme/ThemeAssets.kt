@@ -379,9 +379,9 @@ object ThemeAssets {
         ThemePrefs.colorScheme(context, theme.name)?.let { return it }
         val found = matchingSchemeCache.getOrPut(theme.name to light) {
             val schemes = EsDeThemeParser.parseCapabilities(File(themeDir, "capabilities.xml")).colorSchemes
-            if (schemes.size <= 1) return@getOrPut ""
-            schemes.firstOrNull { scheme ->
-                val parsed = runCatching {
+            // The rule every Gaming Mode host shares (mytop-ui, tracker #1002); the parse and the mapping are droidtop's.
+            esDeColorSchemeForAppearance(schemes, light) { scheme ->
+                runCatching {
                     EsDeThemeParser.parseWithCapabilities(
                         File(themeDir, "theme.xml"),
                         screenAspectRatio = screenAspectRatio,
@@ -390,8 +390,7 @@ object ThemeAssets {
                         variantOverride = ThemePrefs.variant(context, theme.name),
                         aspectRatioOverride = ThemePrefs.aspectRatio(context, theme.name),
                     )
-                }.getOrNull()
-                parsed != null && GamingThemeMapping.map(parsed).let { it.declared && it.isLight == light }
+                }.getOrNull()?.let { GamingThemeMapping.map(it) }
             } ?: ""
         }
         return found.ifEmpty { null }
