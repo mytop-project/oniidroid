@@ -23,7 +23,7 @@ droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-p
 # The person's own shares (mytop-project/tracker#573): mytop-project/mytop-net's share client. WebDAV, S3, SFTP and SMB (libsmb2,
 # built from mytop-net's vendor/libsmb2 for both Android ABIs). SFTP's russh needs ed25519-dalek 3, which the mesh test's
 # droidtop-agent allows since it took windowcast's IronRDP on sspi 0.23.1 (fc52738).
-net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6" }
+net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.7" }
 # KDE Connect, both ways (mytop-project/tracker#645, SPEC 7q): kdeconnect_<op> is passed to
 # mytop-kdeconnect's operation table.
 kdeconnect-service = { git = "https://github.com/mytop-project/mytop-kdeconnect", tag = "v0.1.1" }

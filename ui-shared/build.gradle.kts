@@ -27,6 +27,9 @@ android {
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui")
         // What a Gaming host hands the shared shell: its launcher and its library streams (dev.mytop.gaming).
         kotlin.srcDir("../vendor/mytop-ui/components/src/commonMain/kotlin/dev/mytop")
+        // Devices, the paired-devices and pairing screen Pythia draws too (mytop-ui API.md "Devices", PRD-049,
+        // mytop-project/tracker#1000, #1015). Its own source set in mytop-ui, so a JVM-only program doesn't compile it.
+        kotlin.srcDir("../vendor/mytop-ui/components/src/devicesMain/kotlin")
         // The answer every Gaming host call gives (mytop-ui contract), which the shared shell's GamingHost speaks.
         kotlin.srcDir("../vendor/mytop-ui/contract/kotlin/src/commonMain/kotlin")
         // The Android adapters are the shared Gaming module's android-support (gaming-ui/README.md: ":ui-shared

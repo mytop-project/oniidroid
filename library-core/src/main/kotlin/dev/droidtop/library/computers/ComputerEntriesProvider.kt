@@ -99,7 +99,7 @@ class ComputerEntriesProvider(private val context: Context) : LibraryProvider {
     private fun answerFor(entry: LibraryEntry): String {
         val (computerId, key) = entry.id.removePrefix("computer:").split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         val computer = Computers.list(context).firstOrNull { it.id == computerId }
-            ?: return "The computer for ${entry.title} is no longer paired. Pair it again in Computers and handhelds."
+            ?: return "The computer for ${entry.title} is no longer paired. Pair it again in Settings → Network → Devices."
         val name = computer.name
         return when {
             entry.kind == LibraryEntryKind.REMOTE_STREAM ->

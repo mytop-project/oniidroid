@@ -1062,10 +1062,12 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
-        <!-- Pairing a computer running droidtop-agent, opened from Accounts and sources, Computers (docs/SPEC.md 7o). -->
+        <!-- Devices: paired computers and handhelds, pairing and Forget, on mytop-ui's shared screen; opened from
+             Settings, Network (docs/SPEC.md 7o "Devices"). -->
         <activity
-            android:name=".PairComputerActivity"
-            android:exported="false" />
+            android:name=".DevicesActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Signing in to a store (docs/SPEC.md 7g "Stores"): a store's own
              sign-in page, or Steam's steps on droidtop's own screen. Not

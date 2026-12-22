@@ -218,6 +218,28 @@ object ComputerLaunch {
         if (!tmp.renameTo(file)) error("could not write $file")
     }
 
+    /**
+     * Takes [hostId] off windowcast's trusted-host list, when a device is forgotten (docs/SPEC.md 7o "Devices": Forget
+     * says Windowcast forgets it too). Nothing to do when it is not there. Files.
+     */
+    @Synchronized
+    fun untrustHost(context: Context, hostId: String) {
+        val file = File(windowcastDir(context), CLIENT_TRUSTED_HOSTS)
+        if (!file.isFile) return
+        val next = trustedHostsWithout(file.readText(), hostId) ?: return
+        val tmp = File(file.parentFile, "$CLIENT_TRUSTED_HOSTS.tmp")
+        tmp.writeText(next)
+        if (!tmp.renameTo(file)) error("could not write $file")
+    }
+
+    /** [current] (windowcast's trusted-host list) without [hostId], or null when it is not there. */
+    fun trustedHostsWithout(current: String, hostId: String): String? {
+        val lines = current.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val kept = lines.filterNot { it.equals(hostId, ignoreCase = true) }
+        if (kept.size == lines.size) return null
+        return if (kept.isEmpty()) "" else kept.joinToString("\n", postfix = "\n")
+    }
+
     /** [current] (windowcast's trusted-host list) with [hostId] added, or null when it is already there or not an id. */
     fun trustedHostsWith(current: String, hostId: String): String? {
         val id = hostId.lowercase()
@@ -272,7 +294,7 @@ object ComputerLaunch {
      */
     fun openWindowcast(context: Context, computer: Computer, answered: String?, title: String, started: String, entryId: String?): String {
         val open = streamIntent(context, computer, answered, title)
-            ?: return "$started OniiDroid has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computers and handhelds."
+            ?: return "$started OniiDroid has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computer sync."
         if (open.resolveActivity(context.packageManager) == null) {
             return "$started This build of OniiDroid couldn’t open the Windowcast stream screen."
         }

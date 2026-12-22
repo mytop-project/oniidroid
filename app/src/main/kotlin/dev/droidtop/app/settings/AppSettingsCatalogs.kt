@@ -1151,7 +1151,7 @@ object AppSettingsCatalogs {
 
     private suspend fun networkGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
         val status = dev.droidtop.runtime.systemstatus.SystemStatus.snapshot(context)
-        val pairedDevices = dev.droidtop.net.peer.Computers.devices(context).size
+        val pairedDevices = dev.droidtop.net.peer.Computers.devices(context)
         listOf(
             CatalogGroup(
                 id = "network_connection",
@@ -1164,8 +1164,11 @@ object AppSettingsCatalogs {
                 id = "network_devices",
                 title = "Devices",
                 items = listOf(
-                    // The person's computers running droidtop-agent (docs/SPEC.md 7o).
-                    ComputersCatalog.linkRow(pairedDevices),
+                    // Every paired computer and handheld, pairing and Forget: the screen Pythia shares (docs/SPEC.md 7o
+                    // "Devices", PRD-049).
+                    ComputersCatalog.devicesRow(pairedDevices.size),
+                    // What OniiDroid syncs with the paired computers running droidtop-agent or Pythia (docs/SPEC.md 7o).
+                    ComputersCatalog.linkRow(pairedDevices.count { !it.handheld }),
                     // Phones and computers with KDE Connect, and Pythia (docs/SPEC.md "KDE Connect").
                     KdeConnectCatalog.linkRow(dev.droidtop.net.kdeconnect.KdeConnect.isOn(context)),
                 ),

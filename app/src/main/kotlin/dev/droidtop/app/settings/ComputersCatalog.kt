@@ -4,7 +4,7 @@ import android.content.Context
 import dev.droidtop.library.settings.toUri
 import android.content.Intent
 import dev.droidtop.app.LibraryCore
-import dev.droidtop.app.PairComputerActivity
+import dev.droidtop.app.DevicesActivity
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryKinds
 import dev.droidtop.library.computers.ComputerLibrary
@@ -22,7 +22,6 @@ import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.net.peer.AgentNative
 import dev.droidtop.net.peer.Computer
 import dev.droidtop.net.peer.Computers
-import dev.droidtop.net.peer.PairedDevices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filterNotNull
@@ -34,19 +33,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
 import java.util.Date
-import kotlinx.coroutines.launch
 
 /**
- * Settings > Network > Computers and handhelds (docs/SPEC.md 7o): the person's
- * computers running droidtop-agent. Pair one, see what the last sync with it
- * did, sync the library now, see the games and apps it has, prefer its saves,
- * or forget it. Saves sync by
- * themselves around a game's launch and exit; plugin contexts sync from their
- * plugin. A catalog screen, so both Settings surfaces draw it.
+ * Settings > Network > Computer sync (docs/SPEC.md 7o): what OniiDroid does with the computers it is paired with. See
+ * what the last sync with one did, sync the library now, show its screen, see the games and apps it has, choose which
+ * show here, and how computers are reached away from home. Saves sync by themselves around a game's launch and exit;
+ * plugin contexts sync from their plugin. Pairing, a device's fingerprint and Forget are in Devices, the screen
+ * shared with Pythia ([DevicesActivity], PRD-049, mytop-project/tracker#1015). A catalog screen, so both Settings
+ * surfaces draw it.
  */
 object ComputersCatalog {
     const val SCREEN_ID = dev.droidtop.library.settings.Place.ID_COMPUTERS
-    private const val TITLE = "Computers and handhelds"
+    private const val TITLE = "Computer sync"
+
+    /** The page where droidtop-agent's builds are. */
+    const val AGENT_RELEASES = "https://github.com/mytop-project/droidtop-agent/releases/latest"
 
     /** How long "Sync now" waits for the library's first scan before it gives up. */
     private const val WAIT_FOR_LIBRARY_MS = 60_000L
@@ -66,53 +67,41 @@ object ComputersCatalog {
         live = pairingChanges,
     )
 
-    /** The row that opens this screen, with the total number of paired devices. */
-    fun linkRow(paired: Int) = NestedScreenItem(
+    /** The row that opens this screen, with the number of paired computers. */
+    fun linkRow(computers: Int) = NestedScreenItem(
         id = "accounts_computers_link",
         title = TITLE,
         registryId = SCREEN_ID,
-        valueLabel = { if (paired == 0) "None" else "$paired paired" },
+        valueLabel = { if (computers == 0) "No computers" else "$computers paired" },
+        icon = CatalogIcon.DATA,
+    )
+
+    /** The row that opens Devices: every paired computer and handheld, pairing and Forget (docs/SPEC.md 7o "Devices"). */
+    fun devicesRow(paired: Int) = ActionItem(
+        id = "network_devices_open",
+        title = "Devices",
+        subtitle = "Pair a computer or handheld, or forget one",
+        value = if (paired == 0) "None" else "$paired paired",
         icon = CatalogIcon.DESKTOP,
+        searchAliases = listOf("Pair a computer", "Pair a handheld", "Pair Pythia", "Pair PC", "Computers", "Handhelds", "Forget a device"),
+        run = { ctx -> ctx.startActivity(DevicesActivity.intent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
     )
 
     private suspend fun groups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
-        val (handhelds, computers) = Computers.devices(context).partition { it.handheld }
+        val computers = Computers.list(context)
         buildList {
             add(
                 CatalogGroup(
                     id = "computers_pair",
                     title = null,
                     items = buildList {
-                        if (!AgentNative.available) {
-                            add(ActionItem(id = "computers_missing", title = "Pairing is unavailable in this build"))
-                        } else {
-                            add(
-                                ActionItem(
-                                    id = "computers_pair_one",
-                                    title = "Pair a computer",
-                                    subtitle = "A computer running Pythia or droidtop-agent",
-                                    searchAliases = listOf("Pair Pythia", "Pair PC", "Connect a computer"),
-                                    run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                                ),
-                            )
-                            add(
-                                ActionItem(
-                                    id = "computers_pair_handheld",
-                                    title = "Pair a handheld",
-                                    subtitle = "Another device running OniiDroid",
-                                    searchAliases = listOf("Pair another OniiDroid", "Pair Android device", "Connect a handheld"),
-                                    run = { ctx -> ctx.startActivity(PairComputerActivity.intent(ctx, handheld = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                                ),
-                            )
-                        }
+                        add(devicesRow(Computers.devices(context).size))
                         add(
                             ActionItem(
                                 id = "computers_get_agent",
                                 title = "Get droidtop-agent",
                                 subtitle = "Windows, Linux, macOS",
-                                run = { ctx ->
-                                    dev.droidtop.library.Links.open(ctx, PairComputerActivity.AGENT_RELEASES)
-                                },
+                                run = { ctx -> dev.droidtop.library.Links.open(ctx, AGENT_RELEASES) },
                             ),
                         )
                     },
@@ -125,10 +114,6 @@ object ComputersCatalog {
                 }
                 add(CatalogGroup(id = "computers_paired", title = "Computers", items = rows))
             }
-            // Handhelds paired with this one (mytop-project/tracker#556): nothing syncs with them by itself, plugins do.
-            if (handhelds.isNotEmpty()) {
-                add(CatalogGroup(id = "computers_handhelds", title = "Handhelds", items = handhelds.map { handheldRow(it) }))
-            }
             add(CatalogGroup(id = "computers_library", title = "In this device's library", items = libraryRows(context)))
             add(CatalogGroup(id = "computers_share", title = "When a computer is away", items = shareRows(context)))
         }
@@ -137,7 +122,7 @@ object ComputersCatalog {
     /**
      * Whether paired computers' games and apps show in this device's library
      * at all (docs/SPEC.md 7o, "Library"); each computer has its own switches
-     * too, asked when it is paired. Read on an IO thread by [groups].
+     * too, on its own page. Read on an IO thread by [groups].
      */
     private fun libraryRows(context: Context): List<CatalogItem> = listOf(
         ToggleItem(
@@ -276,82 +261,6 @@ object ComputersCatalog {
         icon = CatalogIcon.DESKTOP,
     )
 
-    private fun handheldRow(device: Computer) = NestedScreenItem(
-        id = "handheld_${device.id.take(16)}",
-        title = device.name,
-        subtitle = "Paired " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(device.pairedAtMs)),
-        inline = handheldScreen(device.id),
-        icon = CatalogIcon.CONTROLLER,
-    )
-
-    private fun forgetDevice(context: Context, device: Computer) {
-        val app = context.applicationContext
-        dev.droidtop.runtime.util.AppScopes.io.launch {
-            try {
-                Computers.remove(app, device.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                withContext(Dispatchers.Main) {
-                    dev.droidtop.library.settings.Notices.flash(app.getString(dev.droidtop.app.R.string.pair_computer_forget_failed), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = app)
-                }
-                return@launch
-            }
-            pairingsChanged()
-            withContext(Dispatchers.Main) {
-                if (!device.handheld) refreshLibrary(app)
-                dev.droidtop.library.settings.Notices.flash(app.getString(dev.droidtop.app.R.string.pair_computer_forgotten, device.name), context = app)
-            }
-            runCatching { PairedDevices.changed(app) }
-        }
-    }
-
-    /** A paired handheld: when it was paired, the key it was pinned by, and Forget. */
-    private fun handheldScreen(id: String) = CatalogScreen(
-        id = "handheld_$id",
-        title = "Handheld",
-        live = pairingChanges,
-        groups = { context ->
-            withContext(Dispatchers.IO) {
-                val device = Computers.devices(context).firstOrNull { it.id == id && it.handheld }
-                    ?: return@withContext listOf(CatalogGroup(id = "handheld_gone", title = null, items = listOf(ActionItem(id = "handheld_gone_row", title = "This handheld is no longer paired", subtitle = "Go back to see the devices paired with this one"))))
-                listOf(
-                    CatalogGroup(
-                        id = "handheld_state",
-                        title = device.name,
-                        items = listOf(
-                            ActionItem(
-                                id = "handheld_about",
-                                title = "Paired " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(device.pairedAtMs)),
-                                subtitle = "Plugins can use this handheld if you grant access to paired devices.",
-                            ),
-                            ActionItem(
-                                id = "handheld_key",
-                                title = "Pairing key fingerprint",
-                                subtitle = device.fingerprint?.take(16)?.chunked(4)?.joinToString(" ")
-                                    ?: "This device paired before fingerprints were shown.",
-                            ),
-                        ),
-                    ),
-                    CatalogGroup(
-                        id = "handheld_forget",
-                        title = null,
-                        items = listOf(
-                            ActionItem(
-                                id = "handheld_forget_row",
-                                title = "Forget this handheld",
-                                subtitle = "Pair again to use it",
-                                confirmTitle = "Forget ${device.name}?",
-                                run = { ctx -> forgetDevice(ctx, device) },
-                                leaves = true,
-                            ),
-                        ),
-                    ),
-                )
-            }
-        },
-    )
-
     /**
      * Opens the stream screen on [computer] with no window named, so the person picks its desktop or a window, and
      * returns the line to show. This device trusts the computer it paired with first, as a game's stream does
@@ -457,21 +366,6 @@ object ComputersCatalog {
                         subtitle = "Listed in Apps",
                         current = computer.showApps,
                         onToggle = { ctx, on -> saveVisibility(ctx, computer.id, apps = on) },
-                    ),
-                ),
-            ),
-            CatalogGroup(
-                id = "computer_forget",
-                title = null,
-                items = listOf(
-                    ActionItem(
-                        id = "computer_forget_row",
-                        title = "Forget this computer",
-                        subtitle = "Pair again to sync",
-                        confirmTitle = "Forget ${computer.name}?",
-                        run = { ctx -> forgetDevice(ctx, computer) },
-                        // Its page has nothing left to show: back to the list (mytop-project/tracker#531).
-                        leaves = true,
                     ),
                 ),
             ),

@@ -1523,7 +1523,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3452,8 +3452,8 @@ dependencies = [
 
 [[package]]
 name = "net-remote"
-version = "0.2.6"
-source = "git+https://github.com/mytop-project/mytop-net?tag=v0.2.6#faae29765f469f4117a8cb49b7f209021f6a894c"
+version = "0.2.7"
+source = "git+https://github.com/mytop-project/mytop-net?tag=v0.2.7#191347cdff52947b7c029ac5f6745b85034e62c4"
 dependencies = [
  "base64 0.22.1",
  "cc",
@@ -4348,7 +4348,7 @@ dependencies = [
  "libc",
  "log",
  "socket2",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6702,7 +6702,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

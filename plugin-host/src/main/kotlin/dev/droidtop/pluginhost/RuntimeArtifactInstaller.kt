@@ -1,5 +1,6 @@
 package dev.droidtop.pluginhost
 
+import dev.droidtop.shared.archives.ArchivePathGuard
 import dev.droidtop.shared.downloads.DownloadFiles
 import dev.droidtop.shared.trust.Sha256
 import java.io.File
@@ -23,16 +24,19 @@ object RuntimeArtifactInstaller {
      * Where an archive entry named [relative] goes under [installDir], or null when it must not be written: a name with
      * a `..` or `.` part, an absolute name, or one whose real path is not strictly inside [installDir] (a symlink in the
      * way). A plain prefix check let `lib/../../python-evil/x` reach a sibling folder sharing the install folder's name
-     * as its prefix (mytop-project/tracker#874); this refuses `..` outright as mytop-net's `BundleTar.validatePath`
-     * does, then compares real paths with the separator after the root. Pure but for the paths it resolves.
+     * as its prefix (mytop-project/tracker#874); the shared archive guard every unpacker uses refuses `..` outright and
+     * compares real paths with the separator after the root. Pure but for the paths it resolves.
      */
     fun entryTarget(installDir: File, relative: String): File? {
-        if (relative.isEmpty() || relative.startsWith("/") || relative.contains('\\')) return null
-        val parts = relative.split('/')
-        if (parts.any { it == ".." || it == "." }) return null
-        val root = installDir.canonicalFile
-        val target = File(root, relative).canonicalFile
-        return target.takeIf { it.path.startsWith(root.path.trimEnd(File.separatorChar) + File.separator) }
+        // Stricter than the shared guard in two ways kept from #874: a `\\` or a `.` segment is refused, not read as
+        // `/` or dropped. Rooted names, `..`, depth, length and escaping through links are the shared guard's one rule
+        // (mytop-project/mytop-archives ArchivePathGuard, mytop-project/tracker#1015 section 3).
+        if (relative.isEmpty() || relative.contains('\\') || relative.split('/').any { it == "." }) return null
+        return try {
+            ArchivePathGuard.resolve(installDir, relative).takeIf { it != installDir.canonicalFile }
+        } catch (_: java.io.IOException) {
+            null
+        }
     }
 
     /** Installs [archive] into [installDir]. The caller has already downloaded it; its digest is checked here too. */
