@@ -162,7 +162,7 @@ mod tests {
             "signers": ["AB".repeat(32)], "abis": ["arm64-v8a"],
             "apks": [{ "name": "base.apk", "path": apk }],
         });
-        let offer = make_offer(&args, &dir.join("offer")).unwrap();
+        let offer = make_offer(&args, &dir.join("offer")).unwrap_or_else(|_| panic!("offer not made"));
         assert_eq!(offer.files[0].path, "base.apk");
         assert_eq!(offer.files[0].size, 14);
         assert_eq!(offer.signers, vec!["ab".repeat(32)], "signer digests are lower case");
