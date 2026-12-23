@@ -132,8 +132,8 @@ import java.io.File
  * still finishes and shows up as installed in Browse themes either way.
  */
 internal object OnboardingThemeDownload {
-    const val RECOMMENDED_THEME_DIR = "art-book-next-es-de"
-    const val RECOMMENDED_THEME_NAME = "Art Book Next"
+    const val RECOMMENDED_THEME_DIR = dev.droidtop.library.theme.GamingRecommendedTheme.ID
+    const val RECOMMENDED_THEME_NAME = dev.droidtop.library.theme.GamingRecommendedTheme.NAME
 
     enum class Status { NOT_STARTED, DOWNLOADING, SUCCEEDED, FAILED }
 
