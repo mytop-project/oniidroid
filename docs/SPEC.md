@@ -24874,6 +24874,27 @@ The design's order (droidtop-agent docs/DESIGN.md section 10) holds:
 No relay carries data. Syncthing's discovery and STUN servers carry
 addresses only (the owner's decision above), and Tailscale is never required.
 
+### 7o-apps. Android apps following you between devices (decided 2026-12-22, mytop-project/tracker#1012)
+
+Owner, 2026-12-22: "The goal is, eventually, convergent computing"; "Paired devices are paired devices." The first
+step (#1012 section 5.7, C2) is apps following you: an Android app installed on one device goes to another paired
+device, which asks its person before anything is sent. The protocol is mytop-sync's `apps` (its docs/APPS.md, 0.4.0).
+
+- **Sending.** The "Send an app" app shortcut (a long press on OniiDroid's icon) opens `SendAppActivity`: pick a
+  paired computer and an app installed here, then Send. OniiDroid connects, offers the app (`app_send`), waits up to
+  half an hour while the computer's person decides, then sends the APK and its split parts. Withdraw ends it.
+- **Receiving.** After each library sync with a computer (`ComputerLibraryCycle.afterSync`), OniiDroid asks it for
+  the apps it keeps for this device (`app_offers`). Each new one is a notification, "<computer> wants to send you
+  <app>", that opens `ReceiveAppActivity`: Install fetches it (`app_fetch`, checked against the SHA-256 the offer
+  names) and hands the APK to `ApkInstaller`, where Android asks once more; Decline tells the computer. Either way
+  the computer is told how it ended (`app_done`).
+- **App only.** Android lets no app read or write another app's data, and handheld features never need root
+  ("Non-root first", above), so OniiDroid sends only the app, and installs only the app from an offer that carries
+  data, saying so on the screen.
+- **Not yet:** apps in several parts (split APKs) are refused on receipt with that reason; handheld to handheld
+  sending waits for OniiDroid to answer offers while it serves (`serve_start`); a send action on the shared Devices
+  screen comes when that screen lands (#1015).
+
 ## 7p. Network and cloud storage (decided 2026-11-05, mytop-project/tracker#573)
 
 The person's own network shares and cloud storage, which droidtop reaches itself. The design is on #573 (its first

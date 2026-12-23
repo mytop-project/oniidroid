@@ -1069,6 +1069,18 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Android apps following you between paired devices (mytop-project/tracker#1012): sending an app
+             installed here to a paired computer (the "Send an app" shortcut), and an app a computer offers this
+             device, opened from its notification. -->
+        <activity
+            android:name=".apps.SendAppActivity"
+            android:exported="false"
+            android:label="Send an app" />
+        <activity
+            android:name=".apps.ReceiveAppActivity"
+            android:exported="false"
+            android:label="App from your device" />
+
         <!-- Signing in to a store (docs/SPEC.md 7g "Stores"): a store's own
              sign-in page, or Steam's steps on droidtop's own screen. Not
              recreated on a turn: a sign-in holds one-time state the store

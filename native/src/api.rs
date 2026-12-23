@@ -34,6 +34,8 @@ use net_remote::{Error as RemoteError, Remote, RemotePath, S3Config, Sftp, SftpC
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+mod apps;
+
 pub fn error(message: &str) -> String {
     json!({ "error": message }).to_string()
 }
@@ -79,6 +81,11 @@ pub fn call(op: &str, args: &str) -> String {
         "remote_list" => remote_list(&args),
         "remote_put" => remote_put(&args),
         "remote_get" => remote_get(&args),
+        // Android apps following the person between devices (mytop-project/tracker#1012, src/api/apps.rs).
+        "app_send" => apps::app_send(&args),
+        "app_offers" => apps::app_offers(&args),
+        "app_fetch" => apps::app_fetch(&args),
+        "app_done" => apps::app_done(&args),
         // KDE Connect (mytop-project/tracker#645, docs/SPEC.md 7q "KDE Connect"): kdeconnect_<op> is
         // mytop-kdeconnect's operation <op>, passed through as it is.
         op if op.starts_with("kdeconnect_") => return kdeconnect_service::ops::call(&op["kdeconnect_".len()..], &args).to_string(),

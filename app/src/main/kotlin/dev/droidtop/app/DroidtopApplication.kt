@@ -166,6 +166,8 @@ class DroidtopApplication : LauncherApplication(), SingletonImageLoader.Factory,
         PluginHostStart.armAfterStart(this)
         // The library goes to and from the paired computers by itself (docs/SPEC.md 7o, "When the library syncs").
         dev.droidtop.library.computers.ComputerLibraryCycle.install(this) { LibraryCore.library(it) }
+        // Apps a computer offers this device are asked for after each sync with it (mytop-project/tracker#1012).
+        dev.droidtop.library.computers.ComputerLibraryCycle.afterSync = { context, computer -> dev.droidtop.app.apps.AppTransfer.checkOffers(context, computer) }
         // The task manager asks one privileged shell to force-stop an app and to read the system's task list:
         // the Shizuku app (or Sui) or the Shizuku plugin, whichever the user picked; with none, it says what to
         // enable (docs/SPEC.md "The task manager"). Runs in every process: the binder is shared across them.

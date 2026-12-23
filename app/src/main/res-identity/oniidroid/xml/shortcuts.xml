@@ -58,4 +58,14 @@
             <extra android:name="dev.droidtop.app.extra.SCREEN_ID" android:value="updates" />
         </intent>
     </shortcut>
+    <shortcut
+        android:shortcutId="send_app"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_send_app">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oniimediaworks.oniidroid"
+            android:targetClass="dev.droidtop.app.apps.SendAppActivity" />
+    </shortcut>
 </shortcuts>
