@@ -25,7 +25,7 @@ object SystemFolders {
     /**
      * Every console system folder under [root].
      *
-     * Two levels deep ([MAX_SYSTEM_SEARCH_DEPTH]), because a real root is
+     * Two levels deep ([SystemFolderWalk.MAX_DEPTH]), because a real root is
      * often the user's whole library, stores and ROMs side by side, with
      * the ROMs at `<root>/roms/<system>`. Not deeper, deliberately:
      * platform ids are ordinary words (`android`, `pc`, `windows`,
@@ -35,43 +35,10 @@ object SystemFolders {
      * ([SystemOverridePrefs]) counts wherever it sits.
      */
     fun under(context: Context, root: File, systemsById: Map<String, ConsoleSystemDef>): Scan {
+        val result = SystemFolderWalk.under(JavaFileConsoleFiles, root.absolutePath, systemsById, rules(context, systemsById))
         val skipped = ScanSkips()
-        val found = mutableListOf<Pair<File, ConsoleSystemDef>>()
-
-        fun walk(folder: File, depth: Int) {
-            val children = (folder.listFiles() ?: emptyArray()).filter { it.isDirectory }.sortedBy { it.name }
-            for (child in children) {
-                val pruned = ScanPrune.skipReason(child)
-                val storeOwner = ScanPrune.storeRootOwner(child)
-                when {
-                    pruned != null -> skipped.add(child, pruned)
-                    // A store's install tree is the PC library's, whatever
-                    // the folder is called -- see ScanPrune.storeRootOwner.
-                    storeOwner != null ->
-                        skipped.add(child, "$storeOwner owns this tree — its games are the PC library's, not a ROM system")
-                    else -> {
-                        val system = SystemOverridePrefs.resolveForFolder(context, child, systemsById)
-                        when {
-                            // A system folder's contents are ROMs, so the
-                            // search stops here and the scan takes over.
-                            system != null -> found += child to system
-                            depth < MAX_SYSTEM_SEARCH_DEPTH -> walk(child, depth + 1)
-                        }
-                    }
-                }
-            }
-        }
-
-        walk(root, 1)
-        val rootPrefix = root.absolutePath.trimEnd('/') + "/"
-        for ((path, systemId) in SystemOverridePrefs.assigned(context)) {
-            if (!path.startsWith(rootPrefix)) continue
-            if (found.any { (folder, _) -> path == folder.absolutePath || path.startsWith(folder.absolutePath + "/") }) continue
-            val folder = File(path)
-            val system = systemsById[systemId]?.takeIf { it.canResolveFromFolder() } ?: continue
-            if (folder.isDirectory) found += folder to system
-        }
-        return Scan(found, skipped)
+        for ((path, reason) in result.skipped) skipped.add(File(path), reason)
+        return Scan(result.found.map { (path, system) -> File(path) to system }, skipped)
     }
 
     /**
@@ -81,7 +48,7 @@ object SystemFolders {
      * [path] are asked, by the same prune, store and system rules, so the
      * answer is the walk's for this path. Null when the walk would not read
      * [path] as part of a system (a folder pruned on the way, a store's
-     * tree, no system folder within [MAX_SYSTEM_SEARCH_DEPTH] levels of the
+     * tree, no system folder within [SystemFolderWalk.MAX_DEPTH] levels of the
      * root, and no folder the person assigned that contains it).
      */
     fun systemFolderFor(
@@ -90,24 +57,28 @@ object SystemFolders {
         path: File,
         systemsById: Map<String, ConsoleSystemDef>,
     ): Triple<File, File, ConsoleSystemDef>? {
-        val root = roots.filter { path.path.startsWith(it.path.trimEnd('/') + "/") }.maxByOrNull { it.path.length } ?: return null
-        val names = path.path.removePrefix(root.path.trimEnd('/') + "/").split('/')
-        var folder = root
-        for ((index, name) in names.withIndex()) {
-            if (index >= MAX_SYSTEM_SEARCH_DEPTH) break
-            folder = File(folder, name)
-            // The path itself is a file when it is the last name: only folders can be system folders.
-            if (index == names.size - 1 && !path.isDirectory) break
-            if (ScanPrune.skipReason(folder) != null || ScanPrune.storeRootOwner(folder) != null) return null
-            val system = SystemOverridePrefs.resolveForFolder(context, folder, systemsById)
-            if (system != null) return Triple(root, folder, system)
+        val (root, folder, system) = SystemFolderWalk.systemFolderFor(
+            JavaFileConsoleFiles, roots.map { it.path }, path.path, systemsById, rules(context, systemsById),
+        ) ?: return null
+        return Triple(roots.first { it.path == root }, File(folder), system)
+    }
+
+    /**
+     * droidtop's rules for the shared walk (mytop-library :consoles [SystemFolderWalk], mytop-project/tracker#1002 B1):
+     * the scan's prune rules, a store's install tree (the PC library's, whatever the folder is called; see
+     * [ScanPrune.storeRootOwner]), and the person's own folder assignments ([SystemOverridePrefs]) before the name.
+     */
+    private fun rules(context: Context, systemsById: Map<String, ConsoleSystemDef>) = object : SystemFolderRules {
+        override fun skipReason(path: String, name: String): String? {
+            val folder = File(path)
+            ScanPrune.skipReason(folder)?.let { return it }
+            return ScanPrune.storeRootOwner(folder)?.let { "$it owns this tree — its games are the PC library's, not a ROM system" }
         }
-        for ((assigned, systemId) in SystemOverridePrefs.assigned(context)) {
-            if (path.path != assigned && !path.path.startsWith("$assigned/")) continue
-            val system = systemsById[systemId]?.takeIf { it.canResolveFromFolder() } ?: continue
-            return Triple(root, File(assigned), system)
-        }
-        return null
+
+        override fun systemFor(path: String, name: String): ConsoleSystemDef? =
+            SystemOverridePrefs.resolveForFolder(context, File(path), systemsById)
+
+        override fun assigned(): Map<String, String> = SystemOverridePrefs.assigned(context)
     }
 
     /** [under] for every games root, system folders only. */

@@ -2,8 +2,6 @@ package dev.droidtop.library.consoles
 
 import android.content.Context
 import java.io.File
-import java.security.MessageDigest
-import org.json.JSONObject
 
 /**
  * Per-system BIOS requirements -- the EmuDeck-style "does this system
@@ -20,13 +18,8 @@ import org.json.JSONObject
  * `<gamesRoot>/<system>/` ROM layout: the shared `bios` folder sits
  * beside the system folders.
  */
-data class BiosFileSpec(val file: String, val md5: List<String>)
-
-data class SystemBiosSpec(val systemId: String, val name: String, val files: List<BiosFileSpec>)
-
-/** One checked file: present on disk, and (when hashes are known) whether one matched. */
-data class BiosFileStatus(val spec: BiosFileSpec, val present: Boolean, val md5Ok: Boolean?)
-
+// BiosFileSpec, SystemBiosSpec and BiosFileStatus, the format and the check are mytop-library's :consoles
+// (BiosDatabaseFile, BiosCheck; mytop-project/tracker#1002 B1). This object keeps the Android loading and refresh.
 object BiosDatabase {
     private const val DB_FILE_NAME = "bios-database.json"
 
@@ -54,7 +47,7 @@ object BiosDatabase {
                 ?: runCatching { parse(context.assets.open(DB_FILE_NAME).bufferedReader().use { it.readText() }) }
                     .getOrElse { emptyMap() }
             cached = loaded
-            fileNames = loaded.values.flatMapTo(HashSet()) { system -> system.files.map { it.file.substringAfterLast('/').lowercase() } }
+            fileNames = BiosDatabaseFile.fileNames(loaded)
             return loaded
         }
     }
@@ -63,25 +56,7 @@ object BiosDatabase {
         cached = null
     }
 
-    private fun parse(text: String): Map<String, SystemBiosSpec> {
-        val root = JSONObject(text).getJSONObject("systems")
-        val result = LinkedHashMap<String, SystemBiosSpec>()
-        for (systemId in root.keys()) {
-            val system = root.getJSONObject(systemId)
-            val files = system.getJSONArray("files")
-            val specs = ArrayList<BiosFileSpec>(files.length())
-            for (i in 0 until files.length()) {
-                val entry = files.getJSONObject(i)
-                val md5s = entry.optJSONArray("md5")?.let { array ->
-                    List(array.length()) { array.getString(it).lowercase() }
-                } ?: emptyList()
-                specs += BiosFileSpec(entry.getString("file"), md5s)
-            }
-            result[systemId] = SystemBiosSpec(systemId, system.optString("name", systemId), specs)
-        }
-        check(result.isNotEmpty()) { "BIOS database has no systems" }
-        return result
-    }
+    private fun parse(text: String): Map<String, SystemBiosSpec> = BiosDatabaseFile.parse(text)
 
     /**
      * Checks [spec]'s files under [gamesRoot] -- present-by-name, plus a
@@ -89,27 +64,7 @@ object BiosDatabase {
      * are small; hashing them is cheap and catches the classic
      * "right name, wrong dump" failure EmuDeck's own checker exists for).
      */
-    fun check(gamesRoot: File, spec: SystemBiosSpec): List<BiosFileStatus> = spec.files.map { fileSpec ->
-        val onDisk = File(gamesRoot, fileSpec.file)
-        when {
-            !onDisk.isFile -> BiosFileStatus(fileSpec, present = false, md5Ok = null)
-            fileSpec.md5.isEmpty() -> BiosFileStatus(fileSpec, present = true, md5Ok = null)
-            else -> BiosFileStatus(fileSpec, present = true, md5Ok = md5Of(onDisk) in fileSpec.md5)
-        }
-    }
-
-    private fun md5Of(file: File): String {
-        val digest = MessageDigest.getInstance("MD5")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(1 shl 16)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    fun check(gamesRoot: File, spec: SystemBiosSpec): List<BiosFileStatus> = BiosCheck.check(JavaFileConsoleFiles, gamesRoot.path, spec)
 
     /**
      * Refreshes the database from droidtop-platforms -- same

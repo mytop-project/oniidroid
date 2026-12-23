@@ -539,10 +539,10 @@ suspend fun importGamelistXml(
     context: android.content.Context,
     folder: File,
 ): String = withContext(Dispatchers.IO) {
-    val gamelist = GamelistXml.fileFor(folder)
+    val gamelist = File(folder, GamelistXml.FILE_NAME)
     if (!gamelist.isFile) return@withContext "No gamelist.xml in ${folder.name} — run an external scraper against this folder first."
     val entries = try {
-        GamelistXml.parse(gamelist)
+        GamelistXml.parseText(gamelist.readText())
     } catch (t: Exception) {
         return@withContext "Couldn't parse ${gamelist.absolutePath}: ${t.message}"
     }
@@ -551,7 +551,7 @@ suspend fun importGamelistXml(
     val result = database.withTransaction {
         GamelistImport.apply(
             entries,
-            findFile = { path -> GamelistXml.resolve(folder, path).takeIf { it.isFile }?.absolutePath },
+            findFile = { path -> File(GamelistXml.resolvePath(folder.path, path)).takeIf { it.isFile }?.absolutePath },
         ) { entry, romPath, artwork, video ->
             val existing = dao.getGameMetadataSingle(romPath)
             val had = existing?.fieldSources
