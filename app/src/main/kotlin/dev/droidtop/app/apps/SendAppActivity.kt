@@ -45,6 +45,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import dev.droidtop.app.R
+import dev.droidtop.lib.ui.format.ValueFormat
+import androidx.compose.ui.res.stringResource
 
 /**
  * "Send an app to a device" (mytop-project/tracker#1012, convergence step C2): pick an app installed here and a
@@ -89,23 +92,23 @@ private fun SendScreen(preselected: String?, onClose: () -> Unit) {
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { AppTransfer.installedApps(context) } }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Send an app to a device", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.apps_send_title), style = MaterialTheme.typography.headlineSmall)
         when (val s = step) {
             is Step.Choose -> {
                 if (computers.isEmpty()) {
-                    Text("Pair a computer first. Lavender and Lilac computers take apps sent from here.")
-                    OutlinedButton(onClick = onClose) { Text("Close") }
+                    Text(stringResource(R.string.apps_send_pair_first))
+                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.apps_close)) }
                     return@Column
                 }
-                Text("To", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.apps_to), style = MaterialTheme.typography.titleSmall)
                 computers.forEach { c: Computer ->
                     Row(Modifier.fillMaxWidth().clickable { chosenComputer = c.id }, verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = chosenComputer == c.id, onClick = { chosenComputer = c.id })
                         Text(c.name)
                     }
                 }
-                Text("Only the app goes. Its data stays on this device: Android lets no app read another app's data without root.", style = MaterialTheme.typography.bodySmall)
-                Text("App", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.apps_send_data_note), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.apps_app), style = MaterialTheme.typography.titleSmall)
                 val list = apps
                 if (list == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -121,14 +124,14 @@ private fun SendScreen(preselected: String?, onClose: () -> Unit) {
                                 app.icon?.let { Image(it.toBitmap(96, 96).asImageBitmap(), contentDescription = null, modifier = Modifier.size(40.dp)) }
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label)
-                                    Text("${app.versionName ?: ""}  ${AppTransfer.size(app.bytes)}", style = MaterialTheme.typography.bodySmall)
+                                    Text("${app.versionName ?: ""}  ${ValueFormat.size(app.bytes)}", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onClose) { Text("Cancel") }
+                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.apps_cancel)) }
                     val app = apps?.firstOrNull { it.packageName == chosenApp }
                     val computer = computers.firstOrNull { it.id == chosenComputer }
                     Button(enabled = app != null && computer != null, onClick = {
@@ -150,25 +153,25 @@ private fun SendScreen(preselected: String?, onClose: () -> Unit) {
                             progressFile.delete()
                             step = Step.Done(result.line)
                         }
-                    }) { Text("Send") }
+                    }) { Text(stringResource(R.string.apps_send)) }
                 }
             }
             is Step.Sending -> {
                 val p = progress
                 if (p == null) {
-                    Text("Waiting for someone on ${s.to} to accept ${s.label}.")
+                    Text(stringResource(R.string.apps_waiting, s.to, s.label))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 } else {
-                    Text("Sending ${s.label} to ${s.to}.")
+                    Text(stringResource(R.string.apps_sending, s.label, s.to))
                     LinearProgressIndicator(progress = { if (p.second > 0) p.first.toFloat() / p.second else 0f }, modifier = Modifier.fillMaxWidth())
-                    Text("${AppTransfer.size(p.first)} of ${AppTransfer.size(p.second)}", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.apps_progress, ValueFormat.size(p.first), ValueFormat.size(p.second)), style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { cancelFile?.createNewFile() }) { Text("Withdraw") }
+                OutlinedButton(onClick = { cancelFile?.createNewFile() }) { Text(stringResource(R.string.apps_withdraw)) }
             }
             is Step.Done -> {
                 Text(s.line)
-                Button(onClick = onClose) { Text("Done") }
+                Button(onClick = onClose) { Text(stringResource(R.string.apps_done)) }
             }
         }
     }
