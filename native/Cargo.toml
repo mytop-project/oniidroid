@@ -35,8 +35,8 @@ serde_json = "1"
 # The mesh test runs the real agent as one of its computers: droidtop-agent's service, at a release.
 # The agent with the app-sending service, on the coherent mytop-sync 0.4.0 family (mytop-games 0.5.0, mytop-saves 0.4.0,
 # mytop-plugins 0.5.0), so the handheld and the desktop link one copy of each shared crate (mytop-project/tracker#573,
-# #1012). Its ci/apps-move branch until that lands on droidtop-agent develop; then pinned by commit.
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", branch = "ci/apps-move" }
+# #1012). droidtop-agent develop 8b4b307.
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "8b4b30712986393eeeaaca2c618e37ba9f1a79f6" }
 droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.4.0" }
 
 [profile.release]
