@@ -58,16 +58,12 @@ object ConsoleSystemsRepository {
         val builtIns = PlatformsDatabase.builtIns(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val offered = prefs.getStringSet(KEY_OFFERED, null)
-        if (offered == null) {
-            if (dao.count() == 0) dao.upsertAll(builtIns.map { it.toEntity(isBuiltIn = true) })
-            rememberOffered(context, builtIns.map { it.id })
-            return
-        }
-        val fresh = builtIns.filter { it.id !in offered }
-        if (fresh.isEmpty()) return
-        val existing = dao.getAll().mapTo(HashSet()) { it.id }
-        dao.upsertAll(fresh.filter { it.id !in existing }.map { it.toEntity(isBuiltIn = true) })
-        rememberOffered(context, offered + fresh.map { it.id })
+        // The rule is mytop-library's :consoles BuiltInPlatforms (mytop-project/tracker#1002 B1). Nothing new: no read.
+        if (offered != null && builtIns.all { it.id in offered }) return
+        val existing = if (offered == null && dao.count() == 0) emptySet() else dao.getAll().mapTo(HashSet()) { it.id }
+        val seed = BuiltInPlatforms.seed(builtIns, offered, existing)
+        if (seed.insert.isNotEmpty()) dao.upsertAll(seed.insert.map { it.toEntity(isBuiltIn = true) })
+        seed.offered?.let { rememberOffered(context, it) }
     }
 
     private fun rememberOffered(context: Context, ids: Collection<String>) {

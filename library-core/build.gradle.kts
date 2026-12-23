@@ -10,12 +10,15 @@ plugins {
 }
 
 android {
-    // System ids and GameLanguage are mytop-project/mytop-library's :systems and :language, pinned as vendor/mytop-library and
+    // System ids, GameLanguage and the retro-systems logic are mytop-project/mytop-library's :systems, :language and :consoles, pinned as vendor/mytop-library and
     // compiled here by source directory; the :systems tests run here against the pin (droidtop keeps its whole GameLanguageTest) (mytop-project/tracker#960).
     sourceSets {
         getByName("main") {
             kotlin.srcDir("../vendor/mytop-library/systems/src/main/kotlin")
             kotlin.srcDir("../vendor/mytop-library/language/src/main/kotlin")
+            // :consoles is common Kotlin (mytop-project/tracker#1002 B1): its common and JVM sources compile here as they are.
+            kotlin.srcDir("../vendor/mytop-library/consoles/src/commonMain/kotlin")
+            kotlin.srcDir("../vendor/mytop-library/consoles/src/jvmMain/kotlin")
         }
         getByName("test") {
             kotlin.srcDir("../vendor/mytop-library/systems/src/test/kotlin")

@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import dev.droidtop.app.R
+import dev.droidtop.lib.ui.format.ValueFormat
+import androidx.compose.ui.res.stringResource
 
 /**
  * An app a paired computer offers this device (mytop-project/tracker#1012, convergence step C2), opened from its
@@ -66,23 +69,23 @@ private fun ReceiveScreen(offer: AppTransfer.Offer?, onClose: () -> Unit) {
     var result by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (offer == null) {
-            Text("This offer is no longer here: the device that made it is not paired, or the offer was not readable.")
-            Button(onClick = onClose) { Text("Close") }
+            Text(stringResource(R.string.apps_offer_gone))
+            Button(onClick = onClose) { Text(stringResource(R.string.apps_close)) }
             return@Column
         }
-        Text("${offer.computer.name} wants to send you ${offer.label}", style = MaterialTheme.typography.headlineSmall)
-        Text(listOfNotNull(offer.versionName?.let { "Version $it" }, AppTransfer.size(offer.bytes)).joinToString(", "))
-        Text(offer.packageName + (offer.signer?.let { ", signed by ${it.take(16)}…" } ?: ""), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.apps_offer_title, offer.computer.name, offer.label), style = MaterialTheme.typography.headlineSmall)
+        Text(listOfNotNull(offer.versionName?.let { stringResource(R.string.apps_version, it) }, ValueFormat.size(offer.bytes)).joinToString(", "))
+        Text(offer.signer?.let { stringResource(R.string.apps_signed_by, offer.packageName, it.take(16)) } ?: offer.packageName, style = MaterialTheme.typography.bodySmall)
         if (offer.withData) {
-            Text("It was sent with its data, but only the app will be installed: Android needs root to restore another app's data.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.apps_data_not_restored), style = MaterialTheme.typography.bodySmall)
         }
-        Text("Android will ask you once more before it installs.", style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.apps_android_asks), style = MaterialTheme.typography.bodySmall)
         val r = result
         val w = working
         when {
             r != null -> {
                 Text(r)
-                Button(onClick = onClose) { Text("Done") }
+                Button(onClick = onClose) { Text(stringResource(R.string.apps_done)) }
             }
             w != null -> {
                 Text(w)
@@ -95,14 +98,14 @@ private fun ReceiveScreen(offer: AppTransfer.Offer?, onClose: () -> Unit) {
             }
             else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
-                    working = "Declining…"
+                    working = context.getString(R.string.apps_declining)
                     scope.launch {
                         withContext(Dispatchers.IO) { AppTransfer.decline(context, offer) }
-                        result = "Declined ${offer.label}."
+                        result = context.getString(R.string.apps_declined, offer.label)
                     }
-                }) { Text("Decline") }
+                }) { Text(stringResource(R.string.apps_decline)) }
                 Button(onClick = {
-                    working = "Fetching ${offer.label} from ${offer.computer.name}…"
+                    working = context.getString(R.string.apps_fetching, offer.label, offer.computer.name)
                     val progressFile = File(context.cacheDir, "app-receive-progress-${System.nanoTime()}")
                     scope.launch {
                         val watch = launch {
@@ -116,7 +119,7 @@ private fun ReceiveScreen(offer: AppTransfer.Offer?, onClose: () -> Unit) {
                         progressFile.delete()
                         result = done.line
                     }
-                }) { Text("Install") }
+                }) { Text(stringResource(R.string.apps_install)) }
             }
         }
     }

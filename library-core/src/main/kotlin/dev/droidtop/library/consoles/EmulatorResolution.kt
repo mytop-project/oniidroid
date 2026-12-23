@@ -6,17 +6,7 @@ import dev.droidtop.runtime.prefs.PrefsFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Where the emulator that will run a game was chosen. The order here is
- * the order of precedence: a game's own setting beats its system's, which
- * beats the person's global default, which beats droidtop's own fallback.
- */
-enum class EmulatorSource(val label: String) {
-    GAME("set for this game"),
-    SYSTEM("set for this system"),
-    GLOBAL("your default emulator"),
-    AUTOMATIC("the first installed emulator that can run it"),
-}
+// EmulatorSource and the precedence rule itself are mytop-library's :consoles (EmulatorPrecedence; mytop-project/tracker#1002 B1).
 
 /** The emulator that will run, and which level of settings it came from. */
 data class ResolvedEmulator(val player: Player.AmStart, val source: EmulatorSource)
@@ -46,33 +36,27 @@ object EmulatorResolution {
         gameChoice: String?,
         systemChoiceId: String?,
         globalPackage: String?,
-    ): ResolvedEmulator? {
-        matchGameChoice(candidates, gameChoice)?.let { return ResolvedEmulator(it, EmulatorSource.GAME) }
-        return resolveWithoutGame(candidates, systemChoiceId, globalPackage)
-    }
+    ): ResolvedEmulator? = EmulatorPrecedence.resolve(candidates, PlayerKey, gameChoice, systemChoiceId, globalPackage)?.toResolved()
 
     /** The candidate a game's own setting names, or null when it names none that is installed. */
-    fun matchGameChoice(candidates: List<Player.AmStart>, gameChoice: String?): Player.AmStart? {
-        val game = gameChoice?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return candidates.firstOrNull { it.id.equals(game, ignoreCase = true) || it.name.equals(game, ignoreCase = true) }
-    }
+    fun matchGameChoice(candidates: List<Player.AmStart>, gameChoice: String?): Player.AmStart? =
+        EmulatorPrecedence.matchGameChoice(candidates, PlayerKey, gameChoice)
 
     /** What applies to a system's games that have no setting of their own. */
     fun resolveWithoutGame(
         candidates: List<Player.AmStart>,
         systemChoiceId: String?,
         globalPackage: String?,
-    ): ResolvedEmulator? {
-        if (systemChoiceId != null) {
-            candidates.firstOrNull { it.id == systemChoiceId }
-                ?.let { return ResolvedEmulator(it, EmulatorSource.SYSTEM) }
-        }
-        if (globalPackage != null) {
-            candidates.firstOrNull { it.packageName == globalPackage }
-                ?.let { return ResolvedEmulator(it, EmulatorSource.GLOBAL) }
-        }
-        return candidates.firstOrNull()?.let { ResolvedEmulator(it, EmulatorSource.AUTOMATIC) }
+    ): ResolvedEmulator? = EmulatorPrecedence.resolveWithoutGame(candidates, PlayerKey, systemChoiceId, globalPackage)?.toResolved()
+
+    /** A player's id, its name and its app (the Android package). */
+    private object PlayerKey : EmulatorKey<Player.AmStart> {
+        override fun id(candidate: Player.AmStart): String = candidate.id
+        override fun name(candidate: Player.AmStart): String = candidate.name
+        override fun app(candidate: Player.AmStart): String = candidate.packageName
     }
+
+    private fun EmulatorPick<Player.AmStart>.toResolved() = ResolvedEmulator(candidate, source)
 }
 
 /**

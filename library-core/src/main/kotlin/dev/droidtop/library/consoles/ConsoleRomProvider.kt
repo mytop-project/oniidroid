@@ -278,7 +278,7 @@ private val SYSTEM_ID_ALIASES: Map<String, String> = mapOf(
  * is named -- shared with [dev.droidtop.library.GameEngineDetector]'s walk
  * so the two walks cannot disagree about where systems live.
  */
-internal const val MAX_SYSTEM_SEARCH_DEPTH = 2
+internal const val MAX_SYSTEM_SEARCH_DEPTH = SystemFolderWalk.MAX_DEPTH
 
 /**
  * Resolves a ROMs subfolder name to a known [ConsoleSystemDef], checking

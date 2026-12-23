@@ -1,7 +1,6 @@
 package dev.droidtop.library.consoles
 
 import android.content.Context
-import org.json.JSONObject
 
 /**
  * The data-driven platform definitions (docs/SPEC.md §7e2, extended per
@@ -68,25 +67,8 @@ object PlatformsDatabase {
         loadVersion.value += 1
     }
 
-    private fun parse(text: String): List<ConsoleSystemDef> {
-        val platforms = JSONObject(text).getJSONArray("platforms")
-        val result = ArrayList<ConsoleSystemDef>(platforms.length())
-        for (i in 0 until platforms.length()) {
-            val platform = platforms.getJSONObject(i)
-            val extensions = platform.optJSONArray("extensions")?.let { array ->
-                buildSet { for (j in 0 until array.length()) add(array.getString(j).lowercase()) }
-            } ?: emptySet()
-            result += ConsoleSystemDef(
-                id = platform.getString("id"),
-                displayName = platform.optString("name", platform.getString("id")),
-                extensions = extensions,
-                retroArchCore = platform.optString("retroArchCore", "").ifEmpty { null },
-                ownedBy = platform.optString("ownedBy", "").ifEmpty { null },
-            )
-        }
-        check(result.isNotEmpty()) { "Platforms database has no platforms" }
-        return result
-    }
+    /** The format is mytop-library's :consoles [PlatformsDatabaseFile] (mytop-project/tracker#1002 B1). */
+    private fun parse(text: String): List<ConsoleSystemDef> = PlatformsDatabaseFile.parse(text)
 
     /** Same validate-before-replace atomic-write contract as [PlayersDatabaseUpdater]. Returns the platform count. */
     fun update(context: Context, url: String = PlatformDatabaseSource.urlFor(context, DB_FILE_NAME)): Int =

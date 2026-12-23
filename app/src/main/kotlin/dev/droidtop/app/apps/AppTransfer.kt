@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import dev.droidtop.app.R
 
 /**
  * Android apps following the person between paired devices (mytop-project/tracker#1012, convergence step C2;
@@ -98,7 +99,7 @@ object AppTransfer {
      */
     fun send(context: Context, computer: Computer, packageName: String, cancel: File, progress: File): Result {
         val pm = context.packageManager
-        val info = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull() ?: return Result(false, "That app is no longer installed.")
+        val info = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull() ?: return Result(false, context.getString(R.string.apps_not_installed))
         val pkg = pm.getPackageInfo(packageName, 0)
         val label = pm.getApplicationLabel(info).toString()
         val apks = JSONArray().put(JSONObject().put("name", "base.apk").put("path", info.sourceDir))
@@ -120,16 +121,16 @@ object AppTransfer {
             .put("progress", progress.path)
         val reply = Computers.call(context, computer, "app_send", args)
         dir.deleteRecursively()
-        AgentNative.failure(reply)?.let { return Result(false, "$label was not sent: $it") }
-        if (reply.optString("result") == "agent_too_old") return Result(false, "${computer.name} does not take apps yet: update its agent.")
+        AgentNative.failure(reply)?.let { return Result(false, context.getString(R.string.apps_not_sent, label, it)) }
+        if (reply.optString("result") == "agent_too_old") return Result(false, context.getString(R.string.apps_agent_too_old, computer.name))
         val state = reply.optJSONObject("state") ?: JSONObject()
         return when (state.optString("state")) {
-            "installed" -> Result(true, "$label is installed on ${computer.name}.")
-            "declined" -> Result(true, "${computer.name} declined $label.")
-            "expired" -> Result(true, "Nobody answered on ${computer.name} in time.")
-            "withdrawn" -> Result(true, "You withdrew $label.")
-            "failed" -> Result(true, "$label was not installed on ${computer.name}: ${state.optString("message")}")
-            else -> Result(false, "${computer.name} answered something OniiDroid does not know.")
+            "installed" -> Result(true, context.getString(R.string.apps_sent_installed, label, computer.name))
+            "declined" -> Result(true, context.getString(R.string.apps_sent_declined, computer.name, label))
+            "expired" -> Result(true, context.getString(R.string.apps_sent_expired, computer.name))
+            "withdrawn" -> Result(true, context.getString(R.string.apps_sent_withdrawn, label))
+            "failed" -> Result(true, context.getString(R.string.apps_sent_failed, label, computer.name, state.optString("message")))
+            else -> Result(false, context.getString(R.string.apps_sent_unknown, computer.name))
         }
     }
 
@@ -154,7 +155,7 @@ object AppTransfer {
     private fun notify(context: Context, offer: Offer) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Apps from your devices", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, context.getString(R.string.apps_channel), NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = Intent(context, ReceiveAppActivity::class.java)
             .putExtra(ReceiveAppActivity.EXTRA_COMPUTER, offer.computer.id)
@@ -163,8 +164,8 @@ object AppTransfer {
         val pending = PendingIntent.getActivity(context, offer.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("${offer.computer.name} wants to send you ${offer.label}")
-            .setContentText("Open to see it and choose whether to install it.")
+            .setContentTitle(context.getString(R.string.apps_offer_title, offer.computer.name, offer.label))
+            .setContentText(context.getString(R.string.apps_offer_text))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
@@ -178,11 +179,11 @@ object AppTransfer {
     fun install(context: Context, offer: Offer, progress: File): Result {
         if (offer.splits) {
             done(context, offer, JSONObject().put("outcome", "failed").put("message", "OniiDroid cannot install an app that comes in several parts yet"))
-            return Result(true, "${offer.label} comes in several parts, which OniiDroid cannot install yet.")
+            return Result(true, context.getString(R.string.apps_split_unsupported, offer.label))
         }
         val dir = File(context.cacheDir, "app-receive")
         val fetched = Computers.call(context, offer.computer, "app_fetch", JSONObject().put("offer", offer.json).put("dir", dir.path).put("progress", progress.path))
-        AgentNative.failure(fetched)?.let { return Result(false, "${offer.label} could not be fetched: $it") }
+        AgentNative.failure(fetched)?.let { return Result(false, context.getString(R.string.apps_fetch_failed, offer.label, it)) }
         val folder = File(fetched.optString("folder"))
         val apk = File(folder, "base.apk")
         val outcome = try {
@@ -194,14 +195,13 @@ object AppTransfer {
             folder.deleteRecursively()
         }
         val installed = runCatching { context.packageManager.getPackageInfo(offer.packageName, 0) }.getOrNull()?.let { versionCode(it) == offer.json.optLong("version_code") } == true
-        val dataLine = if (offer.withData) " Its data stayed on ${offer.computer.name}: Android needs root to restore it." else ""
         return if (installed) {
             done(context, offer, JSONObject().put("outcome", "installed"))
-            Result(true, "${offer.label} is installed.$dataLine")
+            Result(true, if (offer.withData) context.getString(R.string.apps_installed_data_stayed, offer.label, offer.computer.name) else context.getString(R.string.apps_installed, offer.label))
         } else {
-            val why = outcome ?: "Android did not answer"
+            val why = outcome ?: context.getString(R.string.apps_no_answer)
             done(context, offer, JSONObject().put("outcome", "failed").put("message", why))
-            Result(true, "${offer.label} was not installed: $why")
+            Result(true, context.getString(R.string.apps_not_installed_why, offer.label, why))
         }
     }
 
@@ -213,12 +213,5 @@ object AppTransfer {
     private fun done(context: Context, offer: Offer, outcome: JSONObject) {
         val reply = Computers.call(context, offer.computer, "app_done", JSONObject().put("id", offer.id).put("outcome", outcome))
         AgentNative.failure(reply)?.let { Log.w(TAG, "could not tell ${offer.computer.name} how ${offer.label} ended: $it") }
-    }
-
-    /** A size in words. */
-    fun size(bytes: Long): String = when {
-        bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
-        bytes >= 1L shl 20 -> "%.0f MB".format(bytes / (1L shl 20).toDouble())
-        else -> "${(bytes + 1023) / 1024} KB"
     }
 }
