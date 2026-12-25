@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,11 @@ import dev.droidtop.shell.gamepad.groundBackground
 import dev.droidtop.shell.gamepad.input.GamepadAction
 import dev.droidtop.shell.gamepad.input.HintBinding
 import dev.droidtop.shell.gamepad.input.HintRow
+import dev.droidtop.shell.gamepad.input.PadGate
+import dev.droidtop.shell.gamepad.input.ControllerLayouts
+import dev.droidtop.shell.gamepad.input.ownPadButtons
+import dev.droidtop.shell.gamepad.LocalShellWindow
+import dev.droidtop.shell.gamepad.currentShellWindow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,18 +72,23 @@ import java.util.UUID
  */
 class DevicesActivity : AppCompatActivity() {
     private var multicast: WifiManager.MulticastLock? = null
-    private val cancelPresses = mutableMapOf<Pair<Int, Int>, Long>()
+    private val padGate = PadGate(deliver = { deliverKey(it) }, window = { window })
     private lateinit var devices: OniiDroidDevices
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         devices = OniiDroidDevices(applicationContext, lifecycleScope, exit = ::finish, holdMulticast = ::holdMulticast)
+        ControllerLayouts.attach(this)
         setContent {
+            BackHandler { devices.back() }
             DroidtopTheme(gamingThemed = dev.droidtop.app.ui.rememberGamingThemed()) {
                 // No Surface sets the text colour here: without this every Text is black on the ground's black
                 // (mytop-project/tracker#527).
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    Column(Modifier.fillMaxSize().groundBackground()) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                    LocalShellWindow provides currentShellWindow(),
+                ) {
+                    Column(Modifier.fillMaxSize().groundBackground().ownPadButtons { devices.back() }) {
                         Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                             val state by devices.state.collectAsState()
                             DevicesScreen(state, devices)
@@ -104,16 +116,23 @@ class DevicesActivity : AppCompatActivity() {
         }.getOrNull()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // The pad's cancel button (the face-button swap applied, FaceKeys), Escape or Back: the screen's Back, which
-        // ends a pairing attempt, closes a confirmation, or leaves.
-        if (!org.pocketworkstation.pckeyboard.FaceKeys.isCancel(event.keyCode)) return super.dispatchKeyEvent(event)
-        val key = event.deviceId to event.keyCode
-        when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) cancelPresses[key] = event.downTime
-            KeyEvent.ACTION_UP -> if (cancelPresses.remove(key) == event.downTime && !event.isCanceled) devices.back()
-        }
-        return true
+    // One front of the input pipeline, exactly as onboarding: A and the d-pad
+    // reach the shared focused control; B, Back and the hint take one back path.
+    private fun deliverKey(event: KeyEvent): Boolean = super.dispatchKeyEvent(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = padGate.dispatchKey(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        padGate.dispatchMotion(event) || super.dispatchGenericMotionEvent(event)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        padGate.noteTouch(event)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onPause() {
+        padGate.cancel()
+        super.onPause()
     }
 
     override fun onDestroy() {
