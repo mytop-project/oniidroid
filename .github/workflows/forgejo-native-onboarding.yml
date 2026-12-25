@@ -1,0 +1,75 @@
+name: Forgejo - actual Android onboarding qualification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  onboarding-android:
+    if: github.server_url != 'https://github.com'
+    runs-on: omw-android-native
+    timeout-minutes: 90
+    steps:
+      - name: Check out exact workflow revision from Forgejo
+        shell: bash
+        env:
+          FORGEJO_JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$FORGEJO_JOB_TOKEN"
+          test "$GITHUB_SERVER_URL" != 'https://github.com'
+          git init --quiet .
+          git remote add origin "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git"
+          header="$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)"
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Verify native qualification image and artifact action
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" = 0
+          test "$(id -u android-ci)" = 1000
+          prefix=/opt/omw/android-ci
+          echo '2981985fcc9e044ae290fd25c11d631d401c4b20b903940458e316aac70809a4  /opt/omw/android-ci/qualify-onboarding-native-v2.sh' | sha256sum -c -
+          echo 'a4c2f53c6bbdacf7808cd6fae5eddf34b508e6948697bbbe558bba3a22cf5e1d  /opt/omw/android-ci/inputs/ALL-INPUTS-SHA256SUMS' | sha256sum -c -
+          (cd ci/vendor/forgejo-upload-artifact
+            sha256sum -c <<'CHECKSUMS'
+          a268a12ef879ff03b64aad08321bcbaaf0c752d75c4bee4c5b32899b8cf6019a  action.yml
+          3e855ffa704114a51628ef8f0bf3aeb41728adf9d9070e263bf58aa5640b0eb5  LICENSE
+          806648fb99b0bf1af67883ab32472fb6012883a91c5859d9c63f33edfc18c409  dist/upload/index.js
+          3a2a70b46acaa39ab728edd9aedf818a3e78610f14b24ca6c2cfb25dcd76949b  PROVENANCE.md
+          CHECKSUMS
+          )
+          artifact_dir="$(mktemp -d /tmp/omw-onboarding-artifact.XXXXXX)"
+          chown android-ci:android-ci "$artifact_dir"
+          chmod 700 "$artifact_dir"
+          printf 'workflow_revision=%s\nproduct_revision_expected=d77967d55d10200ccf46415b484cabec097c359e\nqualification_exit=not-started\n' "$GITHUB_SHA" > "$artifact_dir/qualification.txt"
+          chown android-ci:android-ci "$artifact_dir/qualification.txt"
+          echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
+          printf 'Workflow revision: %s\nProduct revision: d77967d55d10200ccf46415b484cabec097c359e (immutable separately verified archive)\n' "$GITHUB_SHA"
+
+      - name: Build actual native prerequisites and run app onboarding tests
+        shell: bash
+        env:
+          ARTIFACT_DIR: ${{ steps.prepare.outputs.artifact_dir }}
+        run: |
+          set -euo pipefail
+          # Running as a distinct image-local user, not the runner/checkout root.
+          # This executes actual pinned app code, both ABI builds, and Robolectric;
+          # no APK release, personal data, external fetch or device access.
+          runuser -u android-ci -- env -i PATH=/usr/bin:/bin HOME=/home/android-ci \
+            RUNNER_TEMP=/tmp CI=true LANG=C.UTF-8 CI_WORKFLOW_REVISION="$GITHUB_SHA" \
+            bash /opt/omw/android-ci/qualify-onboarding-native-v2.sh "$ARTIFACT_DIR"
+
+      - name: Retain exact JUnit XML and qualification receipt
+        if: always() && steps.prepare.outputs.artifact_dir != ''
+        uses: ./ci/vendor/forgejo-upload-artifact
+        with:
+          name: onboarding-native-d77967d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.prepare.outputs.artifact_dir }}
+          retention-days: 14
+          if-no-files-found: error
