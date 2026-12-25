@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -541,6 +542,11 @@ class Library(
      */
     private val slices = ConcurrentHashMap<String, LibrarySlice>()
     private val sliceLocks = ConcurrentHashMap<String, Mutex>()
+    // One complete package-manager snapshot at a time, even when a manual Apps scan and a package event overlap.
+    private val nativeAppScanLock = Mutex()
+    private val nativeAppFollowStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val nativeAppKinds = setOf(LibraryEntryKind.NATIVE_ANDROID_APP)
+
 
     /** What the play-history and favourites stores say about the ids the library has shown; one for every walk and publication. */
     private val facts = LibraryFacts()
@@ -590,6 +596,47 @@ class Library(
         val counts = keys.mapNotNull { backgroundScanStates[it]?.subscriptionCount }
         if (counts.isEmpty()) flowOf(false) else combine(counts) { each -> each.any { it > 0 } }
     }.distinctUntilChanged()
+
+    /**
+     * One package listener per process-owned library; active only while somebody reads its native Apps.
+     * Re-registration emits an initial read so a stopped screen does not miss an install.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun followNativeAppChanges(changes: Flow<Unit>) {
+        if (!nativeAppFollowStarted.compareAndSet(false, true)) return
+        scanScope.coroutineLaunch {
+            stateKeys.flatMapLatest { keys ->
+                val counts = keys.filter { LibraryEntryKind.NATIVE_ANDROID_APP in it }
+                    .mapNotNull { backgroundScanStates[it]?.subscriptionCount }
+                if (counts.isEmpty()) flowOf(false) else combine(counts) { each -> each.any { it > 0 } }
+            }.distinctUntilChanged().collectLatest { watching ->
+                if (watching) changes.collect {
+                    // If the first section scan or an explicit rescan already started, finish that
+                    // publication before the targeted refresh. Events arriving during this wait are conflated.
+                    val scans = synchronized(backgroundScanJobs) {
+                        backgroundScanJobs.filterKeys { LibraryEntryKind.NATIVE_ANDROID_APP in it }.values.toList()
+                    }
+                    scans.forEach { it.join() }
+                    guarded("droidtop.Library", "Refresh installed apps", Unit) {
+                        providers.filter(::isNativeAppProvider).forEach { refreshNativeAppProvider(it) }
+                        republish(nativeAppKinds)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isNativeAppProvider(provider: LibraryProvider): Boolean =
+        !provider.indexed && provider.kinds == nativeAppKinds
+
+    /** Preserve the old snapshot until a complete new package list is available. Never scan games or remote entries. */
+    private suspend fun refreshNativeAppProvider(provider: LibraryProvider) = nativeAppScanLock.withLock {
+        val entries = provider.scan()
+        lockOf(provider).withLock {
+            slices[provider.indexKey] = LibrarySlice().merge(ScanStep.Segment(key = ScanStep.WHOLE, entries = entries))
+        }
+        facts.learn(entries)
+    }
 
     private fun stateFor(key: Set<LibraryEntryKind>): MutableStateFlow<List<LibraryEntry>?> =
         backgroundScanStates.getOrPut(key) { MutableStateFlow(null) }.also {
@@ -1263,10 +1310,10 @@ class Library(
      * change nothing else is publishing (the slow pass). A list nothing
      * has asked for yet is left for its own first scan.
      */
-    private suspend fun republish() {
+    private suspend fun republish(onlyKinds: Set<LibraryEntryKind>? = null) {
         facts.relearn(changedFactIds)
         for ((kinds, state) in backgroundScanStates) {
-            if (state.value == null) continue
+            if (state.value == null || (onlyKinds != null && kinds.none { it in onlyKinds })) continue
             state.value = facts.apply(entriesOf(providers.filter { provider -> provider.kinds.any { it in kinds } }))
         }
     }
@@ -1415,6 +1462,13 @@ class Library(
             coroutineScope {
                 walking.forEach { provider ->
                     coroutineLaunch {
+                        if (isNativeAppProvider(provider)) {
+                            guarded("droidtop.Library", "Provider ${provider::class.simpleName} scan", Unit) {
+                                refreshNativeAppProvider(provider)
+                                publish(force = false)
+                            }
+                            return@coroutineLaunch
+                        }
                         // A provider outside the index starts from nothing
                         // each walk, as it always did: its walk is the
                         // whole answer, and an app that was uninstalled is
