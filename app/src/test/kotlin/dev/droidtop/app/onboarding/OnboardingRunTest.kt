@@ -77,7 +77,9 @@ class OnboardingRunTest {
             ),
         )
         assertEquals(Mode.LAUNCHER, rerun.opensInto.value)
-        assertEquals(true, rerun.additionalModes.value)
+        assertEquals(setOf(Mode.GAMING, Mode.DESKTOP), rerun.additionalModes.value)
+        assertTrue(rerun.configureGaming)
+        assertTrue(rerun.configureDesktop)
         assertEquals(HomeRolePrefs.HomeImplementation.DROIDTOP, rerun.homeChoice.value)
         // Existing launcher default is presented as Standard, not hidden behind Gaming.
         assertEquals(true, rerun.homeShowsHomeScreen.value)
