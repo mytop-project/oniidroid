@@ -34,8 +34,8 @@ jobs:
           test "$(id -u)" = 0
           test "$(id -u android-ci)" = 1000
           prefix=/opt/omw/android-ci
-          echo 'fa49b7103e31131f041210c3df5cf70f6f8c0e2e943511f25618be53fc3e9a93  /opt/omw/android-ci/qualify-ui-native-v8.sh' | sha256sum -c -
-          echo '2035f77d1cb0e8f3af1515e72efd89abed2939c11b7366fdebee5a41898fcbf6  /opt/omw/android-ci/ui-qualification/UI-QUALIFICATION-SHA256SUMS' | sha256sum -c -
+          echo 'a1a9db5ea06a16a8777ef520003a86860f497da44f4a43a05be47c377b696b68  /opt/omw/android-ci/qualify-ui-native-v9.sh' | sha256sum -c -
+          echo '73bef10270e49ec3c8f08df41d71eff52a788984e41c953c50f065513be73751  /opt/omw/android-ci/ui-qualification/UI-QUALIFICATION-SHA256SUMS' | sha256sum -c -
           echo 'a4c2f53c6bbdacf7808cd6fae5eddf34b508e6948697bbbe558bba3a22cf5e1d  /opt/omw/android-ci/inputs/ALL-INPUTS-SHA256SUMS' | sha256sum -c -
           echo 'e2fef5f4ce78358fe9f45a759a9b650c289bf98fd1c8f7ed2f37c3a45ebbcd67  /opt/omw/android-ci/inputs/EXECUTION-TOOLS-SHA256SUMS' | sha256sum -c -
           echo 'ab396a70ccbb469e559aeed9ff44ef7bf85d60dc979480f4ca044227ee5016eb  /opt/omw/android-ci/inputs/KSP-AA-SHA256SUMS' | sha256sum -c -
@@ -52,10 +52,10 @@ jobs:
           artifact_dir="$(mktemp -d /tmp/omw-ui-artifact.XXXXXX)"
           chown android-ci:android-ci "$artifact_dir"
           chmod 700 "$artifact_dir"
-          printf 'workflow_revision=%s\nproduct_revision_expected=f8086748f1ffe12d97ee1a9fa8423226a3759836\nqualification_exit=not-started\n' "$GITHUB_SHA" > "$artifact_dir/qualification.txt"
+          printf 'workflow_revision=%s\nproduct_revision_expected=c707c3ea300c702aabe472d9f229a5f0b65328cf\nqualification_exit=not-started\n' "$GITHUB_SHA" > "$artifact_dir/qualification.txt"
           chown android-ci:android-ci "$artifact_dir/qualification.txt"
           echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
-          printf 'Workflow revision: %s\nProduct revision: f8086748f1ffe12d97ee1a9fa8423226a3759836 (immutable separately verified archive)\n' "$GITHUB_SHA"
+          printf 'Workflow revision: %s\nProduct revision: c707c3ea300c702aabe472d9f229a5f0b65328cf (immutable separately verified archive)\n' "$GITHUB_SHA"
 
       - name: Verify genuine cached ABI prerequisites, execute four UI suites
         shell: bash
@@ -70,13 +70,13 @@ jobs:
           # APK packaging is a separate gate requiring additional native inputs. No release or device access.
           runuser -u android-ci -- env -i PATH=/usr/bin:/bin HOME=/home/android-ci \
             RUNNER_TEMP=/tmp CI=true LANG=C.UTF-8 CI_WORKFLOW_REVISION="$GITHUB_SHA" \
-            bash /opt/omw/android-ci/qualify-ui-native-v8.sh "$ARTIFACT_DIR"
+            bash /opt/omw/android-ci/qualify-ui-native-v9.sh "$ARTIFACT_DIR"
 
       - name: Retain exact JUnit XML and qualification receipt
         if: always() && steps.prepare.outputs.artifact_dir != ''
         uses: ./ci/vendor/forgejo-upload-artifact
         with:
-          name: ui-native-f808674-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ui-native-c707c3e-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ steps.prepare.outputs.artifact_dir }}
           retention-days: 14
           if-no-files-found: error
