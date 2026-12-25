@@ -279,4 +279,5 @@
     <string name="metered_connection_allowed">All downloads may use %1$s.</string>
     <string name="metered_connection_waiting">Downloads are waiting because %1$s is metered. Your choice applies to all downloads.</string>
     <string name="metered_allow_until_disconnect">Allow downloads until you disconnect</string>
+    <string name="catalog_hint_back">Back</string>
 </resources>
