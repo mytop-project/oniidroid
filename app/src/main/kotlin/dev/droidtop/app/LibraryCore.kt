@@ -110,6 +110,8 @@ object LibraryCore {
             // Update checks are asked of the `library.updates` plugins
             // (docs/plugin-api.md 3 A6).
             updateSources = dev.droidtop.library.integrations.PluginUpdateSources(app),
-        )
+        ).also { library ->
+            library.followNativeAppChanges(dev.droidtop.library.nativeAppChanges(app))
+        }
     }
 }

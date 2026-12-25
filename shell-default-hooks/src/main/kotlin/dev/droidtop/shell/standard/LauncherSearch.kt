@@ -8,6 +8,17 @@ import android.graphics.Bitmap
 import android.os.UserHandle
 import android.os.UserManager
 import com.android.launcher3.LauncherAppState
+import com.android.launcher3.model.BgDataModel
+import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.util.ComponentKey
+import com.android.launcher3.util.PackageUserKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.search.StringMatcherUtility
 import kotlin.coroutines.resume
@@ -75,6 +86,35 @@ object LauncherSearch {
             }
         }
 
+    /**
+     * Search is a different Activity, but the same launcher model as the drawer.
+     * Re-read the current query after the model publishes a completed package/profile/shortcut change,
+     * not on a raw package event that can arrive before the model applies it.
+     */
+    fun changes(context: Context): Flow<Unit> = callbackFlow {
+        val model = LauncherAppState.getInstance(context.applicationContext).model
+        val callbacks = object : BgDataModel.Callbacks {
+            private fun changed() {
+                shortcutGeneration.incrementAndGet()
+                trySend(Unit)
+            }
+
+            override fun bindAllApplications(
+                apps: Array<AppInfo?>?,
+                flags: Int,
+                packageUserKeytoUidMap: Map<PackageUserKey?, Int?>?,
+            ) = changed()
+
+            override fun bindDeepShortcutMap(deepShortcutMapCopy: HashMap<ComponentKey?, Int?>?) = changed()
+        }
+        model.addCallbacks(callbacks)
+        // The search was opened from the launcher, whose loader already owns its model.
+        // Re-entering search after a pause must still read the current model and invalidate cached shortcuts.
+        shortcutGeneration.incrementAndGet()
+        trySend(Unit)
+        awaitClose { model.removeCallbacks(callbacks) }
+    }.buffer(Channel.CONFLATED).flowOn(Dispatchers.Main.immediate)
+
     /** An app shortcut that matches a query (mytop-project/tracker#704): its label, its app's name, and its icon if any. */
     class ShortcutHit(
         val title: String,
@@ -83,7 +123,8 @@ object LauncherSearch {
         val info: android.content.pm.ShortcutInfo,
     )
 
-    private data class ShortcutCache(val readAt: Long, val profiles: Set<UserHandle>, val hits: List<ShortcutHit>)
+    private data class ShortcutCache(val generation: Long, val readAt: Long, val profiles: Set<UserHandle>, val hits: List<ShortcutHit>)
+    private val shortcutGeneration = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var shortcutCache: ShortcutCache? = null
     private const val SHORTCUT_CACHE_MS = 30_000L
     private const val MAX_SHORTCUTS = 6
@@ -116,7 +157,8 @@ object LauncherSearch {
 
     private fun allShortcuts(app: Context, apps: LauncherApps, profiles: Set<UserHandle>): List<ShortcutHit> {
         val now = android.os.SystemClock.elapsedRealtime()
-        shortcutCache?.takeIf { it.profiles == profiles && now - it.readAt < SHORTCUT_CACHE_MS }?.let { return it.hits }
+        val generation = shortcutGeneration.get()
+        shortcutCache?.takeIf { it.generation == generation && it.profiles == profiles && now - it.readAt < SHORTCUT_CACHE_MS }?.let { return it.hits }
         val query = LauncherApps.ShortcutQuery().setQueryFlags(
             LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
                 LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED,
@@ -131,7 +173,7 @@ object LauncherSearch {
             val icon = runCatching { apps.getShortcutIconDrawable(info, density)?.let(::toBitmap) }.getOrNull()
             ShortcutHit(label, appTitle, icon, info)
         }.filter { it.title.isNotBlank() }
-        shortcutCache = ShortcutCache(now, profiles, hits)
+        shortcutCache = ShortcutCache(generation, now, profiles, hits)
         return hits
     }
 
