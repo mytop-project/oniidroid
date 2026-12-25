@@ -8,7 +8,11 @@
 # A rule is switched on (ON below) in the commit that clears its last site, so
 # --check never fails on work not yet done and never lets a cleared rule come
 # back. --all treats every rule as on (the fixture test uses it); --root DIR
-# scans another tree. Each rule has an allowlist of paths (extended regex on
+# scans another tree. Mounted first-party mytop-ui production sources are
+# part of this check; never skip them as third-party vendor code. Existing
+# shared debt is listed site by site in ui-rules-shared-debt.tsv (inventory
+# still reports it); --check fails new sites and stale entries, --all ignores debt.
+# Each rule has an allowlist of paths (extended regex on
 # the path relative to the root) where its pattern is the mechanism itself, or,
 # written "only:INCLUDE [except EXCLUDE]", the only paths it applies to.
 set -eu
@@ -47,8 +51,8 @@ RULES=(
 "permission-titles @@ 1 @@ PluginPermission\(\"[^\"]+\", [A-Za-z.]+, \"[^\"]*(${BANNED}) @@ - @@ a permission's title is plain words; its raw id is on Y Info"
 "hint-tip @@ 1 @@ \bHintTip\b @@ - @@ explanations live on the focus line and in Info (Y), never in a bubble"
 "catalog-literals @@ 1 @@ \b(title|subtitle) = \"[A-Z] @@ ^(app|display|host-bridge|input-keyboard|input-mapping|input-seat|library-core|net-core|plugin-host|plugin-host-testing|runtime-linux-noroot|runtime-linux-root|runtime-windows|shell-default|shell-default-hooks|shell-desktop|stores|ui-shared)/ @@ a row's or screen's title and line are string resources read through Words (mytop-project/tracker#177); a module or file leaves this allowlist in the commit that clears it"
-"raw-dialog @@ 0 @@ \bDialog\(onDismissRequest|\bAlertDialog\(|AlertDialog\.Builder\(|\bDropdownMenu\( @@ /ActionSheet\.kt$|/SidePanel\.kt$ @@ a menu of choices is the one ActionSheet (mytop-project/tracker#610); switched on when the last raw dialog is moved"
-"bare-click @@ 1 @@ \.(clickable|combinedClickable)( *\(| *\{) @@ ^(app|display|host-bridge|input-keyboard|input-mapping|input-seat|library-core|net-core|plugin-host|plugin-host-testing|runtime-common|runtime-linux-noroot|runtime-linux-root|runtime-windows|shell-default|shell-desktop|stores|ui-shared)/|/TouchActions\.kt$ @@ a Gaming tap target goes through padRow, which keeps the click from being a D-pad stop (mytop-project/tracker#679, #670)"
+"raw-dialog @@ 0 @@ \bDialog\(onDismissRequest|\bAlertDialog\(|AlertDialog\.Builder\(|\bDropdownMenu\( @@ /ActionSheet\.kt$|/SidePanel\.kt$|/ShellDialog\.kt$ @@ a menu of choices is the one ActionSheet (mytop-project/tracker#610); switched on when the last raw dialog is moved"
+"bare-click @@ 1 @@ \.(clickable|combinedClickable)( *\(| *\{) @@ ^(app|display|host-bridge|input-keyboard|input-mapping|input-seat|library-core|net-core|plugin-host|plugin-host-testing|runtime-common|runtime-linux-noroot|runtime-linux-root|runtime-windows|shell-default|shell-desktop|stores|ui-shared)/|/TouchActions\.kt$|^vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/PadRow\.kt$ @@ a Gaming tap target goes through padRow, which keeps the click from being a D-pad stop (mytop-project/tracker#679, #670)"
 "raw-corners @@ 1 @@ RoundedCornerShape\( @@ ^(app|display|host-bridge|input-keyboard|input-mapping|input-seat|library-core|net-core|plugin-host|plugin-host-testing|runtime-common|runtime-linux-noroot|runtime-linux-root|runtime-windows|shell-default|shell-desktop|stores|ui-shared)/|/theme/|/DesignTokens\.kt$ @@ a Gaming shape is one of Corners (Crisp, Tile, Panel, Plate, Pill, Icon); a theme's own radius is the theme's data (mytop-project/tracker#670)"
 "bare-dialog @@ 1 @@ (^|[^A-Za-z0-9_.])Dialog\(|window\.Dialog\( @@ ^(app|display|host-bridge|input-keyboard|input-mapping|input-seat|library-core|net-core|plugin-host|plugin-host-testing|runtime-common|runtime-linux-noroot|runtime-linux-root|runtime-windows|shell-default|shell-desktop|stores|ui-shared)/|/ShellDialog\.kt$ @@ the shell's modal windows are ShellDialog, so they also open inside an in-game overlay (mytop-project/tracker#740)"
 "press-target @@ 1 @@ \.minTouchTarget\b @@ /ShellWindow\.kt$ @@ a press target's size is ShellWindow.pressTarget: a finger's where touch comes first, the shell's 48dp where the pad drives (mytop-project/tracker#740: read directly, the finger size made the Quick Menu sparse)"
@@ -58,11 +62,47 @@ RULES=(
 )
 
 failed=0
+# Keep this list in sync with the source mounts in ui-shared/build.gradle.kts,
+# runtime-common/build.gradle.kts and settings.gradle.kts. Other vendor
+# checkouts, desktop-only galleries and test source sets are not Android
+# production chrome. The first-party contract and palette sources are harmless
+# to scan and should keep the same rule ownership.
+shared_sources=(
+    vendor/mytop-ui/components/src/commonMain/kotlin
+    vendor/mytop-ui/components/src/devicesMain/kotlin
+    vendor/mytop-ui/gaming-ui/src/main/kotlin
+    vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin
+    vendor/mytop-ui/contract/kotlin/src/commonMain/kotlin
+    vendor/mytop-ui/notices/src/commonMain/kotlin
+    vendor/mytop-ui/tokens/src/commonMain/kotlin
+    vendor/mytop-ui/format/src/commonMain/kotlin
+)
+shared_resources=(
+    vendor/mytop-ui/gaming-ui/src/main/res/values
+    vendor/mytop-ui/gaming-ui/android-support/src/main/res/values
+)
+# A real OniiDroid checkout must have the pinned UI populated; an isolated
+# rule fixture has no gitlink. Do not treat a missing mounted source set as
+# a passing empty inventory.
+if git ls-files --stage -- vendor/mytop-ui 2>/dev/null | grep -q '^160000 '; then
+    for dir in "${shared_sources[@]}"; do
+        if [ ! -d "$dir" ]; then
+            echo "UI rule shared-sources: missing $dir; fetch the pinned mytop-ui checkout"
+            exit 1
+        fi
+    done
+fi
 sources() {
-    find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/test' -prune \
-        -o -path ./scripts/ui-rules-fixtures -prune -o -name '*.kt' -print 2>/dev/null | sed 's|^\./||'
+    find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune \
+        -o -path '*/src/test' -prune -o -path '*/src/androidTest' -prune -o -path '*/src/screenWalk' -prune \
+        -o -path '*/src/*Test' -prune -o -path ./scripts/ui-rules-fixtures -prune \
+        -o -name '*.kt' -print 2>/dev/null | sed 's|^\./||'
+    for dir in "${shared_sources[@]}"; do
+        [ ! -d "$dir" ] || find "$dir" -name '*.kt' -type f -print
+    done
 }
 files="$(sources)"
+shared_debt_file=scripts/ui-rules-shared-debt.tsv
 
 # The paths a rule looks at: all but its allowlist, or with "only:INCLUDE [except EXCLUDE]" just the paths it names.
 scope() { # allow
@@ -83,10 +123,33 @@ report() { # name on count sites what
     if [ "$mode" = "--inventory" ]; then
         printf '%s [%s] %s site(s): %s\n' "$name" "$([ "$on" = 1 ] && echo on || echo off)" "$count" "$what"
         [ -n "$sites" ] && printf '%s\n' "$sites" | sed 's/^/    /'
-    elif [ "$count" -gt 0 ] && { [ "$on" = 1 ] || [ "$all" = 1 ]; }; then
-        printf 'UI rule %s: %s\n' "$name" "$what"
-        printf '%s\n' "$sites" | sed 's/^/    /'
-        failed=1
+    elif [ "$on" = 1 ] || [ "$all" = 1 ]; then
+        # Existing shared violations are exact path + source text, never a
+        # module-wide exemption or a line-number allowance. Compare sorted
+        # records as a multiset: copying a grandfathered line creates a new
+        # record, and deleting one requires shrinking the debt file.
+        local current_shared known_shared new_shared resolved_shared ordinary
+        if [ "$all" = 0 ] && [ -f "$shared_debt_file" ]; then
+            current_shared="$(printf '%s\n' "$sites" | grep '^vendor/mytop-ui/' | sed -E 's/^([^:]+):[0-9]+:/\1:/' | LC_ALL=C sort || true)"
+            known_shared="$(awk -F '\t' -v rule="$name" '$1 == rule { sub(/^[^\t]*\t/, ""); print }' "$shared_debt_file" | LC_ALL=C sort)"
+            new_shared="$(LC_ALL=C comm -13 <(printf '%s\n' "$known_shared" | sed '/^$/d') <(printf '%s\n' "$current_shared" | sed '/^$/d'))"
+            resolved_shared="$(LC_ALL=C comm -23 <(printf '%s\n' "$known_shared" | sed '/^$/d') <(printf '%s\n' "$current_shared" | sed '/^$/d'))"
+            ordinary="$(printf '%s\n' "$sites" | grep -v '^vendor/mytop-ui/' | sed '/^$/d' || true)"
+            if [ -n "$new_shared" ] || [ -n "$ordinary" ]; then
+                printf 'UI rule %s: %s\n' "$name" "$what"
+                printf '%s\n%s\n' "$ordinary" "$new_shared" | sed '/^$/d; s/^/    /'
+                failed=1
+            fi
+            if [ -n "$resolved_shared" ]; then
+                printf 'UI rule %s: remove resolved entries from %s\n' "$name" "$shared_debt_file"
+                printf '%s\n' "$resolved_shared" | sed 's/^/    /'
+                failed=1
+            fi
+        elif [ "$count" -gt 0 ]; then
+            printf 'UI rule %s: %s\n' "$name" "$what"
+            printf '%s\n' "$sites" | sed 's/^/    /'
+            failed=1
+        fi
     fi
     return 0
 }
@@ -108,8 +171,13 @@ done
 
 # copy-phrases for string resources: the same phrases in a <string> of any module's values/strings.xml (vendored
 # trees aside). Scanned here because the rules above read Kotlin only.
-res_sites="$(find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/main/res/values/strings.xml' -print 2>/dev/null \
-    | sed 's|^\./||' | xargs -r grep -EnH -- '<string [^>]*>[^<]*([a-z)]; [a-z]|its own (page|screen)|(cannot|can not|could not|couldn.t) be [a-z]+|Recommended\.|\b(Press|Select|Tap|Click) (to|here)\b)' 2>/dev/null || true)"
+resource_sources() {
+    find . -path ./vendor -prune -o -path ./.git -prune -o -path '*/build' -prune -o -path '*/src/main/res/values/strings.xml' -print 2>/dev/null | sed 's|^\./||'
+    for dir in "${shared_resources[@]}"; do
+        [ ! -f "$dir/strings.xml" ] || printf '%s\n' "$dir/strings.xml"
+    done
+}
+res_sites="$(resource_sources | xargs -d '\n' -r grep -EnH -- '<string [^>]*>[^<]*([a-z)]; [a-z]|its own (page|screen)|(cannot|can not|could not|couldn.t) be [a-z]+|Recommended\.|\b(Press|Select|Tap|Click) (to|here)\b)' 2>/dev/null || true)"
 res_count=0
 [ -n "$res_sites" ] && res_count="$(printf '%s\n' "$res_sites" | wc -l | tr -d ' ')"
 report copy-phrases-res 1 "$res_count" "$res_sites" "a string resource follows the copy-phrases rule (mytop-project/tracker#153)"

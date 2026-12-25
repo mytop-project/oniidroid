@@ -1,0 +1,47 @@
+# mytop-ui pin 059620a33e62f6c1f9cd0b684602a7d26bbfbed5, initial 45 sites. Exact source matches, not a path exemption.
+# Remove each entry with its fix. --inventory shows all sites; --all rejects even registered debt.
+bare-click	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/NoticeCard.kt:                        .then(if (onAction != null) Modifier.clickable(onClick = onAction) else Modifier)
+bare-click	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/NoticeCard.kt:            .then(if (onPress != null) Modifier.clickable(onClick = onPress) else Modifier)
+bare-click	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/Page.kt:            .clickable(onClick = onClick)
+bare-click	vendor/mytop-ui/components/src/devicesMain/kotlin/dev/droidtop/shell/gamepad/DevicesScreen.kt:                            .clickable(role = Role.Button) { host.dispatch(state, row.event) }
+bare-click	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:                            .clickable(onClick = onToggleDetails)
+bare-click	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:            .clickable(onClick = onClick)
+bare-click	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:            .let { if (onPress != null) it.clickable(onClick = onPress) else it }
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/CatalogNavigator.kt:                        title = "Search settings",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageDetails.kt:                    title = "Title",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageDetails.kt:                title = "Game notes",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersionFacts.kt:            subtitle = "No local folder recorded".takeIf { local != null && version !in local },
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingGameScreen.kt:                "Link a store page", subtitle = "Its address, or the store's code for the game", tab = PageTab.THREAD,
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingRetroGamesScreen.kt:                            title = "BIOS",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingRetroGamesScreen.kt:                            title = "Emulator",
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageDetails.kt:                Text("Press Esc or move focus to save.", style = MaterialTheme.typography.bodySmall)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageDetails.kt:            Text("Press Esc or move focus to save.", style = MaterialTheme.typography.bodySmall)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageFocusedLayout.kt:        removed -> Text("This game is no longer in your library.")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageFolderControls.kt:            Text("Version: $it", style = MaterialTheme.typography.bodySmall)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:        Text("Could not check whether the game is running.")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:        Text("Using a different folder than preferred version $it.", style = MaterialTheme.typography.bodySmall)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:        false -> if (!runningStatusUnavailable) Text("This game is running. ${GamingQuitPrompt.EXTERNAL}")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:    selectedFolder?.let { Text("Selected game folder: $it", style = MaterialTheme.typography.bodySmall) }
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageStoreLinks.kt:        Text("Store links", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Get the update from its source, then add the updated game folder.")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Local folders", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Updates found", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Versions", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingCollectionMembership.kt:            label = { Text("Collection name") },
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingHomeScreen.kt:                Text("No games yet.", color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingRetroGamesScreen.kt:            Text("Nothing to show.", color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingScreensaverSettings.kt:    if (showHeading) Text("Screensaver", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/theme/GamingThemeSelection.kt:        Text("Gaming Mode theme", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/gaming-ui/src/main/kotlin/dev/droidtop/shell/gamepad/CollectionMembershipEditor.kt:                    Text("Couldn’t load collections.")
+literal-text	vendor/mytop-ui/gaming-ui/src/main/kotlin/dev/droidtop/shell/gamepad/CollectionMembershipEditor.kt:                saveFailed -> Text("Couldn’t update the collection. Try again.")
+raw-corners	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/InPlaceHint.kt:private val HintShape = RoundedCornerShape(24.dp)
+raw-corners	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/NoticeCard.kt:                        .border(1.dp, ink, RoundedCornerShape(CHIP_HEIGHT / 2))
+raw-corners	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/NoticeCard.kt:                        .clip(RoundedCornerShape(CHIP_HEIGHT / 2))
+raw-corners	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/NoticeCard.kt:    val shape = RoundedCornerShape(if (placement == NoticePlacement.Page) PAGE_CORNER else ROW_CORNER)
+raw-corners	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/Page.kt:            .border(1.dp, colors.outline, RoundedCornerShape(50))
+raw-corners	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/ui/shared/Page.kt:    val shape = RoundedCornerShape(PageMetrics.ButtonCorner)
+raw-corners	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:                .clip(RoundedCornerShape(12.dp))
+raw-corners	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:            .border(1.dp, palette.ink(tone).copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+raw-corners	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:            .clip(RoundedCornerShape(12.dp))
+raw-corners	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/DangerDialog.kt:    val shape = RoundedCornerShape(8.dp)
+raw-corners	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/TextEntry.kt:                .clip(RoundedCornerShape(6.dp))
