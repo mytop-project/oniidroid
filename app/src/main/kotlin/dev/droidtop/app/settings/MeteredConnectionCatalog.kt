@@ -1,6 +1,8 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.app.R
+import dev.droidtop.library.settings.words
 import android.content.Intent
 import android.provider.Settings
 import dev.droidtop.app.WifiNamePermissionActivity
@@ -27,8 +29,8 @@ object MeteredConnectionCatalog {
 
     fun screen() = CatalogScreen(
         id = SCREEN_ID,
-        title = "Downloads on this connection",
-        subtitle = "Metered: may cost money",
+        title = words(R.string.metered_downloads_title),
+        subtitle = words(R.string.metered_downloads_cost),
         groups = { context -> groups(context) },
         live = combine(MeteredGrants.once, MeteredGrants.always) { once, always -> once to always },
     )
@@ -37,16 +39,16 @@ object MeteredConnectionCatalog {
         val connection = withContext(Dispatchers.IO) {
             MeteredGrants.load(context)
             MeteredGrants.connectionNow(context)
-        } ?: return listOf(CatalogGroup(id = "metered_none", title = "", items = listOf(TextBlockItem(id = "metered_none_text", text = "There is no connection right now. Downloads wait for one."))))
+        } ?: return listOf(CatalogGroup(id = "metered_none", title = "", items = listOf(TextBlockItem(id = "metered_none_text", text = words(R.string.metered_no_connection)))))
         val allowed = MeteredGrants.allows(connection)
         val items = buildList {
             add(
                 TextBlockItem(
                     id = "metered_explain",
                     text = if (allowed) {
-                        "Downloads may use ${connection.label}. Every download uses it, not only one game's."
+                        words(R.string.metered_connection_allowed, connection.label)
                     } else {
-                        "Downloads are waiting because ${connection.label} is metered. Whatever you choose applies to every download on it, never to one game."
+                        words(R.string.metered_connection_waiting, connection.label)
                     },
                 ),
             )
@@ -54,8 +56,7 @@ object MeteredConnectionCatalog {
                 add(
                     ActionItem(
                         id = "metered_once",
-                        title = "Allow downloads until you disconnect",
-                        subtitle = "Until you disconnect",
+                        title = words(R.string.metered_allow_until_disconnect),
                         run = { MeteredGrants.allowOnce(connection) },
                     ),
                 )

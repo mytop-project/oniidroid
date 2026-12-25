@@ -1,6 +1,6 @@
 <resources>
     <string name="launcher_search_shortcut_unavailable">This shortcut is no longer available.</string>
-    <string name="launcher_search_app_unavailable">Unable to open this app. Check that it is still available in its Android profile.</string>
+    <string name="launcher_search_app_unavailable">Couldn\'t open this app. Check its Android profile and try again.</string>
     <!-- Not named app_name: shell-default (forked-in Murine Launcher) also
          defines a string literally named app_name, used broadly throughout
          its own UI text, not just its manifest label. Since it has
@@ -27,21 +27,21 @@
     <string name="apps_sent_withdrawn">You withdrew %1$s.</string>
     <string name="apps_agent_too_old">%1$s does not take apps yet: update its agent.</string>
     <string name="apps_sent_failed">%1$s was not installed on %2$s: %3$s</string>
-    <string name="apps_sent_unknown">%1$s gave an answer this version does not understand.</string>
+    <string name="apps_sent_unknown">%1$s sent a reply this version doesn\'t understand.</string>
     <string name="apps_channel">Apps from your devices</string>
     <string name="apps_offer_title">%1$s wants to send you %2$s</string>
-    <string name="apps_offer_text">Open to see it and choose whether to install it.</string>
-    <string name="apps_split_unsupported">%1$s comes in several parts. This version can\'t install those yet.</string>
+    <string name="apps_offer_text">Open the offer to review and install the app.</string>
+    <string name="apps_split_unsupported">%1$s has multiple APK files. This version can\'t install them yet.</string>
     <string name="apps_fetch_failed">Couldn\'t fetch %1$s: %2$s</string>
     <string name="apps_installed">%1$s is installed.</string>
-    <string name="apps_installed_data_stayed">%1$s is installed. Its data stayed on %2$s: Android needs root to restore it.</string>
+    <string name="apps_installed_data_stayed">Installed %1$s. Its data remains on %2$s because Android requires root to restore it.</string>
     <string name="apps_no_answer">Android did not answer</string>
     <string name="apps_not_installed_why">%1$s was not installed: %2$s</string>
     <string name="apps_send_title">Send an app to a device</string>
-    <string name="apps_send_pair_first">Pair a computer first. Lavender and Lilac computers take apps sent from here.</string>
+    <string name="apps_send_pair_first">Pair a computer first. You can send apps to computers running Lavender or Lilac.</string>
     <string name="apps_close">Close</string>
     <string name="apps_to">To</string>
-    <string name="apps_send_data_note">Only the app goes. Its data stays on this device: Android lets no app read another app\'s data without root.</string>
+    <string name="apps_send_data_note">Only the app is sent. Its data stays here because Android requires root to read another app\'s data.</string>
     <string name="apps_app">App</string>
     <string name="apps_cancel">Cancel</string>
     <string name="apps_send">Send</string>
@@ -50,11 +50,11 @@
     <string name="apps_progress">%1$s of %2$s</string>
     <string name="apps_withdraw">Withdraw</string>
     <string name="apps_done">Done</string>
-    <string name="apps_offer_gone">This offer is no longer here: the device that made it is not paired, or the offer was not readable.</string>
+    <string name="apps_offer_gone">This app offer is unavailable. The sending device may no longer be paired, or the offer may be unreadable.</string>
     <string name="apps_version">Version %1$s</string>
     <string name="apps_signed_by">%1$s, signed by %2$s…</string>
-    <string name="apps_data_not_restored">It was sent with its data, but only the app will be installed: Android needs root to restore another app\'s data.</string>
-    <string name="apps_android_asks">Android will ask you once more before it installs.</string>
+    <string name="apps_data_not_restored">Only the app will be installed. Android requires root to restore the data sent with it.</string>
+    <string name="apps_android_asks">Android will ask you to confirm installation.</string>
     <string name="apps_declining">Declining…</string>
     <string name="apps_declined">Declined %1$s.</string>
     <string name="apps_decline">Decline</string>
@@ -114,7 +114,7 @@
     <string name="pair_computer_connecting">Pairing…</string>
     <string name="pair_computer_retry">Pairing couldn\'t finish. Check the address and code, then try again.</string>
     <string name="pair_computer_code_failed">Pairing couldn\'t finish. Get a new code to try again.</string>
-    <string name="pair_computer_visibility_failed">Couldn\'t save what to show from this computer. Try again.</string>
+    <string name="pair_computer_visibility_failed">Couldn\'t save which games or apps to show. Try again.</string>
     <string name="pair_computer_forget_failed">Couldn\'t forget the paired device. Check the list and try again.</string>
     <string name="pair_computer_no_longer_paired">This computer is no longer paired.</string>
     <string name="companion_connections_bluetooth_devices">Bluetooth devices</string>
@@ -183,7 +183,7 @@
     <string name="onboarding_mode_desktop">Desktop</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_done">Done</string>
-    <string name="onboarding_standard_requires_home">Standard Android-style home screen. Requires Android Home permission.</string>
+    <string name="onboarding_standard_requires_home">Android-style home screen. Requires OniiDroid as your Home app.</string>
     <string name="onboarding_additional_modes">Optional modes</string>
     <string name="onboarding_enable_additional">Enable %1$s</string>
     <string name="onboarding_import">Import</string>
@@ -191,7 +191,7 @@
     <string name="onboarding_import_installation">Transfer from another installation</string>
     <string name="onboarding_import_file">Restore from a backup file</string>
     <string name="onboarding_import_confirm">Restore this backup? It can replace library data, settings and any credentials included in the backup.</string>
-    <string name="onboarding_import_restart_setup">Restart OniiDroid to finish applying the import. If setup is unfinished, it will resume when you open it again.</string>
+    <string name="onboarding_import_restart_setup">Restart OniiDroid to finish the import. Any unfinished setup will resume when you open it.</string>
     <string name="onboarding_restore">Restore</string>
     <string name="onboarding_import_working">Restoring your backup…</string>
     <string name="onboarding_import_installation_summary">Approve a one-time transfer from the other installed app.</string>
@@ -199,7 +199,7 @@
     <string name="onboarding_import_cancel">Cancel</string>
     <string name="onboarding_home_question">The Home button</string>
     <string name="onboarding_home_body">What should happen when you press Home?</string>
-    <string name="onboarding_standard_home_requirement">Mobile uses OniiDroid’s actual Android launcher. Android must let it be your Home app. Go back to choose another mode if you prefer your existing launcher.</string>
+    <string name="onboarding_standard_home_requirement">Mobile uses OniiDroid’s Android launcher. Set OniiDroid as your Home app, or go back to choose another mode.</string>
     <string name="onboarding_allow_home">Choose Android Home app</string>
     <string name="onboarding_keep_existing_home">Keep my current Android home</string>
     <string name="onboarding_home_opens_mode">Open %1$s with Home</string>
@@ -255,11 +255,11 @@
         <item quantity="other">%d plugin catalogs need attention. See Plugins in Updates.</item>
     </plurals>
     <plurals name="update_check_repo_failures">
-        <item quantity="one">%d trusted plugin repository could not be checked fully. See Plugin repositories for details.</item>
-        <item quantity="other">%d trusted plugin repositories could not be checked fully. See Plugin repositories for details.</item>
+        <item quantity="one">Couldn\'t fully check %d trusted plugin repository. See Plugin repositories for details.</item>
+        <item quantity="other">Couldn\'t fully check %d trusted plugin repositories. See Plugin repositories for details.</item>
     </plurals>
-    <string name="update_check_repo_failed">Could not finish checking trusted plugin repositories. Try again.</string>
-    <string name="update_check_repo_running">Trusted plugin repositories are already being checked.</string>
+    <string name="update_check_repo_failed">Couldn\'t finish checking trusted plugin repositories. Try again.</string>
+    <string name="update_check_repo_running">Already checking trusted plugin repositories.</string>
     <string name="onboarding_identify_screens">Identify screens</string>
     <!-- ModeSwitcherActivity: Mobile mode asks for the Home role first. -->
     <string name="mode_switcher_home_needed">Mobile mode needs OniiDroid as Home</string>
@@ -273,4 +273,11 @@
     <string name="companion_input_typing_to_pinned">Typing to: %1$s (pinned)</string>
     <string name="companion_input_typing_to_desktop">Typing to: Linux desktop</string>
     <string name="companion_input_typing_to_nothing">Typing to: no other screen</string>
+    <string name="metered_downloads_title">Downloads on this connection</string>
+    <string name="metered_downloads_cost">Metered connection. Downloads may cost money.</string>
+    <string name="metered_no_connection">No connection. Downloads are waiting for a network.</string>
+    <string name="metered_connection_allowed">All downloads may use %1$s.</string>
+    <string name="metered_connection_waiting">Downloads are waiting because %1$s is metered. Your choice applies to all downloads.</string>
+    <string name="metered_allow_until_disconnect">Allow downloads until you disconnect</string>
+    <string name="catalog_hint_back">Back</string>
 </resources>
