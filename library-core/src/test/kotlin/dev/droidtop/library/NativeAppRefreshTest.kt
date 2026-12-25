@@ -1,6 +1,7 @@
 package dev.droidtop.library
 
 import android.content.pm.LauncherApps
+import android.os.Process
 import android.os.UserHandle
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -46,7 +47,8 @@ class NativeAppRefreshTest {
         val state = library.backgroundScanState(LibraryKinds.APPS)
         val callbacks = Channel<LauncherApps.Callback>(Channel.UNLIMITED)
         val removedCallbacks = Channel<LauncherApps.Callback>(Channel.UNLIMITED)
-        val changes = nativeAppChanges(UserHandle.of(0),
+        val me = Process.myUserHandle()
+        val changes = nativeAppChanges(me,
             register = { callbacks.trySend(it) },
             unregister = { removedCallbacks.trySend(it) })
         library.followNativeAppChanges(changes)
@@ -59,7 +61,6 @@ class NativeAppRefreshTest {
 
         val visible = launch(start = CoroutineStart.UNDISPATCHED) { state.collect {} }
         val listener = withTimeout(5_000) { callbacks.receive() }
-        val me = UserHandle.of(0)
         try {
             native.data.set(listOf(app("existing"), app("new")))
             listener.onPackageAdded("new", me)
@@ -98,8 +99,10 @@ class NativeAppRefreshTest {
     @Test fun launcherCallbackOnlySignalsTheProfileTheNativeProviderReads() = runBlocking {
         val removed = Channel<LauncherApps.Callback>(1)
         val events = Channel<Unit>(Channel.UNLIMITED)
-        val me = UserHandle.of(0)
-        val other = UserHandle.of(10)
+        val me = Process.myUserHandle()
+        // Android allocates 100,000 UIDs per user; this synthetic UID belongs to user 10.
+        val other = UserHandle.getUserHandleForUid(1_000_000)
+        assertNotEquals(me, other)
         val ready = Channel<LauncherApps.Callback>(1)
         val observing = launch {
             nativeAppChanges(me, register = { ready.trySend(it) }, unregister = { removed.trySend(it) })
