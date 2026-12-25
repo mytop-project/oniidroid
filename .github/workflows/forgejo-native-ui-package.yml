@@ -1,0 +1,85 @@
+name: Forgejo - actual Android debug package qualification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-android-package:
+    if: github.server_url != 'https://github.com'
+    runs-on: omw-android-native
+    timeout-minutes: 90
+    steps:
+      - name: Check out exact workflow revision from Forgejo
+        shell: bash
+        env:
+          FORGEJO_JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$FORGEJO_JOB_TOKEN"
+          test "$GITHUB_SERVER_URL" != 'https://github.com'
+          git init --quiet .
+          git remote add origin "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git"
+          header="$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)"
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Verify package qualification image, prior test gate and artifact action
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" = 0
+          test "$(id -u android-ci)" = 1000
+          prefix=/opt/omw/android-ci
+          echo '2b625f9426f5115a4c637e0ef38802d1db7f33c18cc45f21d0eb30da0f194c11  /opt/omw/android-ci/qualify-ui-package-run1225.sh' | sha256sum -c -
+          echo 'bbaef005c65c467eb18062d473fe04cf85f7b8643a654f81787f667cd4d528a5  /opt/omw/android-ci/package-qualification/PACKAGE-INPUTS-SHA256SUMS' | sha256sum -c -
+          echo '6ca2a0ff853e9ad548731dc84c97920e02c7bd09d9f59e2252a4c77e5a315f26  /opt/omw/android-ci/package-gate/verified-ui-test-receipt.json' | sha256sum -c -
+          echo '4061ea24309c8180be1cb2a5ef033cd64a9a0bc2c4450d8ba4bd589b85c433fe  /opt/omw/android-ci/package-gate/verify-ui-run1225-artifact.py' | sha256sum -c -
+          echo '4cd4e4e999d17bbe2c566371996a774c4c7b2cb2d9ee6fee681000c15d7da29e  /opt/omw/android-ci/package-gate/run1225-artifact12.zip' | sha256sum -c -
+          echo '6a0c5546eeff9952098e0a7b64f54b83351e97585e446da918d86c4d094f7757  /opt/omw/android-ci/ui-qualification/UI-QUALIFICATION-SHA256SUMS' | sha256sum -c -
+          echo 'a4c2f53c6bbdacf7808cd6fae5eddf34b508e6948697bbbe558bba3a22cf5e1d  /opt/omw/android-ci/inputs/ALL-INPUTS-SHA256SUMS' | sha256sum -c -
+          echo 'e2fef5f4ce78358fe9f45a759a9b650c289bf98fd1c8f7ed2f37c3a45ebbcd67  /opt/omw/android-ci/inputs/EXECUTION-TOOLS-SHA256SUMS' | sha256sum -c -
+          echo 'ab396a70ccbb469e559aeed9ff44ef7bf85d60dc979480f4ca044227ee5016eb  /opt/omw/android-ci/inputs/KSP-AA-SHA256SUMS' | sha256sum -c -
+          echo '3dbec897ca12cc88871aee6f9c42f7e6b1c8b7876f620f58062ac71da8ff68c2  /opt/omw/android-ci/inputs/ABI-CACHE-SHA256SUMS' | sha256sum -c -
+          echo '6916cff89c871c14519554dd1b26c6dc4d0f11e58097041e898be537dcd9b598  /opt/omw/android-ci/inputs/SOURCE-REVISION-SHA256SUMS' | sha256sum -c -
+          (cd ci/vendor/forgejo-upload-artifact
+            sha256sum -c <<'CHECKSUMS'
+          a268a12ef879ff03b64aad08321bcbaaf0c752d75c4bee4c5b32899b8cf6019a  action.yml
+          3e855ffa704114a51628ef8f0bf3aeb41728adf9d9070e263bf58aa5640b0eb5  LICENSE
+          806648fb99b0bf1af67883ab32472fb6012883a91c5859d9c63f33edfc18c409  dist/upload/index.js
+          3a2a70b46acaa39ab728edd9aedf818a3e78610f14b24ca6c2cfb25dcd76949b  PROVENANCE.md
+          CHECKSUMS
+          )
+          artifact_dir="$(mktemp -d /tmp/omw-ui-package-artifact.XXXXXX)"
+          chown android-ci:android-ci "$artifact_dir"
+          chmod 700 "$artifact_dir"
+          printf 'workflow_revision=%s\nproduct_revision_expected=dd346b35c5dd94e7ff3b420496485aba1fc3ce97\nqualification_exit=not-started\n' "$GITHUB_SHA" > "$artifact_dir/qualification.txt"
+          chown android-ci:android-ci "$artifact_dir/qualification.txt"
+          echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
+          printf 'Workflow revision: %s\nProduct revision: dd346b35c5dd94e7ff3b420496485aba1fc3ce97 (immutable separately verified archive)\n' "$GITHUB_SHA"
+
+      - name: Verify authenticated 58-test gate and build actual Android debug APK
+        shell: bash
+        env:
+          ARTIFACT_DIR: ${{ steps.prepare.outputs.artifact_dir }}
+        run: |
+          set -euo pipefail
+          # Running as a distinct image-local user, not the runner/checkout root.
+          # Reauthenticate exact actual test artifact from run1225, verify the genuine cached ABI
+          # inputs, then build all actual two-ABI product sources and the Android debug package.
+          # No release signing, publication or physical device access.
+          runuser -u android-ci -- env -i PATH=/usr/bin:/bin HOME=/home/android-ci \
+            RUNNER_TEMP=/tmp CI=true LANG=C.UTF-8 CI_WORKFLOW_REVISION="$GITHUB_SHA" \
+            bash /opt/omw/android-ci/qualify-ui-package-run1225.sh "$ARTIFACT_DIR"
+
+      - name: Retain qualification receipts and verified debug APK if assembly succeeds
+        if: always() && steps.prepare.outputs.artifact_dir != ''
+        uses: ./ci/vendor/forgejo-upload-artifact
+        with:
+          name: ui-debug-package-dd346b3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.prepare.outputs.artifact_dir }}
+          retention-days: 14
+          if-no-files-found: error
