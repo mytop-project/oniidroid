@@ -8,6 +8,8 @@ import dev.droidtop.library.consoles.ConsoleSystemDef
 import dev.droidtop.library.consoles.ConsoleSystemsRepository
 import dev.droidtop.library.consoles.SystemFolders
 import dev.droidtop.library.settings.ActionItem
+import dev.droidtop.library.settings.words
+import dev.droidtop.runtime.R
 import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.NestedScreenItem
@@ -165,7 +167,7 @@ object SourceScreens {
         val record = source.record
         if (!SourceAccess.siteKnown(record)) {
             return listOf(
-                ActionItem("source_access_${source.id}", title, subtitle = "Sign in on its page in Plugins or in its own app, then search again."),
+                ActionItem("source_access_${source.id}", title, subtitle = words(R.string.source_sign_in_on_page)),
                 AcquireContentSources.pluginPageRow("source_access_page_${source.id}", "Open ${source.label}'s page", record.manifest.id),
             )
         }

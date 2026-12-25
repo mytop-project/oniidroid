@@ -429,4 +429,5 @@
     <string name="plugin_catalog_trust_key_first">Trust the publisher’s key first.</string>
     <string name="plugin_catalog_key_changed">The publisher’s key changed.</string>
     <string name="plugin_catalog_key_refresh_needed">The publisher’s key changed. Refresh the catalog.</string>
+    <string name="source_sign_in_on_page">Open the source in Plugins or its app to sign in, then search again.</string>
 </resources>
