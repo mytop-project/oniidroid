@@ -24343,6 +24343,12 @@ Pythia (mytop-project/pythia) is a game manager for the computer. It does droidt
     `choice`. "Decide later", or a launch from a shell with no dialog,
     changes nothing and says "Saves differ between this device and <computer>.
     Choose which to keep"; the next sync asks again.
+  - Concurrent syncs put distinct questions in order, without replacing the
+    question already on screen. The answer belongs only to that question:
+    leaving Gaming or cancelling a pending question is "Decide later", not
+    a choice of either side. The launch's time limit is extended only for
+    its own question (including one waiting its turn), not another game's
+    dialogue. This implements the owner's "we ask the user" rule above.
   - A side with no files takes the other's set without a question.
   - The baseline moves file by file, so a sync cut short is finished by the
     next one rather than being read as a change on both sides.

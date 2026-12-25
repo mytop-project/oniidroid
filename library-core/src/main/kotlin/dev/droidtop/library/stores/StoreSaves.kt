@@ -6,15 +6,9 @@ import dev.droidtop.library.computers.ComputerSaves
 import dev.droidtop.net.peer.Computers
 import dev.droidtop.pluginhost.PluginJobsCenter
 import java.io.File
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * Cloud saves of a store's games (docs/SPEC.md 7g, "Stores", mytop-project/tracker#313),
@@ -44,40 +38,6 @@ fun interface WinePrefixLocator {
 /** When a sync runs: before a game starts, after it ends, or because the person asked. */
 enum class SaveSyncPhase { BEFORE_LAUNCH, AFTER_EXIT, MANUAL }
 
-/** One side of a conflict: when it last changed, how much is on it, and the device it is on when that is known. */
-data class SaveSide(val timestampMs: Long, val files: Int, val bytes: Long, val device: String? = null)
-
-/**
- * Both sides changed since they last matched; the person picks which one wins (the owner, mytop-project/tracker#814: "for
- * saves, nobody 'wins' ... We ask the user"). [cloudLabel] names the other side: a store's cloud, or a paired computer
- * when [computer]. [kept]: the side that is replaced is kept as a copy that can be brought back.
- */
-data class SaveConflict(
-    val local: SaveSide,
-    val cloud: SaveSide,
-    val cloudLabel: String = "Cloud",
-    val computer: Boolean = false,
-    val kept: Boolean = false,
-)
-
-enum class SaveChoice { LOCAL, CLOUD }
-
-/** Asks the person which side wins; null means "not now" and nothing changes. */
-fun interface SaveConflictResolver {
-    suspend fun resolve(gameTitle: String, conflict: SaveConflict): SaveChoice?
-}
-
-/** What a sync did, as the one line the screens show. */
-data class SaveSyncResult(
-    val line: String,
-    val uploaded: Int = 0,
-    val downloaded: Int = 0,
-    val removed: Int = 0,
-    val failed: Boolean = false,
-    /** A conflict nobody settled: nothing was changed. */
-    val unresolved: Boolean = false,
-)
-
 /**
  * The entry point the runtime and the screens use: it finds the store that
  * owns a game and the prefix the game runs in, and calls the store. Nothing
@@ -92,8 +52,9 @@ object StoreSaves {
      * The Gaming shell's dialog. Without one (another shell launched the game)
      * a conflict is left as it is and the game starts on its local files.
      */
-    @Volatile
-    var resolver: SaveConflictResolver? = null
+    var resolver: SaveConflictResolver?
+        get() = SaveConflictPrompts.resolver
+        set(value) { SaveConflictPrompts.resolver = value }
 
     /** How long a sync may hold a launch back before the game starts anyway. */
     const val LAUNCH_WAIT_MS = 45_000L
@@ -110,23 +71,14 @@ object StoreSaves {
      * Brings the game's saves up to date before it starts. The line to show
      * when something happened or went wrong, else null. Never throws. Gives up
      * after [LAUNCH_WAIT_MS]: a game is not held back by the network. Unless a
-     * person is answering a question by then ([SaveConflictPrompts]): they are
+     * person is answering this launch's question by then ([SaveConflictPrompts]): they are
      * waited for.
      */
-    suspend fun beforeLaunch(context: Context, entryId: String, title: String): String? = coroutineScope {
+    suspend fun beforeLaunch(context: Context, entryId: String, title: String): String? {
         titles[entryId] = title
-        val work = async { sync(context, entryId, title, SaveSyncPhase.BEFORE_LAUNCH) }
-        val finished = withTimeoutOrNull(LAUNCH_WAIT_MS) { work.join(); true } ?: false
-        if (!finished) {
-            if (SaveConflictPrompts.pending.value != null) {
-                work.join()
-            } else {
-                work.cancel()
-                return@coroutineScope "Saves took too long to sync, so the game started on this device's files"
-            }
+        return awaitBeforeLaunch(resolver, LAUNCH_WAIT_MS) { launchResolver ->
+            syncWithResolver(context, entryId, title, SaveSyncPhase.BEFORE_LAUNCH, launchResolver)
         }
-        val done = work.await() ?: return@coroutineScope null
-        done.line.takeIf { done.failed || done.unresolved || done.downloaded + done.uploaded + done.removed > 0 }
     }
 
     /**
@@ -134,14 +86,26 @@ object StoreSaves {
      * the game's prefix is not there. Disk and network work, dispatched off the
      * caller's thread.
      */
-    suspend fun sync(context: Context, entryId: String, title: String, phase: SaveSyncPhase): SaveSyncResult? = withContext(Dispatchers.IO) {
+    suspend fun sync(context: Context, entryId: String, title: String, phase: SaveSyncPhase): SaveSyncResult? =
+        syncWithResolver(context, entryId, title, phase, resolver)
+
+    private suspend fun syncWithResolver(
+        context: Context,
+        entryId: String,
+        title: String,
+        phase: SaveSyncPhase,
+        conflictResolver: SaveConflictResolver?,
+    ): SaveSyncResult? = withContext(Dispatchers.IO) {
         val store = StoreLibraries.forKey(entryId)?.takeIf { it.hasCloudSaves }
         val hasComputers = Computers.list(context).isNotEmpty()
         if (store == null && !hasComputers) return@withContext null
         val prefix = prefixOf(context, entryId) ?: return@withContext null
         val fromStore = store?.let {
-            runCatching { it.syncSaves(context, entryId.substringAfter(':'), phase, prefix, title, resolver) }
-                .onFailure { e -> Log.w(TAG, "Cloud save sync failed for $entryId", e) }
+            runCatching { it.syncSaves(context, entryId.substringAfter(':'), phase, prefix, title, conflictResolver) }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "Cloud save sync failed for $entryId", e)
+                }
                 .getOrElse { e -> SaveSyncResult("Cloud saves: ${e.message ?: e.javaClass.simpleName}", failed = true) }
                 ?.also { result -> if (!result.unresolved) record(context, entryId, failed = result.failed) }
         }
@@ -150,8 +114,11 @@ object StoreSaves {
         // A store sync that failed or waits for the person's pick leaves the computers for the next sync.
         if (!hasComputers || fromStore?.failed == true || fromStore?.unresolved == true) return@withContext fromStore
         val localLabel = if (store != null && fromStore != null) "This device and ${store.label}" else null
-        val fromComputers = runCatching { ComputerSaves.sync(context, entryId, title, phase, prefix, resolver, localLabel) }
-            .onFailure { Log.w(TAG, "Computer save sync failed for $entryId", it) }
+        val fromComputers = runCatching { ComputerSaves.sync(context, entryId, title, phase, prefix, conflictResolver, localLabel) }
+            .onFailure {
+                if (it is CancellationException) throw it
+                Log.w(TAG, "Computer save sync failed for $entryId", it)
+            }
             .getOrElse { SaveSyncResult("Saves: ${it.message ?: it.javaClass.simpleName}", failed = true) }
         merged(fromStore, fromComputers)
     }
@@ -242,34 +209,6 @@ object StoreSaves {
             // What the sync did, kept in the job's report after it ends (docs/SPEC.md "Jobs and their results").
             dev.droidtop.pluginhost.JobHandle.current()?.item(title, reportOutcome(result), result?.line ?: "No saves to sync")
             result?.line ?: "No saves to sync"
-        }
-    }
-}
-
-/**
- * The question on screen: one conflict at a time, asked through the shell's
- * dialog. The shell shows [pending] and answers it; a launch that asks waits
- * on [ask] until it is answered.
- */
-object SaveConflictPrompts : SaveConflictResolver {
-    class Prompt(val title: String, val conflict: SaveConflict, internal val answer: CompletableDeferred<SaveChoice?>) {
-        fun settle(choice: SaveChoice?) {
-            answer.complete(choice)
-        }
-    }
-
-    private val pendingPrompt = MutableStateFlow<Prompt?>(null)
-
-    /** The question the shell should show, or null. */
-    val pending: StateFlow<Prompt?> get() = pendingPrompt
-
-    override suspend fun resolve(gameTitle: String, conflict: SaveConflict): SaveChoice? {
-        val prompt = Prompt(gameTitle, conflict, CompletableDeferred())
-        pendingPrompt.update { prompt }
-        try {
-            return prompt.answer.await()
-        } finally {
-            pendingPrompt.update { if (it === prompt) null else it }
         }
     }
 }

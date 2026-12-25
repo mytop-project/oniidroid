@@ -73,9 +73,11 @@
 	path = vendor/glib
 	url = https://gitlab.gnome.org/GNOME/glib.git
 	shallow = true
+# The UI is a sibling on canonical Forgejo and on its GitHub mirror. Publish UI before the app pin.
+# Forks without a sibling UI repository can override submodule.vendor/mytop-ui.url locally.
 [submodule "vendor/mytop-ui"]
 	path = vendor/mytop-ui
-	url = https://github.com/mytop-project/mytop-ui
+	url = ../mytop-ui.git
 [submodule "vendor/termux-app"]
 	path = vendor/termux-app
 	url = https://github.com/termux/termux-app
