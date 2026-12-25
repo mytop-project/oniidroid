@@ -2,6 +2,7 @@ package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import dev.droidtop.shell.gamepad.ShellSwitch
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.droidtop.shell.gamepad.groundBackground
 import android.content.ComponentName
@@ -159,8 +160,7 @@ internal fun ModeStep(
             SelectableRow(
                 title = stringResource(R.string.onboarding_enable_additional, onboardingModeName(mode)),
                 // Non-interactive visual switch; one focus target/callback for both pad and touch.
-                trailing = { androidx.compose.material3.Switch(checked = mode in additionalModes, onCheckedChange = null,
-                    modifier = Modifier.clearAndSetSemantics { }) },
+                trailing = { ShellSwitch(on = mode in additionalModes, modifier = Modifier.clearAndSetSemantics { }) },
                 choiceRole = Role.Switch,
                 checked = mode in additionalModes,
                 onClick = { onToggleAdditional(mode) },

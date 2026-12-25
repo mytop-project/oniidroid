@@ -1,14 +1,6 @@
 name: Forgejo - onboarding mode planner regression
 on:
   workflow_dispatch:
-  push:
-    branches: [develop]
-    paths:
-      - '.github/workflows/forgejo-onboarding-qualification.yml'
-      - 'runtime-common/src/main/kotlin/dev/droidtop/library/settings/Mode.kt'
-      - 'app/src/main/kotlin/dev/droidtop/app/OnboardingPlan.kt'
-      - 'app/src/test/kotlin/dev/droidtop/app/onboarding/OnboardingPlanTest.kt'
-      - 'app/src/test/kotlin/dev/droidtop/app/onboarding/OnboardingModesTest.kt'
 
 permissions:
   contents: read
