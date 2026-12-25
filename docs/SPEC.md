@@ -24564,6 +24564,12 @@ the right ones is the person's call, as in "Removing an older version"
   The pairing-finished screen asks once, with both switches, and leaving it
   without an answer keeps them off. A game this device has too stays one
   entry, this device's own, and the switches change nothing about save sync.
+  An owned-but-uninstalled store title and a missing indexed folder are not
+  advertised as installed: they carry neither a transferable path nor an
+  installed version or size. If a scan has both an owned-only and an installed
+  row under the same exact game key, the real install is the peer's record.
+  Launching or explicitly copying a computer card uses the key supplied
+  by that computer, not a key guessed from the card's title.
   Opening such a game asks its computer to start it when the game is not
   Steam's ("Starting a game on a computer: games the computer's program
   starts"); otherwise, and for an application, it says which computer has

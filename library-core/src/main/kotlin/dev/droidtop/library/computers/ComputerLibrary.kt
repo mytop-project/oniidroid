@@ -4,6 +4,7 @@ import android.content.Context
 import dev.droidtop.library.Library
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
+import dev.droidtop.library.groupingPath
 import dev.droidtop.library.consoles.CollectionEntity
 import dev.droidtop.library.consoles.CollectionMemberEntity
 import dev.droidtop.library.consoles.GameMetadataEntity
@@ -187,6 +188,26 @@ object ComputerLibrary {
         return wanted != current
     }
 
+    internal fun advertisedInstalled(entry: LibraryEntry): Boolean =
+        PeerLibraryInstall.installed(entry.missing, entry.pcInfo?.installed)
+
+    /** The real scan payload, with remote cards excluded so they cannot be sent back as this device's install. */
+    internal fun advertisedScan(games: List<LibraryEntry>, versionOf: (LibraryEntry) -> String?): JSONArray =
+        PeerLibraryInstall.scan(
+            games.filter { it.kind != LibraryEntryKind.COMPUTER_GAME && it.kind != LibraryEntryKind.REMOTE_STREAM }.map { entry ->
+                val installed = advertisedInstalled(entry)
+                PeerLibraryInstall(
+                    key = keyOf(entry), title = entry.title,
+                    platform = entry.systemId ?: if (entry.pcInfo != null) "pc" else entry.kind.name.lowercase(),
+                    entryId = entry.id, installed = installed,
+                    path = if (installed) entry.pcInfo?.installPath?.takeIf(String::isNotBlank) ?: entry.groupingPath() else null,
+                    version = if (installed) versionOf(entry) else null,
+                    sizeBytes = entry.pcInfo?.sizeBytes ?: 0,
+                    playSeconds = entry.playtimeSeconds, lastPlayedMs = entry.lastPlayedEpochMs ?: 0L,
+                )
+            },
+        )
+
     /**
      * One exchange with [computer]: this device's games and marks out, the
      * computer's changes in, and the marks that arrived written into
@@ -195,25 +216,10 @@ object ComputerLibrary {
      * Network and disk work: never on the main thread.
      */
     suspend fun sync(context: Context, computer: Computer, library: Library, games: List<LibraryEntry>): Synced {
-        val scan = JSONArray()
-        // Only what is on this device is installed here: a computer's game shown in this library is that computer's,
-        // and sending it back as this device's would hide it from the library on the next scan (installedKeys).
-        games.filter { it.kind != LibraryEntryKind.COMPUTER_GAME && it.kind != LibraryEntryKind.REMOTE_STREAM }.forEach { entry ->
-            val install = JSONObject()
-                .put("installed", true)
-                .put("launcher", "droidtop")
-                .put("play_seconds", entry.playtimeSeconds)
-                .put("last_played_ms", entry.lastPlayedEpochMs ?: 0L)
-            entry.pcInfo?.installPath?.takeIf { it.isNotBlank() }?.let { install.put("path", it) }
-            // The version this device has (docs/SPEC.md 7o, "Versions"): set, a store build, or the folder's.
-            dev.droidtop.library.SetVersions.shown(entry, dev.droidtop.library.SetVersions.get(context, entry.id))?.first?.let { install.put("version", it) }
-            scan.put(
-                JSONObject()
-                    .put("key", keyOf(entry))
-                    .put("title", entry.title)
-                    .put("platform", entry.systemId ?: if (entry.pcInfo != null) "pc" else entry.kind.name.lowercase())
-                    .put("install", install),
-            )
+        // Preserve the device's actual install fact. In particular an owned, uninstalled Steam game and
+        // a missing indexed folder are not games a peer can copy or launch on this handheld.
+        val scan = advertisedScan(games) { entry ->
+            dev.droidtop.library.SetVersions.shown(entry, dev.droidtop.library.SetVersions.get(context, entry.id))?.first
         }
         val marks = marksOf(games, collectionNames(context))
         fun args() = JSONObject().put("state", stateFile(context).absolutePath).put("scan", scan).put("marks", marks)
