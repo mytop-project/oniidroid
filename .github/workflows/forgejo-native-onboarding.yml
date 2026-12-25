@@ -34,7 +34,7 @@ jobs:
           test "$(id -u)" = 0
           test "$(id -u android-ci)" = 1000
           prefix=/opt/omw/android-ci
-          echo 'dfa9bfc375c7bfca9460e3cdd09466e56e4e4376f28479f66316a2935fdb3c27  /opt/omw/android-ci/qualify-onboarding-native-v2.sh' | sha256sum -c -
+          echo 'dfa9bfc375c7bfca9460e3cdd09466e56e4e4376f28479f66316a2935fdb3c27  /opt/omw/android-ci/qualify-onboarding-native-v3.sh' | sha256sum -c -
           echo 'a4c2f53c6bbdacf7808cd6fae5eddf34b508e6948697bbbe558bba3a22cf5e1d  /opt/omw/android-ci/inputs/ALL-INPUTS-SHA256SUMS' | sha256sum -c -
           (cd ci/vendor/forgejo-upload-artifact
             sha256sum -c <<'CHECKSUMS'
@@ -63,7 +63,7 @@ jobs:
           # no APK release, personal data, external fetch or device access.
           runuser -u android-ci -- env -i PATH=/usr/bin:/bin HOME=/home/android-ci \
             RUNNER_TEMP=/tmp CI=true LANG=C.UTF-8 CI_WORKFLOW_REVISION="$GITHUB_SHA" \
-            bash /opt/omw/android-ci/qualify-onboarding-native-v2.sh "$ARTIFACT_DIR"
+            bash /opt/omw/android-ci/qualify-onboarding-native-v3.sh "$ARTIFACT_DIR"
 
       - name: Retain exact JUnit XML and qualification receipt
         if: always() && steps.prepare.outputs.artifact_dir != ''
