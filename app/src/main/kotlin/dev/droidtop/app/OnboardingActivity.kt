@@ -354,7 +354,7 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         put("home", homeChoice.value.name)
         put("homeShowsHomeScreen", homeShowsHomeScreen.value)
         put("desktopImage", desktopImageChosen.value)
-        put("desktopCapable", desktopCapable.value)
+        put("desktopState", desktopState.value.name)
         put("controllerAtEntry", controllerAttachedAtEntry)
         put("controllerIdentified", controllerIdentified.value)
     }.toString()
@@ -406,7 +406,17 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
             homeShowsHomeScreen.value = true
         }
         desktopImageChosen.value = saved.optBoolean("desktopImage")
-        desktopCapable.value = saved.optBoolean("desktopCapable")
+        desktopState.value = DesktopSetupState.entries.firstOrNull { it.name == saved.optString("desktopState") }
+            ?: if (saved.optBoolean("desktopCapable")) DesktopSetupState.AVAILABLE else DesktopSetupState.PENDING
+        // In older builds "false" meant both checking and failed. A
+        // saved run could have advanced before the result. Recheck instead
+        // of treating that unanswered capability as an answer.
+        if (configureDesktop && desktopState.value == DesktopSetupState.PENDING &&
+            (OnboardingStep.DESKTOP_SETUP in history || step.value == OnboardingStep.KEYBOARD ||
+                step.value == OnboardingStep.DONE)) {
+            resumeDesktopCheck()
+        }
+        if (step.value == OnboardingStep.KEYBOARD && !desktopState.value.offersKeyboard) resumeDesktopCheck()
         controllerAttachedAtEntry = saved.optBoolean("controllerAtEntry", controllerAttachedAtEntry)
         controllerIdentified.value = saved.optBoolean("controllerIdentified", controllerIdentified.value)
     }
@@ -436,6 +446,11 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         // just because the primary changed.
         additionalModes.value = remainingSetupModes(additionalModes.value, mode)
         opensInto.value = mode
+        if (mode == Mode.DESKTOP) desktopState.value = DesktopSetupState.PENDING
+        else if (previous == Mode.DESKTOP && desktopState.value == DesktopSetupState.UNAVAILABLE) {
+            // The person has now deliberately selected another primary.
+            desktopState.value = DesktopSetupState.DECLINED
+        }
         if (mode == Mode.LAUNCHER) {
             // This is an answer, not a role grant; only the next step may ask Android.
             homeChoice.value = HomeImplementation.DROIDTOP
@@ -470,7 +485,37 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         if (defaultMode == Mode.LAUNCHER && !homeHeld && opensInto.value != Mode.LAUNCHER) opensInto.value else defaultMode
 
     val desktopImageChosen = mutableStateOf(false)
-    val desktopCapable = mutableStateOf(false)
+    val desktopState = mutableStateOf(DesktopSetupState.PENDING)
+
+    fun beginDesktopCheck() {
+        desktopState.value = DesktopSetupState.PENDING
+        desktopImageChosen.value = false
+    }
+
+    fun resumeDesktopCheck() {
+        val desktop = history.indexOf(OnboardingStep.DESKTOP_SETUP)
+        if (desktop >= 0) while (history.size > desktop) history.removeAt(history.lastIndex)
+        step.value = OnboardingStep.DESKTOP_SETUP
+        beginDesktopCheck()
+    }
+
+    fun choosePrimaryAgain() {
+        history.clear()
+        step.value = OnboardingStep.MODE
+    }
+
+    /** One guarded transition, shared by touch and controller. */
+    fun answerDesktop(choseImage: Boolean, isReEntry: Boolean): DesktopForward? {
+        if (step.value != OnboardingStep.DESKTOP_SETUP) return null
+        val forward = desktopForward(desktopState.value, opensInto.value, isReEntry) ?: return null
+        desktopImageChosen.value = desktopState.value.canRun && choseImage
+        if (forward == DesktopForward.CHOOSE_PRIMARY) {
+            choosePrimaryAgain()
+        } else if (desktopState.value == DesktopSetupState.UNAVAILABLE) {
+            desktopState.value = DesktopSetupState.DECLINED
+        }
+        return forward
+    }
     val unresolvedFolderWarning = mutableStateOf(false)
     val pathEntry = mutableStateOf("")
     val pathError = mutableStateOf<String?>(null)
@@ -543,7 +588,12 @@ internal fun hasStorageAccess(context: Context): Boolean =
 private const val LEGACY_STORAGE_PERMISSION = android.Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: () -> Unit) {
+internal fun OnboardingScreen(
+    run: OnboardingRun,
+    isReEntry: Boolean,
+    onDone: () -> Unit,
+    desktopProbe: suspend (Context) -> DesktopSetupAssessment = ::checkDesktopSetup,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -557,8 +607,8 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     var additionalModes by run.additionalModes
     var homeChoice by run.homeChoice
     var homeShowsHomeScreen by run.homeShowsHomeScreen
-    var desktopImageChosen by run.desktopImageChosen
-    var desktopCapable by run.desktopCapable
+    val desktopImageChosen by run.desktopImageChosen
+    val desktopState by run.desktopState
     var unresolvedFolderWarning by run.unresolvedFolderWarning
     var pathEntry by run.pathEntry
     var pathError by run.pathError
@@ -657,7 +707,10 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     // Read once per run, off the main thread: it asks the shell. Known well before the first step is answered.
     var deviceSetup by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { deviceSetup = withContext(Dispatchers.IO) { runCatching { deviceSetupAsks(context) }.getOrDefault(false) } }
-    val plan = plannedSteps(opensInto, additionalModes, run.controllerAsks, twoScreens, deviceSetup)
+    fun currentPlan() = plannedSteps(
+        opensInto, additionalModes, run.controllerAsks, twoScreens, deviceSetup, run.desktopState.value,
+    )
+    val plan = currentPlan()
     val padReady = ControllerLayouts.ready
     val padKnown = ControllerLayouts.layout.known
     LaunchedEffect(padReady, padKnown) { if (padReady) run.settleController(padKnown) }
@@ -673,6 +726,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
 
     fun goTo(next: OnboardingStep) {
         history.add(step)
+        if (next == OnboardingStep.DESKTOP_SETUP) run.beginDesktopCheck()
         step = next
     }
 
@@ -682,14 +736,17 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             onDone()
             return
         }
-        val here = plan.indexOf(current)
+        // The check may have removed Keyboard since this frame was
+        // composed. Advance against the current plan, not a captured list.
+        val nextPlan = currentPlan()
+        val here = nextPlan.indexOf(current)
         val next = when {
-            here >= 0 && here + 1 < plan.size -> plan[here + 1]
+            here >= 0 && here + 1 < nextPlan.size -> nextPlan[here + 1]
             // A step that is not in the plan at all is a bug, but it must
             // not cost the user the rest of their setup: continue with the
             // first planned step they have not seen yet, and only finish
             // when there genuinely is none.
-            here < 0 -> plan.firstOrNull { it != current && it !in history } ?: OnboardingStep.DONE
+            here < 0 -> nextPlan.firstOrNull { it != current && it !in history } ?: OnboardingStep.DONE
             else -> OnboardingStep.DONE
         }
         goTo(next)
@@ -713,7 +770,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
         // Written only here, at the end: a person who leaves part-way is
         // told nothing they set is lost, and nothing about the modes is
         // changed either.
-        val on = appModesOnAfterOnboarding(run.configureGaming, run.configureDesktop, desktopCapable, opensInto)
+        val on = appModesOnAfterOnboarding(run.configureGaming, run.configureDesktop, desktopState.canRun, opensInto)
         listOf(Mode.GAMING, Mode.DESKTOP).forEach { mode ->
             if (Modes.isEnabledInStorage(context, mode) != (mode in on)) {
                 Modes.setEnabled(context, mode, mode in on)
@@ -744,7 +801,10 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             pickedBackup != null -> pickedBackup = null
             showImport -> showImport = false
             isReEntry -> onDone()
-            history.isNotEmpty() -> step = history.removeAt(history.lastIndex)
+            history.isNotEmpty() -> {
+                step = history.removeAt(history.lastIndex)
+                if (step == OnboardingStep.DESKTOP_SETUP) run.beginDesktopCheck()
+            }
             else -> confirmLeaving = true
         }
     }
@@ -772,7 +832,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     }
 
     val progress = if (isReEntry) null else StepProgress(number = plan.indexOf(step).coerceAtLeast(0) + 1, count = plan.size)
-    val back: (() -> Unit)? = if (canGoBack) ({ step = history.removeAt(history.lastIndex) }) else null
+    val back: (() -> Unit)? = if (canGoBack) ::handleBack else null
 
     // The outermost node owns the pad (ownPadButtons): B is Back here as
     // everywhere else in droidtop, and a pad button nothing below wanted
@@ -798,10 +858,12 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             additionalModes = additionalModes,
             onOpensInto = run::selectMode,
             onToggleAdditional = { mode ->
+                if (mode == Mode.DESKTOP && mode !in additionalModes) run.beginDesktopCheck()
                 additionalModes = if (mode in additionalModes) additionalModes - mode else additionalModes + mode
             },
             onImport = if (isReEntry) null else ({ showImport = true }),
             onContinue = { advanceFrom(OnboardingStep.MODE) },
+            desktopRecovery = opensInto == Mode.DESKTOP && desktopState == DesktopSetupState.UNAVAILABLE,
         )
 
         OnboardingStep.SCREENS -> ScreensStep(
@@ -837,11 +899,15 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
 
         OnboardingStep.DESKTOP_SETUP -> DesktopSetupStep(
             progress, back,
-            onCapabilityKnown = { desktopCapable = it },
+            primaryMode = opensInto,
+            isReEntry = isReEntry,
+            onState = { if (step == OnboardingStep.DESKTOP_SETUP) run.desktopState.value = it },
             onContinue = { chose ->
-                desktopImageChosen = chose
-                advanceFrom(OnboardingStep.DESKTOP_SETUP)
+                if (run.answerDesktop(chose, isReEntry) == DesktopForward.ADVANCE) {
+                    advanceFrom(OnboardingStep.DESKTOP_SETUP)
+                }
             },
+            probe = desktopProbe,
         )
 
         OnboardingStep.GAMES -> GamesStep(
@@ -932,15 +998,23 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             onContinue = { advanceFrom(OnboardingStep.KEYBOARD) },
         )
 
-        OnboardingStep.DONE -> DoneStep(
+        OnboardingStep.DONE -> if (!canFinishWithPrimary(opensInto, desktopState)) {
+            // Recover any old or interrupted run without rendering a
+            // launch action for an unavailable primary.
+            LaunchedEffect(opensInto, desktopState) {
+                if (desktopState == DesktopSetupState.PENDING) run.resumeDesktopCheck()
+                else run.choosePrimaryAgain()
+            }
+        } else DoneStep(
             progress, back,
             opensInto = opensInto,
             defaultMode = run.effectiveDefaultMode(droidtopIsHome),
             homeChoice = homeChoice,
             homeHeld = droidtopIsHome,
             gamingConfigured = run.configureGaming,
-            desktopConfigured = run.configureDesktop && desktopImageChosen && desktopCapable,
+            desktopConfigured = run.configureDesktop && desktopImageChosen && desktopState.canRun,
             desktopOffered = run.configureDesktop,
+            desktopUnavailable = !desktopState.canRun,
             gamesFound = rootReports.values.sumOf { it.total },
             // A root whose count has not come back yet is still being
             // walked: the summary must say so rather than report the
@@ -951,9 +1025,13 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             storageGranted = storageAccessGranted,
             controllerFacts = ControllerLayouts.layout.takeIf { run.controllerAttachedAtEntry && it.known }?.let(::controllerFacts),
             controllerAnswered = !run.controllerAttachedAtEntry || ControllerLayouts.isAnswered(),
-            keyboardSkipped = run.configureDesktop && !dev.droidtop.library.settings.Keyboards.ownKeyboardActive(context),
+            keyboardSkipped = run.configureDesktop && desktopState.canRun && !dev.droidtop.library.settings.Keyboards.ownKeyboardActive(context),
             onAddGames = { goTo(OnboardingStep.GAMES) },
             onFinish = {
+                if (!canFinishWithPrimary(opensInto, run.desktopState.value)) {
+                    run.choosePrimaryAgain()
+                    return@DoneStep
+                }
                 val default = run.effectiveDefaultMode(HomeRolePrefs.isDroidtopHome(context))
                 val home = homeChoice
                 if (!canLeaveHome(opensInto, HomeRolePrefs.isDroidtopHome(context))) {

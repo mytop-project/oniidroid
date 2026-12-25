@@ -28,13 +28,37 @@ internal enum class OnboardingStep {
     }
 }
 
+/** Pending is not a failure, and declining is a deliberate answer to a failed check. */
+internal enum class DesktopSetupState {
+    PENDING, AVAILABLE, UNAVAILABLE, DECLINED;
+
+    val canRun: Boolean get() = this == AVAILABLE
+    val offersKeyboard: Boolean get() = this == PENDING || this == AVAILABLE
+}
+
+internal enum class DesktopForward { ADVANCE, CHOOSE_PRIMARY }
+
+internal fun desktopForward(
+    state: DesktopSetupState,
+    primary: Mode,
+    reEntry: Boolean,
+): DesktopForward? = when (state) {
+    DesktopSetupState.PENDING, DesktopSetupState.DECLINED -> null
+    DesktopSetupState.AVAILABLE -> DesktopForward.ADVANCE
+    DesktopSetupState.UNAVAILABLE ->
+        if (primary == Mode.DESKTOP && !reEntry) DesktopForward.CHOOSE_PRIMARY else DesktopForward.ADVANCE
+}
+
+/** Do not offer or persist a primary Desktop that the device has not proved it can run. */
+internal fun canFinishWithPrimary(primary: Mode, desktop: DesktopSetupState): Boolean =
+    primary != Mode.DESKTOP || desktop.canRun
+
 /**
  * The steps this run will actually present, given the answers so far.
  * Progress is stated against THIS list, so "Step 3 of 6" counts the real
  * steps (owner, 2026-10-01): a person who is not setting up Desktop is
- * never told there are steps left that they will not see. The total can
- * only change on the first step, where the answer that decides it is
- * given.
+ * never told there are steps left that they will not see. The total
+ * changes with the first answer, or when Desktop capability rules out its keyboard step.
  *
  * It is also the pipeline itself: [OnboardingScreen] advances to the
  * next entry after the current one instead of carrying a second,
@@ -48,6 +72,7 @@ internal fun plannedSteps(
     twoScreens: Boolean = false,
     // Android settings droidtop can change itself are left to change, and a shell can do it (mytop-project/tracker#816).
     deviceSetup: Boolean = false,
+    desktopState: DesktopSetupState = DesktopSetupState.PENDING,
 ): List<OnboardingStep> = buildList {
     val gaming = opensInto == Mode.GAMING || Mode.GAMING in additionalModes
     val desktop = opensInto == Mode.DESKTOP || Mode.DESKTOP in additionalModes
@@ -66,7 +91,7 @@ internal fun plannedSteps(
         // programs. Asked of a Gaming-only run, it was a question about
         // software the person had just said they did not want (rig,
         // dq-coordinator-24, finding 10).
-        add(OnboardingStep.KEYBOARD)
+        if (desktopState.offersKeyboard) add(OnboardingStep.KEYBOARD)
     }
     // The pad is how the shell itself is driven, whichever mode is set up. It is a step only when
     // there is a question: with none attached there is nothing to map, and a pad droidtop already
@@ -88,9 +113,8 @@ internal data class StepProgress(val number: Int, val count: Int)
  * part-way changes no mode.
  *
  * Desktop is also left off when its capability check failed on this
- * device. The one exception is the mode onboarding opens into, which is
- * on even when nothing was set up for it, because a mode cannot be
- * opened while it is off.
+ * device, even when requested as primary. Finishing is blocked until an
+ * unavailable primary has been reconsidered. A Gaming primary is on.
  */
 internal fun appModesOnAfterOnboarding(
     configureGaming: Boolean,
@@ -101,8 +125,8 @@ internal fun appModesOnAfterOnboarding(
     if (configureGaming) add(Mode.GAMING)
     // Ticked, but the capability check said it cannot run here: switching
     // it on would only offer a mode that opens onto its own failure.
-    if (configureDesktop && desktopCapable) add(Mode.DESKTOP)
-    if (opensInto != Mode.LAUNCHER) add(opensInto)
+    if ((configureDesktop || opensInto == Mode.DESKTOP) && desktopCapable) add(Mode.DESKTOP)
+    if (opensInto == Mode.GAMING) add(Mode.GAMING)
 }
 
 

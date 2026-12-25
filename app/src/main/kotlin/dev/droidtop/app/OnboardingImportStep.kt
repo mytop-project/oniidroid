@@ -30,6 +30,8 @@ internal fun OnboardingImportStep(
             else -> null
         },
         focusContentFirst = !picked && result == null && !busy,
+        selectHint = !busy,
+        backHint = !busy,
     ) {
         when {
             busy -> StepNote(stringResource(R.string.onboarding_import_working))
