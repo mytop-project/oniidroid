@@ -1,0 +1,60 @@
+name: Forgejo - save and library regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/forgejo-sync-qualification.yml'
+      - 'library-core/src/main/kotlin/dev/droidtop/library/stores/SaveConflictPrompts.kt'
+      - 'library-core/src/main/kotlin/dev/droidtop/library/computers/PeerLibraryInstall.kt'
+      - 'library-core/src/test/kotlin/dev/droidtop/library/stores/SaveConflictPromptsTest.kt'
+      - 'library-core/src/test/kotlin/dev/droidtop/library/computers/PeerLibraryInstallTest.kt'
+
+permissions:
+  contents: read
+
+jobs:
+  sync-regressions:
+    if: github.server_url != 'https://github.com'
+    runs-on: omw-android21
+    steps:
+      - name: Check out exact Forgejo revision
+        shell: bash
+        env:
+          FORGEJO_JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$FORGEJO_JOB_TOKEN"
+          test "$GITHUB_SERVER_URL" != 'https://github.com'
+          git init --quiet .
+          git remote add origin "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git"
+          # Native per-job read token, never persisted in Git configuration.
+          header="$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)"
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Compile and test the exact JVM regression sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format='Qualification revision: %H'
+          fixture_home="$(mktemp -d)"
+          trap 'rm -rf -- "$fixture_home"' EXIT
+          export HOME="$fixture_home"
+          # These are synthetic, platform-independent production models and their real tests.
+          # They do NOT qualify the Android app, Compose, JNI, Robolectric or the device rig.
+          jars=/opt/omw/android21/jars
+          (cd "$jars"; sha256sum -c SHA256SUMS)
+          java -version
+          compiler="$(printf '%s:' "$jars"/kotlin-{compiler-embeddable,build-tools-api,stdlib,script-runtime,daemon-embeddable}-2.4.21.jar "$jars"/kotlin-reflect-1.6.10.jar "$jars"/kotlinx-coroutines-core-jvm-1.8.0.jar "$jars"/annotations-23.0.0.jar)"
+          testcp="$(printf '%s:' "$jars"/kotlin-stdlib-2.4.21.jar "$jars"/kotlinx-coroutines-{core-jvm,test-jvm}-1.11.0.jar "$jars"/junit-4.13.2.jar "$jars"/hamcrest-core-1.3.jar "$jars"/annotations-23.0.0.jar "$jars"/json-20240303.jar)"
+          java -Xmx1g -XX:ActiveProcessorCount=2 -cp "${compiler%:}" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath "${testcp%:}" -d "$fixture_home/sync-tests.jar" \
+            library-core/src/main/kotlin/dev/droidtop/library/stores/SaveConflictPrompts.kt \
+            library-core/src/main/kotlin/dev/droidtop/library/computers/PeerLibraryInstall.kt \
+            library-core/src/test/kotlin/dev/droidtop/library/stores/SaveConflictPromptsTest.kt \
+            library-core/src/test/kotlin/dev/droidtop/library/computers/PeerLibraryInstallTest.kt
+          java -Xmx512m -XX:ActiveProcessorCount=2 -cp "$fixture_home/sync-tests.jar:${testcp%:}" org.junit.runner.JUnitCore \
+            dev.droidtop.library.stores.SaveConflictPromptsTest \
+            dev.droidtop.library.computers.PeerLibraryInstallTest
