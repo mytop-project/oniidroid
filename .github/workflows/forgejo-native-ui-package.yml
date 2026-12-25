@@ -35,7 +35,7 @@ jobs:
           test "$(id -u android-ci)" = 1000
           prefix=/opt/omw/android-ci
           echo '2b625f9426f5115a4c637e0ef38802d1db7f33c18cc45f21d0eb30da0f194c11  /opt/omw/android-ci/qualify-ui-package-run1225.sh' | sha256sum -c -
-          echo 'bbaef005c65c467eb18062d473fe04cf85f7b8643a654f81787f667cd4d528a5  /opt/omw/android-ci/package-qualification/PACKAGE-INPUTS-SHA256SUMS' | sha256sum -c -
+          echo '8b3108520e8f3540c6513dd3ec8f0ffc7a2897f33f2e28b9ad137fd055247092  /opt/omw/android-ci/package-qualification/PACKAGE-INPUTS-SHA256SUMS' | sha256sum -c -
           echo '6ca2a0ff853e9ad548731dc84c97920e02c7bd09d9f59e2252a4c77e5a315f26  /opt/omw/android-ci/package-gate/verified-ui-test-receipt.json' | sha256sum -c -
           echo '4061ea24309c8180be1cb2a5ef033cd64a9a0bc2c4450d8ba4bd589b85c433fe  /opt/omw/android-ci/package-gate/verify-ui-run1225-artifact.py' | sha256sum -c -
           echo '4cd4e4e999d17bbe2c566371996a774c4c7b2cb2d9ee6fee681000c15d7da29e  /opt/omw/android-ci/package-gate/run1225-artifact12.zip' | sha256sum -c -
