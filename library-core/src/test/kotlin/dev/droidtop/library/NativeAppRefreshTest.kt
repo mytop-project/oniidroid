@@ -36,7 +36,7 @@ class NativeAppRefreshTest {
 
     private fun app(id: String, title: String = id) = LibraryEntry(id, title, LibraryEntryKind.NATIVE_ANDROID_APP)
 
-    @Test fun visibleAppListFollowsPackageInstallUpdateRemovalAndResubscription() = runBlocking {
+    @Test fun visibleAppListFollowsPackageInstallUpdateRemovalAndResubscription(): Unit = runBlocking<Unit> {
         val native = Provider(setOf(LibraryEntryKind.NATIVE_ANDROID_APP), "native", listOf(app("existing")))
         val remoteEntry = LibraryEntry("remote", "Remote", LibraryEntryKind.REMOTE_STREAM)
         val remote = Provider(setOf(LibraryEntryKind.REMOTE_STREAM, LibraryEntryKind.COMPUTER_GAME), "remote", listOf(remoteEntry))
@@ -96,7 +96,7 @@ class NativeAppRefreshTest {
         withTimeout(5_000) { removedCallbacks.receive() }
     }
 
-    @Test fun launcherCallbackOnlySignalsTheProfileTheNativeProviderReads() = runBlocking {
+    @Test fun launcherCallbackOnlySignalsTheProfileTheNativeProviderReads(): Unit = runBlocking<Unit> {
         val removed = Channel<LauncherApps.Callback>(1)
         val events = Channel<Unit>(Channel.UNLIMITED)
         val me = Process.myUserHandle()
