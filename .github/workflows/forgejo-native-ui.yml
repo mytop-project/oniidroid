@@ -1,0 +1,82 @@
+name: Forgejo - actual Android UI qualification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-android:
+    if: github.server_url != 'https://github.com'
+    runs-on: omw-android-native
+    timeout-minutes: 90
+    steps:
+      - name: Check out exact workflow revision from Forgejo
+        shell: bash
+        env:
+          FORGEJO_JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$FORGEJO_JOB_TOKEN"
+          test "$GITHUB_SERVER_URL" != 'https://github.com'
+          git init --quiet .
+          git remote add origin "${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY.git"
+          header="$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)"
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $header" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Verify native qualification image and artifact action
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" = 0
+          test "$(id -u android-ci)" = 1000
+          prefix=/opt/omw/android-ci
+          echo '082286b39ac3759ac656382cb538bc01a9325ab8bbf38d794e57a4647559ee48  /opt/omw/android-ci/qualify-ui-native-v7.sh' | sha256sum -c -
+          echo 'ef14cfa6a222f3a5c7f17c6e1efc0ed6296a031dfa8c238cbb4f87354e4aff08  /opt/omw/android-ci/ui-qualification/UI-QUALIFICATION-SHA256SUMS' | sha256sum -c -
+          echo 'a4c2f53c6bbdacf7808cd6fae5eddf34b508e6948697bbbe558bba3a22cf5e1d  /opt/omw/android-ci/inputs/ALL-INPUTS-SHA256SUMS' | sha256sum -c -
+          echo 'e2fef5f4ce78358fe9f45a759a9b650c289bf98fd1c8f7ed2f37c3a45ebbcd67  /opt/omw/android-ci/inputs/EXECUTION-TOOLS-SHA256SUMS' | sha256sum -c -
+          echo 'ab396a70ccbb469e559aeed9ff44ef7bf85d60dc979480f4ca044227ee5016eb  /opt/omw/android-ci/inputs/KSP-AA-SHA256SUMS' | sha256sum -c -
+          echo '3dbec897ca12cc88871aee6f9c42f7e6b1c8b7876f620f58062ac71da8ff68c2  /opt/omw/android-ci/inputs/ABI-CACHE-SHA256SUMS' | sha256sum -c -
+          echo '6916cff89c871c14519554dd1b26c6dc4d0f11e58097041e898be537dcd9b598  /opt/omw/android-ci/inputs/SOURCE-REVISION-SHA256SUMS' | sha256sum -c -
+          (cd ci/vendor/forgejo-upload-artifact
+            sha256sum -c <<'CHECKSUMS'
+          a268a12ef879ff03b64aad08321bcbaaf0c752d75c4bee4c5b32899b8cf6019a  action.yml
+          3e855ffa704114a51628ef8f0bf3aeb41728adf9d9070e263bf58aa5640b0eb5  LICENSE
+          806648fb99b0bf1af67883ab32472fb6012883a91c5859d9c63f33edfc18c409  dist/upload/index.js
+          3a2a70b46acaa39ab728edd9aedf818a3e78610f14b24ca6c2cfb25dcd76949b  PROVENANCE.md
+          CHECKSUMS
+          )
+          artifact_dir="$(mktemp -d /tmp/omw-ui-artifact.XXXXXX)"
+          chown android-ci:android-ci "$artifact_dir"
+          chmod 700 "$artifact_dir"
+          printf 'workflow_revision=%s\nproduct_revision_expected=f8086748f1ffe12d97ee1a9fa8423226a3759836\nqualification_exit=not-started\n' "$GITHUB_SHA" > "$artifact_dir/qualification.txt"
+          chown android-ci:android-ci "$artifact_dir/qualification.txt"
+          echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
+          printf 'Workflow revision: %s\nProduct revision: f8086748f1ffe12d97ee1a9fa8423226a3759836 (immutable separately verified archive)\n' "$GITHUB_SHA"
+
+      - name: Verify genuine cached ABI prerequisites, execute four UI suites
+        shell: bash
+        env:
+          ARTIFACT_DIR: ${{ steps.prepare.outputs.artifact_dir }}
+        run: |
+          set -euo pipefail
+          # Running as a distinct image-local user, not the runner/checkout root.
+          # This rebuilds actual pinned app/JNI code and executes Robolectric,
+          # using verified genuine ABI prefixes built in run1185/artifact6,
+          # with actual original ancestry and unchanged native sources attested;
+          # APK packaging is a separate gate requiring additional native inputs. No release or device access.
+          runuser -u android-ci -- env -i PATH=/usr/bin:/bin HOME=/home/android-ci \
+            RUNNER_TEMP=/tmp CI=true LANG=C.UTF-8 CI_WORKFLOW_REVISION="$GITHUB_SHA" \
+            bash /opt/omw/android-ci/qualify-ui-native-v7.sh "$ARTIFACT_DIR"
+
+      - name: Retain exact JUnit XML and qualification receipt
+        if: always() && steps.prepare.outputs.artifact_dir != ''
+        uses: ./ci/vendor/forgejo-upload-artifact
+        with:
+          name: ui-native-f808674-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.prepare.outputs.artifact_dir }}
+          retention-days: 14
+          if-no-files-found: error
