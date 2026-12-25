@@ -71,3 +71,5 @@ Safe exceptions: ES-DE data-driven theme render colors and shapes; QR scan contr
 The guard fixture suite and pinned source audit guard pass, including after the independent onboarding change at d77967d. Strict mode reports the remaining switched-on debt as well as unfinished off-rules. The candidate projection finds seven raw click, ten raw corner and two literal text sites resolved. Remaining 26: seven catalog-literals, eighteen literal-text, one raw-corners. Old gitlink keeps its full 45-entry debt list until the replacement shared commit is qualified and integrated. Do not activate the prospective debt list on the old pin.
 
 Only the source checker, fixture and exact current 45-site debt list are included in this change. Shared control and Devices candidates are separate, proposed changes; their Compose regressions are written but have not run. No APK or device verification is claimed. Native CI and integration must follow before the new shared revision or reduced debt list is pinned.
+
+For the follow-up review of complete Gaming Mode journeys and input behavior, see [Gaming Mode journey review](gaming-journey-review-2026-12-24.md).
