@@ -1,6 +1,8 @@
 package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.droidtop.shell.gamepad.groundBackground
 import android.content.ComponentName
 import android.content.Context
@@ -127,41 +129,49 @@ internal fun ModeStep(
     onBack: (() -> Unit)?,
     isReEntry: Boolean,
     opensInto: Mode,
-    alsoOther: Boolean,
+    additionalModes: Set<Mode>,
     onOpensInto: (Mode) -> Unit,
-    onAlsoOther: (Boolean) -> Unit,
+    onToggleAdditional: (Mode) -> Unit,
+    onImport: (() -> Unit)?,
     onContinue: () -> Unit,
 ) {
-    val other = if (opensInto == Mode.GAMING) Mode.DESKTOP else Mode.GAMING
     OnboardingScaffold(
-        title = if (isReEntry) "What OniiDroid opens into" else "Welcome to OniiDroid",
-        // Two lines, so the "also" row below the two answers is on screen
-        // on a 1080p landscape handheld: a three-line body put it under the
-        // action area (emulator-5560, d01-welcome.png).
+        title = stringResource(if (isReEntry) R.string.onboarding_mode_question else R.string.onboarding_welcome),
         body = null,
         progress = progress,
         onBack = onBack,
-        primary = StepAction(if (isReEntry) "Done" else "Next", onClick = onContinue),
+        primary = StepAction(stringResource(if (isReEntry) R.string.onboarding_done else R.string.onboarding_next), onClick = onContinue),
+        secondary = onImport?.let { StepAction(stringResource(R.string.onboarding_import), onClick = it) },
         focusContentFirst = true,
     ) {
-        SelectableRow(
-            title = "Gaming",
-            supporting = null,
-            selected = opensInto == Mode.GAMING,
-            onClick = { onOpensInto(Mode.GAMING) },
-        )
-        SelectableRow(
-            title = "Desktop",
-            supporting = null,
-            selected = opensInto == Mode.DESKTOP,
-            onClick = { onOpensInto(Mode.DESKTOP) },
-        )
-        // A title-only row: with a label above it and a line under it, it
-        // was the one answer a touch user could not see without scrolling.
-        SelectableRow(
-            title = "Set up ${other.label} too",
-            selected = alsoOther,
-            onClick = { onAlsoOther(!alsoOther) },
-        )
+        // All three distinct actual modes are equally selectable.
+        primarySetupModes().forEach { mode ->
+            SelectableRow(
+                title = onboardingModeName(mode),
+                supporting = if (mode == Mode.LAUNCHER) stringResource(R.string.onboarding_standard_requires_home) else null,
+                selected = opensInto == mode,
+                choiceRole = Role.RadioButton,
+                onClick = { onOpensInto(mode) },
+            )
+        }
+        StepSectionLabel(stringResource(R.string.onboarding_additional_modes))
+        optionalSetupModes(opensInto).forEach { mode ->
+            SelectableRow(
+                title = stringResource(R.string.onboarding_enable_additional, onboardingModeName(mode)),
+                // Non-interactive visual switch; one focus target/callback for both pad and touch.
+                trailing = { androidx.compose.material3.Switch(checked = mode in additionalModes, onCheckedChange = null,
+                    modifier = Modifier.clearAndSetSemantics { }) },
+                choiceRole = Role.Switch,
+                checked = mode in additionalModes,
+                onClick = { onToggleAdditional(mode) },
+            )
+        }
     }
 }
+
+@Composable
+internal fun onboardingModeName(mode: Mode): String = stringResource(when (mode) {
+    Mode.LAUNCHER -> R.string.onboarding_mode_standard
+    Mode.GAMING -> R.string.onboarding_mode_gaming
+    Mode.DESKTOP -> R.string.onboarding_mode_desktop
+})

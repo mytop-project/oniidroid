@@ -849,14 +849,25 @@ object DroidtopWideSettings {
      * A droidtop backup archive (a zip), or a settings file from before the archive (JSON): the settings apply now,
      * and an archive's files wait for the next start ([DroidtopBackup.finishPendingRestore]).
      */
-    private fun readBackup(context: Context, uri: Uri): String = readBackupFrom(context) { context.contentResolver.openInputStream(uri) }
+    internal data class RestoreResult(val success: Boolean, val message: String)
+
+    internal fun restorePickedBackup(context: Context, uri: Uri): RestoreResult =
+        restoreBackupFrom(context) { context.contentResolver.openInputStream(uri) }
+
+    private fun readBackup(context: Context, uri: Uri): String = restorePickedBackup(context, uri).message
 
     /** [readBackup] from whatever [open] opens anew each time it is called: a picked file, or a file fetched from a share. */
     private fun readBackupFrom(
         context: Context,
         includePluginData: Boolean = false,
         open: () -> java.io.InputStream?,
-    ): String = runCatching {
+    ): String = restoreBackupFrom(context, includePluginData, open).message
+
+    private fun restoreBackupFrom(
+        context: Context,
+        includePluginData: Boolean = false,
+        open: () -> java.io.InputStream?,
+    ): RestoreResult = runCatching {
         val head = open()?.use { stream -> ByteArray(2).also { stream.read(it) } }
             ?: error("the file could not be opened")
         if (head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
@@ -865,16 +876,16 @@ object DroidtopWideSettings {
             staged.settings?.let { applySettings(context, it) }
             val plugins = if (staged.plugins.isEmpty()) "" else
                 " Reinstall these plugins from Plugins: ${staged.plugins.joinToString(", ")}."
-            return@runCatching "Restored the settings. The rest (${staged.files} files) is put in place the next time OniiDroid " +
-                "starts: restart OniiDroid now.$plugins"
+            return@runCatching RestoreResult(true, "Restored the settings. The rest (${staged.files} files) is put in place the next time OniiDroid " +
+                "starts: restart OniiDroid now.$plugins")
         }
         val text = open()?.use { it.bufferedReader().readText() }
             ?: error("the file could not be opened")
         applySettings(context, JSONObject(text))
-        "Restored. Restart OniiDroid for every setting to apply."
+        RestoreResult(true, "Restored. Restart OniiDroid for every setting to apply.")
     }.getOrElse {
         android.util.Log.w("droidtop.settings", "Restore failed", it)
-        "Restore failed. Check that the file is an OniiDroid backup and try again."
+        RestoreResult(false, "Restore failed. Check that the file is an OniiDroid backup and try again.")
     }
 
     /**

@@ -45,9 +45,9 @@ class OnboardingRunTest {
     fun `the plan the run is walking does not change when the device turns`() {
         val run = OnboardingRun()
         run.start(startStep = null, controllerAttached = true)
-        run.alsoOther.value = true
+        run.additionalModes.value = setOf(Mode.DESKTOP)
 
-        fun planNow() = plannedSteps(run.opensInto.value, run.alsoOther.value, run.controllerAttachedAtEntry)
+        fun planNow() = plannedSteps(run.opensInto.value, run.additionalModes.value, run.controllerAttachedAtEntry)
 
         val before = planNow()
         run.step.value = before[4]
@@ -62,7 +62,7 @@ class OnboardingRunTest {
         val first = OnboardingRun()
         first.start(startStep = null)
         assertEquals(Mode.GAMING, first.opensInto.value)
-        assertEquals(false, first.alsoOther.value)
+        assertEquals(emptySet<Mode>(), first.additionalModes.value)
         assertEquals(HomeRolePrefs.HomeImplementation.NONE, first.homeChoice.value)
         assertTrue(first.configureGaming)
         assertTrue(!first.configureDesktop)
@@ -76,10 +76,10 @@ class OnboardingRunTest {
                 home = HomeRolePrefs.HomeImplementation.DROIDTOP,
             ),
         )
-        assertEquals(Mode.GAMING, rerun.opensInto.value)
-        assertEquals(true, rerun.alsoOther.value)
+        assertEquals(Mode.LAUNCHER, rerun.opensInto.value)
+        assertEquals(true, rerun.additionalModes.value)
         assertEquals(HomeRolePrefs.HomeImplementation.DROIDTOP, rerun.homeChoice.value)
-        // "Opens into Android" is the Home step's "droidtop's home screen" row now.
+        // Existing launcher default is presented as Standard, not hidden behind Gaming.
         assertEquals(true, rerun.homeShowsHomeScreen.value)
         assertEquals(Mode.LAUNCHER, rerun.defaultMode)
     }
@@ -95,11 +95,40 @@ class OnboardingRunTest {
         assertEquals(OnboardingStep.GAMES, run.step.value)
         // Three old pages collapse to two merged steps, each once.
         assertEquals(listOf(OnboardingStep.MODE, OnboardingStep.HOME), run.history.toList())
-        assertEquals(Mode.GAMING, run.opensInto.value)
-        assertEquals(true, run.alsoOther.value)
+        assertEquals(Mode.LAUNCHER, run.opensInto.value)
+        assertEquals(setOf(Mode.GAMING, Mode.DESKTOP), run.additionalModes.value)
         assertEquals(HomeRolePrefs.HomeImplementation.DROIDTOP, run.homeChoice.value)
         assertEquals(true, run.homeShowsHomeScreen.value)
         assertEquals(Mode.LAUNCHER, run.defaultMode)
+    }
+
+    @Test
+    fun `choosing Standard only changes answers and its optional modes survive round trip`() {
+        val run = OnboardingRun()
+        run.start(startStep = null)
+        run.selectMode(Mode.LAUNCHER)
+        assertEquals(Mode.LAUNCHER, run.opensInto.value)
+        assertEquals(emptySet<Mode>(), run.additionalModes.value)
+        assertEquals(HomeRolePrefs.HomeImplementation.DROIDTOP, run.homeChoice.value)
+        assertEquals(Mode.LAUNCHER, run.defaultMode)
+        run.additionalModes.value = setOf(Mode.GAMING, Mode.DESKTOP)
+        val again = OnboardingRun()
+        again.start(startStep = null, saved = JSONObject(run.toJson()))
+        assertEquals(Mode.LAUNCHER, again.opensInto.value)
+        assertEquals(setOf(Mode.GAMING, Mode.DESKTOP), again.additionalModes.value)
+        again.selectMode(Mode.GAMING)
+        assertEquals(setOf(Mode.DESKTOP), again.additionalModes.value)
+        assertEquals(HomeRolePrefs.HomeImplementation.NONE, again.homeChoice.value)
+    }
+
+    @Test
+    fun `refused optional Home role preserves the primary app-hosted mode`() {
+        val run = OnboardingRun()
+        run.start(startStep = null)
+        run.homeChoice.value = HomeRolePrefs.HomeImplementation.DROIDTOP
+        run.homeShowsHomeScreen.value = true
+        assertEquals(Mode.LAUNCHER, run.effectiveDefaultMode(true))
+        assertEquals(Mode.GAMING, run.effectiveDefaultMode(false))
     }
 
     @Test
@@ -126,7 +155,7 @@ class OnboardingRunTest {
     fun `an identified pad takes the controller step out of the plan, but only on the first step`() {
         val run = OnboardingRun()
         run.start(startStep = null, controllerAttached = true)
-        fun planNow() = plannedSteps(run.opensInto.value, run.alsoOther.value, run.controllerAsks)
+        fun planNow() = plannedSteps(run.opensInto.value, run.additionalModes.value, run.controllerAsks)
         assertTrue(OnboardingStep.CONTROLLER in planNow())
 
         run.settleController(identified = true)

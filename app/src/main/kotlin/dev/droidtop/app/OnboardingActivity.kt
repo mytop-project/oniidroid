@@ -110,6 +110,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.viewModelScope
 import java.io.File
 
 /**
@@ -322,9 +323,9 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         step.value = startStep ?: OnboardingStep.MODE
         if (before != null) {
             val appModes = before.enabled.filter { it != Mode.LAUNCHER }
-            opensInto.value = before.defaultMode?.takeIf { it != Mode.LAUNCHER && it in appModes }
+            opensInto.value = before.defaultMode?.takeIf { it in before.enabled }
                 ?: appModes.firstOrNull() ?: Mode.GAMING
-            alsoOther.value = appModes.size > 1
+            additionalModes.value = appModes.toSet() - opensInto.value
             homeChoice.value = before.home
             homeShowsHomeScreen.value = before.home != HomeImplementation.NONE && before.defaultMode == Mode.LAUNCHER
         }
@@ -349,7 +350,7 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         put("step", step.value.name)
         put("history", org.json.JSONArray(history.map { it.name }))
         put("opensInto", opensInto.value.id)
-        put("also", alsoOther.value)
+        put("additionalModes", org.json.JSONArray(additionalModes.value.map { it.id }))
         put("home", homeChoice.value.name)
         put("homeShowsHomeScreen", homeShowsHomeScreen.value)
         put("desktopImage", desktopImageChosen.value)
@@ -378,9 +379,21 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         val oldGaming = saved.optBoolean("gaming")
         val oldDesktop = saved.optBoolean("desktop")
         opensInto.value = Mode.byId(saved.optString("opensInto").ifEmpty { null })
-            ?: oldMode?.takeIf { it != Mode.LAUNCHER }
+            ?: oldMode
             ?: if (oldDesktop && !oldGaming) Mode.DESKTOP else Mode.GAMING
-        alsoOther.value = saved.optBoolean("also", oldGaming && oldDesktop)
+        additionalModes.value = if (saved.has("additionalModes")) {
+            val names = saved.optJSONArray("additionalModes")
+            (0 until (names?.length() ?: 0)).mapNotNull { Mode.byId(names?.optString(it)) }
+                .filter { it != Mode.LAUNCHER && it != opensInto.value }.toSet()
+        } else {
+            // Older saved runs stored a two-mode checkbox, or separate gaming/desktop flags.
+            val old = buildSet {
+                if (oldGaming) add(Mode.GAMING)
+                if (oldDesktop) add(Mode.DESKTOP)
+                if (saved.optBoolean("also")) addAll(listOf(Mode.GAMING, Mode.DESKTOP))
+            }
+            old - opensInto.value
+        }
         // "STANDARD" is DROIDTOP's name from before mytop-project/tracker#571 row 11, in a run saved by an older build.
         // "ALTERNATIVE", the forwarder to another launcher removed on 2026-12-11, reads as NONE: that person keeps
         // their launcher as Home.
@@ -388,6 +401,10 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
         homeChoice.value = HomeImplementation.entries.firstOrNull { it.name == savedHome }
             ?: HomeImplementation.NONE
         homeShowsHomeScreen.value = saved.optBoolean("homeShowsHomeScreen", oldMode == Mode.LAUNCHER)
+        if (opensInto.value == Mode.LAUNCHER) {
+            homeChoice.value = HomeImplementation.DROIDTOP
+            homeShowsHomeScreen.value = true
+        }
         desktopImageChosen.value = saved.optBoolean("desktopImage")
         desktopCapable.value = saved.optBoolean("desktopCapable")
         controllerAttachedAtEntry = saved.optBoolean("controllerAtEntry", controllerAttachedAtEntry)
@@ -406,14 +423,31 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
      */
     val history = mutableStateListOf<OnboardingStep>()
 
-    /** Which app-hosted mode droidtop opens into: Gaming or Desktop, never the home screen. */
+    /** The requested primary mode, including the actual Standard launcher. */
     val opensInto = mutableStateOf(Mode.GAMING)
 
-    /** Whether the other app-hosted mode is set up as well (SPEC 7b, "What droidtop opens into"). */
-    val alsoOther = mutableStateOf(false)
+    /** Optional app-hosted modes, independent of the selected primary and of Android Home. */
+    val additionalModes = mutableStateOf<Set<Mode>>(emptySet())
 
-    val configureGaming: Boolean get() = opensInto.value == Mode.GAMING || alsoOther.value
-    val configureDesktop: Boolean get() = opensInto.value == Mode.DESKTOP || alsoOther.value
+    fun selectMode(mode: Mode) {
+        if (mode == opensInto.value) return
+        val previous = opensInto.value
+        // Preserve the actual optional modes; don't accidentally turn on another mode
+        // just because the primary changed.
+        additionalModes.value = remainingSetupModes(additionalModes.value, mode)
+        opensInto.value = mode
+        if (mode == Mode.LAUNCHER) {
+            // This is an answer, not a role grant; only the next step may ask Android.
+            homeChoice.value = HomeImplementation.DROIDTOP
+            homeShowsHomeScreen.value = true
+        } else if (previous == Mode.LAUNCHER) {
+            homeChoice.value = HomeImplementation.NONE
+            homeShowsHomeScreen.value = false
+        }
+    }
+
+    val configureGaming: Boolean get() = opensInto.value == Mode.GAMING || Mode.GAMING in additionalModes.value
+    val configureDesktop: Boolean get() = opensInto.value == Mode.DESKTOP || Mode.DESKTOP in additionalModes.value
 
     /** The Home button's answer; "keep it as it is" is the default, so there is always one. */
     val homeChoice = mutableStateOf(HomeImplementation.NONE)
@@ -431,6 +465,10 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
     val defaultMode: Mode
         get() = if (homeChoice.value != HomeImplementation.NONE && homeShowsHomeScreen.value) Mode.LAUNCHER else opensInto.value
 
+    /** A refused optional Home request must not change an app-hosted startup into Android Home. */
+    fun effectiveDefaultMode(homeHeld: Boolean): Mode =
+        if (defaultMode == Mode.LAUNCHER && !homeHeld && opensInto.value != Mode.LAUNCHER) opensInto.value else defaultMode
+
     val desktopImageChosen = mutableStateOf(false)
     val desktopCapable = mutableStateOf(false)
     val unresolvedFolderWarning = mutableStateOf(false)
@@ -442,6 +480,25 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
     val confirmLeaving = mutableStateOf(false)
     val structureReport = mutableStateOf<String?>(null)
     val rootsVersion = mutableStateOf(0)
+    val showImport = mutableStateOf(false)
+    val pickedBackup = mutableStateOf<Uri?>(null)
+    val importBusy = mutableStateOf(false)
+    val backupResult = mutableStateOf<dev.droidtop.app.settings.DroidtopWideSettings.RestoreResult?>(null)
+    fun restoreBackup(context: Context) {
+        val uri = pickedBackup.value ?: return
+        if (importBusy.value) return
+        importBusy.value = true
+        viewModelScope.launch {
+            try {
+                backupResult.value = withContext(Dispatchers.IO) {
+                    dev.droidtop.app.settings.DroidtopWideSettings.restorePickedBackup(context.applicationContext, uri)
+                }
+            } finally {
+                importBusy.value = false
+                pickedBackup.value = null
+            }
+        }
+    }
 
     /**
      * What each root turned out to hold. Kept with the run rather than
@@ -450,109 +507,6 @@ internal class OnboardingRun : androidx.lifecycle.ViewModel() {
      */
     val rootReports = mutableStateMapOf<String, GamesRootReport.Report>()
     val rootProgress = mutableStateMapOf<String, GamesRootReport.Progress>()
-}
-
-/**
- * The steps, after the merge of 2026-10-01 (owner: "some pages should be
- * merged"): the home-screen question and the launcher list are one step,
- * the storage permission and the folders are one step, and "what to set
- * up" and "what to open into" are one step that doubles as the welcome.
- */
-internal enum class OnboardingStep {
-    MODE, HOME, SCREENS, GAMES, APPEARANCE, DESKTOP_SETUP, KEYBOARD, CONTROLLER, DEVICE_SETUP, DONE;
-
-    companion object {
-        /**
-         * A step by name, accepting the names the flow used before the
-         * merge: a saved first run, or a Settings row built against them,
-         * lands on the merged step that now holds that question.
-         */
-        fun byName(name: String?): OnboardingStep? = when (name) {
-            null, "" -> null
-            "WELCOME", "CONFIGURE_MORE", "DEFAULT_MODE_CHOICE" -> MODE
-            "HOME_CHOICE", "STANDARD_SETUP", "ALTERNATIVE_SETUP" -> HOME
-            "STORAGE_PERMISSION", "GAMES_FOLDERS" -> GAMES
-            "WHAT_NEXT" -> DONE
-            else -> entries.firstOrNull { it.name == name }
-        }
-    }
-}
-
-/**
- * The steps this run will actually present, given the answers so far.
- * Progress is stated against THIS list, so "Step 3 of 6" counts the real
- * steps (owner, 2026-10-01): a person who is not setting up Desktop is
- * never told there are steps left that they will not see. The total can
- * only change on the first step, where the answer that decides it is
- * given.
- *
- * It is also the pipeline itself: [OnboardingScreen] advances to the
- * next entry after the current one instead of carrying a second,
- * separate `when` that could disagree with the count.
- */
-internal fun plannedSteps(
-    opensInto: Mode,
-    alsoOther: Boolean,
-    controllerAsks: Boolean = true,
-    // Two screens connected when the run started: then which one the menus go on is asked (mytop-project/tracker#598).
-    twoScreens: Boolean = false,
-    // Android settings droidtop can change itself are left to change, and a shell can do it (mytop-project/tracker#816).
-    deviceSetup: Boolean = false,
-): List<OnboardingStep> = buildList {
-    val gaming = opensInto == Mode.GAMING || alsoOther
-    val desktop = opensInto == Mode.DESKTOP || alsoOther
-    add(OnboardingStep.MODE)
-    add(OnboardingStep.HOME)
-    // Detection can only guess which panel is which (SPEC 4c), so a person with two says, before any mode's own pages.
-    if (twoScreens) add(OnboardingStep.SCREENS)
-    // Each mode's own steps together, in the order its pages are needed.
-    if (gaming) {
-        add(OnboardingStep.GAMES)
-        add(OnboardingStep.APPEARANCE)
-    }
-    if (desktop) {
-        add(OnboardingStep.DESKTOP_SETUP)
-        // The keyboard is Desktop's: its reason is terminals and Windows
-        // programs. Asked of a Gaming-only run, it was a question about
-        // software the person had just said they did not want (rig,
-        // dq-coordinator-24, finding 10).
-        add(OnboardingStep.KEYBOARD)
-    }
-    // The pad is how the shell itself is driven, whichever mode is set up. It is a step only when
-    // there is a question: with none attached there is nothing to map, and a pad droidtop already
-    // identified is a fact the last screen states (2026-10-03).
-    if (controllerAsks) add(OnboardingStep.CONTROLLER)
-    // Both modes': the HOME combos are Gaming's, the child-process limit Desktop's and Windows games' (SPEC "Device setup").
-    if (deviceSetup) add(OnboardingStep.DEVICE_SETUP)
-    add(OnboardingStep.DONE)
-}
-
-/** What the scaffold's progress line and bar show: this step's place in the plan. */
-internal data class StepProgress(val number: Int, val count: Int)
-
-/**
- * Which of the two app-hosted modes are ON once onboarding finishes
- * (docs/SPEC.md 7b, "What droidtop opens into"). The answer IS the
- * switch: a mode not set up is switched off, and a switched-off mode
- * runs no code (SPEC 2c, Rule 1). Written only at the end, so leaving
- * part-way changes no mode.
- *
- * Desktop is also left off when its capability check failed on this
- * device. The one exception is the mode onboarding opens into, which is
- * on even when nothing was set up for it, because a mode cannot be
- * opened while it is off.
- */
-internal fun appModesOnAfterOnboarding(
-    configureGaming: Boolean,
-    configureDesktop: Boolean,
-    desktopCapable: Boolean,
-    opensInto: Mode,
-): Set<Mode> = buildSet {
-    if (configureGaming) add(Mode.GAMING)
-    // Ticked, but the capability check said it cannot run here: switching
-    // it on would only offer a mode that opens onto its own failure.
-    if (configureDesktop && desktopCapable) add(Mode.DESKTOP)
-    if (opensInto != Mode.LAUNCHER) add(opensInto)
 }
 
 /**
@@ -600,7 +554,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     var step by run.step
     val history = run.history
     var opensInto by run.opensInto
-    var alsoOther by run.alsoOther
+    var additionalModes by run.additionalModes
     var homeChoice by run.homeChoice
     var homeShowsHomeScreen by run.homeShowsHomeScreen
     var desktopImageChosen by run.desktopImageChosen
@@ -669,6 +623,19 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     val requestHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         droidtopIsHome = HomeRolePrefs.isDroidtopHome(context)
     }
+    // Existing private receiver, with its original signer/one-time source approval.
+    // A cancelled or failed import leaves this run exactly where it was.
+    var showImport by run.showImport
+    var pickedBackup by run.pickedBackup
+    val importBusy by run.importBusy
+    var backupResult by run.backupResult
+    val importMigration = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) onDone()
+    }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pickedBackup = uri
+        if (uri != null) showImport = true
+    }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -690,7 +657,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     // Read once per run, off the main thread: it asks the shell. Known well before the first step is answered.
     var deviceSetup by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { deviceSetup = withContext(Dispatchers.IO) { runCatching { deviceSetupAsks(context) }.getOrDefault(false) } }
-    val plan = plannedSteps(opensInto, alsoOther, run.controllerAsks, twoScreens, deviceSetup)
+    val plan = plannedSteps(opensInto, additionalModes, run.controllerAsks, twoScreens, deviceSetup)
     val padReady = ControllerLayouts.ready
     val padKnown = ControllerLayouts.layout.known
     LaunchedEffect(padReady, padKnown) { if (padReady) run.settleController(padKnown) }
@@ -698,7 +665,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     // Written down as it changes, so a new process resumes this run where
     // it was (OnboardingRun.persistent): becoming the Home app, a kill from
     // Recents or a crash no longer costs anyone their answers.
-    if (run.persistent) {
+    if (run.persistent && !showImport) {
         LaunchedEffect(run) {
             snapshotFlow { run.toJson() }.collect { OnboardingProgress.save(context, it) }
         }
@@ -752,7 +719,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
                 Modes.setEnabled(context, mode, mode in on)
             }
         }
-        val default = run.defaultMode
+        val default = run.effectiveDefaultMode(HomeRolePrefs.isDroidtopHome(context))
         Modes.setDefaultMode(context, default)
         Modes.setLastMode(context, default)
         GamesRootPrefs.markOnboardingComplete(context)
@@ -771,6 +738,11 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     // the same control again (ownPadButtons, below).
     fun handleBack() {
         when {
+            importBusy -> Unit
+            backupResult?.success == true -> onDone()
+            backupResult != null -> backupResult = null
+            pickedBackup != null -> pickedBackup = null
+            showImport -> showImport = false
             isReEntry -> onDone()
             history.isNotEmpty() -> step = history.removeAt(history.lastIndex)
             else -> confirmLeaving = true
@@ -806,14 +778,29 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
     // everywhere else in droidtop, and a pad button nothing below wanted
     // is not handed to Android to turn into a key the step never asked for.
     Box(Modifier.fillMaxSize().ownPadButtons(::handleBack)) {
-    when (step) {
+    if (showImport) {
+        OnboardingImportStep(
+            picked = pickedBackup != null,
+            busy = importBusy,
+            result = backupResult,
+            onBack = ::handleBack,
+            onTransfer = {
+                importMigration.launch(Intent(context, dev.droidtop.app.settings.BackupMigrationActivity::class.java))
+            },
+            onPick = { pickBackup.launch(arrayOf("*/*")) },
+            onRestore = { run.restoreBackup(context) },
+        )
+    } else when (step) {
         OnboardingStep.MODE -> ModeStep(
             progress, back,
             isReEntry = isReEntry,
             opensInto = opensInto,
-            alsoOther = alsoOther,
-            onOpensInto = { opensInto = it },
-            onAlsoOther = { alsoOther = it },
+            additionalModes = additionalModes,
+            onOpensInto = run::selectMode,
+            onToggleAdditional = { mode ->
+                additionalModes = if (mode in additionalModes) additionalModes - mode else additionalModes + mode
+            },
+            onImport = if (isReEntry) null else ({ showImport = true }),
             onContinue = { advanceFrom(OnboardingStep.MODE) },
         )
 
@@ -829,13 +816,22 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             opensInto = opensInto,
             choice = homeChoice,
             showsHomeScreen = homeShowsHomeScreen,
+            homeHeld = droidtopIsHome,
             onSelect = { choice, showsHomeScreen ->
                 homeChoice = choice
                 homeShowsHomeScreen = showsHomeScreen
             },
             onContinue = {
-                applyHomeChoice()
-                advanceFrom(OnboardingStep.HOME)
+                if (!canLeaveHome(opensInto, droidtopIsHome)) {
+                    // Stay on this step until Android actually grants the role.
+                    // Back can choose another mode without a bogus Standard launch.
+                    homeChoice = HomeImplementation.DROIDTOP
+                    homeShowsHomeScreen = true
+                    applyHomeChoice()
+                } else {
+                    applyHomeChoice()
+                    advanceFrom(OnboardingStep.HOME)
+                }
             },
         )
 
@@ -939,7 +935,7 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
         OnboardingStep.DONE -> DoneStep(
             progress, back,
             opensInto = opensInto,
-            defaultMode = run.defaultMode,
+            defaultMode = run.effectiveDefaultMode(droidtopIsHome),
             homeChoice = homeChoice,
             homeHeld = droidtopIsHome,
             gamingConfigured = run.configureGaming,
@@ -958,8 +954,14 @@ internal fun OnboardingScreen(run: OnboardingRun, isReEntry: Boolean, onDone: ()
             keyboardSkipped = run.configureDesktop && !dev.droidtop.library.settings.Keyboards.ownKeyboardActive(context),
             onAddGames = { goTo(OnboardingStep.GAMES) },
             onFinish = {
-                val default = run.defaultMode
+                val default = run.effectiveDefaultMode(HomeRolePrefs.isDroidtopHome(context))
                 val home = homeChoice
+                if (!canLeaveHome(opensInto, HomeRolePrefs.isDroidtopHome(context))) {
+                    history.clear()
+                    history.add(OnboardingStep.MODE)
+                    step = OnboardingStep.HOME
+                    return@DoneStep
+                }
                 finishOnboarding()
                 // droidtop's one icon on the home screen it just set up, so
                 // the way into Gaming or Desktop is in sight rather than in

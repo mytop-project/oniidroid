@@ -11834,27 +11834,21 @@ already knows is not a step (the controller, below), and the facts it would have
 last screen. Where a reason must come before a system prompt (file access, the keyboard) it is one
 line.
 
-1. **What droidtop opens into** (`MODE`; this is also the welcome). Title "Welcome to droidtop".
-   No body. Rows: **Gaming** (preselected) and **Desktop**, then one tick row, **Set up Desktop too**
-   (or "Gaming too", whichever is not chosen). Forward: Next. Every row is title-only so all three are
-   on screen on a 1080p landscape handheld (emulator-5560, 2026-10-01, d01-welcome.png). The chosen mode is
-   what droidtop's icon opens and, with droidtop as the Home app, where Home goes; a mode not set up
-   is switched off at the end and runs nothing (§2c, Rule 1; `appModesOnAfterOnboarding`). The
-   modes are written only at the end, so leaving part-way changes nothing. A rerun starts from the
-   modes that are on and the default mode as it is.
-2. **The Home button** (`HOME`). Body: "What should open when you press Home?" (one line, so three
-   rows fit above the action area at 1080p landscape; the Android confirmation is said on the rows
-   that cause it). Rows, with the chosen mode's name where "Gaming" stands here: **Keep my home
-   screen as it is** (title only; preselected, so a straight run through never changes the home
-   screen); **droidtop** ("Home opens Gaming. Android asks you to confirm."); **droidtop's home
-   screen** ("Its own app drawer and widgets"). The rows for other installed launchers went with the
-   Alternative forwarder on 2026-12-11 (2c, "The alternative home launcher is removed"): a person who
-   wants another launcher keeps it, with the first row. More rows than fit scroll, by D-pad or by swipe. Forward: Next. What the rows mean: "droidtop" is Mobile with the chosen mode as
-   the default mode (Home goes to the default mode, §2c); "droidtop's home screen" is Mobile with
-   the home screen as the default mode (the old "Opens into Android" answer, folded in here). Next enables the matching HOME
-   activity and, when droidtop does not hold Home, asks Android for the role (§2c, "Holding the
-   role"): Android's own screen appears over the next step, and the summary says whether it took.
-   droidtop never picks a launcher for anyone; the default is to change nothing.
+1. **What droidtop opens into** (`MODE`; this is also the welcome). Three equally selectable primary modes:
+   **Mobile** (the standard Android-style launcher), **Gaming**, and **Desktop**. Gaming remains the first-run
+   default. The separate optional-mode section enables the other app-hosted modes with switches; it does not
+   ask the primary-mode question twice. Mobile uses the real Android Home role, so that requirement is stated
+   before it is selected. **Import** is available before setup is complete: choose the existing signed one-time
+   migration from the other installation, or select a backup file and confirm replacing local library data.
+   Failure/cancellation stays in onboarding; a successful import exits without writing fresh setup answers over
+   imported settings, and the existing restart notice applies. No additional storage permission is asked for the
+   file picker, and all migration consent/signature checks remain in place.
+2. **The Home button** (`HOME`). For Gaming or Desktop, the three distinct outcomes are keep the current Android
+   home, set the Home button to open the chosen mode, or use OniiDroid's Mobile home screen (app drawer/widgets).
+   For Mobile as the primary mode there is only one required outcome: grant OniiDroid Android's Home role.
+   The page stays until Android actually grants that role; Back lets the person choose a different mode.
+   The primary mode and additional app-hosted modes are persisted and applied only when setup finishes.
+   The wizard never silently makes OniiDroid the chosen Home app.
 2a. **Your screens** (`SCREENS`; only when two screens are connected when the run starts, mytop-project/tracker#598).
    Body: "Which screen should droidtop's menus be on? The other one gets the companion." One row per connected screen,
    named with built-in or external and its size, and none preselected (no screen is assumed better, 4c "What each

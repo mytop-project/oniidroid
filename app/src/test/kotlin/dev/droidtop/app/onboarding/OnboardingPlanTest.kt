@@ -18,20 +18,20 @@ class OnboardingPlanTest {
     fun `a gaming-only run with no controller is five steps`() {
         assertEquals(
             listOf(OnboardingStep.MODE, OnboardingStep.HOME, OnboardingStep.GAMES, OnboardingStep.APPEARANCE, OnboardingStep.DONE),
-            plannedSteps(Mode.GAMING, alsoOther = false, controllerAsks = false),
+            plannedSteps(Mode.GAMING, additionalModes = emptySet(), controllerAsks = false),
         )
     }
 
     @Test
     fun `two screens add the screens question after Home, and one screen does not`() {
-        val two = plannedSteps(Mode.GAMING, alsoOther = false, controllerAsks = false, twoScreens = true)
+        val two = plannedSteps(Mode.GAMING, additionalModes = emptySet(), controllerAsks = false, twoScreens = true)
         assertEquals(two.indexOf(OnboardingStep.HOME) + 1, two.indexOf(OnboardingStep.SCREENS))
-        assertTrue(OnboardingStep.SCREENS !in plannedSteps(Mode.GAMING, alsoOther = false, controllerAsks = false))
+        assertTrue(OnboardingStep.SCREENS !in plannedSteps(Mode.GAMING, additionalModes = emptySet(), controllerAsks = false))
     }
 
     @Test
     fun `desktop brings its own two steps and nothing of gaming`() {
-        val steps = plannedSteps(Mode.DESKTOP, alsoOther = false, controllerAsks = false)
+        val steps = plannedSteps(Mode.DESKTOP, additionalModes = emptySet(), controllerAsks = false)
         assertTrue(OnboardingStep.GAMES !in steps)
         assertTrue(OnboardingStep.APPEARANCE !in steps)
         assertTrue(OnboardingStep.DESKTOP_SETUP in steps)
@@ -42,7 +42,7 @@ class OnboardingPlanTest {
 
     @Test
     fun `setting up both keeps each mode's steps together`() {
-        val steps = plannedSteps(Mode.GAMING, alsoOther = true)
+        val steps = plannedSteps(Mode.GAMING, additionalModes = setOf(Mode.DESKTOP))
         assertEquals(steps.indexOf(OnboardingStep.GAMES) + 1, steps.indexOf(OnboardingStep.APPEARANCE))
         assertEquals(steps.indexOf(OnboardingStep.DESKTOP_SETUP) + 1, steps.indexOf(OnboardingStep.KEYBOARD))
         assertTrue(steps.indexOf(OnboardingStep.APPEARANCE) < steps.indexOf(OnboardingStep.DESKTOP_SETUP))
@@ -50,27 +50,58 @@ class OnboardingPlanTest {
 
     @Test
     fun `the controller is asked only when there is a question, after the modes`() {
-        val with = plannedSteps(Mode.GAMING, alsoOther = true, controllerAsks = true)
+        val with = plannedSteps(Mode.GAMING, additionalModes = setOf(Mode.DESKTOP), controllerAsks = true)
         assertEquals(OnboardingStep.CONTROLLER, with[with.size - 2])
-        assertTrue(OnboardingStep.CONTROLLER !in plannedSteps(Mode.GAMING, alsoOther = true, controllerAsks = false))
+        assertTrue(OnboardingStep.CONTROLLER !in plannedSteps(Mode.GAMING, additionalModes = setOf(Mode.DESKTOP), controllerAsks = false))
     }
 
     @Test
     fun `device setup is asked only when something is left to change, right before the summary`() {
-        val with = plannedSteps(Mode.GAMING, alsoOther = true, controllerAsks = true, deviceSetup = true)
+        val with = plannedSteps(Mode.GAMING, additionalModes = setOf(Mode.DESKTOP), controllerAsks = true, deviceSetup = true)
         assertEquals(listOf(OnboardingStep.CONTROLLER, OnboardingStep.DEVICE_SETUP, OnboardingStep.DONE), with.takeLast(3))
-        assertTrue(OnboardingStep.DEVICE_SETUP !in plannedSteps(Mode.DESKTOP, alsoOther = false, deviceSetup = false))
+        assertTrue(OnboardingStep.DEVICE_SETUP !in plannedSteps(Mode.DESKTOP, additionalModes = emptySet(), deviceSetup = false))
     }
 
     @Test
     fun `every plan starts with the two questions and ends with the summary`() {
         listOf(
-            plannedSteps(Mode.GAMING, alsoOther = false),
-            plannedSteps(Mode.DESKTOP, alsoOther = true, controllerAsks = false),
+            plannedSteps(Mode.GAMING, additionalModes = emptySet()),
+            plannedSteps(Mode.DESKTOP, additionalModes = setOf(Mode.GAMING), controllerAsks = false),
         ).forEach { steps ->
             assertEquals(listOf(OnboardingStep.MODE, OnboardingStep.HOME), steps.take(2))
             assertEquals(OnboardingStep.DONE, steps.last())
         }
+    }
+
+    @Test
+    fun `all three real modes are selectable and optional modes are distinct`() {
+        assertEquals(listOf(Mode.LAUNCHER, Mode.GAMING, Mode.DESKTOP), dev.droidtop.app.primarySetupModes())
+        assertEquals(listOf(Mode.GAMING, Mode.DESKTOP), dev.droidtop.app.optionalSetupModes(Mode.LAUNCHER))
+        assertEquals(listOf(Mode.DESKTOP), dev.droidtop.app.optionalSetupModes(Mode.GAMING))
+        assertEquals(listOf(Mode.GAMING), dev.droidtop.app.optionalSetupModes(Mode.DESKTOP))
+        assertEquals(setOf(Mode.DESKTOP), dev.droidtop.app.remainingSetupModes(setOf(Mode.GAMING, Mode.DESKTOP), Mode.GAMING))
+    }
+
+    @Test
+    fun `Standard can be primary alone or with independently enabled app modes`() {
+        val alone = plannedSteps(Mode.LAUNCHER, emptySet(), controllerAsks = false)
+        assertEquals(listOf(OnboardingStep.MODE, OnboardingStep.HOME, OnboardingStep.DONE), alone)
+        val gaming = plannedSteps(Mode.LAUNCHER, setOf(Mode.GAMING), controllerAsks = false)
+        assertTrue(OnboardingStep.GAMES in gaming)
+        assertTrue(OnboardingStep.DESKTOP_SETUP !in gaming)
+        val desktop = plannedSteps(Mode.LAUNCHER, setOf(Mode.DESKTOP), controllerAsks = false)
+        assertTrue(OnboardingStep.GAMES !in desktop)
+        assertTrue(OnboardingStep.DESKTOP_SETUP in desktop)
+        val all = plannedSteps(Mode.LAUNCHER, setOf(Mode.GAMING, Mode.DESKTOP), controllerAsks = false)
+        assertTrue(OnboardingStep.GAMES in all && OnboardingStep.DESKTOP_SETUP in all)
+    }
+
+    @Test
+    fun `Standard never advances without Android granting Home`() {
+        assertTrue(!dev.droidtop.app.canLeaveHome(Mode.LAUNCHER, false))
+        assertTrue(dev.droidtop.app.canLeaveHome(Mode.LAUNCHER, true))
+        assertTrue(dev.droidtop.app.canLeaveHome(Mode.GAMING, false))
+        assertTrue(dev.droidtop.app.canLeaveHome(Mode.DESKTOP, false))
     }
 
     @Test

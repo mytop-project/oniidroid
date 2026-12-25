@@ -243,6 +243,7 @@ class BackupMigrationActivity : ComponentActivity() {
                     }
                 }.isSuccess
             }
+            if (restored) setResult(RESULT_OK)
             showResult(if (restored) "Restart the app to apply the imported library." else "Couldn’t import the backup. Start a new transfer and approve it again.")
         }
     }

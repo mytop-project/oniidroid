@@ -1,6 +1,7 @@
 package dev.droidtop.app
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import dev.droidtop.shell.gamepad.groundBackground
 import android.content.Context
 import android.content.Intent
@@ -134,39 +135,50 @@ internal fun HomeStep(
     opensInto: Mode,
     choice: HomeImplementation,
     showsHomeScreen: Boolean,
+    homeHeld: Boolean,
     onSelect: (HomeImplementation, showsHomeScreen: Boolean) -> Unit,
     onContinue: () -> Unit,
 ) {
-    val mode = opensInto.label
+    val standard = opensInto == Mode.LAUNCHER
+    val mode = onboardingModeName(opensInto)
     OnboardingScaffold(
-        title = "The Home button",
-        // One line: the rows are the answer, and three of them fit above
-        // the action area on a 1080p landscape screen only with a one-line
-        // body (emulator-5560, t02-home.png). The Android confirmation is
-        // said on the rows that cause it.
-        body = "What should open when you press Home?",
+        title = stringResource(R.string.onboarding_home_question),
+        body = stringResource(if (standard) R.string.onboarding_standard_home_requirement else R.string.onboarding_home_body),
         progress = progress,
         onBack = onBack,
-        primary = StepAction(if (isReEntry) "Done" else "Next", onClick = onContinue),
-        focusContentFirst = true,
+        primary = StepAction(stringResource(when {
+            standard && !homeHeld -> R.string.onboarding_allow_home
+            isReEntry -> R.string.onboarding_done
+            else -> R.string.onboarding_next
+        }), onClick = onContinue),
+        focusContentFirst = !standard,
     ) {
-        SelectableRow(
-            title = "Keep my home screen as it is",
-            supporting = null,
-            selected = choice == HomeImplementation.NONE,
-            onClick = { onSelect(HomeImplementation.NONE, false) },
-        )
-        SelectableRow(
-            title = "OniiDroid",
-            supporting = "Home opens $mode. Android asks you to confirm.",
-            selected = choice == HomeImplementation.DROIDTOP && !showsHomeScreen,
-            onClick = { onSelect(HomeImplementation.DROIDTOP, false) },
-        )
-        SelectableRow(
-            title = "OniiDroid's home screen",
-            supporting = "Its own app drawer and widgets",
-            selected = choice == HomeImplementation.DROIDTOP && showsHomeScreen,
-            onClick = { onSelect(HomeImplementation.DROIDTOP, true) },
-        )
+        if (!standard) {
+            SelectableRow(
+                title = stringResource(R.string.onboarding_keep_existing_home),
+                supporting = null,
+                selected = choice == HomeImplementation.NONE,
+                choiceRole = Role.RadioButton,
+                onClick = { onSelect(HomeImplementation.NONE, false) },
+            )
+            SelectableRow(
+                title = stringResource(R.string.onboarding_home_opens_mode, mode),
+                supporting = stringResource(R.string.onboarding_home_android_confirmation),
+                selected = choice == HomeImplementation.DROIDTOP && !showsHomeScreen,
+                choiceRole = Role.RadioButton,
+                onClick = { onSelect(HomeImplementation.DROIDTOP, false) },
+            )
+            SelectableRow(
+                title = stringResource(R.string.onboarding_home_opens_standard),
+                supporting = stringResource(R.string.onboarding_home_standard_summary),
+                selected = choice == HomeImplementation.DROIDTOP && showsHomeScreen,
+                choiceRole = Role.RadioButton,
+                onClick = { onSelect(HomeImplementation.DROIDTOP, true) },
+            )
+        } else {
+            // The selected Standard mode already means its launcher, so there
+            // is no second identical answer. This step handles the real role.
+            StepNote(stringResource(if (homeHeld) R.string.onboarding_home_granted else R.string.onboarding_home_not_granted))
+        }
     }
 }
