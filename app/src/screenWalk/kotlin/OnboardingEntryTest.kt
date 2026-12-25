@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,6 +17,10 @@ import dev.droidtop.library.settings.Mode
 import dev.droidtop.shell.gamepad.WalkApplication
 import dev.droidtop.shell.standard.HomeRolePrefs.HomeImplementation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -137,4 +142,151 @@ class OnboardingEntryTest {
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle { assertEquals(1, backs) }
     }
+
+    private fun desktopRun(primary: Mode, additional: Set<Mode> = emptySet()): OnboardingRun =
+        OnboardingRun().apply {
+            start(
+                startStep = null,
+                controllerAttached = false,
+                saved = JSONObject().apply {
+                    put("step", OnboardingStep.DESKTOP_SETUP.name)
+                    put("history", org.json.JSONArray(listOf("MODE", "HOME")))
+                    put("opensInto", primary.id)
+                    put("additionalModes", org.json.JSONArray(additional.map { it.id }))
+                    put("desktopState", DesktopSetupState.PENDING.name)
+                },
+            )
+        }
+
+    @Test fun pendingDesktopDoesNotAdvanceOnEarlyPadOrTouchAndBackCancelsTheProbe() {
+        val run = desktopRun(Mode.DESKTOP)
+        val probe = CompletableDeferred<DesktopSetupAssessment>()
+        compose.setContent {
+            DroidtopTheme {
+                OnboardingScreen(run, false, onDone = { error("Setup finished while checking") },
+                    desktopProbe = { probe.await() })
+            }
+        }
+        compose.onNodeWithText("Checking this device…").assertIsDisplayed()
+        compose.onNodeWithText("Continue without Desktop").assertDoesNotExist()
+        compose.onNodeWithText("Choose another mode").assertDoesNotExist()
+        compose.onNodeWithText("Skip this step").assertDoesNotExist()
+        compose.onRoot().performTouchInput { click(Offset(width - 32f, height - 96f)) }
+        compose.runOnIdle {
+            assertEquals(OnboardingStep.DESKTOP_SETUP, run.step.value)
+            assertNull(run.answerDesktop(false, false))
+        }
+        // An early confirm cannot advance. If the platform assigned focus
+        // to the explicit Back control, it may only go backward.
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle {
+            assertTrue(run.step.value in setOf(OnboardingStep.DESKTOP_SETUP, OnboardingStep.HOME))
+            assertEquals(DesktopSetupState.PENDING, run.desktopState.value)
+        }
+        if (run.step.value == OnboardingStep.DESKTOP_SETUP) {
+            compose.onNodeWithText("Back").performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(OnboardingStep.HOME, run.step.value)
+            probe.complete(DesktopSetupAssessment(DesktopSetupState.AVAILABLE, "Desktop can run here."))
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(DesktopSetupState.PENDING, run.desktopState.value) }
+    }
+
+    @Test fun delayedSuccessMakesTheRealDesktopForwardActionReachKeyboard() {
+        val run = desktopRun(Mode.DESKTOP)
+        val probe = CompletableDeferred<DesktopSetupAssessment>()
+        compose.setContent {
+            DroidtopTheme {
+                OnboardingScreen(run, false, onDone = { error("Finished before keyboard") },
+                    desktopProbe = { probe.await() })
+            }
+        }
+        compose.onNodeWithText("Checking this device…").assertIsDisplayed()
+        compose.runOnIdle { probe.complete(DesktopSetupAssessment(DesktopSetupState.AVAILABLE, "Desktop can run here.")) }
+        compose.onNodeWithText("Skip this step").assertIsDisplayed()
+        compose.onNodeWithText("Skip this step").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.onNodeWithText("Skip this step").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle {
+            assertEquals(OnboardingStep.KEYBOARD, run.step.value)
+            assertEquals(DesktopSetupState.AVAILABLE, run.desktopState.value)
+            assertTrue(canFinishWithPrimary(run.opensInto.value, run.desktopState.value))
+        }
+    }
+
+    @Test fun failedPrimaryReturnsToModeChoiceAndDoesNotChooseForTheUser() {
+        val run = desktopRun(Mode.DESKTOP)
+        val probe = CompletableDeferred<DesktopSetupAssessment>()
+        compose.setContent {
+            DroidtopTheme {
+                OnboardingScreen(run, false, onDone = { error("Failed Desktop was finished") },
+                    desktopProbe = { probe.await() })
+            }
+        }
+        compose.onNodeWithText("Checking this device…").assertIsDisplayed()
+        compose.runOnIdle { probe.complete(DesktopSetupAssessment(DesktopSetupState.UNAVAILABLE, "Desktop can't run on this device.")) }
+        compose.onNodeWithText("Choose another mode").performClick()
+        compose.onNodeWithText("Welcome to OniiDroid").assertIsDisplayed()
+        compose.onNodeWithText("Desktop").assertIsSelected()
+        compose.onNodeWithText("Gaming").assertIsNotSelected().performClick()
+        compose.onNodeWithText("Gaming").assertIsSelected()
+        compose.runOnIdle {
+            assertEquals(Mode.GAMING, run.effectiveDefaultMode(false))
+            assertEquals(DesktopSetupState.DECLINED, run.desktopState.value)
+            assertEquals(setOf(Mode.GAMING),
+                appModesOnAfterOnboarding(run.configureGaming, run.configureDesktop, run.desktopState.value.canRun, run.opensInto.value))
+        }
+    }
+
+    @Test fun optionalDesktopFailureCanReachGamingSummaryWithoutKeyboard() {
+        val run = desktopRun(Mode.GAMING, setOf(Mode.DESKTOP))
+        val probe = CompletableDeferred<DesktopSetupAssessment>()
+        compose.setContent {
+            DroidtopTheme {
+                OnboardingScreen(run, false, onDone = { error("Unexpected finish") },
+                    desktopProbe = { probe.await() })
+            }
+        }
+        compose.onNodeWithText("Checking this device…").assertIsDisplayed()
+        compose.runOnIdle { probe.complete(DesktopSetupAssessment(DesktopSetupState.UNAVAILABLE, "Desktop can't run on this device.")) }
+        compose.onNodeWithText("Continue without Desktop").performClick()
+        // The host may still have optional Android settings; neither route includes Keyboard.
+        var hasDeviceSetup = false
+        compose.runOnIdle {
+            assertEquals(DesktopSetupState.DECLINED, run.desktopState.value)
+            assertTrue(run.step.value in setOf(OnboardingStep.DEVICE_SETUP, OnboardingStep.DONE))
+            hasDeviceSetup = run.step.value == OnboardingStep.DEVICE_SETUP
+        }
+        if (hasDeviceSetup) compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithText("Open Gaming").assertIsDisplayed()
+        compose.onNodeWithText("Open Desktop").assertDoesNotExist()
+        compose.onNodeWithText("• Desktop (didn’t pass its check): Desktop").assertExists()
+    }
+
+    @Test fun legacySavedFalseDesktopCapabilityRechecksInsteadOfFinishing() {
+        val run = OnboardingRun()
+        run.start(null, controllerAttached = false, saved = JSONObject("""
+            {"step":"DONE","history":["MODE","HOME","DESKTOP_SETUP","KEYBOARD"],
+             "opensInto":"desktop","desktopCapable":false}
+        """.trimIndent()))
+        assertEquals(OnboardingStep.DESKTOP_SETUP, run.step.value)
+        assertEquals(DesktopSetupState.PENDING, run.desktopState.value)
+        assertEquals(listOf(OnboardingStep.MODE, OnboardingStep.HOME), run.history.toList())
+    }
+
+    @Test fun busyImportHasNoSelectOrBackHintsOrRestorationActions() {
+        compose.setContent {
+            DroidtopTheme {
+                OnboardingImportStep(true, true, null, onBack = { error("Back while restoring") },
+                    onTransfer = { error("Transfer while restoring") }, onPick = { error("Pick while restoring") },
+                    onRestore = { error("Restore twice") })
+            }
+        }
+        compose.onNodeWithText("Restoring your backup…").assertIsDisplayed()
+        compose.onNodeWithText("Select").assertDoesNotExist()
+        compose.onNodeWithText("Back").assertDoesNotExist()
+        compose.onNodeWithText("Restore").assertDoesNotExist()
+    }
+
 }

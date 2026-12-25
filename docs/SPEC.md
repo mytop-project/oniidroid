@@ -11774,7 +11774,8 @@ Onboarding is one scaffold, not a set of unrelated screens. The scaffold owns:
 
 - **Progress**, always visible, counting the real steps of this run: "Step 3 of 6" over one segment
   per step. The plan is the pipeline (`plannedSteps`), so the count and the flow cannot drift apart;
-  the total can only change on the first step, where the answer that decides it is given. The earlier
+  the total can change on the first step, where the answer that decides it is given, or when Desktop’s actual
+  capability check removes its Keyboard step (onboarding UX review, 2026-12-25). The earlier
   "parts that never change" count (2026-09-25) is gone with the merge: with every step a real question
   there is nothing to pass over silently, and a person who is not setting up Desktop is never told
   there are steps left that they will not see (owner, 2026-10-01: "progress counts the real steps").
@@ -11894,7 +11895,14 @@ line.
    situation first, as a value ("Desktop can run here (not rooted, a little slower)."; rooted: "(rooted,
    full speed)"), never a backend error string, which goes to the log. When the
    mode cannot run on this device, droidtop says so, presents no list, and the forward action is
-   "Continue without Desktop"; a Desktop ticked on such a device stays off, and its reason is kept for Desktop
+   "Continue without Desktop" for an optional mode; a Desktop ticked on such a device stays off, and its
+   Keyboard step is omitted. While the check is pending there is no forward action; Back remains available
+   when there is a previous step. A failed primary Desktop instead offers "Choose another mode", returning
+   to the primary choice without silently selecting any mode. The user may choose Mobile or Gaming (Home
+   still follows the normal role/default rules), or explicitly try Desktop again. Finishing cannot enable
+   or open a primary Desktop that failed or has not completed its check; a legacy saved run whose check was
+   never answered resumes the check. A known-failed capability and a deliberate continuation without it
+   are distinct from an in-flight check. An unavailable Desktop's reason is kept for Desktop
    mode's page (§3, `DesktopSetupPrefs.cantRunReason`, cleared when a later check passes). When it can, the Linux
    systems are the one choice component, each named in plain words ("Alpine Linux with the Sway desktop",
    `desktopChoiceName`; until 2026-12-11 the catalog's ids, "alpine with sway"), with "Official" or "Community build"
@@ -11941,7 +11949,7 @@ line.
    when a system was chosen ("Desktop: Linux system chosen."); an identified controller ("Controller:
    A (the bottom button) confirms and B goes back."); and "droidtop opens into Gaming." "Skipped",
    each line naming its Settings section: the Home button when Android did not hand Home over, file
-   access, Desktop without a system, the controller (only when one was attached and nothing identified
+   access, Desktop without a system or that did not pass its device check, the controller (only when one was attached and nothing identified
    it), the keyboard. "Not set up": what a newcomer will want a minute later and is asked where it is
    used (scraping, the Windows games download). The three sentences that used to close these sections
    ("Find these later in Settings.", "Set these up when you want them.", "All settings can be

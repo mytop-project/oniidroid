@@ -113,80 +113,94 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** The device's actual check and the choices it can offer. */
+internal data class DesktopSetupAssessment(
+    val state: DesktopSetupState,
+    val message: String,
+    val repositories: List<KnownImageRepository> = emptyList(),
+    val selectedId: String? = null,
+)
+
+internal suspend fun checkDesktopSetup(context: Context): DesktopSetupAssessment = withContext(Dispatchers.IO) {
+    try {
+        val repositories = CompositorProvisioning.desktopChoices(BundledImageRepositories.load(context).repositories)
+        val selectedId = DesktopSetupPrefs.preferredPrimaryImageId(context)
+            ?.takeIf { id -> repositories.any { it.id == id } }
+        val runtime = ContainerRuntimeFactory.select(context)
+        val result = runtime.checkSystemRequirements()
+        if (!result.succeeded) {
+            android.util.Log.w("Onboarding", "Desktop check failed: ${result.stderr.ifBlank { result.stdout }.trim()}")
+        }
+        DesktopSetupAssessment(
+            if (result.succeeded) DesktopSetupState.AVAILABLE else DesktopSetupState.UNAVAILABLE,
+            desktopCheckMessage(result.succeeded, rooted = runtime is DroidSpacesRuntime, error = result.stderr),
+            repositories,
+            selectedId,
+        )
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w("Onboarding", "Desktop check failed", error)
+        DesktopSetupAssessment(DesktopSetupState.UNAVAILABLE, desktopCheckMessage(false, false, ""))
+    }
+}
+
 @Composable
 internal fun DesktopSetupStep(
     progress: StepProgress?,
     onBack: (() -> Unit)?,
-    onCapabilityKnown: (Boolean) -> Unit,
+    primaryMode: Mode,
+    isReEntry: Boolean,
+    onState: (DesktopSetupState) -> Unit,
     onContinue: (imageChosen: Boolean) -> Unit,
+    probe: suspend (Context) -> DesktopSetupAssessment = ::checkDesktopSetup,
 ) {
     val context = LocalContext.current
-    var checkResult by remember { mutableStateOf<Boolean?>(null) }
-    var checkMessage by remember { mutableStateOf("") }
-    var repositories by remember { mutableStateOf<List<KnownImageRepository>>(emptyList()) }
+    var assessment by remember { mutableStateOf<DesktopSetupAssessment?>(null) }
     var selectedId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        repositories = withContext(Dispatchers.IO) {
-            // Built for arm64 (droidtop only targets ARM64 hardware, docs/SPEC.md §3a), meant for the primary,
-            // and one OniiDroid has a plan to set up: nothing that can never start.
-            CompositorProvisioning.desktopChoices(BundledImageRepositories.load(context).repositories)
-        }
-        // ONLY a previously-made real choice pre-selects: droidtop never
-        // picks an image the user didn't (docs/SPEC.md §3a). A choice no
-        // longer offered is not shown as made.
-        selectedId = DesktopSetupPrefs.preferredPrimaryImageId(context)?.takeIf { id -> repositories.any { it.id == id } }
-        // Whichever backend this device gets (root: droidspaces, otherwise
-        // proot) answers for itself by running something real.
-        val runtime = withContext(Dispatchers.IO) { ContainerRuntimeFactory.select(context) }
-        val result = withContext(Dispatchers.IO) { runtime.checkSystemRequirements() }
-        checkResult = result.succeeded
-        // The person is told the outcome in plain words; the backend's own
-        // error text goes to the log, where a failure can still be diagnosed.
-        if (!result.succeeded) {
-            android.util.Log.w("Onboarding", "Desktop check failed: ${result.stderr.ifBlank { result.stdout }.trim()}")
-        }
-        onCapabilityKnown(result.succeeded)
-        checkMessage = desktopCheckMessage(result.succeeded, rooted = runtime is DroidSpacesRuntime, error = result.stderr)
-        // Kept, so Desktop mode says why instead of offering this step again (UI review 2026-12-11, item 3).
-        DesktopSetupPrefs.setCantRunReason(context, checkMessage.takeIf { !result.succeeded })
+        // An asynchronous probe can outlive several input events. No answer
+        // or forward action exists until a result actually arrives.
+        onState(DesktopSetupState.PENDING)
+        val result = probe(context)
+        selectedId = result.selectedId
+        assessment = result
+        DesktopSetupPrefs.setCantRunReason(context, result.message.takeIf { !result.state.canRun })
+        onState(result.state)
     }
 
-    val capable = checkResult == true
+    val state = assessment?.state ?: DesktopSetupState.PENDING
+    val capable = state.canRun
+    val forward = desktopForward(state, primaryMode, isReEntry)
     OnboardingScaffold(
-        title = "Desktop setup",
-        body = "Choose a Linux system.",
+        title = stringResource(R.string.onboarding_desktop_setup),
+        body = if (capable) stringResource(R.string.onboarding_choose_linux_system) else null,
         progress = progress,
         onBack = onBack,
-        // One forward action (docs/SPEC.md 7b): the skip, until an image
-        // has actually been chosen. A disabled "Next" beside a "Skip for
-        // now" was two ways forward with the working one greyed out.
-        primary = StepAction(
-            label = if (!capable) {
-                // Nothing to answer and nothing to skip: the mode cannot
-                // run here, and the step said so above.
-                "Continue without Desktop"
-            } else {
-                onboardingForwardLabel(reEntry = false, answered = selectedId != null)
-            },
-        ) {
-            if (capable && selectedId != null) {
-                DesktopSetupPrefs.setPreferredPrimaryImageId(context, selectedId)
+        selectHint = forward != null,
+        primary = forward?.let { action ->
+            StepAction(
+                label = when {
+                    action == DesktopForward.CHOOSE_PRIMARY -> stringResource(R.string.onboarding_choose_another_mode)
+                    !capable -> stringResource(R.string.onboarding_continue_without_desktop)
+                    else -> onboardingForwardLabel(reEntry = false, answered = selectedId != null)
+                },
+            ) {
+                if (capable && selectedId != null) {
+                    DesktopSetupPrefs.setPreferredPrimaryImageId(context, selectedId)
+                }
+                onContinue(capable && selectedId != null)
             }
-            onContinue(capable && selectedId != null)
         },
     ) {
-        when (checkResult) {
-            null -> StepNote("Checking this device.")
-            true -> StepNote(checkMessage, accent = true)
-            false -> StepNote(checkMessage)
-        }
-        // The distro list is not offered under a gate that makes it
-        // unusable: when the mode cannot run here, droidtop says so and
-        // does not present a choice underneath it (SPEC 7b).
+        val result = assessment
+        if (result == null) StepNote(stringResource(R.string.onboarding_desktop_checking))
+        else StepNote(result.message, accent = capable)
+
         if (capable) {
-            StepSectionLabel("Linux systems")
-            repositories.forEach { repo ->
+            StepSectionLabel(stringResource(R.string.onboarding_linux_systems))
+            assessment?.repositories.orEmpty().forEach { repo ->
                 SelectableRow(
                     title = desktopChoiceName(repo.os, repo.desktopEnvironment),
                     supporting = desktopChoiceValue(recommended = repo.recommended, official = repo.officialSource),

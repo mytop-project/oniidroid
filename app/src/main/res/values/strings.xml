@@ -181,6 +181,14 @@
     <string name="onboarding_mode_standard">Mobile</string>
     <string name="onboarding_mode_gaming">Gaming</string>
     <string name="onboarding_mode_desktop">Desktop</string>
+    <string name="onboarding_desktop_setup">Desktop setup</string>
+    <string name="onboarding_choose_linux_system">Choose a Linux system.</string>
+    <string name="onboarding_linux_systems">Linux systems</string>
+    <string name="onboarding_desktop_checking">Checking this device…</string>
+    <string name="onboarding_continue_without_desktop">Continue without Desktop</string>
+    <string name="onboarding_choose_another_mode">Choose another mode</string>
+    <string name="onboarding_desktop_reselect_help">Desktop didn’t pass its check. Choose Mobile or Gaming, or keep Desktop selected to try again.</string>
+    <string name="onboarding_desktop_skipped_unavailable">Desktop (didn’t pass its check): Desktop</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_done">Done</string>
     <string name="onboarding_standard_requires_home">Android-style home screen. Requires OniiDroid as your Home app.</string>

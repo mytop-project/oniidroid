@@ -135,6 +135,7 @@ internal fun ModeStep(
     onToggleAdditional: (Mode) -> Unit,
     onImport: (() -> Unit)?,
     onContinue: () -> Unit,
+    desktopRecovery: Boolean = false,
 ) {
     OnboardingScaffold(
         title = stringResource(if (isReEntry) R.string.onboarding_mode_question else R.string.onboarding_welcome),
@@ -145,6 +146,7 @@ internal fun ModeStep(
         secondary = onImport?.let { StepAction(stringResource(R.string.onboarding_import), onClick = it) },
         focusContentFirst = true,
     ) {
+        if (desktopRecovery) StepNote(stringResource(R.string.onboarding_desktop_reselect_help))
         // All three distinct actual modes are equally selectable.
         primarySetupModes().forEach { mode ->
             SelectableRow(
