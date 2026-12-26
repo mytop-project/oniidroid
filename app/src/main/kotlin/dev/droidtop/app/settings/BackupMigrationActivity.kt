@@ -241,10 +241,18 @@ class BackupMigrationActivity : ComponentActivity() {
                             fd.checkError()
                         }
                     }
-                }.isSuccess
+                }.getOrNull()
             }
-            if (restored) setResult(RESULT_OK)
-            showResult(if (restored) "Restart the app to apply the imported library." else "Couldn’t import the backup. Start a new transfer and approve it again.")
+            if (restored != null) setResult(RESULT_OK)
+            showResult(
+                if (restored == null) {
+                    "Couldn’t import the backup. Start a new transfer and approve it again."
+                } else if (restored.pluginHints.plugins.isNotEmpty() || restored.pluginHints.catalogs.isNotEmpty()) {
+                    getString(dev.droidtop.runtime.R.string.plugin_restore_migration_result)
+                } else {
+                    "Restart the app to apply the imported library."
+                },
+            )
         }
     }
 

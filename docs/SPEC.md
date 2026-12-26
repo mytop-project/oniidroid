@@ -28982,29 +28982,24 @@ what the index says is display data, never a trust decision.
   - **Where.** Plugins > Add > "More catalogs": "Your catalogs" (the added
     ones; each opens that catalog's own screen: Install all, Update all,
     refresh, its plugins, and an "About this catalog" group with its address,
-    signature, disclaimer and "Remove this catalog"), "Catalogs you can switch
-    on" ("Known catalogs" below) and "Add by address": an address field (the
+    signature, disclaimer and "Remove this catalog"), "Catalogs from your backup"
+    when the person's transfer included addresses to review, and "Add by address": an address field (the
     catalog's GitHub repository, which droidtop turns into
     `raw.githubusercontent.com/<owner>/<repo>/HEAD/index.json`, or the
     https address of its index.json; plain http is refused), "Fetch this
     catalog", and "Read a QR code" (a photo or screenshot of the catalog's
     QR code, decoded on the device with zxing, the library droidtop
     already draws QR codes with; there is no live camera scanner).
-  - **Known catalogs (owner, 2026-10-10, mytop-project/tracker#458: "we need to
-    simplify the process of adding the plugins").** Adding a catalog is one
-    flow, `PluginCatalog.propose` then `accept`, however it starts, and there
-    are three ways to start it besides the address field:
-    - **A short list of known catalogs**
-      (`PluginCatalogSources.KNOWN`: id, name, address, one line). droidtop's
-      own catalog is always on and is not in the list; every other entry is OFF
-      until the person presses "Switch on". The press fetches the catalog and
-      opens the same review as a typed address: the notice IN FULL above
-      Accept, "Unofficial", its keys. Nothing is added or trusted before that
-      Accept, so switching a known catalog on is exactly as safe as typing its
-      address, and a known catalog is listed for convenience, never trusted.
-      The list holds gamegrab-sources/catalog (the first one, which "droidtop
-      ships no address for" used to say). A known catalog disappears from the
-      list once it is added.
+  - **Discovering third-party catalogs (owner, 2026-12-26).** OniiDroid
+    ships no third-party catalog recommendations or prelisted catalog addresses.
+    A separate third-party directory could be added by its address in a future
+    generic discovery flow, with a prominent caveat emptor notice and explicit
+    review; neither the directory nor its entries would be official or trusted
+    merely by appearing there. Adding a catalog remains one flow,
+    `PluginCatalog.propose` then `accept`, however it starts:
+    - A previously added address restored from the person's backup is a
+      checklist hint only. It carries no catalog keys, disclaimer acceptance,
+      plugin code, permissions or approval state. Each is reviewed afresh.
     - **A link.** A catalog's README, its web page and its QR code carry a
       droidtop action link (below, "Action links"): `catalog.add` for the
       catalog, `key.trust` for each publisher key it vouches for, and
@@ -29109,18 +29104,12 @@ what the index says is display data, never a trust decision.
     written through a temp file and a rename; each added catalog's index
     is cached under `filesDir/plugin-catalog/added/<first 16 hex of the
     SHA-256 of its id>/index.json`, the official one where it always was.
-  - **The first one** is gamegrab-sources/catalog
-    (`https://raw.githubusercontent.com/gamegrab-sources/catalog/main/index.json`):
-    every plugin of the gamegrab-sources organisation, built by that
-    repository's own workflow from the signed bundles in each repository's
-    releases (certified ones under origin `gamegrab` and the
-    organisation's master, independent ones under the origin and key the
-    repository commits in `droidtop-plugin-key.json`), with the owner's
-    disclaimer. Its master and index signature arrive when the owner
-    provisions them (`catalog-master-key.json`, `CATALOG_SIGNING_KEY`,
-    `CATALOG_SIGNING_CERT`); until then the index names no master and is
-    unsigned. It is the first of the known catalogs ("Known catalogs"), off until
-    the person switches it on.
+  - **Third-party publication.** Independently operated catalog repositories
+    publish their own indexes and signatures. Users supply the address or a
+    link; OniiDroid never presents a third-party catalog as a built-in selection.
+    Imports retain only catalog addresses and original plugin identification as
+    a reinstallation checklist. Publishers and plugins are reviewed individually.
+
 
   Unit-tested in `library-core` (`PluginCatalogSourcesTest`: addresses,
   the store, the blocks, the disclaimer gate, the offer rule, the

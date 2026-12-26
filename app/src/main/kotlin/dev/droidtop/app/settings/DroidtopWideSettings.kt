@@ -975,7 +975,7 @@ object DroidtopWideSettings {
         input: java.io.InputStream,
         credentials: Boolean,
         verifyComplete: () -> Unit,
-    ) {
+    ): DroidtopBackup.Staged {
         val staged = DroidtopBackup.stage(
             context,
             input,
@@ -984,6 +984,7 @@ object DroidtopWideSettings {
             verifyComplete = verifyComplete,
         )
         staged.settings?.let { applySettings(context, it, allowCredentials = credentials, allowDeviceSignIn = credentials) }
+        return staged
     }
 
     private fun applySettings(
