@@ -46,6 +46,16 @@ object DesktopOutputs {
         return preceding.maxOfOrNull { it.x + it.width } ?: 0
     }
 
+    /** Hosted scale is encoded in integer units of 1/120. Position and raw mode must agree too. */
+    fun hostedReports(placements: List<OutputPlacement>, name: String, width: Int, height: Int, scale: Double, x: Int): Boolean {
+        if (!scale.isFinite() || scale !in 0.25..4.0) return false
+        val requested = kotlin.math.floor(scale * 120.0 + 0.5) / 120.0
+        return placements.any {
+            it.name == name && it.enabled && it.modeWidth == width && it.modeHeight == height &&
+                it.x == x && it.y == 0 && it.transform == 0 && kotlin.math.abs(it.scale - requested) < 0.00001
+        }
+    }
+
     /**
      * Whether the compositor reports [name] at [width] x [height] pixels and at [scale], everything that sets its
      * box's size: what the outputs right of it wait for before they are placed again (mytop-project/tracker#908, step

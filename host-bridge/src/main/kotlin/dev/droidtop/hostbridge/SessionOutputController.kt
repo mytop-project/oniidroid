@@ -16,6 +16,7 @@ internal interface HostedOutputEndpoint {
     suspend fun create(width: Int, height: Int, x: Int, scale: Double): HostedOutputResult
     suspend fun configure(name: String, width: Int, height: Int, x: Int, scale: Double): HostedOutputResult
     suspend fun remove(name: String): HostedOutputResult
+    fun placements(): List<OutputPlacement>
     fun stopPresenting(name: String)
 }
 
@@ -27,6 +28,7 @@ class HostedOutputs internal constructor(private val endpoint: HostedOutputEndpo
         override suspend fun configure(name: String, width: Int, height: Int, x: Int, scale: Double) =
             bridge.configureHostedOutput(name, width, height, x, 0, scale).also { report("configure", it) }
         override suspend fun remove(name: String) = bridge.removeHostedOutput(name).also { report("remove", it) }
+        override fun placements() = bridge.outputPlacements()
         override fun stopPresenting(name: String) = bridge.stopPresenting(name)
     })
 
@@ -35,11 +37,15 @@ class HostedOutputs internal constructor(private val endpoint: HostedOutputEndpo
             it.success && DesktopOutputs.isOutputName(it.name)
         }?.name
 
-    override suspend fun place(name: String, width: Int, height: Int, scale: Double, x: Int): Boolean =
-        endpoint.configure(name, width, height, x, scale).confirms(name)
+    override suspend fun place(name: String, width: Int, height: Int, scale: Double, x: Int): Boolean {
+        // A duplicate surface callback isn't a topology change. Avoid pausing
+        // pointer admission unless the authoritative reported geometry differs.
+        if (DesktopOutputs.hostedReports(endpoint.placements(), name, width, height, scale, x)) return true
+        return endpoint.configure(name, width, height, x, scale).confirms(name)
+    }
 
     override suspend fun resizePrimary(name: String, width: Int, height: Int, scale: Double): Boolean =
-        endpoint.configure(name, width, height, 0, scale).confirms(name)
+        place(name, width, height, scale, 0)
 
     override suspend fun unplug(name: String): Boolean {
         // Don't stop presenting a display the compositor refused to remove.
