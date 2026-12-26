@@ -335,7 +335,21 @@
     <string name="updates_self_current">No newer version found</string>
     <string name="updates_review_downloads">View downloads</string>
     <string name="updates_game_source">Game source</string>
-    <string name="updates_game_manual">Choose a download to install a new version.</string>
+    <string name="updates_game_link_missing">No linked source reported this version.</string>
+    <string name="updates_game_source_unavailable">The linked source is unavailable. Check Plugins.</string>
+    <string name="updates_game_order_unknown">Version order is unknown. Review the release.</string>
+    <string name="updates_reported_versions">Installed: %1$s · Reported: %2$s</string>
+    <string name="updates_review_source">Review source</string>
+    <string name="update_check_game_sources_failed">Could not check linked game sources.</string>
+    <string name="update_check_game_sources_running">Game sources are already being checked.</string>
+    <plurals name="update_check_game_sources_unavailable">
+        <item quantity="one">%d linked release could not be checked because its source is unavailable.</item>
+        <item quantity="other">%d linked releases could not be checked because their sources are unavailable.</item>
+    </plurals>
+    <plurals name="update_check_game_sources_unanswered">
+        <item quantity="one">%d linked release returned no update result.</item>
+        <item quantity="other">%d linked releases returned no update result.</item>
+    </plurals>
     <string name="updates_open_app">Open %1$s</string>
     <string name="updates_different_key">Different key</string>
     <string name="updates_different_key_detail">Available: %1$s from %2$s. Its signing key differs from the installed app. Cannot update.</string>

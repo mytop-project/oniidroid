@@ -1,5 +1,6 @@
 package dev.droidtop.app.settings
 
+import dev.droidtop.library.SourceKey
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.NestedScreenItem
@@ -25,9 +26,13 @@ class UpdateRowInPlaceTest {
     private val rowItem by lazy {
         UpdatesPage.sourceUpdateRow(
             library = { error("the library is asked for only when the update's screen is opened") },
-            entryId = "/games/30 Year Old Virgin 0.37",
-            title = "30 Year Old Virgin",
+            entryId = "/games/Example Game 0.37",
+            title = "Example Game",
             step = "v0.37 → v0.38",
+            offeredVersion = "0.38",
+            sourceKey = SourceKey("example-source", "42"),
+            sourceLabel = "Example source",
+            sourceAvailable = true,
         )
     }
 
@@ -42,11 +47,36 @@ class UpdateRowInPlaceTest {
     }
 
     @Test
+    fun `a missing source is identified before opening it, without promising downloads`() {
+        val row = UpdatesPage.sourceUpdateRow(
+            library = { error("deferred") }, entryId = "/fixture/game", title = "Example game",
+            step = "v0.37 → v0.38", offeredVersion = "0.38",
+            sourceKey = SourceKey("example-source", "42"), sourceLabel = "example-source", sourceAvailable = false,
+        ) as NestedScreenItem
+        assertTrue(row.subtitle!!.contains("from example-source"))
+        assertTrue(row.subtitle!!.contains("The linked source is unavailable"))
+        assertTrue(row.resolve()?.id == SourceRecordScreen.ID)
+    }
+
+    @Test
+    fun `an opaque release label stays reviewable without claiming it is newer`() {
+        val row = UpdatesPage.sourceUpdateRow(
+            library = { error("deferred") }, entryId = "/fixture/game", title = "Example game",
+            step = "v0.5 → Studio Edition", offeredVersion = "Studio Edition",
+            sourceKey = SourceKey("example-source", "42"), sourceLabel = "Example source", sourceAvailable = true,
+            unordered = true,
+        ) as NestedScreenItem
+        assertTrue(row.subtitle!!.startsWith("Installed: v0.5 · Reported: Studio Edition"))
+        assertTrue(row.subtitle!!.contains("Version order is unknown"))
+        assertFalse(row.subtitle!!.contains("Available:"))
+    }
+
+    @Test
     fun `the row says both versions, installed first, in the one row line`() {
         val row = rowItem
         val nested = row as NestedScreenItem
-        assertTrue(nested.subtitle!!.startsWith("Installed: v0.37 · Available: v0.38 · from Game source"))
-        assertTrue(nested.subtitle!!.contains("Choose a download"))
+        assertEquals("Installed: v0.37 · Available: v0.38 · from Example source", nested.subtitle)
+        assertFalse(nested.subtitle!!.contains("Choose a download"))
         assertTrue(nested.summaryShown)
         // The value column's line; the label needs no context, but a JVM test has no Android to give it one.
         assertTrue(nested.valueLabel != null)

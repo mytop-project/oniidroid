@@ -9,6 +9,7 @@ import dev.droidtop.app.update.UpdateChecks
 import dev.droidtop.app.update.UpdateKinds
 import dev.droidtop.app.update.UpdateNow
 import dev.droidtop.library.GameUpdates
+import dev.droidtop.library.SourceKey
 import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.LibraryKinds
 import dev.droidtop.lib.ui.format.ValueFormat
@@ -332,7 +333,7 @@ object UpdatesPage {
     }
 
     /** Every update known now, and the slow sections still being read. */
-    private fun collect(context: Context): Pair<List<Update>, List<Section>> {
+    private suspend fun collect(context: Context): Pair<List<Update>, List<Section>> {
         val checkedAt = UpdateChecks.lastCheck(context) ?: 0L
         // A section read before the last check ended is read again: the check fetched newer catalogs.
         Section.entries.forEach { section ->
@@ -348,7 +349,7 @@ object UpdatesPage {
     }
 
     /** Lists the updates and publishes how many there are ([UpdatesWaiting]), for an entry drawn before the page. */
-    fun publishCount(context: Context) {
+    suspend fun publishCount(context: Context) {
         val jobs = DownloadJobs.updateJobs()
         UpdatesWaiting.publish(pendingCount(collect(context).first, jobs))
     }
@@ -861,10 +862,26 @@ object UpdatesPage {
      * the automatic updates do), and a folder game whose linked source names one (its row opens the source's own
      * screen, with its downloads and changelog; droidtop does not replace a folder's files by itself).
      */
-    private fun games(context: Context): List<Update> {
-        val published = LibraryCore.library(context).backgroundScanState(LibraryKinds.GAMES).value ?: return emptyList()
-        return LibraryGrouping.group(published)
-            .mapNotNull { group -> group.displayEntry.let { entry -> entry.availableUpdate?.takeUnless { entry.hidden }?.let { Triple(entry, it, group) } } }
+    private suspend fun games(context: Context): List<Update> {
+        val library = LibraryCore.library(context)
+        val published = library.backgroundScanState(LibraryKinds.GAMES).value ?: return emptyList()
+        val groups = LibraryGrouping.group(published)
+        val linkedOffers = library.gameUpdateLinks(groups.flatMap { it.entriesByPath.keys }.distinct())
+        val sources = library.updateSources().associateBy { it.key }
+        return groups
+            .mapNotNull { group ->
+                val shown = group.displayEntry
+                if (shown.hidden) return@mapNotNull null
+                // A real native store offer is authoritative for its own installed copy, not a folder source's
+                // version label on the same grouped card. Never send a linked-source version to a store job.
+                val store = group.entriesByPath.values.firstOrNull { entry ->
+                    val info = entry.pcInfo
+                    !entry.hidden && info != null && info.installPath != null && info.storeId != null && GameUpdates.forStore(info) != null
+                }
+                val storeOffer = GameUpdates.forStore(store?.pcInfo)
+                if (store != null && storeOffer != null) Triple(store, storeOffer, group)
+                else group.game.availableUpdate?.let { Triple(shown, it, group) }
+            }
             // One row per game: a game with a linked copy is one group, but its entry can appear in two (#745, #837).
             .distinctBy { it.first.id }
             .sortedBy { it.first.title.lowercase() }
@@ -874,7 +891,7 @@ object UpdatesPage {
                 val installedVersion = pc?.installedVersion ?: group.game.defaultVersion?.version
                 val id = "updates_game_${entry.id}"
                 val path = pc?.installPath
-                if (pc != null && pc.installed && path != null && GameUpdates.forStore(pc) != null) {
+                if (pc != null && pc.installed && path != null && pc.storeId != null && GameUpdates.forStore(pc) == version) {
                     val key = pc.storeId ?: entry.id
                     Update(
                         kind = Kind.GAMES,
@@ -897,6 +914,11 @@ object UpdatesPage {
                         job = { StoreInstallJob.lastFor(key) },
                     )
                 } else {
+                    val link = GameUpdates.sourceLinkFor(
+                        version, group.entriesByPath.keys.flatMap { linkedOffers[it].orEmpty() }, sources.keys,
+                    )
+                    val source = link?.let { sources[it.source] }
+                    val unordered = GameUpdates.relation(version, installedVersion) == GameUpdates.Relation.UNORDERED
                     Update(
                         kind = Kind.GAMES,
                         id = id,
@@ -907,6 +929,11 @@ object UpdatesPage {
                             entry.id,
                             entry.title,
                             GameUpdates.step(installedVersion, version),
+                            offeredVersion = version,
+                            sourceKey = link?.key,
+                            sourceLabel = source?.label ?: link?.source,
+                            sourceAvailable = source != null,
+                            unordered = unordered,
                             iconFile = entry.artworkUri?.toString(),
                         ),
                     )
@@ -925,18 +952,34 @@ object UpdatesPage {
         entryId: String,
         title: String,
         step: String,
+        offeredVersion: String,
+        sourceKey: SourceKey?,
+        sourceLabel: String?,
+        sourceAvailable: Boolean,
+        unordered: Boolean = false,
         iconFile: String? = null,
-    ): CatalogItem =
-        NestedScreenItem(
+    ): CatalogItem {
+        val from = sourceLabel ?: words(R.string.updates_game_source)
+        val versions = step.split(" → ", limit = 2)
+        val description = if (unordered && versions.size == 2) {
+            words(R.string.updates_reported_versions, versions[0], versions[1]) + " · " + words(R.string.updates_from, from)
+        } else line(step, null, from)
+        val reason = when {
+            sourceKey == null -> words(R.string.updates_game_link_missing)
+            !sourceAvailable -> words(R.string.updates_game_source_unavailable)
+            unordered -> words(R.string.updates_game_order_unknown)
+            else -> null // The action already explains that the user must pick a download.
+        }
+        return NestedScreenItem(
             id = "updates_game_$entryId",
             title = title,
-            // The one row line ("installed → available · from where"), and the state a row that opens a page has.
-            subtitle = line(step, null, words(R.string.updates_game_source)) + "\n" + words(R.string.updates_game_manual),
-            valueLabel = { words(R.string.updates_review_downloads) },
+            subtitle = listOfNotNull(description, reason).joinToString("\n"),
+            valueLabel = { words(if (sourceAvailable && sourceKey != null) R.string.updates_review_downloads else R.string.updates_review_source) },
             iconFile = iconFile,
             summaryShown = true,
-            inline = dev.droidtop.shell.gamepad.pc.SourceRecordScreen.forUpdate(library, entryId, title),
+            inline = dev.droidtop.shell.gamepad.pc.SourceRecordScreen.forUpdate(library, entryId, title, offeredVersion, sourceKey),
         )
+    }
 
     /** droidtop's own update settings and the apps' install-without-asking, one screen under the list. */
     private fun settingsScreen() = CatalogScreen(

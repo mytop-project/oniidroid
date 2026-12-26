@@ -1019,6 +1019,13 @@ class Library(
         scanScope.coroutineLaunch { publishUpdates(updates.round()) }
     }
 
+    /** The dashboard asks linked release providers, not merely their plugin package catalogs. */
+    suspend fun checkLinkedUpdatesNow(): SourceUpdateCheck.Outcome? = withContext(Dispatchers.IO) {
+        val outcome = updates.round(manual = true)
+        publishUpdates(outcome)
+        outcome
+    }
+
     /** Hands an update round's answers to every list, when it changed anything. */
     private suspend fun publishUpdates(outcome: SourceUpdateCheck.Outcome?) {
         if (outcome == null || outcome.changedIds.isEmpty()) return
@@ -1045,6 +1052,12 @@ class Library(
             gameName = all.values.firstNotNullOfOrNull { it.gameName },
             sources = all.values.flatMap { it.sources }.distinctBy { it.source },
         )
+    }
+
+    /** Read linked offers for a grouped update list in one batch, retaining different records at the same source.
+     * No provider calls occur. */
+    suspend fun gameUpdateLinks(ids: Collection<String>): Map<String, List<SourceLink>> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) emptyMap() else links.getAll(ids).mapValues { it.value.sources }
     }
 
     /**
