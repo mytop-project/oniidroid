@@ -372,4 +372,5 @@
         <item quantity="other">Could not check %1$d app catalogs. Try again.</item>
     </plurals>
     <string name="updates_state_working">In progress</string>
+    <string name="desktop_secondary_output_failed">Couldn’t extend the desktop to this display.</string>
 </resources>

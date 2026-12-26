@@ -481,7 +481,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                         // names its own output, and a new primary size places the others again; the bar lists the
                         // primary's windows and a window can be moved to another screen (step D4).
                         outputs = connected?.outputs.orEmpty(),
-                        onPrimarySized = { width, height, scale -> DesktopSessionService.primaryResized(width, height, scale) },
+                        onPrimarySized = { width, height, scale -> DesktopSessionService.resizePrimary(width, height, scale) },
                     )
                     if (askDesktopNotifications) {
                         DesktopNotificationPermission.Dialog(

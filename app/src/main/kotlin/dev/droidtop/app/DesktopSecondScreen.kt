@@ -34,6 +34,8 @@ object DesktopSecondScreen {
 
     /** The host open on each display, by display id. Main thread. */
     private val hosts = mutableMapOf<Int, WeakReference<Activity>>()
+    private class Pending(val bridge: dev.droidtop.hostbridge.HostBridge)
+    private val pending = mutableMapOf<Int, Pending>()
 
     /**
      * Extends the running desktop to [display] and opens it there. False when no desktop is running, [display] is
@@ -43,23 +45,75 @@ object DesktopSecondScreen {
     fun show(context: Context, display: DisplayOutput): Boolean {
         val session = DesktopSessionService.state.value as? DesktopSessionState.Connected ?: return false
         if (display.androidDisplayId == session.primaryOutput.androidDisplayId) return false
-        if (!DesktopSessionService.extendTo(display)) return false
-        if (shownOn(display.androidDisplayId)) return true
-        return runCatching {
-            context.startActivity(
-                Intent(context, DesktopSecondScreenActivity::class.java)
-                    .putExtra(DesktopSecondScreenActivity.EXTRA_DISPLAY_ID, display.androidDisplayId)
-                    // A task of its own on that display, one per display.
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
-                ActivityOptions.makeBasic().setLaunchDisplayId(display.androidDisplayId).toBundle(),
-            )
-            true
-        }.onFailure { Log.w(TAG, "Opening the desktop on display ${display.androidDisplayId} was refused", it) }
-            .getOrDefault(false)
+        val id = display.androidDisplayId
+        if (shownOn(id)) return DesktopSessionService.extendTo(display)
+        val bridge = session.hostBridge
+        if (pending[id]?.bridge === bridge) return true
+        val request = Pending(bridge)
+        pending[id] = request
+        val scheduled = DesktopSessionService.extendTo(display) { success ->
+            val current = DesktopSessionService.state.value as? DesktopSessionState.Connected
+            if (pending[id] !== request) {
+                // A hide may have won before create completed. Reclaim only our
+                // session's output, never a newer request or an already-open host.
+                if (success && pending[id] == null && !shownOn(id) && current?.hostBridge === bridge) {
+                    DesktopSessionService.retract(id)
+                }
+                return@extendTo
+            }
+            if (current?.hostBridge !== bridge) {
+                pending.remove(id)
+                return@extendTo
+            }
+            if (!success) {
+                pending.remove(id)
+                dev.droidtop.library.settings.Notices.flash(
+                    context.getString(R.string.desktop_secondary_output_failed),
+                    tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                    context = context,
+                )
+                return@extendTo
+            }
+            val opened = runCatching {
+                context.startActivity(
+                    Intent(context, DesktopSecondScreenActivity::class.java)
+                        .putExtra(DesktopSecondScreenActivity.EXTRA_DISPLAY_ID, id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+                    ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle(),
+                )
+                true
+            }.onFailure { Log.w(TAG, "Opening the desktop on display $id was refused", it) }.getOrDefault(false)
+            if (opened) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (pending[id] !== request) return@postDelayed
+                    pending.remove(id)
+                    val still = DesktopSessionService.state.value as? DesktopSessionState.Connected
+                    if (still?.hostBridge === bridge) {
+                        DesktopSessionService.retract(id)
+                        dev.droidtop.library.settings.Notices.flash(
+                            context.getString(R.string.desktop_secondary_output_failed),
+                            tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                            context = context,
+                        )
+                    }
+                }, 10_000L)
+            } else {
+                pending.remove(id)
+                DesktopSessionService.retract(id)
+                dev.droidtop.library.settings.Notices.flash(
+                    context.getString(R.string.desktop_secondary_output_failed),
+                    tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                    context = context,
+                )
+            }
+        }
+        if (!scheduled && pending[id] === request) pending.remove(id)
+        return scheduled
     }
 
     /** Closes the desktop on the display [displayId] and removes its output; nothing when it is not shown there. */
     fun hide(displayId: Int) {
+        pending.remove(displayId)
         hosts.remove(displayId)?.get()?.finish()
         DesktopSessionService.retract(displayId)
     }
@@ -68,7 +122,14 @@ object DesktopSecondScreen {
     fun shownOn(displayId: Int): Boolean = hosts[displayId]?.get()?.let { !it.isFinishing && !it.isDestroyed } == true
 
     internal fun attached(displayId: Int, host: Activity) {
+        pending.remove(displayId)
         hosts[displayId] = WeakReference(host)
+    }
+
+    internal fun openFailed(displayId: Int) {
+        val request = pending.remove(displayId) ?: return
+        val session = DesktopSessionService.state.value as? DesktopSessionState.Connected
+        if (session?.hostBridge === request.bridge) DesktopSessionService.retract(displayId)
     }
 
     internal fun detached(displayId: Int, host: Activity) {
@@ -111,6 +172,13 @@ class DesktopSecondScreenActivity : ComponentActivity() {
         // Android put it somewhere else (the display went while it opened): it has nothing to show there.
         if (here != displayId) {
             Log.w("droidtop.DesktopSecond", "Opened on display $here, not $displayId: closing")
+            DesktopSecondScreen.openFailed(displayId)
+            finish()
+            return
+        }
+        val admitted = DesktopSessionService.state.value as? DesktopSessionState.Connected
+        if (admitted == null || DesktopOutputs.outputFor(admitted.outputs, displayId) == null) {
+            DesktopSecondScreen.openFailed(displayId)
             finish()
             return
         }
@@ -126,12 +194,9 @@ class DesktopSecondScreenActivity : ComponentActivity() {
             val state by DesktopSessionService.state.collectAsState()
             val session = state as? DesktopSessionState.Connected
             val outputName = session?.let { DesktopOutputs.surfaceOutput(it.outputs, shownDisplay) }
-            var hadOutput by remember { mutableStateOf(false) }
-            LaunchedEffect(session == null) { if (session == null) finish() }
-            // The output can arrive after this window (the session is still making it); once it was here and is
-            // gone, the display no longer has the desktop.
-            LaunchedEffect(outputName) {
-                if (outputName != null) hadOutput = true else if (hadOutput) finish()
+            // The window is opened only after output admission; if it goes away, close the window.
+            LaunchedEffect(session == null || outputName == null) {
+                if (session == null || outputName == null) finish()
             }
             if (session != null) {
                 DesktopSecondOutput(
