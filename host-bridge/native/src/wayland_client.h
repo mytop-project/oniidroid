@@ -246,6 +246,7 @@ public:
     // when the compositor offers no foreign-toplevel-management at all.
     bool activateToplevel(uint64_t id);
     bool setToplevelMinimized(uint64_t id, bool minimized);
+    bool setToplevelMaximized(uint64_t id, bool maximized);
     bool closeToplevel(uint64_t id);
 
     // ---- Clipboard, over ext-data-control-v1 ----

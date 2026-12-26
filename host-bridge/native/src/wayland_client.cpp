@@ -2256,25 +2256,43 @@ bool WaylandClient::activateToplevel(uint64_t id) {
 }
 
 namespace {
-struct ToplevelMinimizeRequest {
+struct ToplevelStateRequest {
     uint64_t id;
-    bool minimized;
+    bool enabled;
     bool ok = false;
 };
 } // namespace
 
 bool WaylandClient::setToplevelMinimized(uint64_t id, bool minimized) {
-    ToplevelMinimizeRequest request{id, minimized};
+    ToplevelStateRequest request{id, minimized};
     runOnDispatchThread([](WaylandClient* self, void* arg) {
-        auto* req = static_cast<ToplevelMinimizeRequest*>(arg);
+        auto* req = static_cast<ToplevelStateRequest*>(arg);
         if (!self->toplevels_) return;
         auto* handle = reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(req->id);
         std::lock_guard<std::mutex> lock(self->toplevels_->mutex);
         if (!findEntryLocked(self->toplevels_, handle)) return;
-        if (req->minimized) {
+        if (req->enabled) {
             zwlr_foreign_toplevel_handle_v1_set_minimized(handle);
         } else {
             zwlr_foreign_toplevel_handle_v1_unset_minimized(handle);
+        }
+        req->ok = true;
+    }, &request);
+    return request.ok;
+}
+
+bool WaylandClient::setToplevelMaximized(uint64_t id, bool maximized) {
+    ToplevelStateRequest request{id, maximized};
+    runOnDispatchThread([](WaylandClient* self, void* arg) {
+        auto* req = static_cast<ToplevelStateRequest*>(arg);
+        if (!self->toplevels_) return;
+        auto* handle = reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(req->id);
+        std::lock_guard<std::mutex> lock(self->toplevels_->mutex);
+        if (!findEntryLocked(self->toplevels_, handle)) return;
+        if (req->enabled) {
+            zwlr_foreign_toplevel_handle_v1_set_maximized(handle);
+        } else {
+            zwlr_foreign_toplevel_handle_v1_unset_maximized(handle);
         }
         req->ok = true;
     }, &request);

@@ -8,6 +8,14 @@ import org.junit.Test
 /** The bar's window controls under sway (docs/SPEC.md 2b "Window controls", mytop-project/tracker#686). */
 class WindowPlacementTest {
     @Test
+    fun `hosted placement only requests native maximize or restore`() {
+        assertEquals(true, DesktopWindows.hostedMaximizeRequest(Placement.MAXIMIZE))
+        assertEquals(false, DesktopWindows.hostedMaximizeRequest(Placement.RESTORE))
+        assertEquals(null, DesktopWindows.hostedMaximizeRequest(Placement.SNAP_LEFT))
+        assertEquals(null, DesktopWindows.hostedMaximizeRequest(Placement.SNAP_RIGHT))
+    }
+
+    @Test
     fun `maximize and snap float the window and size it to the workspace`() {
         assertEquals(
             "[con_id=7] floating enable, resize set width 100 ppt height 100 ppt, move position 0 ppt 0 ppt",

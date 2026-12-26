@@ -285,6 +285,9 @@ class HostBridge : HostBridgeInput {
     /** Requests minimize/unminimize. Returns false if [id] is no longer a live toplevel. */
     fun setToplevelMinimized(id: Long, minimized: Boolean): Boolean = nativeSetToplevelMinimized(id, minimized)
 
+    /** Requests maximize/unmaximize directly through foreign-toplevel management. */
+    fun setToplevelMaximized(id: Long, maximized: Boolean): Boolean = nativeSetToplevelMaximized(id, maximized)
+
     /** Requests the toplevel close itself (e.g. the app's own window-close handling). Not a guarantee it exits. */
     fun closeToplevel(id: Long): Boolean = nativeCloseToplevel(id)
 
@@ -387,6 +390,7 @@ class HostBridge : HostBridgeInput {
     private external fun nativeGetToplevels(): Array<Toplevel>
     private external fun nativeActivateToplevel(id: Long): Boolean
     private external fun nativeSetToplevelMinimized(id: Long, minimized: Boolean): Boolean
+    private external fun nativeSetToplevelMaximized(id: Long, maximized: Boolean): Boolean
     private external fun nativeCloseToplevel(id: Long): Boolean
 
     companion object {
