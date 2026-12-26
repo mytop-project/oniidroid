@@ -60,6 +60,7 @@ import dev.droidtop.library.settings.launchIntent
 import dev.droidtop.shell.gamepad.QuickSection
 import dev.droidtop.shell.gamepad.QuickTiles
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -250,11 +251,12 @@ internal fun CompanionCatalogItems(
                         secret = item.secret,
                         multiline = item.multiline,
                         search = item.search,
+                        commitLabel = androidx.compose.ui.res.stringResource(dev.droidtop.runtime.R.string.plugin_catalog_address_done),
                         onDone = { text ->
                             editing = null
                             // The write first, then the re-read, so the row shows what was saved.
                             if (text != item.value) {
-                                scope.launch {
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                     item.onChange(context, text)
                                     onChanged()
                                 }
