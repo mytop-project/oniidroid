@@ -72,22 +72,72 @@ object GameUpdates {
     /**
      * [latest] when it names a version none of [versions] is, else null.
      *
-     * Pythia's rule (`f95_update_check.run_update_check`): a different
-     * string is an update, compared as the two sources write them, less a
-     * leading `v` (a folder says `0.9.5`, a thread says `v0.9.5`). Two
-     * cases say nothing: a source with no version to give (blank, or
-     * F95Checker's own `N/A`), and a game none of whose folders names a
-     * version, where there is nothing to compare with -- Pythia skips
-     * that case too (`if installed_version and ...`).
+     * A provably older numeric release is not an update. A different opaque
+     * label stays reviewable because only its source knows the release order.
+     * Blank/N/A reports and an unknown installed version are not offers.
      */
     fun available(latest: String?, versions: Collection<String>): String? {
         val newest = latest?.let(::normalize)?.takeIf { it.isNotEmpty() && !it.equals("N/A", ignoreCase = true) }
             ?: return null
         val here = versions.map(::normalize).filter { it.isNotEmpty() }
         if (here.isEmpty()) return null
-        // Compared in one form (mytop-project/tracker#859): a thread's "P3 Ep.10 v0.0.10" is the folder's "v0.0.10".
-        return if (here.any { comparable(it).equals(comparable(newest), ignoreCase = true) }) null else newest
+        return if (here.any { relation(newest, it) in setOf(Relation.SAME, Relation.OLDER) }) null else newest
     }
+
+    enum class Relation { SAME, NEWER, OLDER, UNORDERED }
+
+    /** Only compare a plain dotted number within the same suffix/edition family. Never order opaque channel labels. */
+    private val ordered = Regex("^(\\d+(?:\\.\\d+)*)([a-z]+)?(\\d*)$", RegexOption.IGNORE_CASE)
+
+    fun sameReportedVersion(first: String, second: String): Boolean =
+        normalize(first).equals(normalize(second), ignoreCase = true)
+
+    fun relation(reported: String, installed: String?): Relation {
+        val here = installed?.takeIf { it.isNotBlank() } ?: return Relation.UNORDERED
+        if (comparable(reported).equals(comparable(here), ignoreCase = true)) return Relation.SAME
+        val left = ordered.matchEntire(normalize(reported)) ?: return Relation.UNORDERED
+        val right = ordered.matchEntire(normalize(here)) ?: return Relation.UNORDERED
+        if (!left.groupValues[2].equals(right.groupValues[2], ignoreCase = true)) return Relation.UNORDERED
+        val a = left.groupValues[1].split('.').map { it.toBigInteger() }
+        val b = right.groupValues[1].split('.').map { it.toBigInteger() }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val cmp = a.getOrElse(i) { java.math.BigInteger.ZERO }.compareTo(b.getOrElse(i) { java.math.BigInteger.ZERO })
+            if (cmp != 0) return if (cmp > 0) Relation.NEWER else Relation.OLDER
+        }
+        val aRevision = left.groupValues[3]
+        val bRevision = right.groupValues[3]
+        if (aRevision == bRevision) return Relation.SAME
+        if (aRevision.isEmpty() || bRevision.isEmpty()) return Relation.UNORDERED
+        val cmp = aRevision.toBigInteger().compareTo(bRevision.toBigInteger())
+        return when {
+            cmp > 0 -> Relation.NEWER
+            cmp < 0 -> Relation.OLDER
+            else -> Relation.SAME
+        }
+    }
+
+    /**
+     * The precise linked provider record that reported this version. Never substitute a different record just
+     * because it has a page. Prefer a currently available provider if two explicit links report the same version.
+     * A missing provider remains visible as an unavailable offer, not as a downloadable one.
+     */
+    fun sourceLinkFor(
+        version: String,
+        links: Collection<SourceLink>,
+        availableSources: Set<String>,
+        expected: SourceKey? = null,
+    ): SourceLink? = links.asSequence()
+        .filter { !it.source.startsWith("computer:") && (expected == null || it.key == expected) }
+        .filter { link -> link.answer?.let { answer ->
+            !answer.gone && answer.version?.let { sameReportedVersion(it, version) } == true
+        } == true }
+        .sortedWith(
+            compareByDescending<SourceLink> { it.source in availableSources }
+                .thenByDescending { it.answer?.checkedAtEpochMs ?: 0L }
+                .thenBy { it.source }
+                .thenBy { it.externalId },
+        ).firstOrNull()
+
 
     /** A version that ends in a version number after a leading label ("P3 Ep.10 v0.0.10"). */
     private val LABELLED = Regex("^(.*\\S)\\s+(v?\\d+(?:\\.\\d+)+[a-z]?)$", RegexOption.IGNORE_CASE)
@@ -178,7 +228,9 @@ object GameUpdates {
      * The ONE way both sides of a version comparison lose their leading
      * `v`, for the update rule above.
      */
-    internal fun normalize(version: String): String = version.trim().removePrefix("v").removePrefix("V").trim()
+    internal fun normalize(version: String): String = version.trim().let { value ->
+        if (value.length > 1 && (value[0] == 'v' || value[0] == 'V') && value[1].isDigit()) value.drop(1) else value
+    }
 }
 
 /** One part of a game: `Week 1` of Fetish Locator, `Part 3` of Thief of Hearts. */

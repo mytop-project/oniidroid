@@ -274,42 +274,51 @@ class SourceUpdateCheck(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** What a round did: how many records it asked about, which entries' facts changed, and why a part stopped early. */
-    data class Outcome(val asked: Int, val changedIds: Set<String>, val error: String? = null)
+    data class Outcome(
+        val asked: Int,
+        val changedIds: Set<String>,
+        val error: String? = null,
+        val answered: Int = 0,
+        val unavailable: Int = 0,
+    )
 
     private val running = Mutex()
 
-    /** A round over every due link, or over [only] alone when a person asked. Null when a round was already running. */
-    suspend fun round(only: SourceKey? = null): Outcome? {
+    /** A due round, a check of [only], or a manual list-wide check (still rate-limited per record). */
+    suspend fun round(only: SourceKey? = null, manual: Boolean = false): Outcome? {
         if (!running.tryLock()) return null
         try {
-            return runRound(only)
+            return runRound(only, manual)
         } finally {
             running.unlock()
         }
     }
 
-    private suspend fun runRound(only: SourceKey?): Outcome {
+    private suspend fun runRound(only: SourceKey?, manual: Boolean): Outcome {
         val present = sources.sources().map { it.key }.toSet()
-        if (only != null && only.source !in present) return Outcome(0, emptySet(), "The source for this link is not installed or not running")
+        if (only != null && only.source !in present) return Outcome(0, emptySet(), "The source for this link is not installed or not running", unavailable = 1)
         val at = now()
         val linked = store.linkedSources()
+        val unavailable = linked.keys.count { it.source !in present && !it.source.startsWith("computer:") }
         if (only != null && only !in linked) {
             return Outcome(0, emptySet(), "This source link was removed.")
         }
         val due = linked.filter { (key, last) ->
             key.source in present && when {
                 only != null -> key == only && (last == null || at - last.checkedAtEpochMs >= RECHECK_MIN_MS)
+                manual -> last == null || at - last.checkedAtEpochMs >= RECHECK_MIN_MS
                 else -> last == null || at - last.checkedAtEpochMs >= CHECK_INTERVAL_MS
             }
         }
         if (due.isEmpty()) {
             val reason = if (only != null) "This link was checked recently. Wait a minute between checks." else null
-            return Outcome(0, emptySet(), reason)
+            return Outcome(0, emptySet(), reason, unavailable = unavailable)
         }
 
         val changed = mutableSetOf<String>()
         val errors = mutableListOf<String>()
         var asked = 0
+        var answered = 0
         for ((source, keys) in due.keys.groupBy { it.source }) {
             try {
                 for (batch in keys.chunked(MAX_IDS_PER_CHECK)) {
@@ -318,7 +327,8 @@ class SourceUpdateCheck(
                     for (key in batch) {
                         val last = due[key]
                         val answer = answers[key.externalId]
-                        if (answer == null && only != null) {
+                        if (answer != null) answered++
+                        if (answer == null && (only != null || manual)) {
                             errors += "The source did not return an update result for this game."
                         }
                         val next = when (answer) {
@@ -340,7 +350,7 @@ class SourceUpdateCheck(
             }
         }
         ScanLog.write("updates: asked $asked linked record(s); ${changed.size} entries changed")
-        return Outcome(asked, changed, errors.firstOrNull())
+        return Outcome(asked, changed, errors.firstOrNull(), answered = answered, unavailable = unavailable)
     }
 
     companion object {
