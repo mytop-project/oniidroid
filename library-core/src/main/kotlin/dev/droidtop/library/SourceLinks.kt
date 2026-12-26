@@ -125,7 +125,12 @@ interface UpdateSources {
         val downloads: List<Download> = emptyList(),
         /** The source's own switches, buttons, links and notices for this item (docs/plugin-api.md 1.10, `item.page`). */
         val controls: List<Control> = emptyList(),
-    )
+    ) {
+        /** Refreshing a mirror may not substitute a different record/release, even with an identical host label. */
+        fun confirmsRelease(id: String, expectedVersion: String?): Boolean =
+            externalId == id && !expectedVersion.isNullOrBlank() && !version.isNullOrBlank() &&
+                GameUpdates.sameReportedVersion(version, expectedVersion)
+    }
 
     /** One named text of a source's page: its heading as the source writes it, and the text under it. */
     data class Section(val title: String, val body: String)
