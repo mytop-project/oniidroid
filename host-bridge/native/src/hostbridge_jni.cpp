@@ -311,10 +311,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     return JNI_VERSION_1_6;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz, jstring waylandSocketPath) {
-    const char* path = env->GetStringUTFChars(waylandSocketPath, nullptr);
-
+static jboolean connectBridge(JNIEnv* env, jobject thiz, const char* path, int fd) {
     jint key = identityHash(env, thiz);
 
     auto client = std::make_unique<hostbridge::WaylandClient>();
@@ -369,9 +366,7 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz,
         LOGI("onTextFieldFocus not found — the keyboard will not follow text fields");
     }
 
-    bool ok = client->connect(path);
-
-    env->ReleaseStringUTFChars(waylandSocketPath, path);
+    bool ok = path ? client->connect(path) : client->connectFd(fd);
 
     if (ok) {
         std::lock_guard<std::mutex> lock(g_clientsMutex);
@@ -384,6 +379,20 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz,
     }
 
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz, jstring waylandSocketPath) {
+    const char* path = env->GetStringUTFChars(waylandSocketPath, nullptr);
+    if (!path) return JNI_FALSE;
+    jboolean ok = connectBridge(env, thiz, path, -1);
+    env->ReleaseStringUTFChars(waylandSocketPath, path);
+    return ok;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeConnectFd(JNIEnv* env, jobject thiz, jint fd) {
+    return connectBridge(env, thiz, nullptr, fd);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

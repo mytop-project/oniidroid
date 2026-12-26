@@ -214,6 +214,12 @@ jobs:
             /tmp/pixel_swizzle_test
           done
 
+      - name: host-bridge private socket transport
+        if: always()
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror host-bridge/native/test/host_transport_test.cpp -o /tmp/host_transport_test
+          /tmp/host_transport_test
+
       - name: Plugin conformance (python fixture)
         # docs/plugin-api.md 3 I2 (mytop-project/tracker#71): the python kind's fixture through the same
         # conformance cases the native fixture passes in :plugin-host-testing's ConformanceTest.

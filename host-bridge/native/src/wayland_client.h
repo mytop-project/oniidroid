@@ -116,6 +116,10 @@ public:
     // async screencopy frame delivery work without the caller polling).
     bool connect(const char* socketPath);
 
+    // Takes ownership of an already connected private Unix stream endpoint.
+    // The endpoint is consumed even on failure; there is no path fallback.
+    bool connectFd(int fd);
+
     void disconnect();
 
     bool isConnected() const { return display_ != nullptr; }
