@@ -130,23 +130,25 @@ object PcLibrary {
     }
 
     /** A user-triggered, read-only check of actually installed store titles. */
-    data class StoreUpdateSweep(val checked: Int, val answered: Int) {
+    data class StoreUpdateSweep(val checked: Int, val answered: Int, val failedStores: Int = 0) {
         val unknown: Int get() = checked - answered
     }
 
     suspend fun checkStoreUpdates(context: Context): StoreUpdateSweep = withContext(Dispatchers.IO) {
+        var failedStores = 0
         val ids = StoreLibraries.all().flatMap { store ->
             try {
                 store.games(context).filter { it.installed && it.installPath?.isNotBlank() == true }.map { it.key }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                failedStores++
                 android.util.Log.w(TAG, "Reading " + store.label + " for update check failed", failure)
                 emptyList()
             }
         }
         val sweep = StoreUpdates.refreshNow(context, ids + StoreUpdates.markerIds())
-        StoreUpdateSweep(sweep.checked, sweep.answered)
+        StoreUpdateSweep(sweep.checked, sweep.answered, failedStores)
     }
 
     /** [storeGames], saying which stores could not be read. */
