@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "hosted_output_mailbox.h"
 
 // Thin C++ wrapper around a wl_display connection to the primary container's
 // compositor, plus the registry globals hostbridge needs. See wayland_client.cpp
@@ -140,6 +141,14 @@ public:
 
     // The names of the outputs that have one, primary first. Any thread.
     std::vector<std::string> outputNames();
+
+    // Private hosted output protocol. Submit returns a serial immediately;
+    // polling never waits for the compositor or the dispatch thread.
+    bool supportsHostedOutputs() const;
+    uint32_t submitHostedOutput(HostedOutputRequest request);
+    std::optional<HostedOutputResult> pollHostedOutput(uint32_t serial);
+    void cancelHostedOutput(uint32_t serial);
+
 
     // Starts (or restarts, if already presenting) a continuous screencopy
     // capture loop of that output into `window`. Each output has at most
@@ -282,6 +291,8 @@ private:
     // Frame pacing (wayland_client.cpp): the dispatch loop's poll timeout
     // until the next paced capture, and starting those that are due.
     int captureWaitMs();
+    bool connectOwnedFd(int fd,bool privateEndpoint);
+    void dispatchHostedOutputs();
     void startDueCaptures();
 
     struct wl_display* display_ = nullptr;

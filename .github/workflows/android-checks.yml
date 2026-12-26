@@ -229,6 +229,12 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror host-bridge/native/test/host_transport_test.cpp -o /tmp/host_transport_test
           /tmp/host_transport_test
 
+      - name: host-bridge bounded hosted output transaction mailbox
+        if: always()
+        run: |
+          g++ -std=c++20 -pthread -Wall -Wextra -Werror host-bridge/native/test/hosted_output_mailbox_test.cpp -o /tmp/hosted_output_mailbox_test
+          /tmp/hosted_output_mailbox_test
+
       - name: Plugin conformance (python fixture)
         # docs/plugin-api.md 3 I2 (mytop-project/tracker#71): the python kind's fixture through the same
         # conformance cases the native fixture passes in :plugin-host-testing's ConformanceTest.
