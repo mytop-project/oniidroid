@@ -688,6 +688,15 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeSetToplevelMinimized(JNIEnv* env, 
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeSetToplevelMaximized(JNIEnv* env, jobject thiz, jlong id, jboolean maximized) {
+    std::lock_guard<std::mutex> lock(g_clientsMutex);
+    if (auto* client = findClient(identityHash(env, thiz))) {
+        return client->setToplevelMaximized(static_cast<uint64_t>(id), maximized == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_droidtop_hostbridge_HostBridge_nativeCloseToplevel(JNIEnv* env, jobject thiz, jlong id) {
     std::lock_guard<std::mutex> lock(g_clientsMutex);
     if (auto* client = findClient(identityHash(env, thiz))) {

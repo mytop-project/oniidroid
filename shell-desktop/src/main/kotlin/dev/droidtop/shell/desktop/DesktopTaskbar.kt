@@ -369,7 +369,8 @@ internal fun TaskbarWindowList(
                     scope.launch { if (minimized) windows?.raise(toplevel) else minimizeWindow(context, windows, toplevel) }
                 },
                 onClose = { hostBridge?.closeToplevel(toplevel.id) },
-                placed = toplevel.id in placed,
+                placed = windows?.isPlaced(toplevel, placed) ?: false,
+                canSnap = windows?.canSnap == true,
                 onPlace = windows?.takeIf { it.canPlace }?.let { w ->
                     { placement: DesktopWindows.Placement ->
                         scope.launch {
@@ -463,6 +464,7 @@ internal fun TaskbarWindowRow(
     onMinimize: () -> Unit,
     onClose: () -> Unit,
     placed: Boolean = false,
+    canSnap: Boolean = false,
     onPlace: ((DesktopWindows.Placement) -> Unit)? = null,
     moveTargets: List<MoveTarget> = emptyList(),
     onMove: ((MoveTarget) -> Unit)? = null,
@@ -535,8 +537,10 @@ internal fun TaskbarWindowRow(
                 // A title bar's buttons and an edge drag, which sway's windows do not have (mytop-project/tracker#686).
                 if (onPlace != null && !minimized) {
                     add(ActionRow(maximize, onSelect = { menuOpen = false; onPlace(DesktopWindows.Placement.MAXIMIZE) }))
-                    add(ActionRow(snapLeft, onSelect = { menuOpen = false; onPlace(DesktopWindows.Placement.SNAP_LEFT) }))
-                    add(ActionRow(snapRight, onSelect = { menuOpen = false; onPlace(DesktopWindows.Placement.SNAP_RIGHT) }))
+                    if (canSnap) {
+                        add(ActionRow(snapLeft, onSelect = { menuOpen = false; onPlace(DesktopWindows.Placement.SNAP_LEFT) }))
+                        add(ActionRow(snapRight, onSelect = { menuOpen = false; onPlace(DesktopWindows.Placement.SNAP_RIGHT) }))
+                    }
                     if (placed) add(ActionRow(restoreSize, onSelect = { menuOpen = false; onPlace(DesktopWindows.Placement.RESTORE) }))
                 }
                 // To another screen, one row per other screen, only while the desktop has one (mytop-project/tracker#908,

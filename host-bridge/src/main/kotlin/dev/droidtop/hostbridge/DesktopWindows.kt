@@ -55,6 +55,7 @@ class DesktopWindows(
 ) {
     /** The program, not the command: the Waybar panel starts sway with droidtop's config (sway -c ...). */
     private val sway = compositorCommand.substringBefore(' ') == "sway"
+    private val carabiner = compositorCommand == "mytop-compositor"
 
     private val _hidden = MutableStateFlow<Map<Long, HiddenWindow>>(emptyMap())
 
@@ -69,8 +70,15 @@ class DesktopWindows(
      */
     val placed: StateFlow<Map<Long, SwayWindow>> = _placed.asStateFlow()
 
-    /** Whether the bar can place windows: sway only, as labwc draws its own maximize and close buttons. */
-    val canPlace: Boolean get() = sway
+    /** Hosted Carabiner places its own windows; maximize/restore use its task protocol. */
+    val canPlace: Boolean get() = sway || carabiner
+
+    /** Snap geometry needs a compositor-specific procedure; do not offer it on basic Carabiner. */
+    val canSnap: Boolean get() = sway
+
+    /** A hosted task reports its real state, rather than retaining an Android-side rectangle. */
+    fun isPlaced(toplevel: Toplevel, placed: Map<Long, SwayWindow>): Boolean =
+        if (carabiner) toplevel.maximized else toplevel.id in placed
 
     /**
      * Whether a window can be moved to another screen: sway only, the one compositor droidtop gives a second output
@@ -102,6 +110,10 @@ class DesktopWindows(
      * tiled again when it was tiled. False when sway could not be asked.
      */
     suspend fun place(toplevel: Toplevel, placement: Placement): Boolean {
+        if (carabiner) {
+            val maximize = hostedMaximizeRequest(placement) ?: return false
+            return withContext(Dispatchers.IO) { bridge.setToplevelMaximized(toplevel.id, maximize) }
+        }
         if (!sway) return false
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -341,6 +353,13 @@ class DesktopWindows(
         const val FOCUS_POLLS = 10
         const val FOCUS_POLL_MS = 50L
         const val SETTLE_NS = 1_000_000_000L
+
+        /** The hosted compositor owns window geometry. Snap needs a separate native capability. */
+        fun hostedMaximizeRequest(placement: Placement): Boolean? = when (placement) {
+            Placement.MAXIMIZE -> true
+            Placement.RESTORE -> false
+            Placement.SNAP_LEFT, Placement.SNAP_RIGHT -> null
+        }
 
         /** The sway command that moves container [conId] to the output [outputName] (sway/commands/move.c). */
         fun moveCommand(conId: Long, outputName: String): String {

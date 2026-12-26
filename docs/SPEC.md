@@ -253,6 +253,10 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   disposable public signing keys. Both r1 packages enable the existing Android
   host-bridge taskbar and clipboard clients through the private endpoint only;
   native capture, seat, task and clipboard smoke passed on both architectures.
+  Taskbar activation, minimize, close and maximize/restore use the compositor's
+  own foreign-toplevel requests. Android uses the reported maximized state,
+  not a second placement model, and offers no snap action until a supported
+  compositor geometry operation exists.
   Select the package by a read-only inspection
   of the existing rootfs, not its presumed catalog tag. The review assets are
   outside the globally bound app storage and are bound only to the primary;
