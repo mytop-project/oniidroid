@@ -71,5 +71,67 @@ int main() {
     auto goneId=gone.submit(create,t);assert(gone.take(t));
     gone.invalidate("Compositor disconnected");
     assert(!gone.available() && gone.poll(goneId,t)->reason=="Compositor disconnected");
-    std::cout<<"hosted output mailbox: all bounded transaction checks passed\n";
+    // Actual pointer gate callbacks count what would reach the Wire. A
+    // queued or sent mutation must prevent stale-focus movement/clicks,
+    // but release a button the compositor received before it began.
+    HostedOutputMailbox input;
+    unsigned motions=0,presses=0,releases=0,scrolls=0;
+    auto move=[&]{++motions;};
+    auto press=[&]{++presses;};
+    auto release=[&]{++releases;};
+    auto scroll=[&]{++scrolls;};
+    constexpr uint32_t left=0x110,right=0x111;
+    assert(!input.pointerMotion(move,t) && !input.pointerButton(left,true,press,t));
+    assert(input.pointerEpoch()==0);
+    input.admit();
+    const auto firstEpoch=input.pointerEpoch();
+    assert(firstEpoch!=0);
+    assert(input.pointerMotionForEpoch(firstEpoch,move,t));
+    assert(input.pointerButton(left,true,press,t) && presses==1);
+    assert(!input.pointerButton(left,true,press,t)); // no duplicate press
+    assert(input.pointerScroll(scroll,t) && scrolls==1);
+    auto mutation=input.submit(configure,t);
+    assert(mutation && input.pointerEpoch()==0);
+    assert(!input.pointerMotion(move,t) && !input.pointerMotionForEpoch(firstEpoch,move,t));
+    assert(!input.pointerScroll(scroll,t) && !input.pointerButton(right,true,press,t));
+    assert(input.pointerButton(left,false,release,t) && releases==1);
+    assert(!input.pointerButton(left,false,release,t) && !input.pointerButton(right,false,release,t));
+    assert(input.take(t));
+    input.reply(mutation,{true,"HEADLESS-2",{}},t);
+    assert(!input.pointerMotion(move,t) && !input.pointerButton(left,true,press,t));
+    assert(input.confirm(mutation,[]{},t));
+    assert(input.poll(mutation,t)->success);
+    const auto newEpoch=input.pointerEpoch();
+    assert(newEpoch && newEpoch!=firstEpoch);
+    assert(!input.pointerButton(left,true,press,t)); // no motion since the mutation
+    assert(!input.pointerMotionForEpoch(firstEpoch,move,t));
+    assert(!input.pointerMotionForEpoch(0,move,t)); // never fall back to unnamed whole-layout motion
+    assert(!input.pointerButton(left,true,press,t) && !input.pointerScroll(scroll,t));
+    assert(input.pointerMotionForEpoch(newEpoch,move,t) && motions==2);
+    assert(input.pointerButton(left,true,press,t) && presses==2);
+    // A failed named lookup disarms presses without swallowing held releases.
+    input.disarmPointer();
+    assert(!input.pointerButton(right,true,press,t));
+    assert(input.pointerButton(left,false,release,t) && releases==2);
+    assert(input.pointerMotion(move,t)); // fresh relative motion also safely rearms
+    assert(input.pointerButton(left,true,press,t) && input.pointerButton(right,true,press,t));
+    mutation=input.submit(remove,t);
+    assert(input.take(t));
+    assert(!input.pointerMotionForEpoch(newEpoch,move,t+4s));
+    assert(!input.available() && !input.pointerScroll(scroll,t+4s));
+    assert(input.pointerButton(left,false,release,t+4s) && input.pointerButton(right,false,release,t+4s));
+    assert(!input.pointerButton(left,true,press,t+4s) && releases==4 && presses==4);
+    assert(!input.poll(mutation,t+4s)->success);
+
+    HostedOutputMailbox reconnect; reconnect.admit();
+    assert(reconnect.pointerEpoch()!=newEpoch && !reconnect.pointerMotionForEpoch(newEpoch,move,t));
+    assert(!reconnect.pointerButton(left,true,press,t));
+    assert(reconnect.pointerMotionForEpoch(reconnect.pointerEpoch(),move,t));
+    assert(reconnect.pointerButton(left,true,press,t));
+    reconnect.invalidate("Private output control withdrawn");
+    assert(!reconnect.pointerMotion(move,t) && !reconnect.pointerScroll(scroll,t));
+    assert(reconnect.pointerButton(left,false,release,t));
+    assert(!reconnect.pointerButton(left,true,press,t));
+
+    std::cout<<"hosted output mailbox: all bounded transaction and pointer admission checks passed\n";
 }

@@ -69,6 +69,8 @@ data class HostedOutputResult(val success: Boolean, val name: String, val reason
 class HostBridge : HostBridgeInput {
     @Volatile
     private var connected = false
+    @Volatile
+    private var hostedOutputProtocol = false
 
     /** The embedded US keymap's modifiers, read from the text the compositor was given. */
     private val usModifiers by lazy { XkbModifierMap.parse(String(nativeDefaultKeymap(), Charsets.UTF_8)) }
@@ -81,6 +83,7 @@ class HostBridge : HostBridgeInput {
     private val modifiers by lazy { mapOf(false to KeyboardModifiers(usModifiers), true to KeyboardModifiers(usModifiers)) }
 
     fun connect(waylandSocketPath: String): Boolean {
+        hostedOutputProtocol = false
         return finishConnection(nativeConnect(waylandSocketPath))
     }
 
@@ -90,7 +93,10 @@ class HostBridge : HostBridgeInput {
             endpoint.close()
             return false
         }
-        return finishConnection(nativeConnectFd(endpoint.detachFd()))
+        val protocol = BooleanArray(1)
+        val success = nativeConnectFd(endpoint.detachFd(), protocol)
+        hostedOutputProtocol = success && protocol[0]
+        return finishConnection(success)
     }
 
     private fun finishConnection(success: Boolean): Boolean {
@@ -113,6 +119,7 @@ class HostBridge : HostBridgeInput {
             nativeStopPresenting()
             nativeDisconnect()
             connected = false
+            hostedOutputProtocol = false
         }
     }
 
@@ -183,6 +190,17 @@ class HostBridge : HostBridgeInput {
     fun setOutputSize(outputName: String, width: Int, height: Int, scale: Double = 0.0): Boolean =
         outputName.isNotEmpty() && width > 0 && height > 0 && nativeSetNamedOutputSize(outputName, width, height, scale)
 
+    /**
+     * Native hosted protocol presence, not layout readiness. Sticky during
+     * pending or failed mutations: callers must not switch to whole-layout
+     * input merely because [supportsHostedOutputs] temporarily returns false.
+     */
+    fun hasHostedOutputProtocol(): Boolean {
+        if (!connected) return false
+        if (!hostedOutputProtocol && nativeHasHostedOutputProtocol()) hostedOutputProtocol = true
+        return hostedOutputProtocol
+    }
+
     /** True only on the private inherited endpoint after a named primary was observed. */
     fun supportsHostedOutputs(): Boolean = connected && nativeSupportsHostedOutputs()
 
@@ -243,7 +261,7 @@ class HostBridge : HostBridgeInput {
      * one output, use the named form below.
      */
     override fun injectPointerMotionAbsolute(x: Double, y: Double, extentWidth: Int, extentHeight: Int) {
-        nativeInjectPointerMotionAbsolute(x, y, extentWidth, extentHeight)
+        nativeInjectPointerMotionAbsolute(x, y, extentWidth, extentHeight, 0L)
     }
 
     /**
@@ -257,18 +275,27 @@ class HostBridge : HostBridgeInput {
      * above, so buttons and scrolling need no output.
      */
     override fun injectPointerMotionAbsolute(outputName: String, x: Double, y: Double, extentWidth: Int, extentHeight: Int): Boolean {
-        if (outputName.isEmpty() || !connected) return false
-        val motion = OutputLayout.absoluteMotion(outputPlacements(), outputName, x, y, extentWidth, extentHeight)
-            ?: return false
+        if (!connected) return false
+        val hosted = hasHostedOutputProtocol()
+        // Capture the topology epoch before reading the placement snapshot.
+        // Native checks it atomically against the admitted motion; zero is
+        // deliberately never accepted on a hosted output protocol connection.
+        val epoch = if (hosted) nativeHostedPointerEpoch() else 0L
+        val motion = if (outputName.isEmpty() || (hosted && epoch == 0L)) null
+        else OutputLayout.absoluteMotion(outputPlacements(), outputName, x, y, extentWidth, extentHeight)
+        if (motion == null) {
+            if (hosted) nativeDisarmHostedPointer()
+            return false
+        }
         // Each value fits a uint32 (OutputLayout keeps it there); toInt() keeps its bits, which the JNI side reads
         // back as unsigned. A Double holds every uint32 exactly.
-        nativeInjectPointerMotionAbsolute(
+        return nativeInjectPointerMotionAbsolute(
             motion.x.toDouble(),
             motion.y.toDouble(),
             motion.extentWidth.toInt(),
             motion.extentHeight.toInt(),
+            epoch,
         )
-        return true
     }
 
     /**
@@ -422,7 +449,7 @@ class HostBridge : HostBridgeInput {
     }
 
     private external fun nativeConnect(waylandSocketPath: String): Boolean
-    private external fun nativeConnectFd(fd: Int): Boolean
+    private external fun nativeConnectFd(fd: Int, hostedProtocol: BooleanArray): Boolean
     private external fun nativeDisconnect()
     private external fun nativeConnectionLost(): Boolean
     private external fun nativeSetInputMethodTaken(taken: Boolean)
@@ -434,6 +461,7 @@ class HostBridge : HostBridgeInput {
     private external fun nativeSetOutputSize(width: Int, height: Int, scale: Double): Boolean
     private external fun nativeSetNamedOutputSize(outputName: String, width: Int, height: Int, scale: Double): Boolean
     private external fun nativeOutputPlacements(): Array<OutputPlacement>
+    private external fun nativeHasHostedOutputProtocol(): Boolean
     private external fun nativeSupportsHostedOutputs(): Boolean
     private external fun nativeSubmitHostedOutput(
         operation: Int, name: String, width: Int, height: Int, x: Int, y: Int, scale120: Int, transform: Int,
@@ -441,7 +469,11 @@ class HostBridge : HostBridgeInput {
     private external fun nativePollHostedOutput(serial: Long): HostedOutputResult?
     private external fun nativeCancelHostedOutput(serial: Long)
     private external fun nativeInjectPointerMotion(dx: Double, dy: Double)
-    private external fun nativeInjectPointerMotionAbsolute(x: Double, y: Double, extentWidth: Int, extentHeight: Int)
+    private external fun nativeHostedPointerEpoch(): Long
+    private external fun nativeDisarmHostedPointer()
+    private external fun nativeInjectPointerMotionAbsolute(
+        x: Double, y: Double, extentWidth: Int, extentHeight: Int, hostedEpoch: Long,
+    ): Boolean
     private external fun nativeInjectPointerButton(linuxButtonCode: Int, pressed: Boolean)
     private external fun nativeInjectPointerAxis(horizontal: Double, vertical: Double)
     private external fun nativeInjectKey(evdevKeyCode: Int, pressed: Boolean, typed: Boolean)

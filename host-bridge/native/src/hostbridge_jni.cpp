@@ -311,7 +311,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     return JNI_VERSION_1_6;
 }
 
-static jboolean connectBridge(JNIEnv* env, jobject thiz, const char* path, int fd) {
+static jboolean connectBridge(JNIEnv* env, jobject thiz, const char* path, int fd, jbooleanArray hostedProtocol=nullptr) {
     jint key = identityHash(env, thiz);
 
     auto client = std::make_unique<hostbridge::WaylandClient>();
@@ -367,6 +367,12 @@ static jboolean connectBridge(JNIEnv* env, jobject thiz, const char* path, int f
     }
 
     bool ok = path ? client->connect(path) : client->connectFd(fd);
+    // Report initial protocol observation without taking the shared client
+    // lock a second time; capability remains sticky in Kotlin and native.
+    if (hostedProtocol && env->GetArrayLength(hostedProtocol)==1) {
+        jboolean present=ok && client->hasHostedOutputProtocol()?JNI_TRUE:JNI_FALSE;
+        env->SetBooleanArrayRegion(hostedProtocol,0,1,&present);
+    }
 
     if (ok) {
         std::lock_guard<std::mutex> lock(g_clientsMutex);
@@ -391,8 +397,8 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz,
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_droidtop_hostbridge_HostBridge_nativeConnectFd(JNIEnv* env, jobject thiz, jint fd) {
-    return connectBridge(env, thiz, nullptr, fd);
+Java_dev_droidtop_hostbridge_HostBridge_nativeConnectFd(JNIEnv* env, jobject thiz, jint fd,jbooleanArray hostedProtocol) {
+    return connectBridge(env,thiz,nullptr,fd,hostedProtocol);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -493,6 +499,13 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeOutputNames(JNIEnv* env, jobject t
 // wait for the compositor. A busy JNI client map returns conservative failure
 // (or pending during poll), instead of tying up Android's input/UI thread.
 extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeHasHostedOutputProtocol(JNIEnv* env,jobject thiz) {
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (!lock.owns_lock()) return JNI_FALSE;
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->hasHostedOutputProtocol()?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_droidtop_hostbridge_HostBridge_nativeSupportsHostedOutputs(JNIEnv* env,jobject thiz) {
     std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
     if (!lock.owns_lock()) return JNI_FALSE;
@@ -589,13 +602,24 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeInjectPointerMotion(JNIEnv* env, j
     }
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_dev_droidtop_hostbridge_HostBridge_nativeInjectPointerMotionAbsolute(
-    JNIEnv* env, jobject thiz, jdouble x, jdouble y, jint extentWidth, jint extentHeight) {
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeHostedPointerEpoch(JNIEnv* env,jobject thiz) {
     std::lock_guard<std::mutex> lock(g_clientsMutex);
-    if (auto* client = findClient(identityHash(env, thiz))) {
-        client->injectPointerMotionAbsolute(x, y, static_cast<uint32_t>(extentWidth), static_cast<uint32_t>(extentHeight));
-    }
+    auto* client=findClient(identityHash(env,thiz));
+    return client?static_cast<jlong>(client->hostedPointerEpoch()):0;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeDisarmHostedPointer(JNIEnv* env,jobject thiz) {
+    std::lock_guard<std::mutex> lock(g_clientsMutex);
+    if (auto* client=findClient(identityHash(env,thiz))) client->disarmHostedPointer();
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeInjectPointerMotionAbsolute(
+    JNIEnv* env,jobject thiz,jdouble x,jdouble y,jint extentWidth,jint extentHeight,jlong hostedEpoch) {
+    std::lock_guard<std::mutex> lock(g_clientsMutex);
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->injectPointerMotionAbsolute(x,y,static_cast<uint32_t>(extentWidth),
+        static_cast<uint32_t>(extentHeight),static_cast<uint64_t>(hostedEpoch))?JNI_TRUE:JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL

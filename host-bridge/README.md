@@ -191,3 +191,13 @@ During a mutation, or if a sent mutation times out, placement reads fail
 closed. No public socket or Sway IPC fallback is used for these operations.
 The Android view must use named output placement for multi-output input and
 avoid starting a second mutation until the first result has been collected.
+
+Hosted pointer routing uses a process-unique layout epoch. The named motion
+path captures that epoch before reading placements and the native mailbox
+checks it when marshaling the motion; unnamed or stale hosted coordinates are
+refused. Starting a mutation disarms new pointer presses and scrolling until
+fresh admitted motion. While layout is pending or uncertain, motion, new
+presses and scrolling are suppressed; release of an already forwarded
+button remains permitted. Protocol presence stays sticky until disconnect,
+distinct from the currently ready output control capability. Connections
+without the hosted output protocol keep their existing pointer behavior.

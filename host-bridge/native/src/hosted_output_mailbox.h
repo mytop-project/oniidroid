@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -38,6 +39,8 @@ public:
     void admit() {
         std::lock_guard<std::mutex> lock(mutex_);
         available_=true;
+        pointerArmed_=true;
+        layoutEpoch_=++nextEpoch_;
     }
 
     bool available() const {
@@ -75,6 +78,10 @@ public:
         if (next>UINT32_MAX) return 0;
         const uint32_t serial=static_cast<uint32_t>(next);
         active_.emplace(State{Command{serial,std::move(request)},now+Timeout,false,{},{}});
+        // The last pointer position belongs to the prior topology. Require
+        // a new admitted motion even if the request later gets refused.
+        pointerArmed_=false;
+        layoutEpoch_=++nextEpoch_;
         return serial;
     }
 
@@ -127,13 +134,74 @@ public:
         return active_ && !active_->terminal;
     }
 
+    // Pointer requests share the mutation mutex with submit/confirm. The
+    // caller marshals the Wayland request while the gate is held, not after
+    // a separate optimistic capability check. Releases of buttons actually
+    // pressed through this gate must survive an uncertain topology.
+    template<typename Send>
+    bool pointerMotion(Send send,Clock::time_point now=Clock::now()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        expireLocked(now);
+        if (!layoutReadyLocked()) return false;
+        send();
+        pointerArmed_=true;
+        return true;
+    }
+    // Named absolute motion is computed from a placement snapshot on the
+    // Android side. Reject it if a mutation or reconnect intervened between
+    // reading that snapshot and marshaling the pointer request.
+    uint64_t pointerEpoch() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return layoutReadyLocked()?layoutEpoch_:0;
+    }
+    void disarmPointer() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        pointerArmed_=false;
+    }
+    template<typename Send>
+    bool pointerMotionForEpoch(uint64_t epoch,Send send,Clock::time_point now=Clock::now()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        expireLocked(now);
+        if (!epoch || epoch!=layoutEpoch_ || !layoutReadyLocked()) {
+            pointerArmed_=false;
+            return false;
+        }
+        send();
+        pointerArmed_=true;
+        return true;
+    }
+    template<typename Send>
+    bool pointerButton(uint32_t code,bool pressed,Send send,Clock::time_point now=Clock::now()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        expireLocked(now);
+        if (code>=heldButtons_.size()) return false;
+        if (pressed) {
+            if (!layoutReadyLocked() || !pointerArmed_ || heldButtons_.test(code)) return false;
+            send();
+            heldButtons_.set(code);
+        } else {
+            if (!heldButtons_.test(code)) return false;
+            send();
+            heldButtons_.reset(code);
+        }
+        return true;
+    }
+    template<typename Send>
+    bool pointerScroll(Send send,Clock::time_point now=Clock::now()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        expireLocked(now);
+        if (!layoutReadyLocked() || !pointerArmed_) return false;
+        send();
+        return true;
+    }
+
     // Readers must not receive a stale arrangement during a mutation or
     // after an uncertain response. The read callback uses only a short
     // placement mutex, in the same lock order as confirm().
     template<typename Read>
     auto readCoherent(Read read) const -> std::optional<decltype(read())> {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!available_ || (active_ && !active_->terminal)) return {};
+        if (!layoutReadyLocked()) return {};
         return read();
     }
 
@@ -180,6 +248,7 @@ private:
         bool sent;
         std::optional<HostedOutputResult> reply,terminal;
     };
+    bool layoutReadyLocked() const { return available_ && (!active_ || active_->terminal); }
     void expireLocked(Clock::time_point now) {
         if (!active_ || active_->terminal || now<active_->deadline) return;
         if (active_->sent) available_=false;
@@ -189,6 +258,11 @@ private:
     }
     mutable std::mutex mutex_;
     bool available_=false;
+    bool pointerArmed_=false;
+    uint64_t layoutEpoch_=0;
+    inline static std::atomic<uint64_t> nextEpoch_{0};
+    // Linux evdev KEY_MAX is 0x2ff; pointer buttons are a bounded subset.
+    std::bitset<0x300> heldButtons_;
     inline static std::atomic<uint64_t> next_{0};
     std::optional<State> active_;
 };

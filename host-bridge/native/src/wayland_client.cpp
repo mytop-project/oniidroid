@@ -152,6 +152,7 @@ struct WaylandGlobals {
     std::mutex placements_mutex;
     std::vector<OutputPlacement> placements;
     bool private_endpoint = false;
+    std::atomic<bool> hosted_protocol_seen{false};
     mytop_host_outputs_v1* hosted_outputs = nullptr;
     uint32_t hosted_global = 0;
     HostedOutputMailbox hosted;
@@ -956,6 +957,9 @@ void registry_global(void* data, wl_registry* registry, uint32_t name,
         globals->screencopy_version = version;
     } else if (std::strcmp(interface,mytop_host_outputs_v1_interface.name)==0) {
         if (globals->private_endpoint && version>=1 && !globals->hosted_outputs) {
+            // Sticky for this connection even if the compositor later
+            // withdraws the global. Do not revert to legacy input routing.
+            globals->hosted_protocol_seen=true;
             globals->hosted_outputs=static_cast<mytop_host_outputs_v1*>(
                 wl_registry_bind(registry,name,&mytop_host_outputs_v1_interface,1));
             if (globals->hosted_outputs) {
@@ -2124,6 +2128,10 @@ std::vector<OutputPlacement> WaylandClient::outputPlacements() {
     return globals_->hosted.readCoherent(read).value_or(std::vector<OutputPlacement>{});
 }
 
+bool WaylandClient::hasHostedOutputProtocol() const {
+    return globals_ && globals_->private_endpoint && globals_->hosted_protocol_seen;
+}
+
 bool WaylandClient::supportsHostedOutputs() const {
     return globals_ && globals_->private_endpoint && globals_->hosted.available() && !connectionLost_;
 }
@@ -2228,43 +2236,71 @@ bool WaylandClient::setOutputSize(const std::string& outputName, int32_t width, 
 
 void WaylandClient::injectPointerMotion(double dx, double dy) {
     if (!globals_ || !globals_->virtual_pointer) return;
-    uint32_t timeMs = 0; // 0 lets the compositor timestamp it — fine for injected input
-    zwlr_virtual_pointer_v1_motion(globals_->virtual_pointer, timeMs,
-                                    wl_fixed_from_double(dx), wl_fixed_from_double(dy));
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+    auto send=[&] {
+        uint32_t timeMs = 0; // 0 lets the compositor timestamp it
+        zwlr_virtual_pointer_v1_motion(globals_->virtual_pointer,timeMs,
+            wl_fixed_from_double(dx),wl_fixed_from_double(dy));
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) {
+        if (std::isfinite(dx) && std::isfinite(dy) && (dx!=0 || dy!=0))
+            globals_->hosted.pointerMotion(send);
+    } else send();
 }
 
-void WaylandClient::injectPointerMotionAbsolute(double x, double y, uint32_t extentWidth, uint32_t extentHeight) {
-    if (!globals_ || !globals_->virtual_pointer) return;
-    zwlr_virtual_pointer_v1_motion_absolute(
-        globals_->virtual_pointer, 0,
-        static_cast<uint32_t>(x), static_cast<uint32_t>(y),
-        extentWidth, extentHeight);
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+uint64_t WaylandClient::hostedPointerEpoch() const {
+    return hasHostedOutputProtocol()?globals_->hosted.pointerEpoch():0;
+}
+void WaylandClient::disarmHostedPointer() {
+    if (hasHostedOutputProtocol()) globals_->hosted.disarmPointer();
+}
+bool WaylandClient::injectPointerMotionAbsolute(double x,double y,uint32_t extentWidth,uint32_t extentHeight,
+        uint64_t hostedEpoch) {
+    if (!globals_ || !globals_->virtual_pointer) return false;
+    auto send=[&] {
+        zwlr_virtual_pointer_v1_motion_absolute(globals_->virtual_pointer,0,
+            static_cast<uint32_t>(x),static_cast<uint32_t>(y),extentWidth,extentHeight);
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) {
+        if (extentWidth>0 && extentHeight>0 && std::isfinite(x) && std::isfinite(y) &&
+            x>=0 && y>=0 && x<=extentWidth && y<=extentHeight)
+            return globals_->hosted.pointerMotionForEpoch(hostedEpoch,send);
+        globals_->hosted.disarmPointer();
+        return false;
+    }
+    send();
+    return true;
 }
 
 void WaylandClient::injectPointerButton(uint32_t linuxButtonCode, bool pressed) {
     if (!globals_ || !globals_->virtual_pointer) return;
-    zwlr_virtual_pointer_v1_button(globals_->virtual_pointer, 0, linuxButtonCode,
-                                    pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+    auto send=[&] {
+        zwlr_virtual_pointer_v1_button(globals_->virtual_pointer,0,linuxButtonCode,
+            pressed?WL_POINTER_BUTTON_STATE_PRESSED:WL_POINTER_BUTTON_STATE_RELEASED);
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) globals_->hosted.pointerButton(linuxButtonCode,pressed,send);
+    else send();
 }
 
 void WaylandClient::injectPointerAxis(double horizontal, double vertical) {
     if (!globals_ || !globals_->virtual_pointer) return;
-    if (horizontal != 0.0) {
-        zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer, 0, WL_POINTER_AXIS_HORIZONTAL_SCROLL,
-                                      wl_fixed_from_double(horizontal));
-    }
-    if (vertical != 0.0) {
-        zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer, 0, WL_POINTER_AXIS_VERTICAL_SCROLL,
-                                      wl_fixed_from_double(vertical));
-    }
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+    auto send=[&] {
+        if (horizontal!=0.0) zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer,0,
+            WL_POINTER_AXIS_HORIZONTAL_SCROLL,wl_fixed_from_double(horizontal));
+        if (vertical!=0.0) zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer,0,
+            WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_double(vertical));
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) {
+        if (std::isfinite(horizontal) && std::isfinite(vertical) && (horizontal!=0 || vertical!=0))
+            globals_->hosted.pointerScroll(send);
+    } else send();
 }
 
 void WaylandClient::injectKey(uint32_t evdevKeyCode, bool pressed, bool typed) {
