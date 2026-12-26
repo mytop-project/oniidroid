@@ -129,6 +129,26 @@ object PcLibrary {
         val complete: Boolean get() = failedStores.isEmpty()
     }
 
+    /** A user-triggered, read-only check of actually installed store titles. */
+    data class StoreUpdateSweep(val checked: Int, val answered: Int) {
+        val unknown: Int get() = checked - answered
+    }
+
+    suspend fun checkStoreUpdates(context: Context): StoreUpdateSweep = withContext(Dispatchers.IO) {
+        val ids = StoreLibraries.all().flatMap { store ->
+            try {
+                store.games(context).filter { it.installed && it.installPath?.isNotBlank() == true }.map { it.key }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w(TAG, "Reading " + store.label + " for update check failed", failure)
+                emptyList()
+            }
+        }
+        val sweep = StoreUpdates.refreshNow(context, ids + StoreUpdates.markerIds())
+        StoreUpdateSweep(sweep.checked, sweep.answered)
+    }
+
     /** [storeGames], saying which stores could not be read. */
     suspend fun storeRead(context: Context): StoreRead {
         DroidtopGameIdStore.install(context)
@@ -834,6 +854,6 @@ fun PcLibrary.Game.toPcInfo(): PcInfo = PcInfo(
     externalIds = externalIds,
     marker = marker,
     installer = installer,
-    latestVersion = StoreUpdates.resultFor(id)?.latest,
-    update = StoreUpdates.resultFor(id)?.update ?: StoreUpdate.UNKNOWN,
+    latestVersion = if (installed) StoreUpdates.resultFor(id)?.latest else null,
+    update = if (installed) StoreUpdates.resultFor(id)?.update ?: StoreUpdate.UNKNOWN else StoreUpdate.UNKNOWN,
 )
