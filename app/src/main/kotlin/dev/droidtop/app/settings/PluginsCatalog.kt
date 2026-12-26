@@ -32,6 +32,9 @@ import dev.droidtop.library.integrations.AcquireContentSources
 import dev.droidtop.library.integrations.PluginAppStatus
 import dev.droidtop.library.integrations.PluginCatalog
 import dev.droidtop.library.integrations.PluginCatalogScreen
+import dev.droidtop.library.integrations.PluginRestoreHints
+import dev.droidtop.runtime.R
+import java.io.File
 import dev.droidtop.library.integrations.PluginBackground
 import dev.droidtop.library.integrations.PluginFacets
 import dev.droidtop.library.integrations.PluginPanels
@@ -183,6 +186,7 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                 ),
             )
         },
+        restoredPluginsGroup(context, installed.map { it.manifest.id to it.manifest.origin }.toSet()),
         getPluginsGroup(catalogsSummary),
         CatalogGroup(
             id = "plugins_installed",
@@ -424,6 +428,85 @@ internal fun AppSettingsCatalogs.appInterfaceRow(app: dev.droidtop.pluginhost.Ap
 }
 
 /** The Plugins place's first group (mytop-project/tracker#513): getting plugins, above the installed list. */
+private fun AppSettingsCatalogs.restoredPluginsGroup(
+    context: Context,
+    installed: Set<Pair<String, String>>,
+): CatalogGroup? {
+    val file = File(context.filesDir, PluginRestoreHints.FILE_NAME)
+    val hints = PluginRestoreHints.read(file)
+    val missing = hints.missingPlugins(installed)
+    val catalogs = hints.missingCatalogs(
+        dev.droidtop.library.integrations.PluginCatalogSources.all(context)
+            .mapNotNull { source -> source.indexUrl?.let { source.id to it } }.toSet(),
+    )
+    if (missing.isEmpty() && catalogs.isEmpty()) return null
+    return CatalogGroup(
+        id = "plugins_restore",
+        title = context.getString(R.string.plugin_restore_title),
+        items = listOf(
+            NestedScreenItem(
+                id = "plugins_restore_review",
+                title = context.getString(R.string.plugin_restore_review),
+                subtitle = context.getString(R.string.plugin_restore_summary, missing.size, catalogs.size),
+                inline = CatalogScreen(
+                    id = "plugins_restore_review_page",
+                    title = context.getString(R.string.plugin_restore_review),
+                    groups = { ctx -> withContext(Dispatchers.IO) {
+                        val current = PluginRestoreHints.read(File(ctx.filesDir, PluginRestoreHints.FILE_NAME))
+                        val nowInstalled = PluginStore.installed(ctx).map { it.manifest.id to it.manifest.origin }.toSet()
+                        listOf(
+                            CatalogGroup(
+                                id = "plugins_restore_actions",
+                                title = null,
+                                items = listOf(
+                                    TextBlockItem(id = "plugins_restore_note", text = ctx.getString(R.string.plugin_restore_note)),
+                                    NestedScreenItem(
+                                        id = "plugins_restore_catalogs",
+                                        title = ctx.getString(R.string.plugin_restore_catalogs_action),
+                                        inline = PluginCatalogScreen.screen(),
+                                    ),
+                                    NestedScreenItem(
+                                        id = "plugins_restore_official",
+                                        title = ctx.getString(R.string.plugin_restore_official_action),
+                                        inline = PluginCatalogScreen.officialScreen(),
+                                    ),
+                                ),
+                            ),
+                            CatalogGroup(
+                                id = "plugins_restore_missing",
+                                title = ctx.getString(R.string.plugin_restore_missing),
+                                items = current.missingPlugins(nowInstalled).map { plugin ->
+                                    ActionItem(
+                                        id = "plugins_restore_missing_${plugin.origin}_${plugin.id}",
+                                        title = plugin.label,
+                                        subtitle = ctx.getString(R.string.plugin_restore_identity, plugin.id, plugin.origin),
+                                        value = plugin.version.takeIf { it.isNotEmpty() },
+                                    )
+                                }.ifEmpty {
+                                    listOf(ActionItem(id = "plugins_restore_none", title = ctx.getString(R.string.plugin_restore_all_installed)))
+                                },
+                            ),
+                            CatalogGroup(
+                                id = "plugins_restore_clear",
+                                title = null,
+                                items = listOf(AsyncActionItem(
+                                    id = "plugins_restore_dismiss",
+                                    title = ctx.getString(R.string.plugin_restore_dismiss),
+                                    confirmTitle = ctx.getString(R.string.plugin_restore_dismiss_confirm),
+                                    run = { c, _ ->
+                                        PluginRestoreHints.write(File(c.filesDir, PluginRestoreHints.FILE_NAME), PluginRestoreHints())
+                                        c.getString(R.string.plugin_restore_dismissed)
+                                    },
+                                )),
+                            ),
+                        )
+                    } },
+                ),
+            ),
+        ),
+    )
+}
+
 internal fun AppSettingsCatalogs.getPluginsGroup(catalogsSummary: String?) = CatalogGroup(
     id = "plugins_add",
     title = "Get plugins",

@@ -8,6 +8,7 @@ import dev.droidtop.library.settings.NoticeItem
 import dev.droidtop.library.settings.NoticePlacement
 import dev.droidtop.library.settings.NoticeTone
 import android.content.Context
+import java.io.File
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogChip
@@ -39,15 +40,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
- * Plugins > Add (docs/SPEC.md 12a "The catalog", "Added catalogs", "Known
- * catalogs"): droidtop's own catalog opens straight from Add ([officialScreen]),
- * and [screen] is the other catalogs -- the ones the person added, the known
- * ones to switch on with a press, and the address form. A catalog opens its
+ * Plugins > Add (docs/SPEC.md 12a "The catalog", "Added catalogs"): droidtop's
+ * own catalog opens straight from Add ([officialScreen]), and [screen] shows
+ * catalogs the person added, review hints from their backup, and the address
+ * form. No third-party catalog is promoted by the app. A catalog opens its
  * own screen of plugins -- label, description, an "Unofficial" badge for
  * every catalog but droidtop's, the row's own action (Install / Update to
  * <version> / no action, saying why when there is none) and, above the rows,
  * Install all and Update all. Adding a catalog is one flow however it starts
- * (a known catalog's press, a typed address, a QR code; an action link's `catalog.add` step reviews the same way):
+ * (a restored address, a typed address, a QR code; an action link's `catalog.add` step reviews the same way):
  * fetch, review (its name, its disclaimer, whether it is signed, each origin's
  * key fingerprint) and an explicit Accept; nothing is listed or trusted before
  * that. These are [CatalogScreen]s carried inline by the Plugins screen, which
@@ -172,7 +173,8 @@ object PluginCatalogScreen {
 
     private suspend fun catalogsGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
         val added = PluginCatalogSources.added(PluginCatalogSources.storeFile(context))
-        val known = PluginCatalogSources.knownNotAdded(added)
+        val restored = PluginRestoreHints.read(File(context.filesDir, PluginRestoreHints.FILE_NAME))
+            .missingCatalogs(added.mapNotNull { source -> source.indexUrl?.let { source.id to it } }.toSet())
         val proposal = pendingProposal
         // The review is the whole screen while there is one: the notice and its Accept are never below a form.
         if (proposal != null) return@withContext listOf(proposalGroup(proposal))
@@ -194,22 +196,20 @@ object PluginCatalogScreen {
                     },
                 )
             },
-            if (known.isEmpty()) {
-                null
-            } else {
+            restored.takeIf { it.isNotEmpty() }?.let { catalogs ->
                 CatalogGroup(
-                    id = "plugins_catalogs_known",
-                    title = words(R.string.plugin_catalog_available),
-                    items = known.map { catalog ->
+                    id = "plugins_catalogs_restore",
+                    title = words(R.string.plugin_restore_catalogs),
+                    items = catalogs.map { catalog ->
                         AsyncActionItem(
-                            id = "plugins_catalogs_known_${slug(catalog.id)}",
+                            id = "plugins_catalog_restore_${slug(catalog.id + catalog.indexUrl)}",
                             title = catalog.name,
-                            subtitle = "${catalog.about}. Not part of OniiDroid: you read its notice before it is added",
+                            subtitle = catalog.indexUrl,
                             chip = UNOFFICIAL,
-                            value = words(R.string.plugin_catalog_add),
+                            value = words(R.string.plugin_catalog_review),
                             run = { ctx, onStatus ->
-                                pendingAddress = catalog.address
-                                fetch(ctx, catalog.address, onStatus)
+                                pendingAddress = catalog.indexUrl
+                                fetch(ctx, catalog.indexUrl, onStatus)
                             },
                         )
                     },
@@ -219,6 +219,10 @@ object PluginCatalogScreen {
                 id = "plugins_catalogs_add",
                 title = "Add by address",
                 items = listOf(
+                    TextBlockItem(
+                        id = "plugins_catalogs_manual_notice",
+                        text = words(R.string.plugin_catalog_manual_notice),
+                    ),
                     TextInputItem(
                         id = "plugins_catalogs_add_address",
                         title = "Catalog address",
