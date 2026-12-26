@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -133,6 +134,10 @@ import dev.droidtop.shell.gamepad.input.GamepadAction
 internal object BarInputMode {
     const val SETTLE_MS = 1000L
     var padDriving by mutableStateOf(false)
+
+    /** A built-in input device alone does not make the desktop a controller UI. */
+    fun showsLegend(padPresent: Boolean, settledPadDriving: Boolean): Boolean =
+        padPresent && settledPadDriving
 }
 
 @Composable
@@ -151,7 +156,6 @@ internal fun BoxScope.Taskbar(
     onOpenQuickMenu: () -> Unit,
     screens: WindowScreens = WindowScreens.ONE,
 ) {
-    val context = LocalContext.current
     // The bar's size follows the input mode (mytop-project/tracker#690), settled for a second first: each change resizes the
     // bar and with it the Linux desktop's output (#682), so a touch between pad presses doesn't make the desktop jump.
     val padDriving = dev.droidtop.shell.gamepad.input.PadModality.showsFocus
@@ -166,7 +170,7 @@ internal fun BoxScope.Taskbar(
     // window list on a 768 dp console.
     val padPresent = currentShellWindow().padPresent
     val legend: @Composable () -> Unit = {
-        if (padPresent) {
+        if (BarInputMode.showsLegend(padPresent, BarInputMode.padDriving)) {
             PadLegend(
                 items = listOf(
                     GamepadAction.START to "Start menu",
@@ -243,16 +247,13 @@ internal fun BoxScope.Taskbar(
                 Spacer(modifier = Modifier.width(1.dp).height(32.dp).background(MaterialTheme.colorScheme.outline))
                 // What only Android can do stays on droidtop's bar (mytop-project/tracker#555 D4): Terminal, Containers
                 // and Settings are Start's System rows, and the clock is the tray's (mytop-project/tracker#691), so the
-                // screen has one. The mode switcher stays, by name: Desktop's only other route to the Android home or
-                // Gaming is a long-press of Back (SPEC 2c).
+                // screen has one. Switch mode is already in Start's System section, so a duplicate
+                // panel button only takes room away from real running windows.
                 val extras: @Composable () -> Unit = {
                     Row(
                         modifier = Modifier.onSizeChanged { extrasWidth = it.width },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TaskbarButton(onClick = { openModes(context) }) {
-                            Text(stringResource(R.string.desktop_modes), maxLines = 1, softWrap = false)
-                        }
                         KeyboardTaskbarItem()
                         PluginTaskbarItems()
                         PluginTrayItems()
@@ -425,11 +426,11 @@ internal fun TaskbarOwnScreenRow(screen: OwnScreen, onOpen: () -> Unit, onClose:
                 .anchorFor(anchor)
                 .onSecondaryClick { menuOpen = true }
                 .combinedClickable(onClick = onOpen, onLongClick = { menuOpen = true })
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 10.dp),
+                .background(Color.Transparent)
+                .padding(horizontal = 8.dp),
         ) {
             AppIcon(context.packageName, size = 20.dp)
-            Text(screen.title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(screen.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (menuOpen) {
             val close = stringResource(R.string.desktop_close)
@@ -489,14 +490,8 @@ internal fun TaskbarWindowRow(
                 .anchorFor(anchor)
                 .onSecondaryClick { menuOpen = true }
                 .combinedClickable(onClick = onTap, onLongClick = { menuOpen = true })
-                .background(
-                    if (minimized) {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                )
-                .padding(horizontal = 10.dp),
+                .background(if (toplevel.activated && !minimized) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                .padding(horizontal = 8.dp),
         ) {
             if (icon != null) HostedArt(icon, modifier = Modifier.padding(end = 6.dp), size = 20.dp)
             Text(
@@ -507,6 +502,7 @@ internal fun TaskbarWindowRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 fontWeight = if (toplevel.activated) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -656,22 +652,28 @@ internal fun TaskbarPinChips(pins: List<TaskbarPin>, onOpen: (TaskbarPin) -> Uni
             Box {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
-                        .widthIn(max = 140.dp)
+                        .widthIn(min = currentShellWindow().barTarget(BarInputMode.padDriving), max = 140.dp)
                         .heightIn(min = currentShellWindow().barTarget(BarInputMode.padDriving))
                         .anchorFor(anchor)
                         .onSecondaryClick { menuOpen = true }
                         .combinedClickable(onClick = { onOpen(pin) }, onLongClick = { menuOpen = true })
+                        .then(if (pin.art != null) Modifier.semantics { contentDescription = pin.title } else Modifier)
                         .padding(horizontal = 8.dp),
                 ) {
-                    pin.art?.let { HostedArt(it, size = 24.dp) }
-                    Text(
-                        pin.title,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    val art = pin.art
+                    if (art != null) {
+                        HostedArt(art, size = 24.dp)
+                    } else {
+                        Text(
+                            pin.title,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 if (menuOpen) {
                     val unpin = stringResource(R.string.desktop_unpin)
@@ -702,14 +704,15 @@ internal fun TaskbarAppRow(app: RunningApp, onOpen: () -> Unit, onClose: () -> U
                 .anchorFor(anchor)
                 .onSecondaryClick { menuOpen = true }
                 .combinedClickable(onClick = onOpen, onLongClick = { menuOpen = true })
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 10.dp),
+                .background(if (app.visible) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                .padding(horizontal = 8.dp),
         ) {
             AppIcon(app.packageName, size = 20.dp)
             Text(
                 app.label,
                 color = if (app.visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (app.visible) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -622,7 +622,9 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   its readout (network, VPN, battery) and opens it. The tray's own drop-down (volume, brightness, Do Not
   Disturb, network, Bluetooth) is deleted: those are the Quick Menu's tiles over the settings catalog, so
   there is one control panel, not two.
-- **The bar says which buttons.** With a pad attached (`ShellWindow.padPresent`) a strip beside the bar
+- **The bar says which buttons only while a controller drives it.** A built-in controller being present
+  alone does not keep the Gaming legend on the desktop (owner's desktop review, 2026-12-26).
+  Once controller input mode has settled, and only while a pad is present, a strip beside the bar
   (`PadLegend`, not tappable) names Start, R2, L1 and R1; it is a strip of its own so the bar keeps its
   width for the window list on a 768 dp console. The bar's size follows the input mode (owner, 2026-11-05,
   mytop-project/tracker#690 and #913; `ShellWindow.barTarget`): a finger's size after a touch, the pad's denser 48dp of the
@@ -659,7 +661,7 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   soon as another one comes to the front, so Settings was gone after one HOME.
 - **A narrow bar gives the windows a strip of their own** (mytop-project/tracker#750, rig 2638). The window list is the
   bar's one weighted slot, so on a 411 dp phone screen the buttons and tray took the whole width and no window,
-  Android app or droidtop screen could show. When the bar's own items (Start, the pins, Modes and the chips, the
+  Android app or droidtop screen could show. When the bar's own items (Start, the pins and the tray controls, the
   tray), at the widths they measure, leave the window list less than 200 dp (`WINDOW_LIST_MIN`, about one window
   button), the pins and the window list sit in a second row on the screen side of the buttons, shown only while
   there is something in it. Decided from what the items measure, not from the screen's width (rig 2026-11-04, build
@@ -672,10 +674,11 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
 - **One bar, in droidtop's look** (mytop-project/tracker#555 D4, 2026-10-15). The whole Desktop shell is
   wrapped in `GamingTheme {}`, so the bar, its sheets and the Quick Menu read the palette Gaming reads (the
   active theme's), through `MaterialTheme` and `MenuTokens` alike; the bar's ground is `MenuTokens.Ground`
-  and its buttons are flat chips (`MenuTokens.Card`, `RowShape`), not Material's filled pills. droidtop's bar
-  keeps what only Android can do: Start, pins, the running windows and Android apps, Switch mode, the plugin,
-  companion and clipboard items, and the tray, which opens the Quick Menu. Terminal, Containers and Settings
-  are Start's System rows, not bar buttons. The tray is Gaming's status readout (`StatusCluster`, one component,
+  and its controls use shared flat desktop chrome, not Gaming cards, while keeping the existing
+  input target sizes. Real running windows are the focus, highlighting only an active task; pins with
+  art are compact accessible icon buttons. OniiDroid's bar keeps Start, pins, the running windows
+  and Android apps, plugin, companion and clipboard items, and the tray, which opens the Quick Menu.
+  Terminal, Containers, Switch mode and Settings are Start's System rows, not duplicate bar buttons. The tray is Gaming's status readout (`StatusCluster`, one component,
   mytop-project/tracker#691): the clock in Android's 12 or 24 hour format, the network and battery glyphs with the
   battery's percent, then VPN when one is up and the waiting notifications as a count on a badge. Before, it was
   a line of glyph text ("◤ 3/4", "ETH", "✕", "⚡", "3 new"), and the only clock was Waybar's `date +%H:%M`, 24
