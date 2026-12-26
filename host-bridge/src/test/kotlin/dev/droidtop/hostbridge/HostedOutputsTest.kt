@@ -11,6 +11,7 @@ class HostedOutputsTest {
     private class Endpoint : HostedOutputEndpoint {
         var reply = HostedOutputResult(true, "HEADLESS-2", "")
         val calls = mutableListOf<String>()
+        var geometry = emptyList<OutputPlacement>()
         override suspend fun create(width: Int, height: Int, x: Int, scale: Double): HostedOutputResult {
             calls += "create:$width,$height,$x,$scale"
             return reply
@@ -23,6 +24,7 @@ class HostedOutputsTest {
             calls += "remove:$name"
             return reply
         }
+        override fun placements() = geometry
         override fun stopPresenting(name: String) { calls += "stop:$name" }
     }
 
@@ -49,6 +51,19 @@ class HostedOutputsTest {
             "configure:HEADLESS-1,960,540,0,1.0",
             "configure:HEADLESS-1,960,540,0,1.0",
         ), endpoint.calls)
+    }
+
+    @Test fun `identical acknowledged geometry does not interrupt pointer admission`() = runBlocking {
+        val endpoint = Endpoint()
+        val outputs = HostedOutputs(endpoint)
+        endpoint.geometry = listOf(OutputPlacement("HEADLESS-2", true, 960, 0, 640, 480, 0, 0.75))
+        assertTrue(outputs.place("HEADLESS-2", 640, 480, 0.75, 960))
+        assertTrue(endpoint.calls.isEmpty())
+        assertTrue(outputs.place("HEADLESS-2", 640, 480, 0.75, 1280))
+        assertEquals(listOf("configure:HEADLESS-2,640,480,1280,0.75"), endpoint.calls)
+        endpoint.geometry = emptyList() // pending/uncertain authority cannot match anything
+        endpoint.reply = HostedOutputResult(false, "", "unavailable")
+        assertFalse(outputs.place("HEADLESS-2", 640, 480, 0.75, 960))
     }
 
     @Test fun `refused or mismatched removal never stops the live surface`() = runBlocking {
