@@ -288,6 +288,12 @@ class DroidSpacesRuntime(
 
     override suspend fun start(container: Container, provisioning: PrimaryProvisioning?, onProgress: (String) -> Unit) {
         val plan = if (container.role == ContainerRole.PRIMARY) provisioning ?: readProvisioning(container.id) else null
+        if (plan?.requiresPrivateHost == true) {
+            val release = RootProcess.run("/system/bin/cat", "${container.rootfsPath}/etc/alpine-release")
+            check(release.succeeded && dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(release.stdout)) {
+                "The existing Linux system is not Alpine 3.23; no changes made."
+            }
+        }
         if (container.role == ContainerRole.PRIMARY) primaryHostEndpoint.getAndSet(null)?.close()
         // Stop the stale init before opening a fresh one-shot endpoint.
         RootProcess.run(binaryPath, "--name=${container.id}", "stop")

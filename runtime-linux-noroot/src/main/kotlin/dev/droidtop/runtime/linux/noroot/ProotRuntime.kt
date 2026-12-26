@@ -213,15 +213,20 @@ class ProotRuntime(
     override suspend fun start(container: Container, provisioning: PrimaryProvisioning?, onProgress: (String) -> Unit) {
         requireRootfs(container)
         if (container.role != ContainerRole.PRIMARY) return
-        // Everything of this container, not only a process this instance
-        // started: a compositor left by an earlier stop that did not reach
-        // it, or by an app process that died, would otherwise run beside
-        // the new one (two sways, dq-coordinator-23 F9).
-        stopProcess(container.id)
-
-        if (provisioning != null) recordProvisioning(container.id, provisioning)
-        val plan = readProvisioning(container.id)
+        val plan = provisioning ?: readProvisioning(container.id)
             ?: error("${container.id} has no provisioning plan recorded; recreate it")
+        if (plan.requiresPrivateHost) {
+            val release = withContext(Dispatchers.IO) {
+                runCatching { File(container.rootfsPath, "etc/alpine-release").readText() }.getOrDefault("")
+            }
+            check(dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(release)) {
+                "The existing Linux system is not Alpine 3.23; no changes made."
+            }
+        }
+        // Stop everything from this container so an old compositor cannot
+        // outlive the new session. Compatibility must be checked first.
+        stopProcess(container.id)
+        if (provisioning != null) recordProvisioning(container.id, provisioning)
         withContext(Dispatchers.IO) {
             prepareSharedDirectories()
             // A socket (and its .lock) left by a previous session would
