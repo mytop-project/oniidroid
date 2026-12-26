@@ -77,7 +77,7 @@ jobs:
         uses: ./.github/actions/android-setup
 
       - name: Embed qualified Carabiner review package
-        if: github.ref == 'refs/heads/review/carabinereview-20261226'
+        if: github.ref == 'refs/heads/review/carabinereview-20261226' || github.ref == 'refs/heads/review/carabinereview-dynamic-20261226'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -307,7 +307,7 @@ jobs:
     # Unstable keeps versioned history, while Testing and Stable keep their updater tags.
     needs: [build, checks]
     if: >-
-      ${{ !cancelled() && github.ref != 'refs/heads/review/carabinereview-20261226' && needs.build.result == 'success' && !inputs.legacy_identity &&
+      ${{ !cancelled() && github.ref != 'refs/heads/review/carabinereview-20261226' && github.ref != 'refs/heads/review/carabinereview-dynamic-20261226' && needs.build.result == 'success' && !inputs.legacy_identity &&
           ((github.event_name == 'workflow_dispatch' && inputs.publish_oniidroid) ||
            github.ref == 'refs/heads/unstable' ||
            (needs.checks.result == 'success' &&
@@ -352,7 +352,7 @@ jobs:
     # APK really is the old app ID at this run's versionCode and is signed with the same certificate as the newest
     # Droidtop build already published, since a wrong ID or key would leave every Droidtop install unable to take it.
     needs: build
-    if: ${{ !cancelled() && github.ref != 'refs/heads/review/carabinereview-20261226' && needs.build.result == 'success' && inputs.legacy_identity && inputs.publish_bridge }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/review/carabinereview-20261226' && github.ref != 'refs/heads/review/carabinereview-dynamic-20261226' && needs.build.result == 'success' && inputs.legacy_identity && inputs.publish_bridge }}
     concurrency:
       group: android-release-bridge
       cancel-in-progress: false
