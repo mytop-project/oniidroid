@@ -489,6 +489,60 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeOutputNames(JNIEnv* env, jobject t
     return result;
 }
 
+// These calls never queue synchronous runOnDispatchThread tasks and never
+// wait for the compositor. A busy JNI client map returns conservative failure
+// (or pending during poll), instead of tying up Android's input/UI thread.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeSupportsHostedOutputs(JNIEnv* env,jobject thiz) {
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (!lock.owns_lock()) return JNI_FALSE;
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->supportsHostedOutputs()?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeSubmitHostedOutput(JNIEnv* env,jobject thiz,jint op,jstring name,
+        jint width,jint height,jint x,jint y,jint scale120,jint transform) {
+    if (op<0 || op>2 || !name || scale120<0 || transform<0) return 0;
+    const std::string outputName=toStdString(env,name);
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (!lock.owns_lock()) return 0;
+    auto* client=findClient(identityHash(env,thiz));
+    if (!client) return 0;
+    hostbridge::HostedOutputRequest request{static_cast<hostbridge::HostedOutputOp>(op),outputName,
+        width,height,x,y,static_cast<uint32_t>(scale120),static_cast<uint32_t>(transform)};
+    return static_cast<jlong>(client->submitHostedOutput(std::move(request)));
+}
+extern "C" JNIEXPORT jobject JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativePollHostedOutput(JNIEnv* env,jobject thiz,jlong serial) {
+    if (serial<=0 || serial>UINT32_MAX) return nullptr;
+    std::optional<hostbridge::HostedOutputResult> result;
+    {
+        std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+        if (!lock.owns_lock()) return nullptr;
+        auto* client=findClient(identityHash(env,thiz));
+        result=client?client->pollHostedOutput(static_cast<uint32_t>(serial)):
+            std::optional<hostbridge::HostedOutputResult>(hostbridge::HostedOutputResult{false,{},"Compositor disconnected"});
+    }
+    if (!result) return nullptr;
+    jclass cls=env->FindClass("dev/droidtop/hostbridge/HostedOutputResult");
+    if (!cls) return nullptr;
+    jmethodID ctor=env->GetMethodID(cls,"<init>","(ZLjava/lang/String;Ljava/lang/String;)V");
+    if (!ctor) {env->DeleteLocalRef(cls);return nullptr;}
+    jstring name=env->NewStringUTF(result->name.c_str());
+    jstring reason=env->NewStringUTF(result->reason.c_str());
+    jobject value=(name && reason)?env->NewObject(cls,ctor,result->success?JNI_TRUE:JNI_FALSE,name,reason):nullptr;
+    env->DeleteLocalRef(name);env->DeleteLocalRef(reason);env->DeleteLocalRef(cls);
+    return value;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeCancelHostedOutput(JNIEnv* env,jobject thiz,jlong serial) {
+    if (serial<=0 || serial>UINT32_MAX) return;
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (lock.owns_lock()) {
+        if (auto* client=findClient(identityHash(env,thiz))) client->cancelHostedOutput(static_cast<uint32_t>(serial));
+    }
+}
+
 // Every output-management head's place in the layout, as OutputPlacement objects (HostBridge.kt's
 // injectPointerMotionAbsolute(outputName, ...) maps a point onto one with OutputLayout.kt).
 extern "C" JNIEXPORT jobjectArray JNICALL
