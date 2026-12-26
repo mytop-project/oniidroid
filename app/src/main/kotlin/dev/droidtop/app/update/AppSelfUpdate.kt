@@ -282,6 +282,11 @@ object AppSelfUpdate {
         else -> "OniiDroid is up to date"
     }
 
+    /** An application's own check outcome is represented by its row, never by a separate summary item. */
+    internal fun isCheckOutcome(line: String): Boolean =
+        line == checkOutcome() || line.startsWith("OniiDroid could not check: ") ||
+            (line.startsWith("OniiDroid ") && line.endsWith(" is available"))
+
     /** Records that a check ran now; the manual check calls this so "last checked" stays truthful. */
     fun noteAttempt(context: Context) {
         prefs(context.applicationContext).edit().putLong(KEY_LAST_ATTEMPT, System.currentTimeMillis()).apply()

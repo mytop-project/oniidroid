@@ -449,12 +449,18 @@ object AppCatalogs {
     }
 
     /** Re-reads the indexes of [source] (null: every source), then the offers. A job. */
-    suspend fun refresh(context: Context, record: PluginRecord, source: String?, onStatus: (String) -> Unit): String {
+    suspend fun refresh(context: Context, record: PluginRecord, source: String?, onStatus: (String) -> Unit): String =
+        refreshOutcome(context, record, source, onStatus).line
+
+    data class RefreshOutcome(val line: String, val ok: Boolean)
+
+    /** A successful provider refresh is not enough: the new offers must also have been read. */
+    suspend fun refreshOutcome(context: Context, record: PluginRecord, source: String?, onStatus: (String) -> Unit): RefreshOutcome {
         val call = args().apply { source?.let { put("source", it) } }
         val result = PluginViews.runJob(context, record, POINT, "refresh", call, "Refresh ${record.manifest.label}", onStatus)
-        if (!result.ok) return "Not refreshed: ${result.error ?: "it failed"}"
-        val offers = refreshOffers(context, record)
-        return (result.values["message"] ?: "Refreshed") + (offers?.let { ". $it" } ?: "")
+        if (!result.ok) return RefreshOutcome("Not refreshed: ${result.error ?: "it failed"}", false)
+        val offers = refreshOffers(context, record) ?: return RefreshOutcome(dev.droidtop.library.settings.words(dev.droidtop.runtime.R.string.updates_app_offers_unreadable), false)
+        return RefreshOutcome((result.values["message"] ?: "Refreshed") + ". $offers", true)
     }
 
     /** Reads every page of [record]'s newest offers into the cache; returns a line about it, or null when it failed. */

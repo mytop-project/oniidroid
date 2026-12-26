@@ -430,4 +430,7 @@
     <string name="plugin_catalog_key_changed">The publisher’s key changed.</string>
     <string name="plugin_catalog_key_refresh_needed">The publisher’s key changed. Refresh the catalog.</string>
     <string name="source_sign_in_on_page">Open the source in Plugins or its app to sign in, then search again.</string>
+    <string name="updates_pending_count">%1$d pending</string>
+    <string name="updates_badge_empty">No updates listed</string>
+    <string name="updates_app_offers_unreadable">Could not read the app offers</string>
 </resources>

@@ -25830,6 +25830,25 @@ configuration from a root task.
 
 ## 10b. Releases and updates (directed 2026-09-02)
 
+
+**Updates dashboard redesign (owner, 2026-12-26 ET: "let's completely redo the updates UI").** This supersedes the
+kind strip and previous separate check-result row. Updates is one page of status sections in every shell via
+`CatalogPage`, not repeated All/source tabs. Available contains directly executable offers; In progress contains
+actual starts, downloads, wait/hold, pause and install steps plus orphaned active update jobs, linked to the existing
+job controls. Needs attention contains manual source/engine actions, failures, trust holds and incomplete checks;
+Current describes the installed OniiDroid release only. The row always shows labelled installed/available versions
+and its source or next action, regardless of Settings' Info text preference. Check now is one action with real
+check timing; OniiDroid's current/failure/offer stays on its own stable row (owner follow-up: the second "OniiDroid
+is up to date" appears after hitting Check), never a transient duplicate result. Other source failures remain visible.
+Update all appears only with at least two ready direct offers and counts them; retry individual failed offers and
+review manually installed releases separately. The batch excludes OniiDroid itself, held keys, source review,
+active jobs and changed offers; revalidate the exact displayed offers first and do not partially start a changed
+batch. All existing per-kind policies, download rules, package installer confirmation, source approval, and
+plugin permissions remain unchanged. The shared catalog task-list style gives each row a compact, readable summary
+and keeps controller focus by stable item identity across live changes. Do not infer full success from a check
+attempt or the absence of cached offers; Downloads remains the source of job activity. The shortcut's count is
+pending offers, not an all-sources freshness claim.
+
 **OniiDroid self-update entry (owner feedback, 2026-12-03 ET).** The checked
 availability message could not start the update, while the actual action was
 farther down. Put one OniiDroid row first in All, with the existing Update

@@ -2,13 +2,15 @@ package dev.droidtop.library.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.Before
 
 /** What an entry to the Updates page says (mytop-project/tracker#792). */
 class UpdatesWaitingTest {
+    @Before fun installWords() = WordsForTests.install()
     @Test
-    fun `an entry says how many are available, or that everything is up to date`() {
-        assertEquals("Up to date", UpdatesWaiting.line(0))
-        assertEquals("3 available", UpdatesWaiting.line(3))
+    fun `entry says how many are pending without claiming a successful check`() {
+        assertEquals("No updates listed", UpdatesWaiting.line(0))
+        assertEquals("3 pending", UpdatesWaiting.line(3))
     }
 
     @Test

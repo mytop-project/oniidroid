@@ -45,7 +45,9 @@ class UpdateRowInPlaceTest {
     fun `the row says both versions, installed first, in the one row line`() {
         val row = rowItem
         val nested = row as NestedScreenItem
-        assertTrue(nested.subtitle!!.startsWith("v0.37 → v0.38 · from its source"))
+        assertTrue(nested.subtitle!!.startsWith("Installed: v0.37 · Available: v0.38 · from Game source"))
+        assertTrue(nested.subtitle!!.contains("Choose a download"))
+        assertTrue(nested.summaryShown)
         // The value column's line; the label needs no context, but a JVM test has no Android to give it one.
         assertTrue(nested.valueLabel != null)
     }

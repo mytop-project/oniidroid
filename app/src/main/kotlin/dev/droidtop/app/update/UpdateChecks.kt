@@ -150,7 +150,18 @@ object UpdateChecks {
         }
         val providers = AppCatalogs.providers(app)
         if (providers.isNotEmpty()) onStatus("Checking the app catalogs...")
-        providers.forEach { record -> runCatching { AppCatalogs.refresh(app, record, null) {} } }
+        var appFailures = 0
+        providers.forEach { record ->
+            try {
+                val outcome = AppCatalogs.refreshOutcome(app, record, null) {}
+                if (!outcome.ok) appFailures++
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                appFailures++
+                android.util.Log.w("droidtop.Updates", "Could not refresh an app catalog", error)
+            }
+        }
         // Store games: the stores' own sweep, which updates what the person keeps up to date (Download rules).
         StoreAutoUpdates.request(app)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
@@ -160,6 +171,11 @@ object UpdateChecks {
             if (catalogFailures > 0) {
                 add(app.resources.getQuantityString(
                     dev.droidtop.app.R.plurals.update_check_catalog_failures, catalogFailures, catalogFailures,
+                ))
+            }
+            if (appFailures > 0) {
+                add(app.resources.getQuantityString(
+                    dev.droidtop.app.R.plurals.update_check_app_failures, appFailures, appFailures,
                 ))
             }
             when {
