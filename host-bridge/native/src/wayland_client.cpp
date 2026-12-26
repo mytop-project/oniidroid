@@ -2,6 +2,7 @@
 #include "default_keymap.h"
 #include "output_match.h"
 #include "pixel_swizzle.h"
+#include "host_transport.h"
 
 #include <android/api-level.h>
 #include <android/log.h>
@@ -1768,10 +1769,18 @@ bool WaylandClient::connect(const char* socketPath) {
         return false;
     }
 
+    return connectFd(fd);
+}
+
+bool WaylandClient::connectFd(int fd) {
+    if (!takeConnectedUnixStream(fd)) {
+        LOGE("host connection is not a connected Unix stream");
+        return false;
+    }
+    // libwayland takes ownership of fd, including when connection setup fails.
     display_ = wl_display_connect_to_fd(fd);
     if (!display_) {
-        LOGE("wl_display_connect_to_fd failed for %s", socketPath);
-        close(fd);
+        LOGE("wl_display_connect_to_fd failed");
         return false;
     }
 
@@ -1785,8 +1794,10 @@ bool WaylandClient::connect(const char* socketPath) {
     // Round-trip twice: once to receive the initial batch of `global`
     // events, once more so any interface-version-dependent follow-up from
     // binding (none currently, but cheap insurance) is flushed too.
-    wl_display_roundtrip(display_);
-    wl_display_roundtrip(display_);
+    if (wl_display_roundtrip(display_) < 0 || wl_display_roundtrip(display_) < 0) {
+        disconnect();
+        return false;
+    }
 
     if (!globals_->compositor || !globals_->seat || !globals_->screencopy_manager ||
         !globals_->virtual_pointer_manager || !globals_->virtual_keyboard_manager) {
@@ -1866,7 +1877,7 @@ bool WaylandClient::connect(const char* socketPath) {
              "follow text fields, only the bar's Keyboard button");
     }
 
-    LOGI("connected to primary container compositor at %s", socketPath);
+    LOGI("connected to primary container compositor");
 
     startDispatchThread();
     return true;

@@ -225,28 +225,27 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   container *is* the desktop. Ordinary window management, multi-output
   configuration, etc. are the compositor's problem, not ours — we're
   consuming a mature project instead of building one.
-  **Which compositor, and its floating-vs-tiling behavior, is a user
-  config choice, not something droidtop hardcodes** — consistent with
-  §2a's "we don't force what's in the container" principle. [vendor/sway]
-  (../vendor/sway) (wlroots-based, MIT) is one reasonable preset — its
-  default tiling behavior is real *policy* sitting on top of wlroots, not
-  something inherent to what droidtop actually needs (that's wlroots'
-  headless backend + the wlr-screencopy/virtual-pointer/virtual-keyboard
-  protocols, which any wlroots compositor exposes access to) — and sway
-  itself can be configured floating-only (`floating enable` catch-all
-  rules) for a user who wants sway specifically but not its tiling.
-  [labwc](https://github.com/labwc/labwc) (wlroots-based, GPL-2.0) is a
-  second preset worth offering: a window-*stacking* compositor explicitly
-  modeled on Openbox, ordinary floating windows with no tiling policy to
-  configure around at all. Neither is vendored as a submodule the way
-  sway's protocol headers/Android-side deps are — both run as ordinary
-  packages inside the primary container's own Linux userland (whatever
-  base distro's package manager), not something droidtop cross-compiles.
-  **Not yet independently verified**: labwc's headless-backend support
-  specifically — confirmed to be a real, actively-maintained wlroots
-  stacking compositor, but headless-backend behavior wasn't confirmed by
-  reading its actual backend-selection code, only inferred from being
-  wlroots-based generally.
+  Owner decision (2026-12-26): "rip out that custom compositor and replace it
+  with carabiner". The managed primary desktop therefore targets Carabiner,
+  shared with Lavender and Lilac, as its sole supported compositor. The existing
+  Sway/labwc provisioning is historical transitional behavior, not an additional
+  supported backend after cutover. User containers and their installed applications
+  remain intact; compositor replacement does not erase or rebuild user storage.
+
+  Admission for the Android host is a dedicated inherited connected Unix stream
+  descriptor, separate from the ordinary guest Wayland socket. Capture, virtual
+  input, desktop output administration, foreign window management and clipboard
+  control must not leak to guests (including same-UID clients). Transport must
+  work through both the existing rooted and non-root container launchers. The
+  Android bridge remains a client, not another compositor.
+
+  Cutover requires a signed Carabiner package for each supported primary
+  distribution/architecture; real headless display capture and pointer/keyboard
+  delivery; output create, resize and remove; window placement/control and
+  clipboard; XWayland and ordinary guest application launch. Qualify those
+  against both container runtimes and on the RP5 before switching the managed
+  package and removing Sway/labwc presets and Sway IPC code. Package migration
+  must preserve the user's data and avoid a broken launcher on failed admission.
 - **Android's app code (`:host-bridge`) is a thin, privileged bridge only**
   — analogous to dom0's narrow GUI-daemon role in Qubes. It is a Wayland
   *client* of the primary container's compositor, doing exactly two things:

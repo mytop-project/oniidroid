@@ -1,5 +1,6 @@
 package dev.droidtop.hostbridge
 
+import android.os.ParcelFileDescriptor
 import android.view.Surface
 import androidx.annotation.Keep
 import dev.droidtop.runtime.DisplayOutput
@@ -71,7 +72,20 @@ class HostBridge : HostBridgeInput {
     private val modifiers by lazy { mapOf(false to KeyboardModifiers(usModifiers), true to KeyboardModifiers(usModifiers)) }
 
     fun connect(waylandSocketPath: String): Boolean {
-        connected = nativeConnect(waylandSocketPath)
+        return finishConnection(nativeConnect(waylandSocketPath))
+    }
+
+    /** Transfer a pre-connected private host endpoint; never fall back to a guest socket. */
+    fun connect(endpoint: ParcelFileDescriptor): Boolean {
+        if (connected) {
+            endpoint.close()
+            return false
+        }
+        return finishConnection(nativeConnectFd(endpoint.detachFd()))
+    }
+
+    private fun finishConnection(success: Boolean): Boolean {
+        connected = success
         // The person's choice holds on every connection; the native side takes the seat by default.
         if (connected && !inputMethodTaken) nativeSetInputMethodTaken(false)
         // A new connection's keyboards are new: nothing is held or locked there, and the layout one has the US
@@ -349,6 +363,7 @@ class HostBridge : HostBridgeInput {
     }
 
     private external fun nativeConnect(waylandSocketPath: String): Boolean
+    private external fun nativeConnectFd(fd: Int): Boolean
     private external fun nativeDisconnect()
     private external fun nativeConnectionLost(): Boolean
     private external fun nativeSetInputMethodTaken(taken: Boolean)
