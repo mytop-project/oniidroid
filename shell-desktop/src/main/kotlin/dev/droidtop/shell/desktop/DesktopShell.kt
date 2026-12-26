@@ -156,6 +156,7 @@ fun DesktopShell(
     loadLinuxApps: (suspend () -> List<ContainerApp>)? = null,
     onLaunchLinuxApp: ((ContainerApp) -> Unit)? = null,
     launchFailure: String? = null,
+    outputAuthorityLost: Boolean = false,
     onDismissLaunchFailure: () -> Unit = {},
     /** A Start-menu launch that was refused: shown in the same banner as [launchFailure]. */
     onLaunchFailure: (String) -> Unit = {},
@@ -355,7 +356,20 @@ fun DesktopShell(
             screens = screens,
         )
 
-        launchFailure?.let { message ->
+        if (outputAuthorityLost) {
+            dev.droidtop.ui.shared.NoticeCard(
+                notice = dev.droidtop.library.settings.Notice(
+                    tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                    title = stringResource(R.string.desktop_output_authority_lost),
+                    body = stringResource(R.string.desktop_output_authority_lost_hint),
+                ),
+                placement = dev.droidtop.library.settings.NoticePlacement.Page,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 640.dp),
+            )
+        } else launchFailure?.let { message ->
             LaunchFailureNotice(message = message, onDismiss = onDismissLaunchFailure)
         }
 

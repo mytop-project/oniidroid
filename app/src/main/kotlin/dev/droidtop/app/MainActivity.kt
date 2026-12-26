@@ -470,6 +470,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                             }
                         },
                         launchFailure = desktopLaunchFailure,
+                        outputAuthorityLost = connected?.outputAuthorityLost == true,
                         onDismissLaunchFailure = { DesktopSessionService.dismissLaunchFailure() },
                         onLaunchFailure = { DesktopSessionService.reportLaunchFailure(it) },
                         onStartSession = { DesktopSessionService.start(this@MainActivity) },

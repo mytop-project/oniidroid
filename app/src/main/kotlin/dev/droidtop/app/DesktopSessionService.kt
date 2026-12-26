@@ -78,6 +78,7 @@ sealed interface DesktopSessionState {
          */
         val extendable: Boolean = false,
         val hosted: Boolean = false,
+        val outputAuthorityLost: Boolean = false,
     ) : DesktopSessionState {
         /** The display the desktop's primary output is drawn for. */
         val primaryOutput: DisplayOutput get() = outputs.first().display
@@ -206,6 +207,8 @@ class DesktopSessionService : Service() {
         DesktopKeyboardLayout.stopWatching(applicationContext)
         displayListener?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayListener = null
+        displayCommands?.queue?.close()
+        displayCommands = null
         sessionOutputs = null
         libraryEntries?.stop()
         libraryEntries = null
@@ -355,6 +358,27 @@ class DesktopSessionService : Service() {
             else -> null
         }
         val extendable = sessionOutputs != null
+        if (extendable) {
+            val commands = SessionDisplayQueue<HostBridge, DisplayCommand>(hostBridge)
+            displayCommands = commands
+            scope.launch {
+                for (command in commands.queue) {
+                    when (command) {
+                        is DisplayCommand.Extend -> {
+                            val result = extendNow(commands.bridge, command.display)
+                            val callback = command.completed
+                            if (callback != null) {
+                                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                    val live = _stateHolder.value as? DesktopSessionState.Connected
+                                    if (live?.hostBridge === commands.bridge) callback(result)
+                                }
+                            }
+                        }
+                        is DisplayCommand.Retract -> retractNow(commands.bridge, command.displayId)
+                    }
+                }
+            }
+        }
         _stateHolder.value = DesktopSessionState.Connected(
             hostBridge,
             listOf(DesktopOutput(primaryDisplayOutput(), hostBridge.outputNames().firstOrNull().orEmpty())),
@@ -373,7 +397,7 @@ class DesktopSessionService : Service() {
         }
         pluginWindows = DesktopPluginWindows(applicationContext, hostBridge, windows).also { it.start(scope) }
         scope.launch { watchCompositor(hostBridge) }
-        if (extendable) watchDisplayRemovals()
+        if (extendable) watchDisplayRemovals(hostBridge)
         libraryEntries = DesktopLibraryEntries(applicationContext, LibraryCore.library(applicationContext)).also { it.start(scope) }
         // The Docker Engine API on docker.sock and the libpod API on podman.sock, for clients that talk to a daemon
         // (docs/SPEC.md 3d, D14, D15).
@@ -402,7 +426,16 @@ class DesktopSessionService : Service() {
      * and the page says the desktop stopped.
      */
     private suspend fun watchCompositor(hostBridge: HostBridge) {
-        while (!hostBridge.connectionLost()) kotlinx.coroutines.delay(COMPOSITOR_CHECK_MS)
+        while (!hostBridge.connectionLost()) {
+            if (hostBridge.hostedOutputAuthorityLost()) {
+                _stateHolder.update { state ->
+                    if (state is DesktopSessionState.Connected && state.hostBridge === hostBridge && !state.outputAuthorityLost) {
+                        state.copy(extendable = false, outputAuthorityLost = true)
+                    } else state
+                }
+            }
+            kotlinx.coroutines.delay(COMPOSITOR_CHECK_MS)
+        }
         android.util.Log.e(TAG, "The compositor closed the connection; ending the desktop session")
         endedBecause = "It closed unexpectedly, and the windows that were open on it closed with it."
         stopSelf()
@@ -413,13 +446,14 @@ class DesktopSessionService : Service() {
      * the main thread and only queues the retract, which talks to sway, on the session's IO scope; a display with no
      * output of the desktop's makes it a no-op.
      */
-    private fun watchDisplayRemovals() {
+    private fun watchDisplayRemovals(bridge: HostBridge) {
         val displays = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return
         val listener = object : android.hardware.display.DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) = Unit
             override fun onDisplayChanged(displayId: Int) = Unit
             override fun onDisplayRemoved(displayId: Int) {
-                scope.launch { retractNow(displayId) }
+                val live = _stateHolder.value as? DesktopSessionState.Connected
+                if (live?.hostBridge === bridge) retract(displayId)
             }
         }
         displays.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
@@ -428,7 +462,11 @@ class DesktopSessionService : Service() {
         if (!scope.isActive) {
             displays.unregisterDisplayListener(listener)
             displayListener = null
-            sessionOutputs = null
+            if (displayCommands?.bridge === bridge) {
+                displayCommands?.queue?.close()
+                displayCommands = null
+                sessionOutputs = null
+            }
         }
     }
 
@@ -660,6 +698,16 @@ class DesktopSessionService : Service() {
         /** One output change at a time: each reads the session, asks the compositor, then records its result. */
         private val outputsLock = Mutex()
 
+        private sealed interface DisplayCommand {
+            data class Extend(val display: DisplayOutput, val completed: ((Boolean) -> Unit)?) : DisplayCommand
+            data class Retract(val displayId: Int) : DisplayCommand
+        }
+
+        /** Session identity and FIFO queue are published together, before Connected. */
+        @Volatile
+        private var displayCommands: SessionDisplayQueue<HostBridge, DisplayCommand>? = null
+
+
         /**
          * Gives the Android display [display] its own output in the desktop (mytop-project/tracker#908, step D2): a new
          * sway headless output, sized to the display's pixels at the scale the primary's output would have on it
@@ -675,12 +723,8 @@ class DesktopSessionService : Service() {
         fun extendTo(display: DisplayOutput, completed: ((Boolean) -> Unit)? = null): Boolean {
             val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
             if (!session.extendable) return false
-            val scope = sessionScope ?: return false
-            scope.launch {
-                val result = extendNow(display)
-                if (completed != null) kotlinx.coroutines.withContext(Dispatchers.Main.immediate) { completed(result) }
-            }
-            return true
+            val commands = displayCommands ?: return false
+            return commands.offer(session.hostBridge, DisplayCommand.Extend(display, completed))
         }
 
         /**
@@ -689,10 +733,10 @@ class DesktopSessionService : Service() {
          * on the session's IO scope; returns false when no session is up.
          */
         fun retract(displayId: Int): Boolean {
-            if (_stateHolder.value !is DesktopSessionState.Connected) return false
-            val scope = sessionScope ?: return false
-            scope.launch { retractNow(displayId) }
-            return true
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
+            if (session.outputAuthorityLost) return false
+            val commands = displayCommands ?: return false
+            return commands.offer(session.hostBridge, DisplayCommand.Retract(displayId))
         }
 
         /**
@@ -700,15 +744,17 @@ class DesktopSessionService : Service() {
          * serialized session. Never claim a hosted resize from a fallback.
          */
         suspend fun resizePrimary(width: Int, height: Int, scale: Double): Boolean {
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
             val scope = sessionScope ?: return false
             // Surface disposal may cancel the waiting UI, but not an admitted
             // native output operation while this desktop session remains alive.
-            return scope.async(Dispatchers.IO) { resizePrimaryNow(width, height, scale) }.await()
+            return scope.async(Dispatchers.IO) { resizePrimaryNow(session.hostBridge, width, height, scale) }.await()
         }
 
-        private suspend fun resizePrimaryNow(width: Int, height: Int, scale: Double): Boolean =
+        private suspend fun resizePrimaryNow(bridge: HostBridge, width: Int, height: Int, scale: Double): Boolean =
             outputsLock.withLock {
                 val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock false
+                if (session.hostBridge !== bridge || session.outputAuthorityLost || bridge.hostedOutputAuthorityLost()) return@withLock false
                 val controller = sessionOutputs
                 val primaryName = session.outputs.first().outputName
                 val sized = if (controller != null) {
@@ -753,7 +799,7 @@ class DesktopSessionService : Service() {
         ) {
             val context = appContext ?: return
             for (entry in entries) {
-                if (!isCurrentSession(session)) break
+                if (!isCurrentSession(session) || session.hostBridge.hostedOutputAuthorityLost()) break
                 val x = placementX(session, entry.outputName) ?: break
                 val (w, h, scale) = displayGeometry(context, entry.display)
                 if (!controller.place(entry.outputName, w, h, scale, x)) {
@@ -763,8 +809,9 @@ class DesktopSessionService : Service() {
             }
         }
 
-        private suspend fun extendNow(display: DisplayOutput): Boolean = outputsLock.withLock {
+        private suspend fun extendNow(bridge: HostBridge, display: DisplayOutput): Boolean = outputsLock.withLock {
             val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock false
+            if (session.hostBridge !== bridge || !session.extendable || session.outputAuthorityLost || bridge.hostedOutputAuthorityLost()) return@withLock false
             if (display.androidDisplayId == session.primaryOutput.androidDisplayId) return@withLock false
             val controller = sessionOutputs ?: return@withLock false
             val context = appContext ?: return@withLock false
@@ -790,8 +837,9 @@ class DesktopSessionService : Service() {
             true
         }
 
-        private suspend fun retractNow(displayId: Int) = outputsLock.withLock {
+        private suspend fun retractNow(bridge: HostBridge, displayId: Int) = outputsLock.withLock {
             val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock
+            if (session.hostBridge !== bridge || session.outputAuthorityLost || bridge.hostedOutputAuthorityLost()) return@withLock
             val output = DesktopOutputs.outputFor(session.outputs, displayId) ?: return@withLock
             val controller = sessionOutputs ?: return@withLock
             if (!controller.unplug(output.outputName)) return@withLock
