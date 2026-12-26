@@ -201,3 +201,9 @@ presses and scrolling are suppressed; release of an already forwarded
 button remains permitted. Protocol presence stays sticky until disconnect,
 distinct from the currently ready output control capability. Connections
 without the hosted output protocol keep their existing pointer behavior.
+
+The session watchdog can distinguish terminal hosted topology loss with
+`hostedOutputAuthorityLost()`: sent timeout or ambiguous cancellation,
+unexpected successful output identity, global withdrawal or broken dispatch.
+Queued expiry/cancellation, pending mutation and confirmed refusal do not
+retire authority. A retired connection cannot regain it by polling or retry.

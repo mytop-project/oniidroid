@@ -512,6 +512,14 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeSupportsHostedOutputs(JNIEnv* env,
     auto* client=findClient(identityHash(env,thiz));
     return client && client->supportsHostedOutputs()?JNI_TRUE:JNI_FALSE;
 }
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeHostedOutputAuthorityLost(JNIEnv* env,jobject thiz) {
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    // Busy is not proof of authority loss; a later poll can observe it.
+    if (!lock.owns_lock()) return JNI_FALSE;
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->hostedOutputAuthorityLost()?JNI_TRUE:JNI_FALSE;
+}
 extern "C" JNIEXPORT jlong JNICALL
 Java_dev_droidtop_hostbridge_HostBridge_nativeSubmitHostedOutput(JNIEnv* env,jobject thiz,jint op,jstring name,
         jint width,jint height,jint x,jint y,jint scale120,jint transform) {

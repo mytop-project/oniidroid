@@ -38,6 +38,7 @@ public:
 
     void admit() {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (authorityLost_) return; // a retired channel cannot be revived
         available_=true;
         pointerArmed_=true;
         layoutEpoch_=++nextEpoch_;
@@ -46,6 +47,13 @@ public:
     bool available() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return available_;
+    }
+
+    // Terminal state, not capability absence, pending work or a known refusal.
+    bool authorityLost(Clock::time_point now=Clock::now()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        expireLocked(now);
+        return authorityLost_;
     }
 
     static bool validName(const std::string& name) {
@@ -103,7 +111,7 @@ public:
         if (result.success && (!validName(result.name) ||
                 (active_->command.request.op!=HostedOutputOp::Create &&
                  result.name!=active_->command.request.name))) {
-            available_=false;
+            retireLocked();
             active_->terminal=HostedOutputResult{false,{},"Compositor returned an unexpected output identity"};
         } else if (!result.success) {
             active_->terminal=std::move(result);
@@ -223,13 +231,13 @@ public:
         // A confirmed mutation may already be reflected in the layout. A
         // sent mutation without a confirmed reply must not be retried.
         if (active_->sent && (!active_->terminal || active_->terminal->success))
-            available_=false;
+            retireLocked();
         active_.reset();
     }
 
     void invalidate(const char* reason) {
         std::lock_guard<std::mutex> lock(mutex_);
-        available_=false;
+        retireLocked();
         if (active_ && (!active_->terminal || active_->terminal->success)) active_->terminal=HostedOutputResult{false,{},reason};
     }
 
@@ -249,15 +257,20 @@ private:
         std::optional<HostedOutputResult> reply,terminal;
     };
     bool layoutReadyLocked() const { return available_ && (!active_ || active_->terminal); }
+    void retireLocked() {
+        available_=false;
+        authorityLost_=true;
+    }
     void expireLocked(Clock::time_point now) {
         if (!active_ || active_->terminal || now<active_->deadline) return;
-        if (active_->sent) available_=false;
+        if (active_->sent) retireLocked();
         active_->terminal=HostedOutputResult{false,{},active_->sent
             ?"Output operation timed out; reconnect before changing displays"
             :"Output operation expired before dispatch"};
     }
     mutable std::mutex mutex_;
     bool available_=false;
+    bool authorityLost_=false;
     bool pointerArmed_=false;
     uint64_t layoutEpoch_=0;
     inline static std::atomic<uint64_t> nextEpoch_{0};
