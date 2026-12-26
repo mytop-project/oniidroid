@@ -634,13 +634,17 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         // opens next for the person to pick again.
         val refresh = {
             onStatus("That link had expired. Asking $label for a current one")
-            kotlinx.coroutines.runBlocking { currentLink(source, externalId, url) }
+            kotlinx.coroutines.runBlocking { currentLink(source, externalId, url, version) }
         }
         var handoffError: String? = null
         var captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(
             app, record, url, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES, refresh,
         ) { handoffError = it }
         if (captured.isEmpty() && fallbackUrl != null && fallbackUrl != url) {
+            val current = this.record(source, externalId).takeIf { it.failure == null }?.record
+            if (current?.confirmsRelease(externalId, version) != true) {
+                return "The selected release could not be confirmed. Open its update page again."
+            }
             onStatus("That link started nothing. Pick the download again on ${label}'s page")
             captured = dev.droidtop.pluginhost.PluginWebAccount.openForDownloads(
                 app, record, fallbackUrl, dev.droidtop.pluginhost.DownloadJobs.MAX_FILES,
@@ -672,8 +676,8 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
      * the mirror is found in droidtop's saved copy of the record by that address, and the same mirror in the record asked
      * again ([RecordMirrors.sameIn]). Null when the record cannot be asked or no longer lists it.
      */
-    private suspend fun currentLink(source: String, externalId: String, expired: String): String? =
-        currentDownload(source, externalId) { it.url == expired }?.url?.takeIf { it != expired }
+    private suspend fun currentLink(source: String, externalId: String, expired: String, version: String?): String? =
+        currentDownload(source, externalId, version) { it.url == expired }?.url?.takeIf { it != expired }
 
     /**
      * The download [picked] names in droidtop's saved copy of [source]'s record [externalId], as the record asked again
@@ -683,14 +687,17 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
     private suspend fun currentDownload(
         source: String,
         externalId: String,
+        version: String?,
         picked: (dev.droidtop.library.UpdateSources.Download) -> Boolean,
     ): dev.droidtop.library.UpdateSources.Download? {
-        val before = savedRecord(source, externalId)?.record?.downloads.orEmpty()
+        val saved = savedRecord(source, externalId)?.record?.takeIf { it.confirmsRelease(externalId, version) } ?: return null
+        val before = saved.downloads
         val was = before.firstOrNull(picked) ?: run {
             Log.w(TAG, "update $source/$externalId: the expired link is in no saved record, so it cannot be asked for again")
             return null
         }
         val fresh = record(source, externalId).takeIf { it.failure == null }?.record ?: return null
+        if (!fresh.confirmsRelease(externalId, version)) return null
         return dev.droidtop.library.RecordMirrors.sameIn(was, before, fresh.downloads)
     }
 
@@ -811,7 +818,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         val (record, entry) = providers().firstOrNull { (_, e) -> e.id == source } ?: return "The source $source is not installed or not running"
         val label = entry.label ?: record.manifest.label
         val (placement, name) = placementFor(label, gameName, version, newest).getOrElse { return it.message ?: "The update has nowhere to go" }
-        val again = suspend { currentDownload(source, externalId) { it.parts == parts }?.parts }
+        val again = suspend { currentDownload(source, externalId, version) { it.parts == parts }?.parts }
         val gathered = UpdateLinks.gatherParts(app, record, parts, onStatus, again) { link, which ->
             onStatus("$which: asking $label")
             val args = JSONObject().put("source", source).put("id", externalId).put("link", link).apply { version?.let { put("version", it) } }

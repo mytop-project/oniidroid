@@ -1084,10 +1084,15 @@ class Library(
         externalId: String,
         picked: UpdateSources.Download,
         pickedFrom: List<UpdateSources.Download>,
+        expectedVersion: String?,
     ): UpdateSources.Download? = withContext(Dispatchers.IO) {
         val answer = runCatching { updateSources.record(source, externalId) }.getOrNull()
         val fresh = answer?.takeIf { it.failure == null }?.record ?: run {
             android.util.Log.w("droidtop.Updates", "update $source/$externalId: no fresh record for ${picked.host}: ${answer?.failure ?: "no answer"}")
+            return@withContext null
+        }
+        if (!fresh.confirmsRelease(externalId, expectedVersion)) {
+            android.util.Log.w("droidtop.Updates", "Selected release is no longer confirmed")
             return@withContext null
         }
         RecordMirrors.sameIn(picked, pickedFrom, fresh.downloads).also { found ->

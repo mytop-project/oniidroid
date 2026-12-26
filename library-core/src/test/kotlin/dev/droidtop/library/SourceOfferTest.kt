@@ -45,6 +45,17 @@ class SourceOfferTest {
     }
 
     @Test
+    fun `a refreshed record must confirm the exact selected release before its mirror can be used`() {
+        val record = UpdateSources.Record("42", "Example game", version = "v1.2")
+        assertEquals(true, record.confirmsRelease("42", "1.2"))
+        assertEquals(false, record.confirmsRelease("41", "1.2"))
+        assertEquals(false, record.confirmsRelease("42", "1.1"))
+        assertEquals(false, record.confirmsRelease("42", null))
+        assertEquals(false, record.copy(version = null).confirmsRelease("42", "1.2"))
+        assertEquals(false, record.copy(version = "Part 2 v1.2").confirmsRelease("42", "Part 1 v1.2"))
+    }
+
+    @Test
     fun `unavailable exact link remains reviewable and equivalent live provider can be picked deliberately`() {
         val links = listOf(link("absent", "1", "2.0", 3), link("active", "2", "v2.0", 1))
         assertEquals(SourceKey("absent", "1"), GameUpdates.sourceLinkFor("2.0", links, emptySet())?.key)
