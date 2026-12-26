@@ -283,8 +283,15 @@ object ContainerLayout {
             appendLine("printf '${PrimaryHostBroker.PID_PREFIX}%s\\n' \"\$\$\"")
         }
         if (provisioning.requiresPrivateHost) {
-            appendLine("if ! grep -Eq '^3[.]23[.]' /etc/alpine-release; then")
-            appendLine("  echo 'OniiDroid: this Carabiner review requires Alpine Linux 3.23; no system changes made' >&2")
+            val series = provisioning.carabinerAlpineSeries
+            if (series == null || series !in CompositorProvisioning.carabinerReviewSeries) {
+                appendLine("echo 'OniiDroid: no qualified Alpine series selected; no system changes made' >&2")
+                appendLine("exit 1")
+                return@buildString
+            }
+            val releasePattern = series.replace(".", "[.]")
+            appendLine("if ! grep -Eq '^$releasePattern[.][0-9]+$' /etc/alpine-release; then")
+            appendLine("  echo 'OniiDroid: the Carabiner package does not match this Alpine system; no system changes made' >&2")
             appendLine("  exit 1")
             appendLine("fi")
         }

@@ -199,7 +199,7 @@ class DroidSpacesRuntime(
      * again at every [start], so a card or USB drive mounted since the
      * container was made is bound on its next boot.
      */
-    private fun writeConfig(name: String, rootfsPath: String, privateHostBrokerDir: File? = null) {
+    private fun writeConfig(name: String, rootfsPath: String, privateHostBrokerDir: File? = null, privateHostAssetsDir: File? = null) {
         socketsDir.mkdirs()
         val envFile = File(configsDir, "$name.env")
         envFile.parentFile?.mkdirs()
@@ -223,6 +223,9 @@ class DroidSpacesRuntime(
             ) + listOfNotNull(privateHostBrokerDir?.let {
                 require(name == PRIMARY_NAME)
                 it.absolutePath to dev.droidtop.runtime.PrimaryHostBroker.GUEST_DIRECTORY
+            }, privateHostAssetsDir?.let {
+                require(name == PRIMARY_NAME)
+                it.absolutePath to dev.droidtop.runtime.PrimaryHostBroker.ASSET_DIRECTORY
             }) + clipboardBinds(name, sockets) + ContainerLayout.sharedStorageBinds(SharedVolume.mounted(context)) +
                 // Device nodes the person chose on the container's Devices
                 // row, each at its own path. One that is gone (unplugged)
@@ -286,12 +289,18 @@ class DroidSpacesRuntime(
         check(result.succeeded) { "Writing /sbin/init into $rootfsPath failed: ${result.stderr}" }
     }
 
+    override suspend fun primaryAlpineRelease(container: Container): String? {
+        val release = RootProcess.run("/system/bin/cat", "${container.rootfsPath}/etc/alpine-release")
+        return release.stdout.takeIf { release.succeeded }
+    }
+
     override suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) {
         if (provisioning.requiresPrivateHost) {
-            val release = RootProcess.run("/system/bin/cat", "${container.rootfsPath}/etc/alpine-release")
-            check(release.succeeded && dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(release.stdout)) {
-                "The existing Linux system is not Alpine 3.23; no changes made."
+            check(dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(
+                primaryAlpineRelease(container).orEmpty(), provisioning.carabinerAlpineSeries)) {
+                "The native Carabiner package does not match the existing Alpine system; no changes made."
             }
+            provisioning.privateAssetsUnder(context.cacheDir)
         }
     }
 
@@ -307,7 +316,7 @@ class DroidSpacesRuntime(
                 writeInit(container.rootfsPath, plan, broker?.let { android.os.Process.myUid() })
                 if (provisioning != null) withContext(Dispatchers.IO) { writeProvisioning(container.id, provisioning) }
             }
-            writeConfig(container.id, container.rootfsPath, broker?.directory)
+            writeConfig(container.id, container.rootfsPath, broker?.directory, plan?.privateAssetsUnder(context.cacheDir))
             val configPath = File(configsDir, "${container.id}.config").absolutePath
             val result = RootProcess.run(binaryPath, "--conf=$configPath", "start")
             check(result.succeeded) { "droidspaces start failed for ${container.id}: ${result.stderr}" }
@@ -778,7 +787,9 @@ class DroidSpacesRuntime(
             .writeText(
                 provisioning.installCommand + "\u0000" +
                     provisioning.compositorCommand + "\u0000" +
-                    provisioning.daemons.joinToString(";"),
+                    provisioning.daemons.joinToString(";") + "\u0000" +
+                    provisioning.carabinerAlpineSeries.orEmpty() + "\u0000" +
+                    provisioning.carabinerAssetDirectory.orEmpty(),
             )
     }
 
@@ -787,7 +798,8 @@ class DroidSpacesRuntime(
         val parts = text.split("\u0000")
         if (parts.size < 2) return null
         val daemons = parts.getOrElse(2) { "" }.split(";").filter { it.isNotBlank() }
-        return PrimaryProvisioning(parts[0], parts[1], daemons)
+        return PrimaryProvisioning(parts[0], parts[1], daemons,
+            parts.getOrNull(3)?.ifBlank { null }, parts.getOrNull(4)?.ifBlank { null })
     }
 
     override fun hostStorageToContainerPath(hostPath: File): String =

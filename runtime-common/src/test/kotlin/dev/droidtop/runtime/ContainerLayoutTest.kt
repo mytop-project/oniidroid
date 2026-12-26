@@ -11,33 +11,38 @@ class ContainerLayoutTest {
 
     @Test
     fun `review preflight admits only the qualified Alpine stable series`() {
-        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.0\n"))
-        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.4"))
-        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.24.0"))
-        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.23.0_alpha"))
-        assertFalse(CompositorProvisioning.carabinerReviewSupports(""))
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.0\n", "3.23"))
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.4", "3.23"))
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.24.0", "3.24"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.24.0", "3.23"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.23.0_alpha", "3.23"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("", "3.23"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.25.1", "3.24"))
+        assertEquals(null, CompositorProvisioning.carabinerSeriesOf("3.24.0_beta"))
     }
 
     @Test
-    fun `review plan verifies both artifact members before temporary package trust`() {
+    fun `review plan copies before hashing and installs only private verified copies`() {
         val pin = "a".repeat(64)
         val keyPin = "b".repeat(64)
-        val plan = CompositorProvisioning.carabinerReviewPlan("/run/review", "aarch64",
+        val plan = CompositorProvisioning.carabinerReviewPlan("/cache/carabinereview", "3.24", "aarch64",
             "review.apk", pin, "review.rsa.pub", keyPin)
         val command = plan.installCommand
-        assertTrue(command.indexOf("$pin /run/review/review.apk") < command.indexOf("apk add"))
-        assertTrue(command.indexOf("$keyPin /run/review/review.rsa.pub") < command.indexOf("apk add"))
+        assertTrue(command.indexOf("cp /run/oniidroid-host-assets/review.apk") < command.indexOf("$pin"))
+        assertTrue(command.indexOf("cp /run/oniidroid-host-assets/review.rsa.pub") < command.indexOf("$keyPin"))
         assertTrue(command.contains("apk verify --keys-dir"))
         assertTrue(command.contains("--repositories-file"))
         assertFalse(command.contains("--allow-untrusted"))
-        assertFalse(command.contains("cp /run/review/review.rsa.pub /etc/apk/keys"))
+        assertFalse(command.substringAfter("apk add").contains("/run/oniidroid-host-assets"))
+        assertTrue(command.contains("/alpine/v3.24/main"))
+        assertFalse(command.contains("/alpine/v3.23/"))
         val script = ContainerLayout.primaryInitScript(plan, 10234, 567)
         assertTrue(script.indexOf("/etc/alpine-release") in 0 until script.indexOf("if ! grep -qx"))
     }
 
     @Test
     fun `Carabiner requires a private descriptor and announces its PID before provisioning`() {
-        val carabiner = PrimaryProvisioning("true", "mytop-compositor")
+        val carabiner = PrimaryProvisioning("true", "mytop-compositor", carabinerAlpineSeries = "3.23")
         assertTrue(carabiner.requiresPrivateHost)
         val noBroker = ContainerLayout.primaryInitScript(carabiner)
         assertTrue(noBroker.trimEnd().endsWith("exit 1"))

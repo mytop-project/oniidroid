@@ -247,12 +247,16 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   package and removing Sway/labwc presets and Sway IPC code. Package migration
   must preserve the user's data and avoid a broken launcher on failed admission.
 
-  The nonpublishing Carabiner rig review uses the exact qualified Alpine 3.23
-  native package (Carabiner bf5db8f, aarch64 and x86_64), bundled in the signed
-  review Android APK with its disposable public signing key. The boot plan
-  verifies package and key digests and uses temporary package trust limited
-  to that invocation. Existing unsupported distro/version or a different
-  primary catalog identity is refused without replacing the user's rootfs.
+  The nonpublishing Carabiner rig review uses exact independently qualified
+  native packages for Alpine 3.23 (Carabiner bf5db8f) and 3.24 (d9855c5), both
+  aarch64 and x86_64, bundled in the signed review Android APK with their
+  disposable public signing keys. Select the package by a read-only inspection
+  of the existing rootfs, not its presumed catalog tag. The review assets are
+  outside the globally bound app storage and are bound only to the primary;
+  the install plan copies them to private temporary files before hash/signature
+  checks. Every validation is explicitly short-circuited and trust is limited
+  to that install invocation. Existing unsupported distro/version or a different
+  primary catalog identity is refused without stopping or replacing the primary.
   No production release, public update-feed entry, or permanent second
   compositor is introduced by the review. The existing Sway rollout remains
   transitional until the Carabiner review passes on the actual handheld.

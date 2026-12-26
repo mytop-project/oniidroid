@@ -270,7 +270,7 @@ class DesktopSessionService : Service() {
             return
         }
         val provisioning = try {
-            provisioningFor(repository)
+            provisioningFor(repository, runtime)
         } catch (t: Throwable) {
             fail("This Linux system has no desktop OniiDroid can set up. Choose another in Desktop setup.", t,
                 log = "Couldn't determine how to provision a compositor: ${t.message}")
@@ -442,7 +442,7 @@ class DesktopSessionService : Service() {
         // The page names the phase in plain words; the repository's path ("library/alpine") is for the log.
         _stateHolder.value = DesktopSessionState.Connecting(firstStart = true, downloading = true)
         val resolver = CraneImageCatalogResolver(applicationContext)
-        val image = if (provisioning.requiresPrivateHost) resolver.resolve(repository, "3.23")
+        val image = if (provisioning.requiresPrivateHost) resolver.resolve(repository, checkNotNull(provisioning.carabinerAlpineSeries))
             else resolver.resolveCurrent(repository)
         android.util.Log.i(
             TAG,
@@ -475,9 +475,21 @@ class DesktopSessionService : Service() {
             )
     }
 
-    private suspend fun provisioningFor(repository: KnownImageRepository): PrimaryProvisioning {
+    private suspend fun provisioningFor(repository: KnownImageRepository, runtime: ContainerRuntime): PrimaryProvisioning {
         if (CarabinerReviewPackage.enabled(applicationContext)) {
-            return CarabinerReviewPackage.prepare(applicationContext, repository)
+            val existing = runtime.listContainers().firstOrNull { it.container.role == ContainerRole.PRIMARY }?.container
+            val series = if (existing == null) {
+                // The user selected Alpine; resolve a fresh qualified stable series, not an arbitrary latest tag.
+                "3.24"
+            } else {
+                check(DesktopSetupPrefs.primaryCreatedFrom(applicationContext) == repository.id) {
+                    "The existing Linux system belongs to another selection; it has not been replaced."
+                }
+                checkNotNull(CompositorProvisioning.carabinerSeriesOf(runtime.primaryAlpineRelease(existing).orEmpty())) {
+                    "The existing Linux system is not a qualified Alpine series; it has not been replaced."
+                }
+            }
+            return CarabinerReviewPackage.prepare(applicationContext, repository, series)
         }
         val desktopEnvironment = repository.desktopEnvironment
             ?: error("PRIMARY entry ${repository.id} has no desktopEnvironment set")

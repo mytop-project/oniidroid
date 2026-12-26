@@ -100,6 +100,7 @@ class PrimaryHostBroker(cacheDir: File) : Closeable {
     companion object {
         const val GUEST_DIRECTORY = "/run/oniidroid-host"
         const val GUEST_SOCKET = "$GUEST_DIRECTORY/broker"
+        const val ASSET_DIRECTORY = "/run/oniidroid-host-assets"
         const val PID_PREFIX = "OniiDroid: primary-host-pid="
     }
 }
