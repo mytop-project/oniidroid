@@ -43,7 +43,7 @@ jobs:
         uses: ./.github/actions/android-setup
 
       - name: Embed qualified Carabiner review package
-        if: github.ref == 'refs/heads/review/carabinereview-20261226'
+        if: github.ref == 'refs/heads/review/carabinereview-20261226' || github.ref == 'refs/heads/review/carabinereview-dynamic-20261226'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
