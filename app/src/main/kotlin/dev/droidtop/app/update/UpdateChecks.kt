@@ -172,7 +172,16 @@ object UpdateChecks {
             android.util.Log.w("droidtop.Updates", "Could not check linked game sources", error)
             Result.failure(error)
         }
-        // Store games: the stores' own automatic policy stays separate from read-only discovery.
+        // Store games: discovery is read-only and separate from the stores' automatic policy.
+        onStatus(app.getString(R.string.update_check_store_status))
+        val storePass = try {
+            Result.success(dev.droidtop.runtime.windows.PcLibrary.checkStoreUpdates(app))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("droidtop.Updates", "Could not check store games", error)
+            Result.failure(error)
+        }
         StoreAutoUpdates.request(app)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         val catalogFailures = PluginCatalog.refreshProblems(app).size
@@ -198,6 +207,16 @@ object UpdateChecks {
                 val noAnswer = linked.asked - linked.answered
                 if (noAnswer > 0) add(app.resources.getQuantityString(
                     R.plurals.update_check_game_sources_unanswered, noAnswer, noAnswer,
+                ))
+            }
+            val stores = storePass.getOrNull()
+            if (stores == null) add(app.getString(R.string.update_check_store_failed))
+            else {
+                if (stores.unknown > 0) add(app.resources.getQuantityString(
+                    R.plurals.update_check_store_unknown, stores.unknown, stores.unknown,
+                ))
+                if (stores.failedStores > 0) add(app.resources.getQuantityString(
+                    R.plurals.update_check_store_read_failed, stores.failedStores, stores.failedStores,
                 ))
             }
             when {

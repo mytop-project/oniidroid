@@ -340,6 +340,16 @@
     <string name="updates_game_order_unknown">Version order is unknown. Review the release.</string>
     <string name="updates_reported_versions">Installed: %1$s · Reported: %2$s</string>
     <string name="updates_review_source">Review source</string>
+    <string name="update_check_store_status">Checking store games...</string>
+    <string name="update_check_store_failed">Could not check store games.</string>
+    <plurals name="update_check_store_unknown">
+        <item quantity="one">%d store game could not be checked.</item>
+        <item quantity="other">%d store games could not be checked.</item>
+    </plurals>
+    <plurals name="update_check_store_read_failed">
+        <item quantity="one">Could not read %d store library.</item>
+        <item quantity="other">Could not read %d store libraries.</item>
+    </plurals>
     <string name="update_check_game_sources_failed">Could not check linked game sources.</string>
     <string name="update_check_game_sources_running">Game sources are already being checked.</string>
     <plurals name="update_check_game_sources_unavailable">
