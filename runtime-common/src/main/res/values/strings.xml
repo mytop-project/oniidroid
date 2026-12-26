@@ -447,4 +447,5 @@
     <string name="updates_pending_count">%1$d pending</string>
     <string name="updates_badge_empty">No updates listed</string>
     <string name="updates_app_offers_unreadable">Could not read the app offers</string>
+    <string name="plugin_catalog_address_done">Done</string>
 </resources>
