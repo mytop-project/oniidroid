@@ -119,8 +119,9 @@ object ComputerLaunch {
     fun ask(candidates: List<Computer>, game: String, handheld: String, key: String, call: (Computer) -> JSONObject): Pair<Computer, Outcome>? {
         var last: Pair<Computer, Outcome>? = null
         for (computer in candidates) {
-            val outcome = describe(call(computer), computer.name, game, handheld, key)
-            last = computer to outcome
+            val reply = call(computer)
+            val outcome = describe(reply, computer.name, game, handheld, key)
+            last = respondedComputer(computer, reply) to outcome
             if (outcome.definitive) return last
         }
         return last
@@ -165,7 +166,7 @@ object ComputerLaunch {
             Timber.w(error, "Could not open the local Windowcast identity")
             null
         } ?: return "OniiDroid couldn’t open this device’s Windowcast identity. Check that local storage is available and try again."
-        val (_, outcome) = start(context, listOf(computer), key, title, viewer) ?: return "${computer.name} could not be asked."
+        val (host, outcome) = start(context, listOf(computer), key, title, viewer) ?: return "${computer.name} could not be asked."
         if (!outcome.started) {
             Timber.w("Stream from %s (%s): %s", computer.name, key, outcome.line)
             return outcome.line
@@ -174,8 +175,70 @@ object ComputerLaunch {
             return "${outcome.line} It shows on ${computer.name}'s screen; nothing here streams it."
         }
         // The agent trusts this device's viewer; this device trusts the computer it paired with, so no PIN is asked.
-        runCatching { trustHost(context, computer.id) }.onFailure { Timber.w(it, "Stream from %s: could not trust it for windowcast", computer.name) }
-        return openWindowcast(context, computer, outcome.streamAddress, title, outcome.line, entryId)
+        runCatching { trustHost(context, host.id) }.onFailure { Timber.w(it, "Stream from %s: could not trust it for windowcast", host.name) }
+        return openWindowcast(context, host, outcome.streamAddress, title, outcome.line, entryId)
+    }
+
+    /**
+     * The native client has authenticated the session and any identity move before supplying
+     * this metadata. Use that identity and current address rather than a stale paired row.
+     * The agent address is not a streaming address.
+     */
+    internal fun respondedComputer(computer: Computer, reply: JSONObject): Computer {
+        if (!reply.has("computer")) return computer
+        val movedTo = reply.optString("moved_to").takeIf { Regex("^[0-9a-f]{64}$").matches(it) }
+        val address = reply.optString("address").takeIf(::isHostPort)
+        return computer.copy(
+            id = movedTo ?: computer.id,
+            addresses = if (address == null) computer.addresses else (listOf(address) + computer.addresses).distinct(),
+        )
+    }
+
+    /** A desktop request is not a launch: only a successful, addressed Watch may open a stream. */
+    data class WatchOutcome(val address: String?, val line: String)
+
+    internal fun watchArgs(viewer: String): JSONObject =
+        JSONObject().put("stream", JSONObject().put("via", STREAM_WINDOWCAST).put("viewer", viewer))
+
+    internal fun describeWatch(reply: JSONObject, computer: String): WatchOutcome {
+        if (reply.has("unreachable")) return WatchOutcome(null,
+            "$computer didn’t answer. Wake it and check that both devices can reach each other.")
+        if (reply.has("error")) return WatchOutcome(null, "$computer: ${reply.optString("error")}")
+        return when (reply.optString("result")) {
+            "watching" -> {
+                val address = reply.optString("stream_address").takeIf(::isHostPort)
+                if (address != null) WatchOutcome(address, "$computer allowed the stream.")
+                else WatchOutcome(null, "$computer did not provide a Windowcast address. Check its streaming configuration and try again.")
+            }
+            "not_allowed" -> WatchOutcome(null, "$computer hasn’t allowed this device to start games or watch its desktop. Check its device permissions.")
+            "games_only" -> WatchOutcome(null, "$computer only allows this device to watch games it starts. Allow watching its desktop in the computer’s device permissions.")
+            "cannot_watch" -> WatchOutcome(null, "$computer does not offer desktop streaming. Update Pythia or droidtop-agent on the computer and check its streaming support.")
+            "failed" -> WatchOutcome(null, "$computer could not stream its desktop: ${reply.optString("message").ifBlank { "no reason given" }}")
+            else -> WatchOutcome(null, "$computer answered in a way this version of OniiDroid doesn't know. Update both devices.")
+        }
+    }
+
+    /**
+     * Requests an authenticated desktop/window stream, without starting a game.
+     * Never guess a Windowcast endpoint or bypass the computer's desktop permission.
+     * Called on IO by Computers and the remote app library.
+     */
+    fun watch(context: Context, computer: Computer, title: String = "", entryId: String? = null): String {
+        if (resumeIntent(context).resolveActivity(context.packageManager) == null) {
+            return "This build of OniiDroid couldn’t open the Windowcast stream screen."
+        }
+        val viewer = runCatching { viewerId(context) }
+            .onFailure { Timber.w(it, "Could not open the local Windowcast identity") }.getOrNull()
+            ?: return "OniiDroid couldn’t open this device’s Windowcast identity. Check that local storage is available and try again."
+        val reply = Computers.call(context, computer, "watch_computer", watchArgs(viewer))
+        val outcome = describeWatch(reply, computer.name)
+        val address = outcome.address ?: return outcome.line
+        val host = respondedComputer(computer, reply)
+        if (runCatching { trustHost(context, host.id) }
+                .onFailure { Timber.w(it, "Could not trust the paired Windowcast host") }.isFailure) {
+            return "OniiDroid couldn’t save the paired computer’s Windowcast identity. Try again."
+        }
+        return openWindowcast(context, host, address, title, outcome.line, entryId, registerLaunch = entryId != null)
     }
 
     /** droidtop's windowcast client folder: its identity and the hosts it trusts. The stream screen opens the same one. */
@@ -292,7 +355,7 @@ object ComputerLaunch {
      * window, and returns the line to show after [started]. The stream screen asks for the PIN when this device has not
      * paired with that computer's windowcast. A computer with no address to name cannot be opened.
      */
-    fun openWindowcast(context: Context, computer: Computer, answered: String?, title: String, started: String, entryId: String?): String {
+    private fun openWindowcast(context: Context, computer: Computer, answered: String?, title: String, started: String, entryId: String?, registerLaunch: Boolean = true): String {
         val open = streamIntent(context, computer, answered, title)
             ?: return "$started OniiDroid has no streaming address for ${computer.name}. Connect both devices to the same network, then sync the computer in Settings → Network → Computer sync."
         if (open.resolveActivity(context.packageManager) == null) {
@@ -302,7 +365,9 @@ object ComputerLaunch {
         // launch path, so the companion's Game tab and the Quick Menu name it and Quit is Disconnect.
         val ctx = entryId?.let { id -> LaunchDisplay.launchContext?.takeIf { it.gameId == id } ?: LaunchContext(id, null) }
         ctx?.let { open.putExtra(EXTRA_ENTRY_ID, it.gameId) }
-        val failure = runCatching { LaunchDisplay.start(context, open, ctx) }.exceptionOrNull()
+        val failure = runCatching {
+            if (registerLaunch) LaunchDisplay.start(context, open, ctx) else context.startActivity(open)
+        }.exceptionOrNull()
             ?: return "$started Opening ${computer.name} in windowcast."
         Timber.w(failure, "Could not open the Windowcast stream screen")
         return "$started OniiDroid couldn’t open the stream screen. Try opening the stream again."

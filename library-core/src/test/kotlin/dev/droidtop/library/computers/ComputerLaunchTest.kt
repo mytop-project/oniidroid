@@ -141,6 +141,44 @@ class ComputerLaunchTest {
     }
 
     @Test
+    fun `desktop watch requires an explicit stream address not the agent address`() {
+        fun outcome(text: String) = ComputerLaunch.describeWatch(JSONObject(text), "PC")
+        assertEquals("pc.local:47100", outcome("""{"result":"watching","stream_address":"pc.local:47100","address":"pc.local:47610"}""").address)
+        assertNull(outcome("""{"result":"watching","address":"pc.local:47610"}""").address)
+        assertNull(outcome("""{"result":"watching","stream_address":"http://pc"}""").address)
+        listOf("not_allowed", "games_only", "cannot_watch", "failed", "something_new").forEach {
+            val refusal = outcome("""{"result":"$it","stream_address":"pc.local:47100"}""")
+            assertNull(it, refusal.address)
+            assertTrue(refusal.line.contains("PC"))
+        }
+        assertTrue(outcome("""{"result":"games_only"}""").line.contains("only allows"))
+        assertTrue(outcome("""{"result":"failed","message":"Display unavailable"}""").line.contains("Display unavailable"))
+        assertNull(outcome("""{"error":"not paired","result":"watching","stream_address":"pc.local:47100"}""").address)
+        assertNull(outcome("""{"unreachable":"no route"}""").address)
+    }
+
+    @Test
+    fun `desktop watch names the viewer and never asks to start a game`() {
+        val args = ComputerLaunch.watchArgs("ab".repeat(32))
+        assertFalse(args.has("game"))
+        assertEquals("windowcast", args.getJSONObject("stream").getString("via"))
+        assertEquals("ab".repeat(32), args.getJSONObject("stream").getString("viewer"))
+    }
+
+    @Test
+    fun `an authenticated identity move and session address replace stale stream metadata`() {
+        val original = pcAt("old-pc.local:47610")
+        val newId = "cd".repeat(32)
+        val reply = JSONObject("""{"result":"started","computer":"PC","moved_to":"$newId","address":"new-pc.local:47610","stream":"windowcast"}""")
+        val (host, outcome) = ComputerLaunch.ask(listOf(original), "Game", "Handheld", "steam:1") { reply }!!
+        assertTrue(outcome.started)
+        assertEquals(newId, host.id)
+        assertEquals("new-pc.local:47100", ComputerLaunch.windowcastAddress(host, outcome.streamAddress))
+        assertEquals(newId, ComputerLaunch.streamExtras(host, null, "Game")!![ComputerLaunch.EXTRA_HOST_ID])
+        assertEquals(original, ComputerLaunch.respondedComputer(original, JSONObject("""{"moved_to":"$newId","address":"other.local:47610"}""")))
+    }
+
+    @Test
     fun `a computer's entry streams by the key after its computer`() {
         val pcId = "c".repeat(64)
         assertEquals("steam:400", ComputerLaunch.keyOf("computer:$pcId:steam:400", "steam:400"))

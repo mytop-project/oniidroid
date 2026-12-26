@@ -72,6 +72,7 @@ pub fn call(op: &str, args: &str) -> String {
         "game_pull" => game_pull(&args),
         "game_push" => game_push(&args),
         "launch_game" => launch_game(&args),
+        "watch_computer" => watch_computer(&args),
         "announce" => announce(&args),
         "serve_start" => serve_start(&args),
         "serve_stop" => serve_stop(),
@@ -1026,6 +1027,33 @@ fn launch_game(args: &Value) -> Outcome {
     Ok(v)
 }
 
+/// Request the paired agent to start/authorize Windowcast for desktop access.
+/// The feature gate prevents an old or non-streaming agent receiving an unknown request.
+/// The authenticated agent's endpoint is never passed off as Windowcast's address.
+fn watch_computer(args: &Value) -> Outcome {
+    let key = key_of(args)?;
+    let stream: StreamAsk = serde_json::from_value(args["stream"].clone())?;
+    let mut s = connect(&key, args)?;
+    let mut outcome = if !s.features.iter().any(|f| f == "watch") {
+        json!({ "result": "cannot_watch" })
+    } else {
+        s.ch.send_json(&Request::Watch { stream })?;
+        match s.ch.recv_json::<Response>()? {
+            Response::Watch { outcome } => serde_json::to_value(outcome)?,
+            Response::Error { message, .. } => return Err(Failure::Error(message)),
+            other => return Err(Failure::Error(format!("the computer answered {other:?}"))),
+        }
+    };
+    if let Some(fields) = outcome.as_object_mut() {
+        if let Some(stream_address) = fields.remove("address") {
+            fields.insert("stream_address".into(), stream_address);
+        }
+    }
+    let v = located(outcome, &s);
+    bye(s);
+    Ok(v)
+}
+
 // Announcements and handheld peers --------------------------------------------
 
 /// Tells the paired device (a computer, or a handheld that serves) every
@@ -1405,6 +1433,7 @@ mod tests {
     /// from the LAN with a forwarded port or a global IPv6 address is.
     struct AwayHost {
         library: Mutex<Library>,
+        watches: Option<Mutex<Vec<StreamAsk>>>,
     }
 
     impl droidtop_agent_core::server::Host for AwayHost {
@@ -1413,6 +1442,22 @@ mod tests {
         }
         fn endpoints(&self) -> Vec<String> {
             vec!["wg:203.0.113.7:47611".into()]
+        }
+        fn extra_features(&self) -> Vec<String> {
+            if self.watches.is_some() { vec!["watch".into()] } else { Vec::new() }
+        }
+        fn watch(&self, _peer: &PeerId, stream: &StreamAsk) -> droidtop_agent_core::proto::Watch {
+            use droidtop_agent_core::proto::Watch;
+            // Fail the test if feature gating sends an unsupported request.
+            self.watches.as_ref().expect("watch feature not advertised").locked().push(stream.clone());
+            assert_eq!(stream.via, "windowcast");
+            match stream.viewer.as_str() {
+                v if v == "ab".repeat(32) => Watch::Watching { address: Some("127.0.0.1:47100".into()) },
+                v if v == "cd".repeat(32) => Watch::Watching { address: None },
+                v if v == "de".repeat(32) => Watch::NotAllowed,
+                v if v == "ef".repeat(32) => Watch::GamesOnly,
+                _ => Watch::Failed { message: "display unavailable".into() },
+            }
         }
         fn offers(&self, _peer: &PeerId) -> droidtop_agent_core::proto::Offer {
             droidtop_agent_core::proto::Offer::LIBRARY_AND_SAVES
@@ -1482,7 +1527,7 @@ mod tests {
             vec![ScannedGame { key: "steam:1".into(), title: "Game".into(), platform: None, install: Default::default() }],
         );
         pc_lib.mark(&pc_id, "steam:1", "favourite", json!(true));
-        let host: &'static AwayHost = Box::leak(Box::new(AwayHost { library: Mutex::new(pc_lib) }));
+        let host: &'static AwayHost = Box::leak(Box::new(AwayHost { library: Mutex::new(pc_lib), watches: None }));
         let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
         let port = udp.local_addr().unwrap().port();
         let stop: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
@@ -1543,7 +1588,7 @@ mod tests {
         let hh_id = PeerId::from_hex(handheld["id"].as_str().unwrap()).unwrap();
         let pc = DeviceKey::generate();
         let pc_id = pc.peer_id();
-        let host: &'static AwayHost = Box::leak(Box::new(AwayHost { library: Mutex::new(Library::default()) }));
+        let host: &'static AwayHost = Box::leak(Box::new(AwayHost { library: Mutex::new(Library::default()), watches: None }));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
@@ -1578,6 +1623,52 @@ mod tests {
         let watch = json!({ "via": "windowcast", "viewer": "ab".repeat(32) });
         assert_eq!(ask("steam:440", watch)["result"], "cannot_stream");
         server.join().unwrap();
+    }
+
+    /// The public JNI operation connects to an authenticated synthetic host,
+    /// sends only typed Watch requests if advertised, and keeps addresses distinct.
+    #[test]
+    fn desktop_watch_requires_support_and_keeps_the_typed_outcome() {
+        let handheld: Value = serde_json::from_str(&call("identity_new", "{}")).unwrap();
+        let hh_id = PeerId::from_hex(handheld["id"].as_str().unwrap()).unwrap();
+        let pc = DeviceKey::generate();
+        let pc_id = pc.peer_id();
+        let host: &'static AwayHost = Box::leak(Box::new(AwayHost {
+            library: Mutex::new(Library::default()), watches: Some(Mutex::new(Vec::new())),
+        }));
+        let old_host: &'static AwayHost = Box::leak(Box::new(AwayHost {
+            library: Mutex::new(Library::default()), watches: None,
+        }));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            for i in 0..6 {
+                let (s, _) = listener.accept().unwrap();
+                let mut ch = Channel::accept(s, &pc, |p| *p == hh_id).unwrap();
+                droidtop_agent_core::server::serve(&mut ch, if i == 0 { old_host } else { host }).unwrap();
+            }
+        });
+        let ask = |viewer: &str| -> Value {
+            serde_json::from_str(&call("watch_computer", &json!({
+                "seed": handheld["seed"], "peer": pc_id.to_hex(), "addresses": [at.to_string()],
+                "stream": {"via": "windowcast", "viewer": viewer.repeat(32)},
+            }).to_string())).unwrap()
+        };
+        assert_eq!(ask("ab")["result"], "cannot_watch");
+        let allowed = ask("ab");
+        assert_eq!(allowed["result"], "watching");
+        assert_eq!(allowed["address"], at.to_string());
+        assert_eq!(allowed["stream_address"], "127.0.0.1:47100");
+        let missing = ask("cd");
+        assert_eq!(missing["result"], "watching");
+        assert!(missing.get("stream_address").is_none());
+        assert_eq!(ask("de")["result"], "not_allowed");
+        assert_eq!(ask("ef")["result"], "games_only");
+        let failed = ask("ff");
+        assert_eq!(failed["result"], "failed");
+        assert_eq!(failed["message"], "display unavailable");
+        server.join().unwrap();
+        assert_eq!(host.watches.as_ref().unwrap().locked().len(), 5);
     }
 
     /// Two handhelds pair with the same screens as a computer, then one
