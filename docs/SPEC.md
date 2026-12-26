@@ -11608,9 +11608,11 @@ implementation, including pythia's agent mode, desktop streaming, and etc. How
 are those?").** "Show <computer>" and a remote application entry both use the
 paired agent's authenticated `Watch` request (hello feature `watch`), with
 this device's existing Windowcast viewer identity. Only a `Watching` reply
-with a valid explicit Windowcast address opens the stream; an old peer,
-games-only permission, refusal, missing address or failure is explained and
-does not open a direct connection at a guessed port. The agent starts and
+with a valid explicit Windowcast address, or the protocol-defined default
+port on the actual authenticated direct session address, opens the stream.
+An old peer, games-only permission, refusal, missing direct/explicit address
+or failure is explained. A malformed explicit address, a relay/tunnel with
+no direct endpoint, or a stale saved candidate never supplies a fallback. The agent starts and
 authorizes the Windowcast host; OniiDroid does not implement it. A game launch
 still uses `LaunchGame`, with its existing feature gates. The last
 authenticated session's address and verified identity migration take precedence

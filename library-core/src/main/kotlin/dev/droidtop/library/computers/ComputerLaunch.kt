@@ -206,9 +206,18 @@ object ComputerLaunch {
         if (reply.has("error")) return WatchOutcome(null, "$computer: ${reply.optString("error")}")
         return when (reply.optString("result")) {
             "watching" -> {
-                val address = reply.optString("stream_address").takeIf(::isHostPort)
+                // The protocol permits no explicit address. On a direct authenticated LAN session only,
+                // use Windowcast's defined default on the address that actually answered, never a saved
+                // candidate or a tunnel endpoint. An explicitly malformed address is a failed reply.
+                val address = if (reply.has("stream_address")) {
+                    reply.optString("stream_address").takeIf(::isHostPort)
+                } else if (reply.has("computer") && reply.optString("path") == Computers.PATH_LAN) {
+                    reply.optString("address").takeIf(::isHostPort)?.let {
+                        "${it.substringBeforeLast(':')}:$WINDOWCAST_DEFAULT_PORT"
+                    }
+                } else null
                 if (address != null) WatchOutcome(address, "$computer allowed the stream.")
-                else WatchOutcome(null, "$computer did not provide a Windowcast address. Check its streaming configuration and try again.")
+                else WatchOutcome(null, "$computer did not provide a reachable Windowcast address. Check its streaming configuration and try again.")
             }
             "not_allowed" -> WatchOutcome(null, "$computer hasn’t allowed this device to start games or watch its desktop. Check its device permissions.")
             "games_only" -> WatchOutcome(null, "$computer only allows this device to watch games it starts. Allow watching its desktop in the computer’s device permissions.")
@@ -220,7 +229,8 @@ object ComputerLaunch {
 
     /**
      * Requests an authenticated desktop/window stream, without starting a game.
-     * Never guess a Windowcast endpoint or bypass the computer's desktop permission.
+     * An addressed Watch reply is authoritative; an omitted address uses the protocol's default
+     * only on the authenticated direct session. Never bypass the computer's desktop permission.
      * Called on IO by Computers and the remote app library.
      */
     fun watch(context: Context, computer: Computer, title: String = "", entryId: String? = null): String {

@@ -1661,6 +1661,8 @@ mod tests {
         assert_eq!(allowed["stream_address"], "127.0.0.1:47100");
         let missing = ask("cd");
         assert_eq!(missing["result"], "watching");
+        assert_eq!(missing["path"], "lan");
+        assert_eq!(missing["address"], at.to_string());
         assert!(missing.get("stream_address").is_none());
         assert_eq!(ask("de")["result"], "not_allowed");
         assert_eq!(ask("ef")["result"], "games_only");
