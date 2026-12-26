@@ -202,12 +202,21 @@ internal fun BoxScope.DesktopViewport(
         // The primary's touch takes the unnamed call while it is the only output, and its own output's name once
         // the desktop has another (PointerTarget.choose, mytop-project/tracker#908 step D3): the unnamed call would spread
         // it over both.
+        // A hosted layout always names the primary, even before its first secondary
+        // has finished admission. Capability is selected once for this connection,
+        // so losing layout authority never turns into whole-layout touch.
+        val hostedNamedOutput = remember(hostBridge) { hostBridge.supportsHostedOutputs() }
         androidx.compose.runtime.SideEffect {
-            router.pointerTarget = dev.droidtop.input.PointerTarget.choose(
-                primary = true,
-                surfaceOutput = outputNames.firstOrNull(),
-                outputCount = outputNames.size,
-            )
+            router.pointerTarget = if (hostedNamedOutput) {
+                outputNames.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { dev.droidtop.input.PointerTarget.Output(it) }
+                    ?: dev.droidtop.input.PointerTarget.Nowhere
+            } else {
+                dev.droidtop.input.PointerTarget.choose(
+                    primary = true,
+                    surfaceOutput = outputNames.firstOrNull(),
+                    outputCount = outputNames.size,
+                )
+            }
         }
         val primarySized by rememberUpdatedState(onPrimarySized)
         // The keys Android keeps (Super, Alt+Tab, Ctrl+Space) come to this session through droidtop's accessibility
