@@ -1444,7 +1444,11 @@ mod tests {
             vec!["wg:203.0.113.7:47611".into()]
         }
         fn extra_features(&self) -> Vec<String> {
-            if self.watches.is_some() { vec!["watch".into()] } else { Vec::new() }
+            if self.watches.is_some() {
+                vec!["watch".into()]
+            } else {
+                Vec::new()
+            }
         }
         fn watch(&self, _peer: &PeerId, stream: &StreamAsk) -> droidtop_agent_core::proto::Watch {
             use droidtop_agent_core::proto::Watch;
@@ -1633,12 +1637,9 @@ mod tests {
         let hh_id = PeerId::from_hex(handheld["id"].as_str().unwrap()).unwrap();
         let pc = DeviceKey::generate();
         let pc_id = pc.peer_id();
-        let host: &'static AwayHost = Box::leak(Box::new(AwayHost {
-            library: Mutex::new(Library::default()), watches: Some(Mutex::new(Vec::new())),
-        }));
-        let old_host: &'static AwayHost = Box::leak(Box::new(AwayHost {
-            library: Mutex::new(Library::default()), watches: None,
-        }));
+        let host: &'static AwayHost =
+            Box::leak(Box::new(AwayHost { library: Mutex::new(Library::default()), watches: Some(Mutex::new(Vec::new())) }));
+        let old_host: &'static AwayHost = Box::leak(Box::new(AwayHost { library: Mutex::new(Library::default()), watches: None }));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
@@ -1649,10 +1650,15 @@ mod tests {
             }
         });
         let ask = |viewer: &str| -> Value {
-            serde_json::from_str(&call("watch_computer", &json!({
-                "seed": handheld["seed"], "peer": pc_id.to_hex(), "addresses": [at.to_string()],
-                "stream": {"via": "windowcast", "viewer": viewer.repeat(32)},
-            }).to_string())).unwrap()
+            serde_json::from_str(&call(
+                "watch_computer",
+                &json!({
+                    "seed": handheld["seed"], "peer": pc_id.to_hex(), "addresses": [at.to_string()],
+                    "stream": {"via": "windowcast", "viewer": viewer.repeat(32)},
+                })
+                .to_string(),
+            ))
+            .unwrap()
         };
         assert_eq!(ask("ab")["result"], "cannot_watch");
         let allowed = ask("ab");
