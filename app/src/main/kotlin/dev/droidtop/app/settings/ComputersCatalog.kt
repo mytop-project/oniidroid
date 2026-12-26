@@ -261,22 +261,11 @@ object ComputersCatalog {
         icon = CatalogIcon.DESKTOP,
     )
 
-    /**
-     * Opens the stream screen on [computer] with no window named, so the person picks its desktop or a window, and
-     * returns the line to show. This device trusts the computer it paired with first, as a game's stream does
-     * ([dev.droidtop.library.computers.ComputerLaunch.stream]), so the screen asks no PIN on that side. Files: never on
-     * the main thread.
-     */
+    /** Asks the paired computer for desktop access before opening Windowcast. Network and files: off main. */
     private suspend fun showScreen(context: Context, computer: Computer): String = withContext(Dispatchers.IO) {
-        val open = dev.droidtop.library.computers.ComputerLaunch.streamIntent(context, computer, null, "")
-            ?: return@withContext "${computer.name} has no address yet. Connect both devices to the same network, then sync it."
-        if (open.resolveActivity(context.packageManager) == null) {
-            return@withContext "This build of OniiDroid couldn’t open the Windowcast stream screen."
-        }
-        runCatching { dev.droidtop.library.computers.ComputerLaunch.trustHost(context, computer.id) }
-            .onFailure { android.util.Log.w("droidtop.Computers", "Show ${computer.name}: could not trust it for windowcast", it) }
-        withContext(Dispatchers.Main) { context.startActivity(open) }
-        "Opening ${computer.name}"
+        val current = Computers.list(context).firstOrNull { it.id == computer.id }
+            ?: return@withContext "This computer is no longer paired."
+        dev.droidtop.library.computers.ComputerLaunch.watch(context, current)
     }
 
     private fun computerScreen(id: String) = CatalogScreen(

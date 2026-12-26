@@ -11603,6 +11603,22 @@ part of its program's window and is not offered on its own
 (`RemoteChoices`). Computers is also a place (7j, "Places in every mode"),
 so Desktop's Start menu and Mobile's settings list reach it in one step.
 
+**Desktop permission and startup (2026-12-26, owner: "The windowcast reference
+implementation, including pythia's agent mode, desktop streaming, and etc. How
+are those?").** "Show <computer>" and a remote application entry both use the
+paired agent's authenticated `Watch` request (hello feature `watch`), with
+this device's existing Windowcast viewer identity. Only a `Watching` reply
+with a valid explicit Windowcast address, or the protocol-defined default
+port on the actual authenticated direct session address, opens the stream.
+An old peer, games-only permission, refusal, missing direct/explicit address
+or failure is explained. A malformed explicit address, a relay/tunnel with
+no direct endpoint, or a stale saved candidate never supplies a fallback. The agent starts and
+authorizes the Windowcast host; OniiDroid does not implement it. A game launch
+still uses `LaunchGame`, with its existing feature gates. The last
+authenticated session's address and verified identity migration take precedence
+over stale paired-row metadata, and the Windowcast host identity is checked
+before showing pictures or sending inputs.
+
 **A stream is the running game (mytop-project/tracker#428).** Opening a computer's
 application (`REMOTE_STREAM`) or a computer's game (`COMPUTER_GAME`, which
 streams it, mytop-project/tracker#860) starts the stream screen through the one

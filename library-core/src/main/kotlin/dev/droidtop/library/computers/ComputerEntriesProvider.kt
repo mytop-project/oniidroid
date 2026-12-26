@@ -103,7 +103,7 @@ class ComputerEntriesProvider(private val context: Context) : LibraryProvider {
         val name = computer.name
         return when {
             entry.kind == LibraryEntryKind.REMOTE_STREAM ->
-                ComputerLaunch.openWindowcast(context, computer, null, entry.title, "${entry.title} is installed on $name; its window is shown if it is open there.", entry.id)
+                ComputerLaunch.watch(context, computer, title = entry.title, entryId = entry.id)
             entry.kind != LibraryEntryKind.COMPUTER_GAME -> "${entry.title} is installed on $name, not on this device"
             // Opening a computer's game streams it from there (mytop-project/tracker#860): Steam's too, through windowcast.
             else -> ComputerLaunch.stream(context, computer, ref.gameKey, entry.title, entry.id)
