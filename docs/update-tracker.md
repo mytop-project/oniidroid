@@ -28,7 +28,10 @@ server.
 - Store-native updates are a different offer type. The store determines
   availability using its own install and build identity, not the linked
   source's display label. They use the existing store installation jobs and
-  download policy; discovery itself does not install.
+  download policy; discovery itself does not install. The explicit and scheduled
+  checks await the native store sweep separately, including unknown game
+  results and store library read failures. For Steam, only the installed
+  branch's verified depot manifests provide positive update/current evidence.
 
 ## Next version of the tracker contract
 
