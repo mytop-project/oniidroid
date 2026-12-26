@@ -141,10 +141,17 @@ class ComputerLaunchTest {
     }
 
     @Test
-    fun `desktop watch requires an explicit stream address not the agent address`() {
+    fun `desktop watch uses only explicit endpoint or authenticated direct host default`() {
         fun outcome(text: String) = ComputerLaunch.describeWatch(JSONObject(text), "PC")
         assertEquals("pc.local:47100", outcome("""{"result":"watching","stream_address":"pc.local:47100","address":"pc.local:47610"}""").address)
         assertNull(outcome("""{"result":"watching","address":"pc.local:47610"}""").address)
+        assertEquals("100.64.0.10:47100", outcome("""{"result":"watching","computer":"PC","path":"lan","address":"100.64.0.10:47610"}""").address)
+        assertEquals("[2001:db8::7]:47100", outcome("""{"result":"watching","computer":"PC","path":"lan","address":"[2001:db8::7]:47610"}""").address)
+        listOf("wireguard", "rendezvous").forEach { path ->
+            assertNull(outcome("""{"result":"watching","computer":"PC","path":"$path","address":"pc.local:47610"}""").address)
+        }
+        assertNull(outcome("""{"result":"watching","computer":"PC","path":"lan"}""").address)
+        assertNull(outcome("""{"result":"watching","computer":"PC","path":"lan","address":"pc.local:47610","stream_address":"http://pc"}""").address)
         assertNull(outcome("""{"result":"watching","stream_address":"http://pc"}""").address)
         listOf("not_allowed", "games_only", "cannot_watch", "failed", "something_new").forEach {
             val refusal = outcome("""{"result":"$it","stream_address":"pc.local:47100"}""")
