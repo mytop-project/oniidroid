@@ -269,6 +269,11 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   geometry in Android display order. Open a second-screen activity only after
   the native output exists; a failed creation shows a notice rather than an
   empty surface. Keep the primary and never record a denied create/remove.
+  Display commands are admitted in a session-owned FIFO; secondary Activity
+  launches carry a one-use request token and may not claim a later request.
+  If the compositor might have applied a change without acknowledgement,
+  leave applications running, suspend pointer input for the session and
+  show a persistent restart explanation instead of offering more display changes.
   Changes to output size, scale or rotation are queued off the UI thread and
   use the existing rendering and input layout rather than a second compositor.
   These hosted output changes need native and handheld qualification before a

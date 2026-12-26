@@ -5,6 +5,8 @@
 -->
 <resources>
     <string name="desktop_output_failed">Couldn\'t show the desktop.</string>
+    <string name="desktop_output_authority_lost">Display change wasn\'t confirmed</string>
+    <string name="desktop_output_authority_lost_hint">Pointer input paused. Save if you can, then restart Desktop from Start &gt; System.</string>
     <string name="desktop_output_failed_hint">Restart it from Start, under System.</string>
     <string name="desktop_starting_detail">The first start downloads a Linux system and sets up the desktop in it, which takes several minutes.</string>
     <string name="desktop_window_menu">Window menu</string>
