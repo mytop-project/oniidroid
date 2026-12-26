@@ -99,6 +99,9 @@ class DroidSpacesRuntime(
      * there's exactly one primary compositor everything else shares.
      */
     private val socketsDir = File(rootDir, "sockets/primary")
+    private val primaryHostEndpoint = java.util.concurrent.atomic.AtomicReference<android.os.ParcelFileDescriptor?>()
+    override fun takePrimaryHostEndpoint(): android.os.ParcelFileDescriptor? = primaryHostEndpoint.getAndSet(null)
+
 
     /**
      * The app's own private-storage root (`Context.getFilesDir()`), bind-
@@ -196,7 +199,7 @@ class DroidSpacesRuntime(
      * again at every [start], so a card or USB drive mounted since the
      * container was made is bound on its next boot.
      */
-    private fun writeConfig(name: String, rootfsPath: String) {
+    private fun writeConfig(name: String, rootfsPath: String, privateHostBrokerDir: File? = null) {
         socketsDir.mkdirs()
         val envFile = File(configsDir, "$name.env")
         envFile.parentFile?.mkdirs()
@@ -217,7 +220,10 @@ class DroidSpacesRuntime(
             bindMounts = listOf(
                 socketsDir.absolutePath to ContainerLayout.SOCKET_DIR,
                 appStorageDir.absolutePath to ContainerLayout.APP_STORAGE_DIR,
-            ) + clipboardBinds(name, sockets) + ContainerLayout.sharedStorageBinds(SharedVolume.mounted(context)) +
+            ) + listOfNotNull(privateHostBrokerDir?.let {
+                require(name == PRIMARY_NAME)
+                it.absolutePath to dev.droidtop.runtime.PrimaryHostBroker.GUEST_DIRECTORY
+            }) + clipboardBinds(name, sockets) + ContainerLayout.sharedStorageBinds(SharedVolume.mounted(context)) +
                 // Device nodes the person chose on the container's Devices
                 // row, each at its own path. One that is gone (unplugged)
                 // is skipped by droidspaces with a warning (mount.c, "Failed
@@ -265,8 +271,10 @@ class DroidSpacesRuntime(
      * available in this environment. It is the same script the proot backend
      * runs (docs/SPEC.md §3).
      */
-    private suspend fun writeInit(rootfsPath: String, provisioning: PrimaryProvisioning?) {
-        val script = provisioning?.let { ContainerLayout.primaryInitScript(it) }
+    private suspend fun writeInit(rootfsPath: String, provisioning: PrimaryProvisioning?, brokerUid: Int? = null) {
+        // DroidSpaces runs init in a separate PID namespace; the Android
+        // broker's PID is zero when viewed from that namespace.
+        val script = provisioning?.let { ContainerLayout.primaryInitScript(it, brokerUid, brokerUid?.let { 0 }) }
             ?: "#!/bin/sh\nexec sleep infinity\n"
 
         // The rootfs path rides in as "$1", never spliced into the script:
@@ -279,23 +287,31 @@ class DroidSpacesRuntime(
     }
 
     override suspend fun start(container: Container, provisioning: PrimaryProvisioning?, onProgress: (String) -> Unit) {
-        // The current plan replaces the /sbin/init written at creation.
-        if (provisioning != null && container.role == ContainerRole.PRIMARY) {
-            writeInit(container.rootfsPath, provisioning)
-            withContext(Dispatchers.IO) { writeProvisioning(container.id, provisioning) }
-        }
-        // Best-effort stop of a stale same-name instance first. Real,
-        // confirmed on-device leak this recovers from: droidspaces child
-        // processes survive an app force-stop (force-stop skips every
-        // Android lifecycle hook, so DesktopSessionService.onDestroy's own
-        // reap never runs) -- container names are deterministic
-        // (PRIMARY_NAME etc.), so the next session start is the reliable
-        // place to reap the previous one instead of double-starting.
+        val plan = if (container.role == ContainerRole.PRIMARY) provisioning ?: readProvisioning(container.id) else null
+        if (container.role == ContainerRole.PRIMARY) primaryHostEndpoint.getAndSet(null)?.close()
+        // Stop the stale init before opening a fresh one-shot endpoint.
         RootProcess.run(binaryPath, "--name=${container.id}", "stop")
-        writeConfig(container.id, container.rootfsPath)
-        val configPath = File(configsDir, "${container.id}.config").absolutePath
-        val result = RootProcess.run(binaryPath, "--conf=$configPath", "start")
-        check(result.succeeded) { "droidspaces start failed for ${container.id}: ${result.stderr}" }
+        val broker = if (plan?.requiresPrivateHost == true) dev.droidtop.runtime.PrimaryHostBroker(context.cacheDir) else null
+        try {
+            if (plan != null) {
+                writeInit(container.rootfsPath, plan, broker?.let { android.os.Process.myUid() })
+                if (provisioning != null) withContext(Dispatchers.IO) { writeProvisioning(container.id, provisioning) }
+            }
+            writeConfig(container.id, container.rootfsPath, broker?.directory)
+            val configPath = File(configsDir, "${container.id}.config").absolutePath
+            val result = RootProcess.run(binaryPath, "--conf=$configPath", "start")
+            check(result.succeeded) { "droidspaces start failed for ${container.id}: ${result.stderr}" }
+            if (broker != null) {
+                val pidResult = RootProcess.run(binaryPath, "--name=${container.id}", "pid")
+                val pid = pidResult.stdout.trim().toIntOrNull()
+                check(pidResult.succeeded && pid != null && pid > 1) { "No trusted primary init PID" }
+                broker.authorize(pid, 0)
+                // Root-backed first boot may still be provisioning packages.
+                primaryHostEndpoint.set(broker.takeEndpoint(timeoutMillis = 15L * 60L * 1000L))
+            }
+        } finally {
+            broker?.close()
+        }
     }
 
     override val usageUnavailableReason: String? = null
@@ -339,6 +355,7 @@ class DroidSpacesRuntime(
     }
 
     override suspend fun stop(container: Container) {
+        if (container.role == ContainerRole.PRIMARY) primaryHostEndpoint.getAndSet(null)?.close()
         val result = RootProcess.run(binaryPath, "--name=${container.id}", "stop")
         check(result.succeeded) { "droidspaces stop failed for ${container.id}: ${result.stderr}" }
     }

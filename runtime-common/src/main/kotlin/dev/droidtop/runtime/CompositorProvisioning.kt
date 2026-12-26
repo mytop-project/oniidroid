@@ -20,7 +20,10 @@ data class PrimaryProvisioning(
      * Printing's `cupsd` is the one today.
      */
     val daemons: List<String> = emptyList(),
-)
+) {
+    /** The managed Carabiner plan may only use a private host connection. */
+    val requiresPrivateHost: Boolean get() = compositorCommand == "mytop-compositor"
+}
 
 /**
  * Maps a PRIMARY-role catalog entry's `os`/`desktopEnvironment`
@@ -179,6 +182,41 @@ object CompositorProvisioning {
             else -> return base
         }
         return base.copy(installCommand = "$install && $CUPS_CONFIGURE", daemons = base.daemons + PRINTING_DAEMON)
+    }
+
+    /**
+     * A signed native review package for Alpine 3.23. The Android review
+     * APK carries both the package and its disposable key; check both again
+     * from inside the guest before making changes. Trust the key only for
+     * this invocation, never install it into the system key directory.
+     */
+    fun carabinerReviewPlan(
+        directory: String, arch: String, pkg: String, pkgSha: String, key: String, keySha: String,
+        printing: Boolean = false,
+    ): PrimaryProvisioning {
+        require(directory.matches(Regex("/[A-Za-z0-9/._-]+")))
+        require(arch == "aarch64" || arch == "x86_64")
+        require(listOf(pkg, key).all { it.matches(Regex("[A-Za-z0-9._-]+")) })
+        require(listOf(pkgSha, keySha).all { it.matches(Regex("[0-9a-f]{64}")) })
+        val file = "$directory/$pkg"
+        val pubkey = "$directory/$key"
+        val packages = "${ContainerTerminal.PACKAGE} $FILE_MANAGER_PACKAGE $ICON_THEME_PACKAGE " +
+            "${KeyboardLayouts.CLI_PACKAGES["alpine"].orEmpty()} $SESSION_BUS_PACKAGE font-dejavu" +
+            if (printing) " $PRINTING_PACKAGE" else ""
+        val install = buildString {
+            append("( set -e; test \"\$(apk --print-arch)\" = $arch; ")
+            append("printf '%s  %s\\n' $pkgSha $file | sha256sum -c -; ")
+            append("printf '%s  %s\\n' $keySha $pubkey | sha256sum -c -; ")
+            append("d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; mkdir \"\$d/keys\"; ")
+            append("cp /etc/apk/keys/*.rsa.pub \"\$d/keys/\"; cp $pubkey \"\$d/keys/$key\"; ")
+            append("printf '%s\\n' https://dl-cdn.alpinelinux.org/alpine/v3.23/main ")
+            append("https://dl-cdn.alpinelinux.org/alpine/v3.23/community > \"\$d/repositories\"; ")
+            append("apk verify --keys-dir \"\$d/keys\" $file; ")
+            append("apk add --no-cache --keys-dir \"\$d/keys\" --repositories-file \"\$d/repositories\" $file $packages )")
+            if (printing) append(" && $CUPS_CONFIGURE")
+        }
+        return PrimaryProvisioning(install, "mytop-compositor",
+            listOf(SESSION_BUS_DAEMON) + if (printing) listOf(PRINTING_DAEMON) else emptyList())
     }
 
     private fun basePlan(os: String, desktopEnvironment: String): PrimaryProvisioning? {

@@ -86,7 +86,6 @@ import dev.droidtop.library.theme.ThemeDownloader
 import dev.droidtop.library.theme.ThemeOffer
 import dev.droidtop.library.theme.ThemePrefs as LibraryThemePrefs
 import dev.droidtop.runtime.BundledImageRepositories
-import dev.droidtop.runtime.CompositorProvisioning
 import dev.droidtop.runtime.KnownImageRepository
 import dev.droidtop.runtime.linux.root.DroidSpacesRuntime
 import dev.droidtop.shell.gamepad.MenuTokens
@@ -123,7 +122,7 @@ internal data class DesktopSetupAssessment(
 
 internal suspend fun checkDesktopSetup(context: Context): DesktopSetupAssessment = withContext(Dispatchers.IO) {
     try {
-        val repositories = CompositorProvisioning.desktopChoices(BundledImageRepositories.load(context).repositories)
+        val repositories = CarabinerReviewPackage.choices(context, BundledImageRepositories.load(context).repositories)
         val selectedId = DesktopSetupPrefs.preferredPrimaryImageId(context)
             ?.takeIf { id -> repositories.any { it.id == id } }
         val runtime = ContainerRuntimeFactory.select(context)

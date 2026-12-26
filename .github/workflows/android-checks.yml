@@ -15,6 +15,7 @@ on:
 # read-only token (mytop-project/enginehost docs/security/2026-09-24-ci-supply-chain.md).
 permissions:
   contents: read
+  actions: read
 
 jobs:
   checks:
@@ -40,6 +41,14 @@ jobs:
 
       - name: Set up the Android build
         uses: ./.github/actions/android-setup
+
+      - name: Embed qualified Carabiner review package
+        if: github.ref == 'refs/heads/review/carabinereview-20261226'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 build-scripts/fetch-carabiner-review.py app/build/generated/carabinereview/carabinereview
+          echo CARABINER_REVIEW=1 >> "$GITHUB_ENV"
 
       # These run in their own workflow so that a failing check turns THIS
       # run red and never costs anyone the installable build: this

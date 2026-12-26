@@ -447,6 +447,9 @@ interface ContainerRuntime {
      */
     fun primaryWaylandSocketPath(): String
 
+    /** Sole host bridge endpoint for a private compositor plan; consumed once, never a path fallback. */
+    fun takePrimaryHostEndpoint(): android.os.ParcelFileDescriptor? = null
+
     /**
      * The host side of [ContainerLayout.SOCKET_DIR]: the one directory
      * every container this backend runs sees there. A socket a container

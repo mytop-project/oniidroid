@@ -108,6 +108,9 @@ class ProotRuntime(
 
     /** Host side of [ContainerLayout.SOCKET_DIR], shared by every container. */
     private val socketsDir = File(baseDir, "sockets")
+    private val primaryHostEndpoint = java.util.concurrent.atomic.AtomicReference<android.os.ParcelFileDescriptor?>()
+    override fun takePrimaryHostEndpoint(): android.os.ParcelFileDescriptor? = primaryHostEndpoint.getAndSet(null)
+
 
     /** proot's own scratch space (PROOT_TMP_DIR). Kept apart from gamenative's `files/tmp`, which its XEnvironment empties on every start. */
     private val prootTmpDir = File(baseDir, "tmp")
@@ -235,43 +238,63 @@ class ProotRuntime(
             audioServer.microphoneNote?.let { log.line("${container.id}: microphone not bridged: $it") }
         }
 
-        val script = ContainerLayout.primaryInitScript(plan)
-        log.line("starting ${container.id}: ${plan.compositorCommand}")
-        val process = withContext(Dispatchers.IO) {
-            startSession(container.id, UUID.randomUUID().toString(), listOf("/bin/sh", "-c", script), emptyMap(), mergeStderr = true)
-        }
-        running[container.id] = process
-        val tail = OutputTail()
-        pump(process.inputStream, "${container.id}") { tail.add(it) }
+        val broker = if (plan.requiresPrivateHost) dev.droidtop.runtime.PrimaryHostBroker(context.cacheDir) else null
+        try {
+            val script = ContainerLayout.primaryInitScript(plan,
+                brokerUid = broker?.let { android.os.Process.myUid() },
+                brokerPid = broker?.let { android.os.Process.myPid() })
+            log.line("starting ${container.id}: ${plan.compositorCommand}")
+            val process = withContext(Dispatchers.IO) {
+                startSession(container.id, UUID.randomUUID().toString(), listOf("/bin/sh", "-c", script), emptyMap(),
+                    mergeStderr = true, privateHostBrokerDir = broker?.directory)
+            }
+            running[container.id] = process
+            val tail = OutputTail()
+            val pidAdmitted = java.util.concurrent.atomic.AtomicBoolean(false)
+            pump(process.inputStream, "${container.id}") { line ->
+                if (broker != null && line.startsWith(dev.droidtop.runtime.PrimaryHostBroker.PID_PREFIX)) {
+                    val pid = line.removePrefix(dev.droidtop.runtime.PrimaryHostBroker.PID_PREFIX).toIntOrNull()
+                    if (pid != null && pid > 1 && pidAdmitted.compareAndSet(false, true)) {
+                        broker.authorize(pid, android.os.Process.myUid())
+                    }
+                } else {
+                    tail.add(line)
+                }
+            }
 
-        var lastReported: String? = null
-        while (true) {
-            if (!process.isAlive) {
-                running.remove(container.id, process)
-                val code = process.exitValue()
-                error(
-                    "the primary container's boot script exited with code $code before the compositor " +
-                        "came up. Last output:\n" + tail.lines().joinToString("\n"),
-                )
+            var lastReported: String? = null
+            while (true) {
+                if (!process.isAlive) {
+                    running.remove(container.id, process)
+                    val code = process.exitValue()
+                    error(
+                        "the primary container's boot script exited with code $code before the compositor " +
+                            "came up. Last output:\n" + tail.lines().joinToString("\n"),
+                    )
+                }
+                val socket = ContainerLayout.findWaylandSocket(socketsDir)
+                broker?.failure?.let { throw it }
+                if (socket != null && canConnect(socket)) {
+                    if (broker != null) primaryHostEndpoint.set(broker.takeEndpoint())
+                    log.line("${container.id}: compositor socket is accepting connections at ${socket.path}")
+                    return
+                }
+                val latest = tail.latest()
+                if (latest != null && latest != lastReported) {
+                    lastReported = latest
+                    onProgress(latest)
+                }
+                if (System.currentTimeMillis() - tail.lastLineAt() > STALL_TIMEOUT_MS) {
+                    stopProcess(container.id)
+                    error(
+                        "the primary container printed nothing for ${STALL_TIMEOUT_MS / 60_000} minutes and its " +
+                            "compositor never appeared. Last output:\n" + tail.lines().joinToString("\n"),
+                    )
+                }
+                delay(POLL_MS)
             }
-            val socket = ContainerLayout.findWaylandSocket(socketsDir)
-            if (socket != null && canConnect(socket)) {
-                log.line("${container.id}: compositor socket is accepting connections at ${socket.path}")
-                return
-            }
-            val latest = tail.latest()
-            if (latest != null && latest != lastReported) {
-                lastReported = latest
-                onProgress(latest)
-            }
-            if (System.currentTimeMillis() - tail.lastLineAt() > STALL_TIMEOUT_MS) {
-                stopProcess(container.id)
-                error(
-                    "the primary container printed nothing for ${STALL_TIMEOUT_MS / 60_000} minutes and its " +
-                        "compositor never appeared. Last output:\n" + tail.lines().joinToString("\n"),
-                )
-            }
-            delay(POLL_MS)
+        } finally {
+            broker?.close()
         }
     }
 
@@ -767,8 +790,9 @@ class ProotRuntime(
         mergeStderr: Boolean,
         ids: String? = null,
         x11Display: Int? = null,
+        privateHostBrokerDir: File? = null,
     ): Process {
-        val (argv, hostEnvironment) = sessionCommand(containerId, sessionId, guestCommand, env, ids, x11Display)
+        val (argv, hostEnvironment) = sessionCommand(containerId, sessionId, guestCommand, env, ids, x11Display, privateHostBrokerDir)
         val builder = ProcessBuilder(argv).directory(baseDir).redirectErrorStream(mergeStderr)
         builder.environment().putAll(hostEnvironment)
         return builder.start()
@@ -786,6 +810,7 @@ class ProotRuntime(
         env: Map<String, String>,
         ids: String?,
         x11Display: Int? = null,
+        privateHostBrokerDir: File? = null,
     ): Pair<List<String>, Map<String, String>> {
         val rootfs = rootfsOf(containerId)
         val marker = ProotProcesses.sessionEnvironment(containerId, sessionId)
@@ -819,6 +844,10 @@ class ProotRuntime(
             add("--bind=/sys")
             add("--bind=${shmDir.absolutePath}:/dev/shm")
             add("--bind=${socketsDir.absolutePath}:${ContainerLayout.SOCKET_DIR}")
+            privateHostBrokerDir?.let {
+                require(containerId == PRIMARY_NAME)
+                add("--bind=${it.absolutePath}:${dev.droidtop.runtime.PrimaryHostBroker.GUEST_DIRECTORY}")
+            }
             if (clipboardFiltered) {
                 val filter = ClipboardFilters.socketFor(containerId, context.filesDir, socketsDir)
                 add("--bind=${filter.absolutePath}:${ContainerLayout.SOCKET_DIR}/$waylandSocketName")
@@ -887,6 +916,7 @@ class ProotRuntime(
         // The audio bridge is the PRIMARY's own, same lifetime as its
         // compositor -- a sibling's stopProcess() never touches it.
         if (name == PRIMARY_NAME) {
+            primaryHostEndpoint.getAndSet(null)?.close()
             audioServer.stop()
             unwatchNetwork()
         }

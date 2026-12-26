@@ -1,12 +1,55 @@
 package dev.droidtop.runtime
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class ContainerLayoutTest {
     private val plan = PrimaryProvisioning(installCommand = "false && true", compositorCommand = "sway")
+
+    @Test
+    fun `review plan verifies both artifact members before temporary package trust`() {
+        val pin = "a".repeat(64)
+        val keyPin = "b".repeat(64)
+        val plan = CompositorProvisioning.carabinerReviewPlan("/run/review", "aarch64",
+            "review.apk", pin, "review.rsa.pub", keyPin)
+        val command = plan.installCommand
+        assertTrue(command.indexOf("$pin /run/review/review.apk") < command.indexOf("apk add"))
+        assertTrue(command.indexOf("$keyPin /run/review/review.rsa.pub") < command.indexOf("apk add"))
+        assertTrue(command.contains("apk verify --keys-dir"))
+        assertTrue(command.contains("--repositories-file"))
+        assertFalse(command.contains("--allow-untrusted"))
+        assertFalse(command.contains("cp /run/review/review.rsa.pub /etc/apk/keys"))
+        val script = ContainerLayout.primaryInitScript(plan, 10234, 567)
+        assertTrue(script.indexOf("/etc/alpine-release") in 0 until script.indexOf("if ! grep -qx"))
+    }
+
+    @Test
+    fun `Carabiner requires a private descriptor and announces its PID before provisioning`() {
+        val carabiner = PrimaryProvisioning("true", "mytop-compositor")
+        assertTrue(carabiner.requiresPrivateHost)
+        val noBroker = ContainerLayout.primaryInitScript(carabiner)
+        assertTrue(noBroker.trimEnd().endsWith("exit 1"))
+        assertFalse(noBroker.contains("if ! { true; }"))
+        val host = ContainerLayout.primaryInitScript(carabiner, 10234, 567)
+        assertTrue(host.indexOf(PrimaryHostBroker.PID_PREFIX) in 0 until host.indexOf("if ! grep"))
+        assertEquals("exec mytop-host-attach /run/oniidroid-host/broker 10234 567", host.trimEnd().lines().last())
+        assertFalse(host.contains("exec mytop-compositor"))
+        val rooted = ContainerLayout.primaryInitScript(carabiner, 10234, 0)
+        assertEquals("exec mytop-host-attach /run/oniidroid-host/broker 10234 0", rooted.trimEnd().lines().last())
+    }
+
+    @Test
+    fun `same UID is not authority to receive the private Wayland endpoint`() {
+        val expected = PrimaryHostIdentity(567, 10234)
+        assertTrue(expected.matches(567, 10234))
+        assertFalse(expected.matches(568, 10234))
+        assertFalse(expected.matches(567, 0))
+        assertFalse(expected.matches(0, 10234))
+        assertFalse(PrimaryHostIdentity(567, 0).matches(568, 0))
+    }
 
     @Test
     fun `the boot script checks the install itself instead of trusting set -e`() {

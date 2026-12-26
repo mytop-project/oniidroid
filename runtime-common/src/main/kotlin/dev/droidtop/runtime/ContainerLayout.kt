@@ -264,10 +264,30 @@ object ContainerLayout {
      * anywhere in such a list but its last command, so a failed
      * `apt-get update` would otherwise fall through to writing the marker.
      */
-    fun primaryInitScript(provisioning: PrimaryProvisioning): String = buildString {
+    fun primaryInitScript(
+        provisioning: PrimaryProvisioning,
+        brokerUid: Int? = null,
+        brokerPid: Int? = null,
+    ): String = buildString {
         val plan = planId(provisioning)
         appendLine("#!/bin/sh")
         appendLine("set -e")
+        if (provisioning.requiresPrivateHost) {
+            if (brokerUid == null || brokerPid == null) {
+                appendLine("echo 'OniiDroid: a private compositor connection is required' >&2")
+                appendLine("exit 1")
+                return@buildString
+            }
+            require(brokerUid >= 0 && brokerPid >= 0)
+            // The first line precedes provisioning and daemons. Exec preserves this PID under PRoot.
+            appendLine("printf '${PrimaryHostBroker.PID_PREFIX}%s\\n' \"\$\$\"")
+        }
+        if (provisioning.requiresPrivateHost) {
+            appendLine("if ! grep -Eq '^3[.]23[.]' /etc/alpine-release; then")
+            appendLine("  echo 'OniiDroid: this Carabiner review requires Alpine Linux 3.23; no system changes made' >&2")
+            appendLine("  exit 1")
+            appendLine("fi")
+        }
         appendLine("if ! grep -qx $plan $PROVISIONED_MARKER 2>/dev/null; then")
         appendLine("  if [ -f $PROVISIONED_MARKER ]; then")
         appendLine("    echo 'OniiDroid: the desktop setup changed; installing what it needs now'")
@@ -310,7 +330,11 @@ object ContainerLayout {
         // to create.
         appendLine("unset WAYLAND_DISPLAY")
         appendLine("echo 'OniiDroid: starting ${provisioning.compositorCommand}'")
-        appendLine("exec ${provisioning.compositorCommand}")
+        if (provisioning.requiresPrivateHost) {
+            appendLine("exec mytop-host-attach ${PrimaryHostBroker.GUEST_SOCKET} $brokerUid $brokerPid")
+        } else {
+            appendLine("exec ${provisioning.compositorCommand}")
+        }
     }
 
     /**

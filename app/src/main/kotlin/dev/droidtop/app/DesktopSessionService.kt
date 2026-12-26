@@ -299,7 +299,7 @@ class DesktopSessionService : Service() {
         dev.droidtop.runtime.DesktopAppearance.dark = dark
         val backgroundChoice = DesktopSetupPrefs.background(applicationContext)
         val background = backgroundChoice.color(dark)
-        runCatching { dev.droidtop.runtime.DesktopPanel.writeConfigs(
+        if (!provisioning.requiresPrivateHost) runCatching { dev.droidtop.runtime.DesktopPanel.writeConfigs(
                 filesDir, DesktopSetupPrefs.panel(applicationContext), DesktopSetupPrefs.tileWindows(applicationContext), background,
                 picture = backgroundChoice == dev.droidtop.runtime.DesktopAppearance.Background.PICTURE,
             ) }
@@ -321,12 +321,17 @@ class DesktopSessionService : Service() {
         logContainerIdentity(runtime, primary)
 
         val hostBridge = HostBridge()
-        val socketPath = runtime.primaryWaylandSocketPath()
-        if (!hostBridge.connect(socketPath)) {
-            fail("The desktop started, but OniiDroid couldn't show it.", log = "HostBridge couldn't connect to $socketPath")
+        val connectionDescription = if (provisioning.requiresPrivateHost) "private compositor endpoint" else runtime.primaryWaylandSocketPath()
+        val connected = if (provisioning.requiresPrivateHost) {
+            runtime.takePrimaryHostEndpoint()?.let { hostBridge.connect(it) } ?: false
+        } else {
+            hostBridge.connect(connectionDescription)
+        }
+        if (!connected) {
+            fail("The desktop started, but OniiDroid couldn't show it.", log = "HostBridge couldn't connect to $connectionDescription")
             return
         }
-        android.util.Log.i(TAG, "HostBridge connected to $socketPath — desktop session up")
+        android.util.Log.i(TAG, "HostBridge connected to $connectionDescription — desktop session up")
 
         val windows = DesktopWindows(hostBridge, provisioning.compositorCommand, runtime.hostSocketDir())
         // Outputs for other displays (mytop-project/tracker#908, step D2): sway alone can make a headless output on demand.
@@ -421,10 +426,15 @@ class DesktopSessionService : Service() {
             android.util.Log.i(TAG, "Reusing the primary container made from ${repository.id}")
             return existing
         }
+        if (existing != null && provisioning.requiresPrivateHost) {
+            error("The existing Linux system belongs to another selection. It has not been replaced.")
+        }
         firstStart = true
         // The page names the phase in plain words; the repository's path ("library/alpine") is for the log.
         _stateHolder.value = DesktopSessionState.Connecting(firstStart = true, downloading = true)
-        val image = CraneImageCatalogResolver(applicationContext).resolveCurrent(repository)
+        val resolver = CraneImageCatalogResolver(applicationContext)
+        val image = if (provisioning.requiresPrivateHost) resolver.resolve(repository, "3.23")
+            else resolver.resolveCurrent(repository)
         android.util.Log.i(
             TAG,
             "Creating the primary container from ${image.repository.registry}/${image.repository.repository}:${image.tag} " +
@@ -456,7 +466,10 @@ class DesktopSessionService : Service() {
             )
     }
 
-    private fun provisioningFor(repository: KnownImageRepository): PrimaryProvisioning {
+    private suspend fun provisioningFor(repository: KnownImageRepository): PrimaryProvisioning {
+        if (CarabinerReviewPackage.enabled(applicationContext)) {
+            return CarabinerReviewPackage.prepare(applicationContext, repository)
+        }
         val desktopEnvironment = repository.desktopEnvironment
             ?: error("PRIMARY entry ${repository.id} has no desktopEnvironment set")
         return CompositorProvisioning.plan(
