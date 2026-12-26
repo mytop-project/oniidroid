@@ -184,6 +184,9 @@ interface ContainerRuntime {
     /** Read-only admission for an existing primary, before the service takes responsibility for stopping it. */
     suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) = Unit
 
+    /** Read the existing primary's actual Alpine release without starting or changing it. */
+    suspend fun primaryAlpineRelease(container: Container): String? = null
+
     /**
      * Ends everything running in [container]: for the PRIMARY its
      * compositor and every program on the desktop, for a sibling every

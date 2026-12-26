@@ -210,14 +210,17 @@ class ProotRuntime(
      * appearing. A first boot provisions the desktop first; that is many
      * minutes of package installation, reported through [onProgress].
      */
+    override suspend fun primaryAlpineRelease(container: Container): String? = withContext(Dispatchers.IO) {
+        runCatching { File(container.rootfsPath, "etc/alpine-release").readText() }.getOrNull()
+    }
+
     override suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) {
         if (provisioning.requiresPrivateHost) {
-            val release = withContext(Dispatchers.IO) {
-                runCatching { File(container.rootfsPath, "etc/alpine-release").readText() }.getOrDefault("")
+            check(dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(
+                primaryAlpineRelease(container).orEmpty(), provisioning.carabinerAlpineSeries)) {
+                "The native Carabiner package does not match the existing Alpine system; no changes made."
             }
-            check(dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(release)) {
-                "The existing Linux system is not Alpine 3.23; no changes made."
-            }
+            provisioning.privateAssetsUnder(context.cacheDir)
         }
     }
 
@@ -255,7 +258,8 @@ class ProotRuntime(
             log.line("starting ${container.id}: ${plan.compositorCommand}")
             val process = withContext(Dispatchers.IO) {
                 startSession(container.id, UUID.randomUUID().toString(), listOf("/bin/sh", "-c", script), emptyMap(),
-                    mergeStderr = true, privateHostBrokerDir = broker?.directory)
+                    mergeStderr = true, privateHostBrokerDir = broker?.directory,
+                    privateHostAssetsDir = plan.privateAssetsUnder(context.cacheDir))
             }
             running[container.id] = process
             val tail = OutputTail()
@@ -513,6 +517,8 @@ class ProotRuntime(
                     remove(KEY_INSTALL)
                     remove(KEY_COMPOSITOR)
                     remove(KEY_DAEMONS)
+                    remove(KEY_CARABINER_SERIES)
+                    remove(KEY_CARABINER_ASSETS)
                 }
                 configOf(id).outputStream().use { config.store(it, "OniiDroid proot container") }
                 names.set(id, chosen)
@@ -800,8 +806,9 @@ class ProotRuntime(
         ids: String? = null,
         x11Display: Int? = null,
         privateHostBrokerDir: File? = null,
+        privateHostAssetsDir: File? = null,
     ): Process {
-        val (argv, hostEnvironment) = sessionCommand(containerId, sessionId, guestCommand, env, ids, x11Display, privateHostBrokerDir)
+        val (argv, hostEnvironment) = sessionCommand(containerId, sessionId, guestCommand, env, ids, x11Display, privateHostBrokerDir, privateHostAssetsDir)
         val builder = ProcessBuilder(argv).directory(baseDir).redirectErrorStream(mergeStderr)
         builder.environment().putAll(hostEnvironment)
         return builder.start()
@@ -820,6 +827,7 @@ class ProotRuntime(
         ids: String?,
         x11Display: Int? = null,
         privateHostBrokerDir: File? = null,
+        privateHostAssetsDir: File? = null,
     ): Pair<List<String>, Map<String, String>> {
         val rootfs = rootfsOf(containerId)
         val marker = ProotProcesses.sessionEnvironment(containerId, sessionId)
@@ -856,6 +864,10 @@ class ProotRuntime(
             privateHostBrokerDir?.let {
                 require(containerId == PRIMARY_NAME)
                 add("--bind=${it.absolutePath}:${dev.droidtop.runtime.PrimaryHostBroker.GUEST_DIRECTORY}")
+            }
+            privateHostAssetsDir?.let {
+                require(containerId == PRIMARY_NAME)
+                add("--bind=${it.absolutePath}:${dev.droidtop.runtime.PrimaryHostBroker.ASSET_DIRECTORY}")
             }
             if (clipboardFiltered) {
                 val filter = ClipboardFilters.socketFor(containerId, context.filesDir, socketsDir)
@@ -980,6 +992,8 @@ class ProotRuntime(
         config[KEY_INSTALL] = provisioning.installCommand
         config[KEY_COMPOSITOR] = provisioning.compositorCommand
         config[KEY_DAEMONS] = provisioning.daemons.joinToString("\n")
+        provisioning.carabinerAlpineSeries?.let { config[KEY_CARABINER_SERIES] = it } ?: config.remove(KEY_CARABINER_SERIES)
+        provisioning.carabinerAssetDirectory?.let { config[KEY_CARABINER_ASSETS] = it } ?: config.remove(KEY_CARABINER_ASSETS)
         configOf(name).outputStream().use { config.store(it, "OniiDroid proot container") }
     }
 
@@ -988,7 +1002,8 @@ class ProotRuntime(
         val install = config.getProperty(KEY_INSTALL) ?: return@withContext null
         val compositor = config.getProperty(KEY_COMPOSITOR) ?: return@withContext null
         val daemons = config.getProperty(KEY_DAEMONS).orEmpty().lines().filter { it.isNotBlank() }
-        PrimaryProvisioning(install, compositor, daemons)
+        PrimaryProvisioning(install, compositor, daemons,
+            config.getProperty(KEY_CARABINER_SERIES), config.getProperty(KEY_CARABINER_ASSETS))
     }
 
     private fun requireRootfs(container: Container) {
@@ -1116,6 +1131,8 @@ class ProotRuntime(
         private const val KEY_INSTALL = "provision.install"
         private const val KEY_COMPOSITOR = "provision.compositor"
         private const val KEY_DAEMONS = "provision.daemons"
+        private const val KEY_CARABINER_SERIES = "provision.carabiner.series"
+        private const val KEY_CARABINER_ASSETS = "provision.carabiner.assets"
         private const val KEY_SOCKET_WAYLAND = "socket.wayland"
         private const val KEY_SOCKET_AUDIO = "socket.audio"
         private const val KEY_SOCKET_CLIPBOARD = "socket.clipboard"

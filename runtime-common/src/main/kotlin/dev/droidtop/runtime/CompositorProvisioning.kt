@@ -20,9 +20,21 @@ data class PrimaryProvisioning(
      * Printing's `cupsd` is the one today.
      */
     val daemons: List<String> = emptyList(),
+    /** Exact qualified native package series when this is a hosted Carabiner review plan. */
+    val carabinerAlpineSeries: String? = null,
+    /** Host-only asset directory; it is bound into the primary and never a sibling. */
+    val carabinerAssetDirectory: String? = null,
 ) {
     /** The managed Carabiner plan may only use a private host connection. */
     val requiresPrivateHost: Boolean get() = compositorCommand == "mytop-compositor"
+
+    fun privateAssetsUnder(cacheDir: java.io.File): java.io.File? {
+        if (!requiresPrivateHost) return null
+        val parent = java.io.File(cacheDir, "carabinereview").canonicalFile
+        val assets = java.io.File(checkNotNull(carabinerAssetDirectory) { "No native review assets prepared" }).canonicalFile
+        check(assets.isDirectory && assets.path.startsWith(parent.path + "/")) { "Private review assets are unavailable" }
+        return assets
+    }
 }
 
 /**
@@ -191,36 +203,51 @@ object CompositorProvisioning {
      * this invocation, never install it into the system key directory.
      */
     /** Review package compatibility: check the existing rootfs before stopping or modifying it. */
-    fun carabinerReviewSupports(alpineRelease: String): Boolean =
-        alpineRelease.trim().matches(Regex("3[.]23[.][0-9]+"))
+    val carabinerReviewSeries = setOf("3.23", "3.24")
+
+    fun carabinerSeriesOf(alpineRelease: String): String? =
+        carabinerReviewSeries.firstOrNull { alpineRelease.trim().matches(Regex(Regex.escape(it) + "[.][0-9]+")) }
+
+    fun carabinerReviewSupports(alpineRelease: String, series: String?): Boolean =
+        series != null && series == carabinerSeriesOf(alpineRelease)
 
     fun carabinerReviewPlan(
-        directory: String, arch: String, pkg: String, pkgSha: String, key: String, keySha: String,
+        hostAssetDirectory: String, series: String, arch: String, pkg: String, pkgSha: String, key: String, keySha: String,
         printing: Boolean = false,
     ): PrimaryProvisioning {
-        require(directory.matches(Regex("/[A-Za-z0-9/._-]+")))
+        require(hostAssetDirectory.startsWith("/"))
+        require(series in carabinerReviewSeries)
         require(arch == "aarch64" || arch == "x86_64")
         require(listOf(pkg, key).all { it.matches(Regex("[A-Za-z0-9._-]+")) })
         require(listOf(pkgSha, keySha).all { it.matches(Regex("[0-9a-f]{64}")) })
-        val file = "$directory/$pkg"
-        val pubkey = "$directory/$key"
         val packages = "${ContainerTerminal.PACKAGE} $FILE_MANAGER_PACKAGE $ICON_THEME_PACKAGE " +
             "${KeyboardLayouts.CLI_PACKAGES["alpine"].orEmpty()} $SESSION_BUS_PACKAGE font-dejavu" +
             if (printing) " $PRINTING_PACKAGE" else ""
-        val install = buildString {
-            append("( set -e; test \"\$(apk --print-arch)\" = $arch; ")
-            append("printf '%s  %s\\n' $pkgSha $file | sha256sum -c -; ")
-            append("printf '%s  %s\\n' $keySha $pubkey | sha256sum -c -; ")
-            append("d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; mkdir \"\$d/keys\"; ")
-            append("cp /etc/apk/keys/*.rsa.pub \"\$d/keys/\"; cp $pubkey \"\$d/keys/$key\"; ")
-            append("printf '%s\\n' https://dl-cdn.alpinelinux.org/alpine/v3.23/main ")
-            append("https://dl-cdn.alpinelinux.org/alpine/v3.23/community > \"\$d/repositories\"; ")
-            append("apk verify --keys-dir \"\$d/keys\" $file; ")
-            append("apk add --no-cache --keys-dir \"\$d/keys\" --repositories-file \"\$d/repositories\" $file $packages )")
-            if (printing) append(" && $CUPS_CONFIGURE")
-        }
+        val install = carabinerInstallCommand(PrimaryHostBroker.ASSET_DIRECTORY, "/etc/apk/keys", series,
+            arch, pkg, pkgSha, key, keySha, packages) + if (printing) " && $CUPS_CONFIGURE" else ""
         return PrimaryProvisioning(install, "mytop-compositor",
-            listOf(SESSION_BUS_DAEMON) + if (printing) listOf(PRINTING_DAEMON) else emptyList())
+            listOf(SESSION_BUS_DAEMON) + if (printing) listOf(PRINTING_DAEMON) else emptyList(),
+            carabinerAlpineSeries = series, carabinerAssetDirectory = hostAssetDirectory)
+    }
+
+    /** Every operation is explicitly chained: the boot script tests this compound
+     * command, so shell errexit alone would ignore a failed hash or signature. */
+    internal fun carabinerInstallCommand(
+        guestDirectory: String, systemKeys: String, series: String, arch: String,
+        pkg: String, pkgSha: String, key: String, keySha: String, packages: String,
+    ): String = buildString {
+        val file = "$guestDirectory/$pkg"
+        val pubkey = "$guestDirectory/$key"
+        append("( test \"\$(apk --print-arch)\" = $arch && ")
+        append("d=\$(mktemp -d) && trap 'rm -rf \"\$d\"' EXIT && chmod 700 \"\$d\" && mkdir \"\$d/keys\" && ")
+        // Copy before verifying and install only those private copies.
+        append("cp $file \"\$d/$pkg\" && cp $systemKeys/*.rsa.pub \"\$d/keys/\" && cp $pubkey \"\$d/keys/$key\" && ")
+        append("printf '%s  %s\\n' $pkgSha \"\$d/$pkg\" | sha256sum -c - && ")
+        append("printf '%s  %s\\n' $keySha \"\$d/keys/$key\" | sha256sum -c - && ")
+        append("printf '%s\\n' https://dl-cdn.alpinelinux.org/alpine/v$series/main ")
+        append("https://dl-cdn.alpinelinux.org/alpine/v$series/community > \"\$d/repositories\" && ")
+        append("apk verify --keys-dir \"\$d/keys\" \"\$d/$pkg\" && ")
+        append("apk add --no-cache --keys-dir \"\$d/keys\" --repositories-file \"\$d/repositories\" \"\$d/$pkg\" $packages )")
     }
 
     private fun basePlan(os: String, desktopEnvironment: String): PrimaryProvisioning? {
