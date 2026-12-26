@@ -144,6 +144,7 @@ public:
 
     // Private hosted output protocol. Submit returns a serial immediately;
     // polling never waits for the compositor or the dispatch thread.
+    bool hasHostedOutputProtocol() const;
     bool supportsHostedOutputs() const;
     uint32_t submitHostedOutput(HostedOutputRequest request);
     std::optional<HostedOutputResult> pollHostedOutput(uint32_t serial);
@@ -199,7 +200,9 @@ public:
     // reason; don't add a mutex "just in case" without re-reading that
     // guarantee first.
     void injectPointerMotion(double dx, double dy);
-    void injectPointerMotionAbsolute(double x, double y, uint32_t extentWidth, uint32_t extentHeight);
+    bool injectPointerMotionAbsolute(double x,double y,uint32_t extentWidth,uint32_t extentHeight,uint64_t hostedEpoch);
+    uint64_t hostedPointerEpoch() const;
+    void disarmHostedPointer();
     void injectPointerButton(uint32_t linuxButtonCode, bool pressed);
     void injectPointerAxis(double horizontal, double vertical);
     // [typed]: the key was derived from a character (an on-screen keyboard), so it goes through the
