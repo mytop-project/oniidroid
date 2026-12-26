@@ -146,6 +146,7 @@ public:
     // polling never waits for the compositor or the dispatch thread.
     bool hasHostedOutputProtocol() const;
     bool supportsHostedOutputs() const;
+    bool hostedOutputAuthorityLost();
     uint32_t submitHostedOutput(HostedOutputRequest request);
     std::optional<HostedOutputResult> pollHostedOutput(uint32_t serial);
     void cancelHostedOutput(uint32_t serial);

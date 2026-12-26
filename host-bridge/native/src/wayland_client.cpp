@@ -2135,6 +2135,9 @@ bool WaylandClient::hasHostedOutputProtocol() const {
 bool WaylandClient::supportsHostedOutputs() const {
     return globals_ && globals_->private_endpoint && globals_->hosted.available() && !connectionLost_;
 }
+bool WaylandClient::hostedOutputAuthorityLost() {
+    return hasHostedOutputProtocol() && (connectionLost_ || globals_->hosted.authorityLost());
+}
 uint32_t WaylandClient::submitHostedOutput(HostedOutputRequest request) {
     if (!supportsHostedOutputs()) return 0;
     auto serial=globals_->hosted.submit(std::move(request));

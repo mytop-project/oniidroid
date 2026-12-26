@@ -204,6 +204,13 @@ class HostBridge : HostBridgeInput {
     /** True only on the private inherited endpoint after a named primary was observed. */
     fun supportsHostedOutputs(): Boolean = connected && nativeSupportsHostedOutputs()
 
+    /**
+     * True only when private hosted topology authority was retired, not while
+     * a mutation is pending or after a confirmed refusal. Poll from the session
+     * watchdog; a busy native client map is not evidence of terminal loss.
+     */
+    fun hostedOutputAuthorityLost(): Boolean = connected && hasHostedOutputProtocol() && nativeHostedOutputAuthorityLost()
+
     /** Create an actual virtual display; the returned name is the confirmed wl_output name. */
     suspend fun createHostedOutput(
         width: Int, height: Int, x: Int, y: Int, scale: Double = 1.0, transform: Int = 0,
@@ -463,6 +470,7 @@ class HostBridge : HostBridgeInput {
     private external fun nativeOutputPlacements(): Array<OutputPlacement>
     private external fun nativeHasHostedOutputProtocol(): Boolean
     private external fun nativeSupportsHostedOutputs(): Boolean
+    private external fun nativeHostedOutputAuthorityLost(): Boolean
     private external fun nativeSubmitHostedOutput(
         operation: Int, name: String, width: Int, height: Int, x: Int, y: Int, scale120: Int, transform: Int,
     ): Long
