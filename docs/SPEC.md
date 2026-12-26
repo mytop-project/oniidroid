@@ -248,15 +248,20 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   must preserve the user's data and avoid a broken launcher on failed admission.
 
   The nonpublishing Carabiner rig review uses exact independently qualified
-  native packages for Alpine 3.23 (Carabiner 4903146) and 3.24 (4e8ec1d), both
+  native packages for Alpine 3.23 r1 (Carabiner 4903146) and 3.24 r2 (22cb30f), both
   aarch64 and x86_64, bundled in the signed review Android APK with their
-  disposable public signing keys. Both r1 packages enable the existing Android
+  disposable public signing keys. Both qualified series enable the existing Android
   host-bridge taskbar and clipboard clients through the private endpoint only;
   native capture, seat, task and clipboard smoke passed on both architectures.
   Taskbar activation, minimize, close and maximize/restore use the compositor's
   own foreign-toplevel requests. Android uses the reported maximized state,
   not a second placement model, and offers no snap action until a supported
   compositor geometry operation exists.
+  Dynamic virtual outputs are admitted only on the qualified 3.24 r2 package.
+  The 3.23 r2 install fixture passed render/input/rotation/scale/removal but
+  failed compositor teardown on the stock wlroots 0.19.2 runtime; keep the
+  qualified fixed-output r1 package without replacing the user's system
+  libraries. The Android host does not advertise resize/extra displays on 3.23.
   Hosted virtual outputs use the private Carabiner output protocol, not Sway IPC:
   resize the primary or create/configure/remove a named output using the
   compositor's arrangement acknowledgement. Android has one serialized session

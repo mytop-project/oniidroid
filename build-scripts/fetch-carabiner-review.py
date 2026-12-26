@@ -10,9 +10,12 @@ import zipfile
 
 SOURCES = {
     "3.23": "4903146a7fae2e972397b9f003981fdc07035d50",
-    "3.24": "4e8ec1d9f9219d53a79bc5940b8dd605a4353299",
+    "3.24": "22cb30f9ace2951ee26114facb4cd3b213a74d23",
 }
-PACKAGE = "mytop-compositor-headless-0.1.0_git20261226-r1.apk"
+PACKAGES = {
+    "3.23": "mytop-compositor-headless-0.1.0_git20261226-r1.apk",
+    "3.24": "mytop-compositor-headless-0.1.0_git20261226-r2.apk",
+}
 PINS = {
     ("3.23", "arm64-v8a"): ("aarch64", 17931490754, "c19dbb0570651ea7b1a328e2b876b3a38998e1fd4901b10ea95ec74dc5a68285",
                   "1a49a68db7c4e4e396e32b3b48ff9acbc9b14e44c390a51946e4eb83a75dc943",
@@ -20,12 +23,12 @@ PINS = {
     ("3.23", "x86_64"): ("x86_64", 17930214099, "371e8c49f0733fd73731747757e6c7e20551141fa155d156b2bbbf5456962583",
                "95d132f1234203d3aba6ca03f31ae774962ff2e277f00c28e20645df3f69c5b0",
                "builder-6b301636.rsa.pub", "83b73070a26e6c247857aaac7cd7d3df7f0f62344ef6f616aa4aa8b489f52745"),
-    ("3.24", "arm64-v8a"): ("aarch64", 17931084133, "a1b5e50c23e6141c2a7edab5607927ad70919edd12a84eb4be23fa0f67d886c1",
-                  "29b0216730be5d42d4fd4e8f9119abcf6fd8cacf816719a30810a64866c6732a",
-                  "builder-6b301638.rsa.pub", "75853ebc0c303f06580ff24f1e1f108b496e1819320f468f07d7bc97baee2733"),
-    ("3.24", "x86_64"): ("x86_64", 17931261484, "0ad94e87c119cf41c9eeaaa18c3604a4be90feb5ad94196258fb79ad0ce04154",
-               "eba55894f3f446714ccd484ef3366d8f3ec5ad9dc70abbb9a56e577203d7e5cd",
-               "builder-6b301636.rsa.pub", "32d50b45690c0bfc9273de6109dc7ad00dc3328a1de502caca0938889988807b"),
+    ("3.24", "arm64-v8a"): ("aarch64", 17936041252, "0013f2548a684cd37379030fba1951ae7cc1b6c35dd4408af104530a65f88022",
+                  "bf3259e105699924318d26741f713f68d6ea2f28e1a59bc07b39d9f45ebe026b",
+                  "builder-6b302ca4.rsa.pub", "5474b7c7b4d73c6e3c6e3c792d59aa1aa9244ebd6a858e8835bffcb3545c1460"),
+    ("3.24", "x86_64"): ("x86_64", 17934804774, "e16fe1d3375ce9c452e8ca27353469154409ce880b94af6c75a5e329da1570a0",
+               "a27382893ba3dff0cdef1aae727349ba6a119ba3cf2626bef7646a9be8af9a44",
+               "builder-6b302ca3.rsa.pub", "b8a0a9a3ed6e5ff404b32bfeddf279e60cd39aba908ff820986132d1c6fcea4f"),
 }
 
 def sha(data):
@@ -33,12 +36,13 @@ def sha(data):
 
 def extract(data, series, abi, destination):
     source = SOURCES[series]
+    package = PACKAGES[series]
     arch, artifact, archive_sha, package_sha, key, key_sha = PINS[series, abi]
     if sha(data) != archive_sha:
         raise ValueError("Carabiner review artifact digest mismatch")
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         files = z.namelist()
-        expected = {PACKAGE, key, "APKINDEX.tar.gz", "SHA256SUMS", "SOURCE-COMMIT", "SOURCE-SHA256SUMS"}
+        expected = {package, key, "APKINDEX.tar.gz", "SHA256SUMS", "SOURCE-COMMIT", "SOURCE-SHA256SUMS"}
         if set(files) != expected or len(files) != len(expected):
             raise ValueError("Unexpected package artifact contents")
         if z.read("SOURCE-COMMIT").decode().strip() != source:
@@ -55,14 +59,14 @@ def extract(data, series, abi, destination):
         for name, digest in manifest.items():
             if sha(z.read(name)) != digest:
                 raise ValueError("Artifact member digest mismatch")
-        if manifest[PACKAGE] != package_sha or manifest[key] != key_sha:
+        if manifest[package] != package_sha or manifest[key] != key_sha:
             raise ValueError("Wrong package or signing key")
         out = destination / series / abi
         out.mkdir(parents=True, exist_ok=True)
-        for name in (PACKAGE, key):
+        for name in (package, key):
             (out / name).write_bytes(z.read(name))
         (out / "manifest.json").write_text(json.dumps({
-            "source": source, "series": series, "arch": arch, "package": PACKAGE,
+            "source": source, "series": series, "arch": arch, "package": package,
             "packageSha256": package_sha, "key": key, "keySha256": key_sha,
         }, sort_keys=True) + "\n")
 

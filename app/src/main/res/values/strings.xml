@@ -373,4 +373,5 @@
     </plurals>
     <string name="updates_state_working">In progress</string>
     <string name="desktop_secondary_output_failed">Couldn’t extend the desktop to this display.</string>
+    <string name="desktop_fixed_alpine_output">Alpine 3.23 uses one fixed desktop output. Resizing and extra displays aren’t available.</string>
 </resources>

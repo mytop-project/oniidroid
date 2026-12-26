@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 internal object CarabinerReviewPackage {
     private val sources = mapOf(
         "3.23" to "4903146a7fae2e972397b9f003981fdc07035d50",
-        "3.24" to "4e8ec1d9f9219d53a79bc5940b8dd605a4353299",
+        "3.24" to "22cb30f9ace2951ee26114facb4cd3b213a74d23",
     )
     private val basename = Regex("[A-Za-z0-9._-]+")
     private val digest = Regex("[a-f0-9]{64}")

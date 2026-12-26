@@ -364,6 +364,13 @@ class DesktopSessionService : Service() {
             extendable,
             hosted,
         )
+        if (hosted && !extendable && provisioning.carabinerAlpineSeries == "3.23") {
+            dev.droidtop.library.settings.Notices.flash(
+                getString(R.string.desktop_fixed_alpine_output),
+                tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                context = applicationContext,
+            )
+        }
         pluginWindows = DesktopPluginWindows(applicationContext, hostBridge, windows).also { it.start(scope) }
         scope.launch { watchCompositor(hostBridge) }
         if (extendable) watchDisplayRemovals()
