@@ -36,6 +36,17 @@ object DesktopOutputs {
         placements.filter { it.name != name }.mapNotNull { it.box() }.maxOfOrNull { it.x + it.width } ?: 0
 
     /**
+     * The right edge of the authoritative outputs before a target in session order.
+     * An unknown or disabled preceding output is not geometry to guess from.
+     */
+    fun nextPosition(placements: List<OutputPlacement>, precedingNames: List<String>): Int? {
+        val preceding = precedingNames.map { name ->
+            placements.firstOrNull { it.name == name }?.box() ?: return null
+        }
+        return preceding.maxOfOrNull { it.x + it.width } ?: 0
+    }
+
+    /**
      * Whether the compositor reports [name] at [width] x [height] pixels and at [scale], everything that sets its
      * box's size: what the outputs right of it wait for before they are placed again (mytop-project/tracker#908, step
      * D3). The scale is compared to the protocol's 24.8 fixed point it crosses as.

@@ -40,6 +40,21 @@ class DesktopOutputsTest {
     }
 
     @Test
+    fun `hosted reflow uses only preceding acknowledged geometry`() {
+        val placements = listOf(
+            placement("HEADLESS-1", 0, 1920, 1080, 2.25),
+            placement("HEADLESS-2", 1900, 1280, 720),
+            placement("HEADLESS-3", 4000, 800, 600),
+        )
+        // A stale downstream location does not displace the second output.
+        assertEquals(853, DesktopOutputs.nextPosition(placements, listOf("HEADLESS-1")))
+        assertEquals(3180, DesktopOutputs.nextPosition(placements, listOf("HEADLESS-1", "HEADLESS-2")))
+        assertNull(DesktopOutputs.nextPosition(placements, listOf("unknown")))
+        assertNull(DesktopOutputs.nextPosition(listOf(placement("HEADLESS-1", 0, 1920, 1080, enabled = false)), listOf("HEADLESS-1")))
+        assertEquals(0, DesktopOutputs.nextPosition(placements, emptyList()))
+    }
+
+    @Test
     fun `a new output goes right of the primary, in logical pixels`() {
         // The primary at 1920x1080 and scale 2.25 is 853 logical pixels wide (wlroots truncates).
         val placements = listOf(placement("HEADLESS-1", 0, 1920, 1080, 2.25), placement("HEADLESS-2", 0, 1080, 1920))

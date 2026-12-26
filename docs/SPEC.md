@@ -257,6 +257,17 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   own foreign-toplevel requests. Android uses the reported maximized state,
   not a second placement model, and offers no snap action until a supported
   compositor geometry operation exists.
+  Hosted virtual outputs use the private Carabiner output protocol, not Sway IPC:
+  resize the primary or create/configure/remove a named output using the
+  compositor's arrangement acknowledgement. Android has one serialized session
+  output controller; secondary outputs are placed from acknowledged logical
+  geometry in Android display order. Open a second-screen activity only after
+  the native output exists; a failed creation shows a notice rather than an
+  empty surface. Keep the primary and never record a denied create/remove.
+  Changes to output size, scale or rotation are queued off the UI thread and
+  use the existing rendering and input layout rather than a second compositor.
+  These hosted output changes need native and handheld qualification before a
+  release; window moves/snapping and IME remain separate capabilities.
   Select the package by a read-only inspection
   of the existing rootfs, not its presumed catalog tag. The review assets are
   outside the globally bound app storage and are bound only to the primary;

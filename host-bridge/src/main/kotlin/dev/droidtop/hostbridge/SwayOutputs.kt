@@ -14,14 +14,21 @@ import java.io.File
  *
  * Every call blocks on the socket and waits on the compositor, so each is a suspend function on [Dispatchers.IO].
  */
-class SwayOutputs(private val bridge: HostBridge, private val hostSocketDir: File) {
+class SwayOutputs(private val bridge: HostBridge, private val hostSocketDir: File) : SessionOutputController {
     private fun ipc(): SwayIpc? = ContainerLayout.findSwayIpcSocket(hostSocketDir)?.let { SwayIpc(it.absolutePath) }
 
     /**
      * Asks sway for a new headless output and returns its name once host-bridge has it, so it can be sized and
      * presented by name; null when sway refused, or the output did not reach host-bridge in time.
      */
-    suspend fun create(): String? = withContext(Dispatchers.IO) {
+    override suspend fun create(width: Int, height: Int, scale: Double, x: Int): String? {
+        val name = createOutput() ?: return null
+        // A legacy newly-created output must still be tracked if its subsequent placement fails.
+        place(name, width, height, scale, x)
+        return name
+    }
+
+    private suspend fun createOutput(): String? = withContext(Dispatchers.IO) {
         val ipc = ipc() ?: return@withContext null.also { Log.w(TAG, "No sway IPC socket: cannot add an output") }
         val before = bridge.outputNames()
         if (!runCatching { ipc.run(DesktopOutputs.CREATE_COMMAND) }.onFailure { Log.w(TAG, "create_output failed", it) }.getOrDefault(false)) {
@@ -39,16 +46,16 @@ class SwayOutputs(private val bridge: HostBridge, private val hostSocketDir: Fil
      * size configuration still in flight carries the output's old position and would undo it. True when sway took
      * the position.
      */
-    suspend fun place(name: String, width: Int, height: Int, scale: Double): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun place(name: String, width: Int, height: Int, scale: Double, x: Int): Boolean = withContext(Dispatchers.IO) {
         if (!bridge.setOutputSize(name, width, height, scale)) Log.w(TAG, "Could not ask for $name at ${width}x$height")
         if (waitFor { DesktopOutputs.sized(bridge.outputPlacements(), name, width, height).takeIf { it } } == null) {
             Log.w(TAG, "$name did not report ${width}x$height in time; placing it anyway")
         }
-        val x = DesktopOutputs.positionX(bridge.outputPlacements(), name)
+        val actualX = DesktopOutputs.positionX(bridge.outputPlacements(), name)
         val ipc = ipc() ?: return@withContext false
-        runCatching { ipc.run(DesktopOutputs.positionCommand(name, x)) }
+        runCatching { ipc.run(DesktopOutputs.positionCommand(name, actualX)) }
             .onFailure { Log.w(TAG, "Placing $name failed", it) }.getOrDefault(false)
-            .also { Log.i(TAG, "Output $name ${width}x$height scale $scale at $x,0: ${if (it) "placed" else "not placed"}") }
+            .also { Log.i(TAG, "Output $name ${width}x$height scale $scale at $actualX,0: ${if (it) "placed" else "not placed"}") }
     }
 
     /**
@@ -56,17 +63,28 @@ class SwayOutputs(private val bridge: HostBridge, private val hostSocketDir: Fil
      * ([DesktopOutputs.reports]), so an output placed beside it is placed against its new box. False when it did not
      * in time.
      */
-    suspend fun awaitReported(name: String, width: Int, height: Int, scale: Double): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun awaitReported(name: String, width: Int, height: Int, scale: Double): Boolean = withContext(Dispatchers.IO) {
         waitFor { DesktopOutputs.reports(bridge.outputPlacements(), name, width, height, scale).takeIf { it } } != null
     }
 
-    /** Stops presenting the output [name] and has sway remove it. True when sway did. */
-    suspend fun unplug(name: String): Boolean = withContext(Dispatchers.IO) {
-        bridge.stopPresenting(name)
+    override suspend fun resizePrimary(name: String, width: Int, height: Int, scale: Double): Boolean = withContext(Dispatchers.IO) {
+        if (!bridge.setOutputSize(width, height, scale)) return@withContext false
+        if (name.isNotEmpty() && !awaitReported(name, width, height, scale)) {
+            Log.w(TAG, "$name did not report the primary size in time")
+            return@withContext false
+        }
+        true
+    }
+
+    /** Stop presenting only after sway confirms removal. */
+    override suspend fun unplug(name: String): Boolean = withContext(Dispatchers.IO) {
         val ipc = ipc() ?: return@withContext false
         runCatching { ipc.run(DesktopOutputs.unplugCommand(name)) }
             .onFailure { Log.w(TAG, "Unplugging $name failed", it) }.getOrDefault(false)
-            .also { Log.i(TAG, "Output $name ${if (it) "unplugged" else "not unplugged"}") }
+            .also {
+                if (it) bridge.stopPresenting(name)
+                Log.i(TAG, "Output $name ${if (it) "unplugged" else "not unplugged"}")
+            }
     }
 
     private suspend fun <T : Any> waitFor(read: () -> T?): T? {

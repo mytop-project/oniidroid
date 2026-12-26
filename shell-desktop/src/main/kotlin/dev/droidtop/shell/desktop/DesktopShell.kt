@@ -177,7 +177,7 @@ fun DesktopShell(
      * The primary's output was given a new size ([HostBridge.setOutputSize]): pixels and scale. The session places the
      * outputs right of it again (mytop-project/tracker#908, step D3).
      */
-    onPrimarySized: (width: Int, height: Int, scale: Double) -> Unit = { _, _, _ -> },
+    onPrimarySized: suspend (width: Int, height: Int, scale: Double) -> Boolean = { _, _, _ -> false },
 ) {
     var startMenuOpen by remember { mutableStateOf(false) }
     // The Quick Menu is the tray's, and the windows sheet the taskbar's window list, each a sheet a pad
