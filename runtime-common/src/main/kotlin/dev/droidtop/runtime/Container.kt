@@ -181,6 +181,9 @@ interface ContainerRuntime {
      */
     suspend fun start(container: Container, provisioning: PrimaryProvisioning? = null, onProgress: (String) -> Unit = {})
 
+    /** Read-only admission for an existing primary, before the service takes responsibility for stopping it. */
+    suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) = Unit
+
     /**
      * Ends everything running in [container]: for the PRIMARY its
      * compositor and every program on the desktop, for a sibling every

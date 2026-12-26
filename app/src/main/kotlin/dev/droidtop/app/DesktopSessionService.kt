@@ -292,6 +292,15 @@ class DesktopSessionService : Service() {
         }
         android.util.Log.i(TAG, "Primary container: ${primary.id}")
 
+        try {
+            runtime.validatePrimaryProvisioning(primary, provisioning)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            fail("The existing Linux system is not supported by this desktop review.", t,
+                log = "Primary compatibility check failed: ${t.message}")
+            return
+        }
         booting = runtime to primary
         // The panel's files are read by sway as it starts; written every time, so an update reaches them.
         // The desktop dark or light as droidtop is, and its background (docs/SPEC.md 2b "Desktop appearance", #694).

@@ -210,12 +210,8 @@ class ProotRuntime(
      * appearing. A first boot provisions the desktop first; that is many
      * minutes of package installation, reported through [onProgress].
      */
-    override suspend fun start(container: Container, provisioning: PrimaryProvisioning?, onProgress: (String) -> Unit) {
-        requireRootfs(container)
-        if (container.role != ContainerRole.PRIMARY) return
-        val plan = provisioning ?: readProvisioning(container.id)
-            ?: error("${container.id} has no provisioning plan recorded; recreate it")
-        if (plan.requiresPrivateHost) {
+    override suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) {
+        if (provisioning.requiresPrivateHost) {
             val release = withContext(Dispatchers.IO) {
                 runCatching { File(container.rootfsPath, "etc/alpine-release").readText() }.getOrDefault("")
             }
@@ -223,6 +219,14 @@ class ProotRuntime(
                 "The existing Linux system is not Alpine 3.23; no changes made."
             }
         }
+    }
+
+    override suspend fun start(container: Container, provisioning: PrimaryProvisioning?, onProgress: (String) -> Unit) {
+        requireRootfs(container)
+        if (container.role != ContainerRole.PRIMARY) return
+        val plan = provisioning ?: readProvisioning(container.id)
+            ?: error("${container.id} has no provisioning plan recorded; recreate it")
+        validatePrimaryProvisioning(container, plan)
         // Stop everything from this container so an old compositor cannot
         // outlive the new session. Compatibility must be checked first.
         stopProcess(container.id)
