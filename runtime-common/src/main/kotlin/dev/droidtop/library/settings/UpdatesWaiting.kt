@@ -23,6 +23,7 @@ object UpdatesWaiting {
     @Volatile
     var refresh: ((Context) -> Unit)? = null
 
-    /** "Updates · 3 available" and the like: what an entry to the page says. Pure. */
-    fun line(n: Int): String = if (n <= 0) "Up to date" else "$n available"
+    /** The listed offers that still need action. Zero never implies a successful check. */
+    fun line(n: Int): String = if (n <= 0) words(dev.droidtop.runtime.R.string.updates_badge_empty)
+        else words(dev.droidtop.runtime.R.string.updates_pending_count, n)
 }
