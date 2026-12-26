@@ -53,6 +53,7 @@ android {
     defaultConfig {
         applicationId = if (legacyIdentity) "dev.droidtop.app" else "com.oniimediaworks.oniidroid"
         resValue("string", "droidtop_app_name", if (legacyIdentity) "Droidtop" else "OniiDroid")
+        resValue("bool", "carabiner_review", (System.getenv("CARABINER_REVIEW") == "1").toString())
         minSdk = 26
         targetSdk = 34
         // The commit's revision number (VERSION_REVISION): a plain monotonic integer,
@@ -358,6 +359,9 @@ tasks.matching { it.name == "packageDebug" }.configureEach {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addStaticSourceDirectory(layout.buildDirectory.dir("generated/changelog").get().asFile.absolutePath)
+        if (System.getenv("CARABINER_REVIEW") == "1") {
+            variant.sources.assets?.addStaticSourceDirectory(layout.buildDirectory.dir("generated/carabinereview").get().asFile.absolutePath)
+        }
     }
 }
 

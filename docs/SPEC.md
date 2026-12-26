@@ -246,6 +246,16 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   against both container runtimes and on the RP5 before switching the managed
   package and removing Sway/labwc presets and Sway IPC code. Package migration
   must preserve the user's data and avoid a broken launcher on failed admission.
+
+  The nonpublishing Carabiner rig review uses the exact qualified Alpine 3.23
+  native package (Carabiner bf5db8f, aarch64 and x86_64), bundled in the signed
+  review Android APK with its disposable public signing key. The boot plan
+  verifies package and key digests and uses temporary package trust limited
+  to that invocation. Existing unsupported distro/version or a different
+  primary catalog identity is refused without replacing the user's rootfs.
+  No production release, public update-feed entry, or permanent second
+  compositor is introduced by the review. The existing Sway rollout remains
+  transitional until the Carabiner review passes on the actual handheld.
 - **Android's app code (`:host-bridge`) is a thin, privileged bridge only**
   — analogous to dom0's narrow GUI-daemon role in Qubes. It is a Wayland
   *client* of the primary container's compositor, doing exactly two things:
