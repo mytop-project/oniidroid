@@ -10,6 +10,15 @@ class ContainerLayoutTest {
     private val plan = PrimaryProvisioning(installCommand = "false && true", compositorCommand = "sway")
 
     @Test
+    fun `review preflight admits only the qualified Alpine stable series`() {
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.0\n"))
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.4"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.24.0"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.23.0_alpha"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports(""))
+    }
+
+    @Test
     fun `review plan verifies both artifact members before temporary package trust`() {
         val pin = "a".repeat(64)
         val keyPin = "b".repeat(64)

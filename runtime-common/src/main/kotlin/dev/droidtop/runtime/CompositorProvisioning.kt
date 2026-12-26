@@ -190,6 +190,10 @@ object CompositorProvisioning {
      * from inside the guest before making changes. Trust the key only for
      * this invocation, never install it into the system key directory.
      */
+    /** Review package compatibility: check the existing rootfs before stopping or modifying it. */
+    fun carabinerReviewSupports(alpineRelease: String): Boolean =
+        alpineRelease.trim().matches(Regex("3[.]23[.][0-9]+"))
+
     fun carabinerReviewPlan(
         directory: String, arch: String, pkg: String, pkgSha: String, key: String, keySha: String,
         printing: Boolean = false,
