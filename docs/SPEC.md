@@ -15918,9 +15918,16 @@ paragraphs).
 `latestVersion` (null unless the store names one) and `update`, a
 three-valued `StoreUpdate`: `UNKNOWN`, `CURRENT`, `AVAILABLE`. Every
 store answers through `StoreLibrary.checkUpdate` (7g "Stores"): Steam
-compares the build of each depot installed (read off the depot manifests
-the download keeps in the game's folder) with the one Steam serves on the
-branch now and names the build ("build 1234567"); Epic compares the installed build with the one it serves now; Amazon
+compares the committed manifest IDs in the downloader's `depot.config`
+against fresh product metadata for the installed and selected branch;
+cached manifest filenames alone do not prove installation. The current
+Steam login must still grant the game; each recorded depot, including
+separate DLC on its own public branch, must have a complete comparison and
+the current install plan must match the recorded depot scope. Manifest IDs
+are opaque and differ even if a branch rolls back; no numeric ordering or
+comparison against a community-source version. Incomplete, unlicensed,
+pending, changed branch or cached-only data is `UNKNOWN`, never `CURRENT`.
+When known Steam names the offered build ("build 1234567"); Epic compares the installed build with the one it serves now; Amazon
 compares the installed version id with the live one and says `CURRENT` or
 `AVAILABLE`; GOG compares the build id the install was made from (recorded as
 the download ends, `GOGGame.installedBuildId`, with its version name for the
@@ -15937,7 +15944,13 @@ exists"; nothing ever shows a store
 game as up to date unless its store said so. The answers are asked in the
 background by `StoreUpdates` (`:runtime-windows`), for installed games of a
 signed-in store, at most every six hours and once more for a game whose
-download just ended; never inside a scan and never while drawing. They are
+download just ended; never inside a scan and never while drawing.
+`PcLibrary.checkStoreUpdates` also permits an explicitly requested read-only
+check, serialized with background work, independently of automatic install
+policy. (Owner, 2026-12-26: "We also, I think, might not have steam update
+tracking".) Unanswered checks invalidate prior actionable offers; each
+answer expires after six hours. The cache is written atomically and a cache
+from the preceding incomplete-evidence scheme must be checked anew. They are
 kept in a small file in the app's files directory, which the PC provider's
 store stamp includes, so the next walk picks them up and a library scan
 itself makes no network call. `GameUpdates.forStore(pcInfo)` turns an

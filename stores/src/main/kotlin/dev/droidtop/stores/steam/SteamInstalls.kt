@@ -1,6 +1,10 @@
 package dev.droidtop.stores.steam
 
 import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * What an install says about itself on disk. The depot downloader keeps the
@@ -43,6 +47,45 @@ internal object SteamInstalls {
     fun installedBuilds(installDir: File): Map<Int, Long> {
         val files = File(installDir, CONFIG_DIR).listFiles()?.map { it.name to it.lastModified() } ?: return emptyMap()
         return installedBuilds(files)
+    }
+
+    /**
+     * The downloader commits installedManifestIDs to depot.config after the
+     * files are installed. Cached manifest names alone are not proof: an
+     * interrupted update may have downloaded its new manifest but none of its
+     * files yet. Missing/malformed evidence stays unknown.
+     */
+    fun confirmedBuilds(configJson: String): Map<Int, Long>? = runCatching {
+        val root = Json.parseToJsonElement(configJson) as? JsonObject ?: return null
+        val installed = root["installedManifestIDs"] as? JsonObject ?: return null
+        if (installed.isEmpty()) return null
+        val pairs = installed.map { (key, value) ->
+            val depot = key.toIntOrNull()?.takeIf { it > 0 } ?: return null
+            val text = (value as? JsonPrimitive)?.contentOrNull ?: return null
+            val gid = (text.toLongOrNull() ?: text.toULongOrNull()?.toLong())
+                ?.takeIf { it != 0L } ?: return null
+            depot to gid
+        }
+        val builds = pairs.toMap()
+        builds.takeIf { it.size == pairs.size }
+    }.getOrNull()
+
+    fun confirmedBuilds(installDir: File): Map<Int, Long>? {
+        if (!installDir.isDirectory || File(installDir, ".download_in_progress").exists()) return null
+        val config = File(installDir, "$CONFIG_DIR/depot.config")
+        return runCatching { confirmedBuilds(config.readText()) }.getOrNull()
+    }
+
+    /**
+     * Compare only exact branch/depot facts. Manifest IDs are opaque unsigned
+     * identities (not increasing versions), so any mismatch is a change on
+     * the selected branch. A missing/unresolved/zero live manifest or an
+     * incomplete installed record cannot prove CURRENT.
+     */
+    fun compareConfirmed(installed: Map<Int, Long>, expected: Set<Int>, live: Map<Int, Long?>): Boolean? {
+        if (expected.isEmpty() || expected.any { installed[it] == null || installed[it] == 0L }) return null
+        if (expected.any { live[it] == null || live[it] == 0L }) return null
+        return expected.any { installed[it] != live[it] }
     }
 
     /** The manifest file of [depot] at build [gid] in [installDir], whichever way its build id is written. */
