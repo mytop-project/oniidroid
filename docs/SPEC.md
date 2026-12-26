@@ -248,9 +248,12 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   must preserve the user's data and avoid a broken launcher on failed admission.
 
   The nonpublishing Carabiner rig review uses exact independently qualified
-  native packages for Alpine 3.23 (Carabiner bf5db8f) and 3.24 (d9855c5), both
+  native packages for Alpine 3.23 (Carabiner 4903146) and 3.24 (4e8ec1d), both
   aarch64 and x86_64, bundled in the signed review Android APK with their
-  disposable public signing keys. Select the package by a read-only inspection
+  disposable public signing keys. Both r1 packages enable the existing Android
+  host-bridge taskbar and clipboard clients through the private endpoint only;
+  native capture, seat, task and clipboard smoke passed on both architectures.
+  Select the package by a read-only inspection
   of the existing rootfs, not its presumed catalog tag. The review assets are
   outside the globally bound app storage and are bound only to the primary;
   the install plan copies them to private temporary files before hash/signature

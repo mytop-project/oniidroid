@@ -9,23 +9,23 @@ import subprocess
 import zipfile
 
 SOURCES = {
-    "3.23": "bf5db8f7f618521dc9ed6bdc6aed46641c870035",
-    "3.24": "d9855c551b0ce1581a9b02275b75702260791591",
+    "3.23": "4903146a7fae2e972397b9f003981fdc07035d50",
+    "3.24": "4e8ec1d9f9219d53a79bc5940b8dd605a4353299",
 }
-PACKAGE = "mytop-compositor-headless-0.1.0_git20261226-r0.apk"
+PACKAGE = "mytop-compositor-headless-0.1.0_git20261226-r1.apk"
 PINS = {
-    ("3.23", "arm64-v8a"): ("aarch64", 17930085763, "9e4be0d0c6b078270390cefdb6766deb3cf7f805571c796041e52bf6b914be88",
-                  "7b7af6da8a2b1897e22495f4fa2bc5f53f62c583b3d86ba414fc0fbf2c18904c",
-                  "builder-6b300db7.rsa.pub", "5e11b0ab0aa1ca27cee1c643ca689ac0129a785f0b43e5aa550ab21f508ba347"),
-    ("3.23", "x86_64"): ("x86_64", 17930140199, "611b63c2bae0695a37992d7fa539c0e16bd6226df48458a9e11fcdd8300c94d6",
-               "f5ab797c35756c149ff0108e79014121ee96ad48e57e40972b95bc837103c1ab",
-               "builder-6b300dbc.rsa.pub", "dacfd446fa8c5e40c37c55d79c0857584be17f0eb91f3e46079ff08038544c1f"),
-    ("3.24", "arm64-v8a"): ("aarch64", 17930711312, "c46f9c12566fcb5811c1d60264375ccdf390bfba2f781cf212221872352d455b",
-                  "5f98c9210700c23fdda374501d8f61616b37393a590e3a327da4d1d012b17546",
-                  "builder-6b301252.rsa.pub", "0ff08c6717531c7751022df10d3dc2936f966e5f162fbd010d1249897c715a5c"),
-    ("3.24", "x86_64"): ("x86_64", 17930990989, "240ae0a3cc1bc86423b6508d1f9002dc74b0593eea77d21ef5540861e69ab2ad",
-               "8e25de3d4c7c3ed16e64dffdaaa7f106400896c529bf6618f2adbcc4fc423cf2",
-               "builder-6b30124f.rsa.pub", "77d3e81a374712b023d21cf85bb9df186baaa62e3c02cc06f9024a22db29d8f0"),
+    ("3.23", "arm64-v8a"): ("aarch64", 17931490754, "c19dbb0570651ea7b1a328e2b876b3a38998e1fd4901b10ea95ec74dc5a68285",
+                  "1a49a68db7c4e4e396e32b3b48ff9acbc9b14e44c390a51946e4eb83a75dc943",
+                  "builder-6b301632.rsa.pub", "e2c64322e39709c65dbc67735e5d8cff680a0e996816dc6341ebd7f274ed5ff8"),
+    ("3.23", "x86_64"): ("x86_64", 17930214099, "371e8c49f0733fd73731747757e6c7e20551141fa155d156b2bbbf5456962583",
+               "95d132f1234203d3aba6ca03f31ae774962ff2e277f00c28e20645df3f69c5b0",
+               "builder-6b301636.rsa.pub", "83b73070a26e6c247857aaac7cd7d3df7f0f62344ef6f616aa4aa8b489f52745"),
+    ("3.24", "arm64-v8a"): ("aarch64", 17931084133, "a1b5e50c23e6141c2a7edab5607927ad70919edd12a84eb4be23fa0f67d886c1",
+                  "29b0216730be5d42d4fd4e8f9119abcf6fd8cacf816719a30810a64866c6732a",
+                  "builder-6b301638.rsa.pub", "75853ebc0c303f06580ff24f1e1f108b496e1819320f468f07d7bc97baee2733"),
+    ("3.24", "x86_64"): ("x86_64", 17931261484, "0ad94e87c119cf41c9eeaaa18c3604a4be90feb5ad94196258fb79ad0ce04154",
+               "eba55894f3f446714ccd484ef3366d8f3ec5ad9dc70abbb9a56e577203d7e5cd",
+               "builder-6b301636.rsa.pub", "32d50b45690c0bfc9273de6109dc7ad00dc3328a1de502caca0938889988807b"),
 }
 
 def sha(data):
