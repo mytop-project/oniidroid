@@ -205,7 +205,7 @@ internal fun BoxScope.DesktopViewport(
         // A hosted layout always names the primary, even before its first secondary
         // has finished admission. Capability is selected once for this connection,
         // so losing layout authority never turns into whole-layout touch.
-        val hostedNamedOutput = remember(hostBridge) { hostBridge.supportsHostedOutputs() }
+        val hostedNamedOutput = remember(hostBridge) { hostBridge.hasHostedOutputProtocol() }
         androidx.compose.runtime.SideEffect {
             router.pointerTarget = if (hostedNamedOutput) {
                 outputNames.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { dev.droidtop.input.PointerTarget.Output(it) }
