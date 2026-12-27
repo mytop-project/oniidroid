@@ -44,6 +44,12 @@ class CatalogScreenActivity : AppCompatActivity() {
         val screenId = intent?.getStringExtra(CatalogScreenLink.EXTRA_SCREEN_ID)
         // Kiosk and Kid hide the places in every mode, as Gaming's left menu does: a shortcut or a
         // notification must not be a way around that.
+        if ((screenId == dev.droidtop.shell.gamepad.SettingsRoot.SCREEN_ID || screenId == "launcher_places")
+            && UiModePrefs.get(this).hidesSettings) {
+            dev.droidtop.library.settings.Notices.flash("Settings are hidden in this UI mode", context = this)
+            finish()
+            return
+        }
         val place = Place.byScreenId(screenId)
         if (place != null && place !in Place.reachable(UiModePrefs.get(this))) {
             dev.droidtop.library.settings.Notices.flash("${place.title} is hidden in this UI mode", context = this)

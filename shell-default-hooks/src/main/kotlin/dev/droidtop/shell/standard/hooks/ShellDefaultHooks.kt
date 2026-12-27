@@ -122,6 +122,9 @@ object ShellDefaultHooks {
                 MenuHooks.Entry("OPEN_GAMES", context.getString(R.string.home_menu_games)),
                 MenuHooks.Entry("OPEN_QUICK_MENU", context.getString(R.string.home_menu_quick_menu), "setting"),
             )
+            if (Place.visible(UiModePrefs.get(context)).isNotEmpty()) {
+                entries += MenuHooks.Entry("OPEN_PLACES", "Places")
+            }
             if (CompanionSheet.offered(context)) {
                 entries += MenuHooks.Entry("OPEN_COMPANION", context.getString(R.string.home_menu_companion))
             }
@@ -139,7 +142,11 @@ object ShellDefaultHooks {
         }
 
         override fun run(id: String, context: Context) {
-            if (!DroidtopActions.run(id, context)) pluginEntries[id]?.run?.invoke(context)
+            if (id == "OPEN_PLACES") {
+                if (Place.visible(UiModePrefs.get(context)).isNotEmpty()) {
+                    context.startActivity(dev.droidtop.library.settings.CatalogScreenLink.intent(context, "launcher_places"))
+                }
+            } else if (!DroidtopActions.run(id, context)) pluginEntries[id]?.run?.invoke(context)
         }
 
         private fun remember(entries: List<Pair<String, PluginShellHooks.MenuEntry>>) {
@@ -205,6 +212,11 @@ object ShellDefaultHooks {
                 Place.visible(UiModePrefs.get(context)).map { place ->
                     SettingsHooks.Row(PLACE + place.screenId, place.title, icon = place.icon.drawableRes(), group = places)
                 }
+        }
+
+        override fun openRoot(context: Context): Boolean {
+            run(SETTINGS_TREE, context)
+            return true
         }
 
         override fun toolbarRow(context: Context) = global(context)

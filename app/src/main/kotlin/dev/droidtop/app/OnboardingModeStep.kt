@@ -139,7 +139,7 @@ internal fun ModeStep(
 ) {
     OnboardingScaffold(
         title = stringResource(if (isReEntry) R.string.onboarding_mode_question else R.string.onboarding_welcome),
-        body = null,
+        body = if (isReEntry) null else stringResource(R.string.onboarding_mode_question),
         progress = progress,
         onBack = onBack,
         primary = StepAction(stringResource(if (isReEntry) R.string.onboarding_done else R.string.onboarding_next), onClick = onContinue),
@@ -151,7 +151,11 @@ internal fun ModeStep(
         primarySetupModes().forEach { mode ->
             SelectableRow(
                 title = onboardingModeName(mode),
-                supporting = if (mode == Mode.LAUNCHER) stringResource(R.string.onboarding_standard_requires_home) else null,
+                supporting = stringResource(when (mode) {
+                    Mode.LAUNCHER -> R.string.onboarding_standard_requires_home
+                    Mode.GAMING -> R.string.onboarding_mode_gaming_summary
+                    Mode.DESKTOP -> R.string.onboarding_mode_desktop_summary
+                }),
                 selected = opensInto == mode,
                 choiceRole = Role.RadioButton,
                 onClick = { onOpensInto(mode) },

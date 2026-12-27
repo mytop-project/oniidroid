@@ -41,6 +41,8 @@ data class SaveSyncResult(
     val failed: Boolean = false,
     /** A conflict nobody settled: nothing was changed. */
     val unresolved: Boolean = false,
+    /** A normal offline/missing-peer outcome: do not present it as a successful sync. */
+    val incomplete: Boolean = false,
 )
 
 /**
@@ -51,7 +53,7 @@ internal suspend fun awaitBeforeLaunch(
     resolver: SaveConflictResolver?,
     timeoutMs: Long,
     sync: suspend (SaveConflictResolver?) -> SaveSyncResult?,
-): String? = coroutineScope {
+): SaveSyncResult? = coroutineScope {
     val asking = AtomicBoolean(false)
     val launchResolver = resolver?.let { host ->
         SaveConflictResolver { title, conflict ->
@@ -70,11 +72,14 @@ internal suspend fun awaitBeforeLaunch(
             work.join()
         } else {
             work.cancelAndJoin()
-            return@coroutineScope "Saves took too long to sync, so the game started on this device's files"
+            return@coroutineScope SaveSyncResult(
+                "Save sync timed out. Continuing with this device's files.",
+                incomplete = true,
+            )
         }
     }
     val done = work.await() ?: return@coroutineScope null
-    done.line.takeIf { done.failed || done.unresolved || done.downloaded + done.uploaded + done.removed > 0 }
+    done.takeIf { it.failed || it.unresolved || it.incomplete || it.downloaded + it.uploaded + it.removed > 0 }
 }
 
 /**

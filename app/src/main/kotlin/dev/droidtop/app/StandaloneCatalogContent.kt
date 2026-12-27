@@ -6,10 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.shell.gamepad.CatalogNavigator
+import dev.droidtop.shell.gamepad.SharedSettingsCatalog
+import dev.droidtop.shell.gamepad.HelpRowClaim
 import dev.droidtop.shell.gamepad.LocalShellWindow
 import dev.droidtop.shell.gamepad.currentShellWindow
 import dev.droidtop.shell.gamepad.groundBackground
@@ -27,15 +32,19 @@ internal fun StandaloneCatalogContent(
     refreshKey: Any?,
 ) {
     val hints = remember { FocusedHints() }
+    var ownsHints by remember(root.id) { mutableStateOf(false) }
     CompositionLocalProvider(
         LocalShellWindow provides currentShellWindow(),
         LocalFocusedHints provides hints,
     ) {
         Column(Modifier.fillMaxSize().groundBackground()) {
             Box(Modifier.weight(1f)) {
-                CatalogNavigator(root = root, onExit = onExit, refreshKey = refreshKey)
+                if (root.settingsHome) {
+                    SharedSettingsCatalog(root = root, onBack = onExit, refreshKey = refreshKey,
+                        onHelpRowClaim = { ownsHints = it == HelpRowClaim.SCREEN })
+                } else CatalogNavigator(root = root, onExit = onExit, refreshKey = refreshKey)
             }
-            FocusedHintRow(fallback = listOf(HintBinding(GamepadAction.B, stringResource(R.string.catalog_hint_back))))
+            if (!ownsHints) FocusedHintRow(fallback = listOf(HintBinding(GamepadAction.B, stringResource(R.string.catalog_hint_back))))
         }
     }
 }

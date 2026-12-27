@@ -22361,6 +22361,7 @@ menu still list every `listed` place.
 - **Social** (`social`, `SocialCatalog`; mytop-project/tracker#313, #327): the friends
   and conversations of every social provider, Steam and plugins alike, see
   "Social" below. In Gaming it is the Quick Menu's Social section, not a left menu row.
+- **2026-12-26 Downloads restructure review** (supersedes the placement rules in the historical paragraph below; the approved Updates page itself is unchanged). The landing is actual active transfer/job state and the one Updates shortcut, then waiting, paused, attention and a bounded recent successful transfer preview. History is one destination for live terminal records and the existing archived database, preserving their different real actions and retention. Get content and Sources are nested from the landing and read only when opened; Download settings retains the existing rules. There is no new scheduler or automatic download action. The same jobs center and existing job controls are authoritative; partial failures need attention rather than a success mark. Full physical qualification is required before promotion. See docs/reviews/downloads-restructure-20261226.md.
 - **Downloads and Updates** (`plugin_jobs`, `PluginJobsScreen`; "Downloads and installs" until 2026-10-24) is the
   Steam-style downloads view, and **nothing here starts an update** (owner, 2026-10-29, mytop-project/tracker#749, replacing
   the 2026-10-24 placement of #639 where Updates was this place's first row: "This is supposed to be a tab like the

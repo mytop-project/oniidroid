@@ -24,6 +24,7 @@ import dev.droidtop.library.credentials.CredentialStore
 import dev.droidtop.library.scraper.PcScraperSourcePrefs
 import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.SubScreenItem
 import dev.droidtop.library.settings.DeveloperMenu
 import dev.droidtop.shell.standard.HomeRolePrefs
 import org.json.JSONArray
@@ -430,13 +431,6 @@ object DroidtopWideSettings {
                             registryId = ContainersCatalog.SCREEN_ID,
                             icon = dev.droidtop.library.settings.CatalogIcon.CONTAINERS,
                         ),
-                        // Desktop's Start > Settings opens this page in droidtop's screen host (mytop-project/tracker#692):
-                        // the rest of Settings is one row away.
-                        dev.droidtop.library.settings.NestedScreenItem(
-                            id = "pref_desktop_all_settings",
-                            title = "Settings",
-                            registryId = SCREEN_GLOBAL,
-                        ),
                     ),
                 ),
             )
@@ -448,11 +442,20 @@ object DroidtopWideSettings {
         title = "Mobile mode",
         groups = { context -> listOf(CatalogGroup(
             id = "standard", title = null,
-            items = listOf(orientationChoice(context, Mode.LAUNCHER)),
+            items = listOf(orientationChoice(context, Mode.LAUNCHER)) + launcherPreferenceLinks(),
         )) },
-        // One row: drawn as a section of Global settings, not a level of its own (docs/SPEC.md
-        // "Settings layout").
+        // Native launcher preferences retain their own write paths as explicit leaf handoffs.
+        // The shared Modes category is the only primary Settings destination.
         merged = true,
+    )
+
+    /** Existing Murine root's exact five preference fragments; no second launcher catalog or preference storage. */
+    private fun launcherPreferenceLinks() = listOf(
+        SubScreenItem("launcher-icons", "Icons", "Open launcher icon settings", "app.murinelauncher.settings.SettingsIconsFragment"),
+        SubScreenItem("launcher-home", "Home screen", "Open launcher home screen settings", "app.murinelauncher.settings.SettingsHomeFragment"),
+        SubScreenItem("launcher-drawer", "App drawer", "Open launcher app drawer settings", "app.murinelauncher.settings.SettingsDrawerFragment"),
+        SubScreenItem("launcher-search-bar", "Search bar", "Open launcher search bar settings", "app.murinelauncher.settings.SettingsQsbFragment"),
+        SubScreenItem("launcher-other", "Other launcher settings", "Open additional launcher preferences", "app.murinelauncher.settings.SettingsMiscFragment"),
     )
 
     /**

@@ -63,6 +63,7 @@ object ComputerSaves {
             removed = results.sumOf { it.removed },
             failed = results.any { it.failed },
             unresolved = results.any { it.unresolved },
+            incomplete = results.any { it.incomplete },
         )
     }
 
@@ -78,7 +79,7 @@ object ComputerSaves {
             "posted" -> SaveSyncResult("Saves: ${reply.optInt("files")} left in your cloud folder for ${computer.name}", uploaded = reply.optInt("files"))
             "up_to_date" -> SaveSyncResult("Saves match what ${computer.name} has")
             // Never synced live with this computer, so where the saves are is not known here yet.
-            else -> SaveSyncResult("${computer.name} did not answer", failed = phase == SaveSyncPhase.MANUAL)
+            else -> SaveSyncResult("${computer.name} did not answer", failed = phase == SaveSyncPhase.MANUAL, incomplete = true)
         }
     }
 
@@ -114,8 +115,8 @@ object ComputerSaves {
             // Away from the computer after playing: the saves wait in the person's cloud folder, when one is set.
             reply.has("unreachable") && phase != SaveSyncPhase.BEFORE_LAUNCH && ComputerShare.folder(context) != null ->
                 posted(computer, ComputerShare.postSaves(context, computer, args()), phase)
-            // Away from the computer is normal: said on the screen only when the person asked for the sync.
-            reply.has("unreachable") -> SaveSyncResult("${computer.name} did not answer", failed = phase == SaveSyncPhase.MANUAL)
+            // Offline is normal, but it is not evidence that the files are current.
+            reply.has("unreachable") -> SaveSyncResult("${computer.name} did not answer", failed = phase == SaveSyncPhase.MANUAL, incomplete = true)
             reply.has("error") -> SaveSyncResult("Saves with ${computer.name}: ${reply.optString("error")}", failed = true)
             else -> when (reply.optString("outcome")) {
                 "up_to_date" -> SaveSyncResult("Saves match ${computer.name}")

@@ -5,6 +5,14 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
+import dev.droidtop.library.settings.CatalogIcon
+import dev.droidtop.library.settings.CatalogPage
+import dev.droidtop.library.settings.PageHeader
+import dev.droidtop.library.settings.DownloadPhase
+import dev.droidtop.library.settings.DownloadsDashboard
+import dev.droidtop.library.settings.DownloadsHeader
+import dev.droidtop.library.settings.StatusMark
+import dev.droidtop.library.settings.groups
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.JobIcon
@@ -20,46 +28,25 @@ import dev.droidtop.pluginhost.JobState
 import dev.droidtop.pluginhost.Outcome
 import dev.droidtop.pluginhost.PluginJobsCenter
 import dev.droidtop.pluginhost.ReportItem
-import dev.droidtop.runtime.util.guarded
-import kotlinx.coroutines.launch
 
 /**
- * The one shared "what plugin jobs are running" screen (docs/SPEC.md 12a
- * "Jobs": "a shared jobs surface... e.g. a Jobs screen plus a progress
- * row in context, reused by acquire_content downloads so there's one
- * mechanism"). Reads [PluginJobsCenter], which every job -- a Get-games
- * download, an app_status action, a [dev.droidtop.pluginhost.PluginEvent]
- * reacting on its own -- is tracked through regardless of where it was
- * started, so this screen shows all of them, not just ones started from
- * itself.
+ * The canonical Downloads landing and its nested pages, all based on the
+ * one jobs center. The shared dashboard projects native transfer bytes,
+ * working/waiting/paused/attention states, and successful completions.
+ * Older and recent terminal records share one History destination; only
+ * live records have their original Retry/Clear actions.
  *
- * Laid out as Steam's downloads page (docs/SPEC.md 7j "Places", Droidtop/
- * tracker#363 slice 9): the jobs fall into Current, Waiting (held by the
- * download rules), Paused and Finished, each headed with its count; a job is
- * ONE row with its name, a progress bar and roughly how long is left
- * ([JobPace]); its figures ([detailLine]) are on its page. A opens the job's
- * own page: Pause or Resume and Cancel while it runs; once it has finished,
- * what it did, line by line ([JobReport]), with Open, Retry and Clear
- * (docs/SPEC.md "Jobs and their results", mytop-project/tracker#577). The screen is
- * live ([CatalogScreen.live]): it is read again whenever a job moves, so
- * nothing on it polls.
- *
- * Registered once (in `:app`'s `AppSettingsCatalogs`) and reached from
- * the "Downloads and Updates" entry of Settings and, in the Gaming
- * shell, from the left menu's place of the same name (docs/SPEC.md 7j
- * "Places"): the Steam-style downloads view, where nothing starts an
- * update (owner, 2026-10-29, mytop-project/tracker#749; updates are checked
- * for and started in the Quick Menu's Downloads tab, [QUICK_MENU_ID])
- * -- same shared-catalog registry every other cross-module
- * management screen uses, so every renderer gets it for free. A store's
- * page lists its own installs with the same rows ([jobRow]).
+ * Acquisition and source standing load only when explicitly opened.
+ * Updates has its own unchanged page; opening this screen never starts
+ * or reprioritizes a download. A job opens its existing authoritative
+ * details and controls, not another transfer follower.
  */
 object PluginJobsScreen {
     const val ID = "plugin_jobs"
 
     /**
-     * The Quick Menu's Downloads tab (owner, 2026-10-29, mytop-project/tracker#749): Check now, Update all, every update,
-     * then the jobs. Registered by `:app` (`UpdatesPage`), which owns the updates.
+     * The Quick Menu's Downloads tab: the same live overview and shortcut to the full place.
+     * Registered by `:app` (`UpdatesPage`), which owns the Updates page.
      */
     const val QUICK_MENU_ID = "quick_menu_downloads"
 
@@ -72,38 +59,138 @@ object PluginJobsScreen {
     /** What a download held for Wi-Fi offers, registered by :app (`MeteredConnectionCatalog`). */
     const val METERED_SCREEN_ID = "metered_connection"
 
-    /**
-     * The one place the list of "what is running" is reached; every store's installs are jobs in
-     * it. [headed] false is for a host that already names the screen in its own header (the Quick
-     * Menu's panel), so the heading is not said twice. In order (mytop-project/tracker#749): the jobs, then [lead] and
-     * [trail] (the place registered by `:app` puts Get games and the Sources status list there,
-     * mytop-project/tracker#644 slice 3), then Download rules. The page is read again on every job report, so the two are
-     * kept for [EXTRA_KEEP_MS] rather than read each time (they read plugins and stat game folders); they are read in
-     * the background, so the jobs show at once and the two fill in under a loading row of their own
-     * (mytop-project/tracker#748: the page took about 10 s to show anything).
-     */
+    /** Single public Downloads landing, using the jobs center as its only job authority. */
     fun screen(
-        headed: Boolean = true,
-        lead: suspend (Context) -> List<CatalogGroup> = { emptyList() },
-        trail: suspend (Context) -> List<CatalogGroup> = { emptyList() },
+        lead: suspend (Context) -> List<CatalogGroup>,
+        trail: suspend (Context) -> List<CatalogGroup>,
+        artwork: (Context, List<PluginJobsCenter.Entry>) -> Map<String, String> = { _, _ -> emptyMap() },
     ): CatalogScreen {
-        val kept = Kept(lead, trail)
         return CatalogScreen(
             id = ID,
             title = Place.DOWNLOADS.title,
+            showRowSummaries = true,
             groups = { context ->
-                val nowMs = System.currentTimeMillis()
-                val extra = kept.read(context, nowMs)
+                val snapshot = PluginJobsCenter.entries().value
                 dev.droidtop.library.settings.UpdatesWaiting.refresh?.invoke(context)
-                listOf(updatesGroup()) + groupsFor(PluginJobsCenter.entries().value, nowMs) +
-                    (extra?.let { (before, after) -> before + after } ?: listOf(loadingGroup())) +
-                    rulesGroup()
+                val now = System.currentTimeMillis()
+                val art = try {
+                    artwork(context, snapshot)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.w("droidtop.Jobs", "Could not read job artwork", error)
+                    emptyMap()
+                }
+                val dashboard = dashboard(snapshot)
+                val bytes = dashboard.activeTransferBytes
+                val label = bytes?.let { "${ValueFormat.size(it.done)} of ${ValueFormat.size(it.total)} transferred" }
+                CatalogPage(
+                    header = PageHeader(
+                        title = Place.DOWNLOADS.title,
+                        byline = summary(dashboard),
+                        icon = CatalogIcon.DOWNLOADS,
+                        downloads = DownloadsHeader(bytes, label),
+                    ),
+                    groups = listOf(updatesGroup()) + groupsFor(snapshot, now, art = art) +
+                        CatalogGroup(
+                            id = "plugin_jobs_navigation",
+                            title = "Manage",
+                            items = listOf(
+                                NestedScreenItem(
+                                    id = "plugin_jobs_get_content",
+                                    title = "Get content",
+                                    subtitle = "Games, apps, download links and sources",
+                                    icon = CatalogIcon.LIBRARY,
+                                    inline = contentScreen(lead, trail),
+                                ),
+                                NestedScreenItem(
+                                    id = "plugin_jobs_rules_link",
+                                    title = "Download settings",
+                                    subtitle = "Networks, simultaneous downloads and history",
+                                    icon = CatalogIcon.GLOBAL,
+                                    registryId = RULES_SCREEN_ID,
+                                ),
+                            ),
+                        ),
+                ).asGroups()
             },
-            onLeave = { kept.clear() },
-            // All StateFlows, combined: one value on subscription, which the navigator skips, where merge gave five and the
-            // page loaded four extra times on opening (mytop-project/tracker#941).
-            live = kotlinx.coroutines.flow.combine(PluginJobsCenter.entries(), kept.changes, dev.droidtop.library.settings.UpdatesWaiting.count, shownKind, JobHistory.count) { _, _, _, _, _ -> },
+            // No plugin source or folder scans while the landing or settings search is building.
+            indexGroups = { listOf(updatesGroup()) },
+            live = kotlinx.coroutines.flow.combine(PluginJobsCenter.entries(), dev.droidtop.library.settings.UpdatesWaiting.count, JobHistory.count) { _, _, _ -> },
         )
+    }
+
+    /** Acquisition and source standing are independent from the live transfer list. */
+    private fun contentScreen(
+        lead: suspend (Context) -> List<CatalogGroup>,
+        trail: suspend (Context) -> List<CatalogGroup>,
+    ): CatalogScreen {
+        val refresh = kotlinx.coroutines.flow.MutableStateFlow(0)
+        val sources = sourceScreen(trail)
+        return CatalogScreen(
+            id = "plugin_jobs_content",
+            title = "Get content",
+            showRowSummaries = true,
+            groups = { context ->
+                listOf(CatalogGroup(
+                    id = "plugin_jobs_add",
+                    title = null,
+                    items = listOf(NestedScreenItem(
+                        id = "plugin_jobs_add_link",
+                        title = "Add download",
+                        subtitle = "HTTPS, magnet, torrent or metalink",
+                        icon = CatalogIcon.DOWNLOADS,
+                        registryId = ManualDownloads.SCREEN_ID,
+                    )),
+                )) + readSourceGroups(context, lead, refresh, "Get games") + CatalogGroup(
+                    id = "plugin_jobs_source_link",
+                    title = null,
+                    items = listOf(NestedScreenItem(
+                        id = "plugin_jobs_sources",
+                        title = "Sources",
+                        subtitle = "Stores and game folders",
+                        icon = CatalogIcon.GLOBAL,
+                        inline = sources,
+                    )),
+                )
+            },
+            indexGroups = { emptyList() },
+            live = refresh,
+        )
+    }
+
+    private fun sourceScreen(trail: suspend (Context) -> List<CatalogGroup>): CatalogScreen {
+        val refresh = kotlinx.coroutines.flow.MutableStateFlow(0)
+        return CatalogScreen(
+            id = "plugin_jobs_sources",
+            title = "Sources",
+            groups = { context -> readSourceGroups(context, trail, refresh, "Sources") },
+            showRowSummaries = true,
+            live = refresh,
+        )
+    }
+
+    private suspend fun readSourceGroups(
+        context: Context,
+        load: suspend (Context) -> List<CatalogGroup>,
+        refresh: kotlinx.coroutines.flow.MutableStateFlow<Int>,
+        title: String,
+    ): List<CatalogGroup> = try {
+        load(context)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w("droidtop.Jobs", "Could not read $title", error)
+        listOf(CatalogGroup(
+            id = "plugin_jobs_sources_error",
+            title = title,
+            items = listOf(ActionItem(
+                id = "plugin_jobs_sources_retry",
+                title = "Retry",
+                subtitle = "Could not read $title",
+                run = { refresh.value++ },
+            )),
+        ))
     }
 
     /**
@@ -125,61 +212,23 @@ object PluginJobsScreen {
         ),
     )
 
-    /** Get games and Sources while they are first read: one row of their own, loading. */
-    private fun loadingGroup() = CatalogGroup(
-        id = "plugin_jobs_loading",
-        title = null,
-        items = listOf(ActionItem(id = "plugin_jobs_loading_row", title = "Getting your sources", progress = -1f)),
-    )
-
-    /** The jobs list's groups as they stand, for a screen that adds its own above them (the Quick Menu's Downloads tab). */
-    fun jobGroups(nowMs: Long = System.currentTimeMillis()): List<CatalogGroup> = groupsFor(PluginJobsCenter.entries().value, nowMs)
-
-    /** How long the place's own groups stand before a job report reads them again. */
-    const val EXTRA_KEEP_MS = 5_000L
-
-    /**
-     * [lead] and [trail] as last read, for [EXTRA_KEEP_MS]. A read runs in the background: [read] answers at once with
-     * what is kept (null before the first read ends), and [changes] says when a read ended so the page is built again.
-     */
-    private class Kept(
-        val lead: suspend (Context) -> List<CatalogGroup>,
-        val trail: suspend (Context) -> List<CatalogGroup>,
-    ) {
-        @Volatile private var atMs = 0L
-        @Volatile private var groups: Pair<List<CatalogGroup>, List<CatalogGroup>>? = null
-        private val reading = java.util.concurrent.atomic.AtomicBoolean(false)
-        private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
-        val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
-
-        fun read(context: Context, nowMs: Long): Pair<List<CatalogGroup>, List<CatalogGroup>>? {
-            val shown = groups
-            if (shown != null && nowMs - atMs < EXTRA_KEEP_MS) return shown
-            if (reading.compareAndSet(false, true)) {
-                val app = context.applicationContext
-                scope.launch {
-                    try {
-                        guarded("droidtop.Jobs", "reading Get games and Sources", Unit) {
-                            groups = lead(app) to trail(app)
-                            atMs = System.currentTimeMillis()
-                        }
-                    } finally {
-                        reading.set(false)
-                        changes.value++
-                    }
-                }
-            }
-            // What was read last stands while it is read again.
-            return shown
-        }
-
-        fun clear() {
-            groups = null
-        }
-    }
+    /** Quick menu reuses the active/attention projection; completed and source details live in the full place. */
+    fun quickGroups(): List<CatalogGroup> =
+        listOf(updatesGroup()) + groupsFor(PluginJobsCenter.entries().value, System.currentTimeMillis(), recent = false) +
+            CatalogGroup(
+                id = "plugin_jobs_open_full",
+                title = null,
+                items = listOf(NestedScreenItem(
+                    id = "plugin_jobs_full_link",
+                    title = Place.DOWNLOADS.title,
+                    subtitle = "Get content, history and settings",
+                    registryId = Place.ID_DOWNLOADS,
+                    icon = CatalogIcon.DOWNLOADS,
+                )),
+            )
 
     /**
-     * Which kind of finished job the Finished section and Older jobs show (owner, 2026-11-15, mytop-project/tracker#940: "can
+     * Which kind of finished job the History page shows (owner, 2026-11-15, mytop-project/tracker#940: "can
      * we provide filters for that download history, to sort by scrapes and stuff"); null shows every kind.
      */
     val shownKind = kotlinx.coroutines.flow.MutableStateFlow<JobHistory.Kind?>(null)
@@ -196,101 +245,113 @@ object PluginJobsScreen {
 
     private const val SHOW_ALL = "ALL"
 
-    /** The way to the finished jobs older than the live list keeps ([JobHistory]). */
-    private fun olderJobsItem(): CatalogItem = NestedScreenItem(
+    private fun historyItem(): CatalogItem = NestedScreenItem(
         id = "plugin_jobs_older",
-        title = "Older jobs",
+        title = "History",
+        subtitle = "Completed jobs, failures and older activity",
+        icon = CatalogIcon.LIBRARY,
         inline = historyScreen(),
     )
 
-    /** How many older jobs one page shows before "Show more". */
     private const val HISTORY_PAGE = 100
-
     private val historyLimit = kotlinx.coroutines.flow.MutableStateFlow(HISTORY_PAGE)
     private val historyChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-    /** Older jobs: what [JobHistory] keeps, newest first, under the same Show filter. Read off the main thread. */
+    /** One history destination: live terminal records retain their real actions; archived records remain read-only. */
     fun historyScreen(): CatalogScreen = CatalogScreen(
         id = "plugin_jobs_history",
-        title = "Older jobs",
+        title = "History",
+        showRowSummaries = true,
         groups = { context ->
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val kind = shownKind.value
                 val limit = historyLimit.value
-                val (total, rows) = try {
+                val current = PluginJobsCenter.entries().value.filter { it.done && (kind == null || JobHistory.Kind.of(it) == kind) }
+                    .sortedByDescending { it.finishedAtMs ?: it.startedAtMs }
+                val recentIds = current.mapTo(mutableSetOf()) { it.jobId }
+                val now = System.currentTimeMillis()
+                val archive = try {
                     val counts = JobHistory.counts(context)
                     val total = if (kind == null) counts.values.sum() else counts[kind] ?: 0
                     total to JobHistory.page(context, kind, limit)
                 } catch (error: android.database.sqlite.SQLiteException) {
                     android.util.Log.w("droidtop.jobs", "Could not read older jobs", error)
-                    return@withContext listOf(
-                        CatalogGroup(
-                            id = "plugin_jobs_history_list",
+                    null
+                }
+                // A trim/archive can race this read. Prefer the live record while we hold it;
+                // never show the same job twice in one view.
+                val archivedRows = archive?.second.orEmpty().filter { it.jobId !in recentIds }.distinctBy { it.jobId }
+                buildList {
+                    add(CatalogGroup("plugin_jobs_history_filter", null, listOf(showItem(kind))))
+                    if (current.isNotEmpty()) {
+                        add(CatalogGroup(
+                            id = "plugin_jobs_history_recent",
+                            title = "Recent (${current.size})",
+                            items = listOf(clearFinishedItem(recentIds)) + current.map { jobRow(it, now) },
+                        ))
+                    }
+                    if (archive == null) {
+                        add(CatalogGroup(
+                            id = "plugin_jobs_history_retry_group",
                             title = "Older jobs",
-                            items = listOf(
-                                showItem(kind),
-                                ActionItem(
-                                    id = "plugin_jobs_history_retry",
-                                    title = "Retry",
-                                    subtitle = "Could not read older jobs",
-                                    run = { historyChanges.value++ },
-                                ),
-                            ),
-                        ),
-                    )
-                }
-                val nowMs = System.currentTimeMillis()
-                val items = buildList<CatalogItem> {
-                    add(showItem(kind))
-                    if (rows.isEmpty()) add(ActionItem(id = "plugin_jobs_history_none", title = "None"))
-                    rows.forEach { entry ->
-                        add(
-                            NestedScreenItem(
-                                id = "plugin_jobs_history_${entry.jobId}",
-                                title = entry.title,
-                                subtitle = listOfNotNull(jobSource(entry), outcome(entry)).joinToString(" · "),
-                                valueLabel = ValueFormat.ago(nowMs, entry.finishedAtMs ?: entry.startedAtMs).let { ago -> { _: Context -> ago } },
-                                inline = archivedPage(entry),
-                            ),
-                        )
-                    }
-                    if (total > rows.size) {
-                        add(ActionItem(id = "plugin_jobs_history_more", title = "Show more", value = "${total - rows.size} more", run = {
-                            historyLimit.value = limit + HISTORY_PAGE
-                        }))
-                    }
-                    if (rows.isNotEmpty()) {
-                        add(
-                            AsyncActionItem(
-                                id = "plugin_jobs_history_clear",
-                                title = if (kind == null) "Clear older jobs" else "Clear older ${kind.label.lowercase()}",
-                                confirmTitle = "Clear them?",
-                                run = { ctx, _ ->
-                                    val removed = try {
-                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { JobHistory.clear(ctx, kind) }
-                                    } catch (error: android.database.sqlite.SQLiteException) {
-                                        android.util.Log.w("droidtop.jobs", "Could not clear older jobs", error)
-                                        null
-                                    }
-                                    historyChanges.value++
-                                    when (removed) {
-                                        null -> "Could not clear older jobs. Try again."
-                                        0 -> "No older jobs to clear."
-                                        1 -> "Cleared 1 older job."
-                                        else -> "Cleared $removed older jobs."
-                                    }
-                                },
-                            ),
-                        )
+                            items = listOf(ActionItem(
+                                id = "plugin_jobs_history_retry",
+                                title = "Retry",
+                                subtitle = "Could not read older jobs",
+                                run = { historyChanges.value++ },
+                            )),
+                        ))
+                    } else {
+                        val (total, fetched) = archive
+                        val items = buildList<CatalogItem> {
+                            archivedRows.forEach { entry ->
+                                add(NestedScreenItem(
+                                    id = "plugin_jobs_history_${entry.jobId}",
+                                    title = entry.title,
+                                    subtitle = listOfNotNull(jobSource(entry), reportCounts(entry.report) ?: outcome(entry)).joinToString(" · "),
+                                    valueLabel = ValueFormat.ago(now, entry.finishedAtMs ?: entry.startedAtMs).let { ago -> { _: Context -> ago } },
+                                    inline = archivedPage(entry),
+                                    icon = jobGlyph(entry),
+                                    summaryShown = true,
+                                ))
+                            }
+                            if (total > fetched.size) {
+                                add(ActionItem(id = "plugin_jobs_history_more", title = "Show more", value = "${total - fetched.size} more", run = { historyLimit.value = limit + HISTORY_PAGE }))
+                            }
+                            if (total > 0) {
+                                add(AsyncActionItem(
+                                    id = "plugin_jobs_history_clear",
+                                    title = if (kind == null) "Clear older jobs" else "Clear older ${kind.label.lowercase()}",
+                                    confirmTitle = "Clear older jobs?",
+                                    run = { ctx, _ ->
+                                        val removed = try {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { JobHistory.clear(ctx, kind) }
+                                        } catch (error: android.database.sqlite.SQLiteException) {
+                                            android.util.Log.w("droidtop.jobs", "Could not clear older jobs", error)
+                                            null
+                                        }
+                                        historyChanges.value++
+                                        when (removed) {
+                                            null -> "Could not clear older jobs. Try again."
+                                            0 -> "No older jobs to clear."
+                                            1 -> "Cleared 1 older job."
+                                            else -> "Cleared $removed older jobs."
+                                        }
+                                    },
+                                ))
+                            }
+                        }
+                        if (items.isNotEmpty()) add(CatalogGroup("plugin_jobs_history_list", "Older jobs ($total)", items))
+                        else if (current.isEmpty()) add(CatalogGroup(
+                            "plugin_jobs_history_empty", null,
+                            listOf(ActionItem(id = "plugin_jobs_history_none", title = "No finished jobs", subtitle = "Completed jobs appear here.")),
+                        ))
                     }
                 }
-                listOf(CatalogGroup(id = "plugin_jobs_history_list", title = "Older jobs ($total)", items = items))
             }
         },
         onLeave = { historyLimit.value = HISTORY_PAGE },
-        // combine, not merge: it gives one value for the four on subscription, which the navigator skips as the one the
-        // page was built from, where merge gave four and the page loaded three times on opening.
-        live = kotlinx.coroutines.flow.combine(shownKind, historyLimit, historyChanges, JobHistory.count) { _, _, _, _ -> },
+        live = kotlinx.coroutines.flow.combine(shownKind, historyLimit, historyChanges, JobHistory.count, PluginJobsCenter.entries()) { _, _, _, _, _ -> },
     )
 
     /**
@@ -307,7 +368,7 @@ object PluginJobsScreen {
                 add(
                     ActionItem(
                         id = "plugin_job_${jobId}_outcome",
-                        title = if (entry.state == JobState.FAILED) "Failed" else "Finished",
+                        title = if (entry.state == JobState.FAILED) "Failed" else if (phaseOf(entry) == DownloadPhase.NEEDS_ATTENTION) "Needs attention" else "Finished",
                         subtitle = listOfNotNull(outcome(entry), reportCounts(entry.report)).joinToString("\n"),
                     ),
                 )
@@ -321,89 +382,91 @@ object PluginJobsScreen {
         indexGroups = { emptyList() },
     )
 
-    /** The screen's sections for [snapshot]: Current, Waiting, Paused, Finished, each only when it has a job. */
+    /** Terminal partial failures and undecided reports are attention, not a successful completion. */
+    private fun reportNeedsAttention(entry: PluginJobsCenter.Entry): Boolean =
+        entry.report?.items?.any { it.outcome == Outcome.FAILED || it.outcome == Outcome.NEEDS_PICK } == true
+
+    internal fun phaseOf(entry: PluginJobsCenter.Entry): DownloadPhase = downloadPhase(entry.state, reportNeedsAttention(entry))
+
+    private fun transfer(entry: PluginJobsCenter.Entry): Boolean = PluginJobsCenter.isDownloadKind(entry.nativeKind)
+
+    internal fun dashboard(snapshot: List<PluginJobsCenter.Entry>): DownloadsDashboard<PluginJobsCenter.Entry> =
+        DownloadsDashboard(snapshot.sortedWith(
+            compareBy<PluginJobsCenter.Entry> { if (transfer(it)) 0 else 1 }
+                .thenBy { it.startedAtMs }.thenBy { it.jobId },
+        ).map { entry ->
+            downloadEntry(entry.jobId, entry.state, reportNeedsAttention(entry), entry, transfer(entry), entry.numbers)
+        })
+
+    private fun summary(dashboard: DownloadsDashboard<PluginJobsCenter.Entry>): String {
+        val active = dashboard.inPhase(DownloadPhase.ACTIVE).size
+        val transfers = dashboard.activeTransferCount
+        return listOfNotNull(
+            transfers.takeIf { it > 0 }?.let { if (it == 1) "1 transfer active" else "$it transfers active" },
+            (active - transfers).takeIf { it > 0 }?.let { "$it working" },
+            dashboard.inPhase(DownloadPhase.WAITING).size.takeIf { it > 0 }?.let { "$it waiting" },
+            dashboard.inPhase(DownloadPhase.PAUSED).size.takeIf { it > 0 }?.let { "$it paused" },
+            dashboard.inPhase(DownloadPhase.NEEDS_ATTENTION).size.takeIf { it > 0 }?.let { if (it == 1) "1 needs attention" else "$it need attention" },
+        ).joinToString(" · ").ifEmpty { "Nothing running" }
+    }
+
+    /** One live row per real job; successful recent transfers only as a small preview, with complete history one level down. */
     internal fun groupsFor(
         snapshot: List<PluginJobsCenter.Entry>,
         nowMs: Long,
-        kind: JobHistory.Kind? = shownKind.value,
-        // Whether history holds jobs ([JobHistory.count], in memory): then Older jobs stays reachable with no finished job
-        // in the live list, after Clear finished too (review of mytop-project/tracker#940).
-        older: Boolean = JobHistory.count.value > 0,
+        art: Map<String, String> = emptyMap(),
+        recent: Boolean = true,
     ): List<CatalogGroup> {
         JobPace.forget(snapshot.mapTo(HashSet()) { it.jobId })
-        if (snapshot.isEmpty()) {
-            return listOf(
-                CatalogGroup(
-                    id = "plugin_jobs_list",
-                    title = null,
-                    // A short title: the navigator's detail strip repeats any title longer than a row shows.
-                    items = listOf(ActionItem(id = "plugin_jobs_none", title = "Nothing running")) +
-                        (if (older) listOf(olderJobsItem()) else emptyList()),
-                ),
-            )
-        }
-        val finished = snapshot.filter { it.done && (kind == null || JobHistory.Kind.of(it) == kind) }
-            .sortedByDescending { it.finishedAtMs ?: it.startedAtMs }
-        val anyFinished = snapshot.any { it.done }
-        return listOfNotNull(
-            section("plugin_jobs_current", "Current", snapshot.filter { it.state == JobState.RUNNING }, nowMs),
-            // Held by the download rules, or waiting for the connection or for a retry: none of them is the person's pause.
-            section("plugin_jobs_waiting", "Waiting", snapshot.filter { it.state in WAITING }, nowMs),
-            section("plugin_jobs_paused", "Paused", snapshot.filter { it.state == JobState.PAUSED }, nowMs),
-            // Clear finished heads the section (the owner, 2026-10-31: "can we put a clear button whenever we have a list
-            // of events or tasks that are completed? I want to remove all the syncthing spam from the downloads list"):
-            // at its foot it was under as many as FINISHED_KEPT rows, where nobody found it.
-            // Show filters it by kind, and Older jobs follows the last row: what the live list no longer holds is kept there
-            // (mytop-project/tracker#940).
-            if (!anyFinished && !older) {
-                null
-            } else {
-                CatalogGroup(
-                    id = "plugin_jobs_done",
-                    title = "Finished (${finished.size})",
-                    items = listOf(showItem(kind)) +
-                        (if (finished.isEmpty()) emptyList() else listOf(clearFinishedItem(finished.mapTo(mutableSetOf()) { it.jobId }))) +
-                        finished.map { entry -> jobRow(entry, nowMs) } +
-                        olderJobsItem(),
-                )
-            },
+        val dashboard = dashboard(snapshot)
+        val groups = dashboard.groups(
+            category = "downloads",
+            title = { phase, count -> when (phase) {
+                DownloadPhase.ACTIVE -> "In progress ($count)"
+                DownloadPhase.WAITING -> "Waiting ($count)"
+                DownloadPhase.PAUSED -> "Paused ($count)"
+                DownloadPhase.NEEDS_ATTENTION -> "Needs attention ($count)"
+                DownloadPhase.FINISHED -> "Completed ($count)"
+            } },
+            item = { entry -> jobRow(entry, nowMs, art[entry.jobId], overview = true) },
+            history = null,
         )
+        val completed = dashboard.finished.filter { transfer(it.value) }
+            .sortedByDescending { it.value.finishedAtMs ?: it.value.startedAtMs }.take(3)
+        return buildList {
+            if (groups.isEmpty()) {
+                add(CatalogGroup(
+                    id = "plugin_jobs_list", title = null,
+                    items = listOf(ActionItem(id = "plugin_jobs_none", title = "Nothing running", subtitle = "Downloads and jobs appear here.")),
+                ))
+            }
+            addAll(groups)
+            if (recent && completed.isNotEmpty()) {
+                add(CatalogGroup(
+                    id = "plugin_jobs_recent", title = "Recently completed",
+                    items = completed.map { jobRow(it.value, nowMs, art[it.id]) },
+                ))
+            }
+            add(CatalogGroup(id = "plugin_jobs_history_link", title = null, items = listOf(historyItem())))
+        }
     }
 
-    private val WAITING = setOf(JobState.HELD, JobState.WAITING_FOR_NETWORK, JobState.WAITING_TO_RETRY)
-
     private fun clearFinishedItem(jobIds: Set<String>): CatalogItem = ActionItem(
-        id = "plugin_jobs_clear_finished",
-        title = "Clear finished",
+        // A confirmation belongs to this exact displayed set, not another set
+        // of the same size which arrived while the dialog was open.
+        id = "plugin_jobs_clear_finished_" + java.security.MessageDigest.getInstance("SHA-256")
+            .digest(jobIds.sorted().joinToString("\n").toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) },
+        title = "Clear recent jobs",
         confirmTitle = if (jobIds.size == 1) "Clear this finished job?" else "Clear these ${jobIds.size} finished jobs?",
         run = { PluginJobsCenter.clearFinished(jobIds) },
     )
 
-    /** The way to the download rules (network, update window, automatic updates), from the place where downloads are seen. */
-    private fun rulesGroup() = CatalogGroup(
-        id = "plugin_jobs_rules",
-        title = null,
-        items = listOf(
-            NestedScreenItem(
-                id = "plugin_jobs_add_link",
-                title = "Add download",
-                subtitle = "An https link, a magnet link, or a .torrent or .metalink file",
-                registryId = ManualDownloads.SCREEN_ID,
-            ),
-            NestedScreenItem(
-                id = "plugin_jobs_rules_link",
-                title = "Download rules",
-                registryId = RULES_SCREEN_ID,
-            ),
-        ),
-    )
-
-    private fun section(id: String, title: String, jobs: List<PluginJobsCenter.Entry>, nowMs: Long): CatalogGroup? =
-        jobs.takeIf { it.isNotEmpty() }?.let { CatalogGroup(id = id, title = "$title (${it.size})", items = it.map { entry -> jobRow(entry, nowMs) }) }
-
-    /** The owner's name, the job, and for a job a provider runs for another plugin, who ran it (docs/plugin-api.md 2.4). */
-    private fun jobTitle(entry: PluginJobsCenter.Entry): String =
-        "${entry.pluginLabel}: ${entry.title}" + (entry.via?.let { " (via $it)" } ?: "")
+    private fun jobGlyph(entry: PluginJobsCenter.Entry): CatalogIcon = when (HappeningNow.kindOf(entry)) {
+        HappeningNow.Kind.DOWNLOAD -> CatalogIcon.DOWNLOADS
+        HappeningNow.Kind.SCAN, HappeningNow.Kind.SCRAPE -> CatalogIcon.LIBRARY
+        HappeningNow.Kind.UPDATE_CHECK -> CatalogIcon.SYSTEM_UPDATES
+        else -> CatalogIcon.INTEGRATIONS
+    }
 
     /**
      * Who runs a job, for a row's second line: the plugin and the launcher it came through. A row's title is the job's
@@ -600,6 +663,16 @@ object PluginJobsScreen {
         else -> icon.words
     }
 
+    private fun overviewStatus(entry: PluginJobsCenter.Entry, nowMs: Long, overview: Boolean): String? {
+        standingLine(entry)?.let { return it }
+        if (!overview || !transfer(entry) || entry.state != JobState.RUNNING) return null
+        val numbers = entry.numbers
+        if (entry.shownPercent == 100 || (numbers != null && numbers.bytesTotal > 0 && numbers.bytesDone >= numbers.bytesTotal)) {
+            return entry.statusLine.takeIf { it.isNotBlank() }
+        }
+        return JobPace.line(entry, nowMs)
+    }
+
     /**
      * One job as one row, wherever a list of jobs is drawn (this screen, a store's page): a running
      * or paused job is its name, its progress bar and [progressLine] under it, and A opens its page; a
@@ -610,7 +683,7 @@ object PluginJobsScreen {
      * are the line under the title, never a value column, which took the title's width in a narrow pane and broke it
      * mid-word ("Synct / hing", mytop-project/tracker#739).
      */
-    fun jobRow(entry: PluginJobsCenter.Entry, nowMs: Long = System.currentTimeMillis()): CatalogItem {
+    fun jobRow(entry: PluginJobsCenter.Entry, nowMs: Long = System.currentTimeMillis(), artwork: String? = null, overview: Boolean = false): CatalogItem {
         if (entry.done) {
             // A finished job opens what it did (its report), with Open, Retry and Clear.
             val said = reportCounts(entry.report) ?: outcome(entry).lineSequence().first()
@@ -618,8 +691,11 @@ object PluginJobsScreen {
                 id = "plugin_job_${entry.jobId}",
                 title = entry.title,
                 subtitle = listOfNotNull(jobSource(entry), said).joinToString(" · "),
-                inline = jobPage(entry.jobId, jobTitle(entry)),
-                progressLook = lookOf(entry),
+                inline = jobPage(entry.jobId, entry.title, artwork),
+                progressLook = if (phaseOf(entry) == DownloadPhase.NEEDS_ATTENTION && lookOf(entry) == JobLook.DONE) null else lookOf(entry),
+                statusMark = StatusMark.ATTENTION.takeIf { phaseOf(entry) == DownloadPhase.NEEDS_ATTENTION && lookOf(entry) == JobLook.DONE },
+                icon = jobGlyph(entry),
+                iconFile = artwork,
                 summaryShown = true,
             )
         }
@@ -627,13 +703,15 @@ object PluginJobsScreen {
         return NestedScreenItem(
             id = "plugin_job_${entry.jobId}",
             title = entry.title,
-            subtitle = listOfNotNull(standingLine(entry), jobSource(entry)).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
-            inline = jobPage(entry.jobId, jobTitle(entry)),
+            subtitle = listOfNotNull(overviewStatus(entry, nowMs, overview), jobSource(entry)).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
+            inline = jobPage(entry.jobId, entry.title, artwork),
             progress = entry.fraction,
             progressLook = lookOf(entry),
             progressParts = partsOf(entry),
             progressIcon = iconOf(entry),
             progressValue = compactValue(entry),
+            icon = jobGlyph(entry),
+            iconFile = artwork,
             summaryShown = true,
         )
     }
@@ -647,16 +725,41 @@ object PluginJobsScreen {
     /** [jobId]'s own page, for a press on its flash (JobNotices): what it did, with Open, Retry and Clear. */
     fun pageOf(jobId: String, title: String): CatalogScreen = jobPage(jobId, title)
 
-    private fun jobPage(jobId: String, title: String): CatalogScreen {
+    private fun jobPage(jobId: String, title: String, artwork: String? = null): CatalogScreen {
         var lastSeen: PluginJobsCenter.Entry? = null
         return CatalogScreen(
             id = "plugin_job_page_$jobId",
             title = title,
+            showRowSummaries = true,
             groups = { _ ->
                 val current = PluginJobsCenter.followed(jobId)
                 val entry = PluginJobsCenter.find(current)?.also { lastSeen = it }
                     ?: lastSeen?.takeIf { it.jobId == current && !PluginJobsCenter.wasCleared(current) }
-                listOf(CatalogGroup(id = "plugin_job_page_$jobId", title = null, items = jobControls(current, entry)))
+                val now = System.currentTimeMillis()
+                val bytes = entry?.takeIf { it.state == JobState.RUNNING && transfer(it) }?.numbers?.let {
+                    dev.droidtop.library.settings.DownloadTransferBytes.knownOrNull(it.bytesDone, it.bytesTotal)
+                }
+                // One visual progress bar per job detail: the rich transfer
+                // hero when actual bytes are known, otherwise existing status.
+                val header = entry?.let {
+                    if (bytes != null) {
+                        PageHeader(
+                            title = title,
+                            byline = listOfNotNull(jobSource(it), progressLine(it, JobPace.line(it, now))).joinToString(" · "),
+                            icon = jobGlyph(it),
+                            imagePath = artwork,
+                            downloads = DownloadsHeader(bytes, amountLine(it.numbers, speedBps = JobPace.speed(it, now) ?: it.numbers?.downloadBps)),
+                        )
+                    } else PageHeader(title = title, byline = jobSource(it), icon = jobGlyph(it), imagePath = artwork)
+                }
+                CatalogPage(
+                    header = header,
+                    groups = listOf(CatalogGroup(
+                        id = "plugin_job_page_$jobId",
+                        title = null,
+                        items = jobControls(current, entry, heroProgress = bytes != null),
+                    )),
+                ).asGroups()
             },
             // A job is not a setting: search has nothing to find here.
             indexGroups = { emptyList() },
@@ -664,7 +767,18 @@ object PluginJobsScreen {
         )
     }
 
-    private fun jobControls(jobId: String, entry: PluginJobsCenter.Entry?): List<CatalogItem> {
+    /** The real configured destination, not the temporary engine directory or a guessed final filename. */
+    internal fun destination(entry: PluginJobsCenter.Entry): String? {
+        val args = PluginJobsCenter.argsOf(entry.jobId)
+        val path = when (entry.nativeKind) {
+            DownloadJobs.KIND -> args?.get("destinationPath") ?: args?.get(DownloadJobs.ARG_TARGET_PATH)
+            dev.droidtop.library.stores.StoreInstallJob.KIND -> args?.get("root")
+            else -> null
+        }
+        return path?.takeIf { it.startsWith("/") }
+    }
+
+    private fun jobControls(jobId: String, entry: PluginJobsCenter.Entry?, heroProgress: Boolean = false): List<CatalogItem> {
         if (entry == null) {
             val said = if (PluginJobsCenter.wasCleared(jobId)) "Cleared" else "Gone"
             return listOf(ActionItem(id = "plugin_job_${jobId}_gone", title = said))
@@ -678,7 +792,7 @@ object PluginJobsScreen {
                 progress.lineSequence().none { it.equals(status, ignoreCase = true) }
         }
         return buildList {
-            add(
+            if (!heroProgress) add(
                 ActionItem(
                     id = "plugin_job_${jobId}_progress",
                     title = "Progress",
@@ -692,6 +806,12 @@ object PluginJobsScreen {
                     progressValue = compactValue(entry),
                 ),
             )
+            if (heroProgress && extraStatus != null) {
+                add(ActionItem(id = "plugin_job_${jobId}_status", title = extraStatus))
+            }
+            destination(entry)?.let { path ->
+                add(ActionItem(id = "plugin_job_${jobId}_destination", title = "Destination", subtitle = path))
+            }
             // A native job with no checkpoint yet pauses to a fresh start, so it may always be paused.
             // Download now on a held download, even a single file that has no Pause, puts it first in line and starts it,
             // except past the connection: it waits for that like every download, first (docs/SPEC.md 12a). On a metered
@@ -776,7 +896,7 @@ object PluginJobsScreen {
         add(
             ActionItem(
                 id = "plugin_job_${jobId}_outcome",
-                title = if (entry.state == JobState.FAILED) "Failed" else "Finished",
+                title = if (entry.state == JobState.FAILED) "Failed" else if (phaseOf(entry) == DownloadPhase.NEEDS_ATTENTION) "Needs attention" else "Finished",
                 subtitle = listOfNotNull(outcome(entry), reportCounts(entry.report)).joinToString("\n"),
             ),
         )
@@ -826,11 +946,8 @@ object PluginJobsScreen {
 
     private fun reportRow(jobId: String, outcome: Outcome, index: Int, line: ReportItem): CatalogItem {
         val target = line.open?.takeIf { JobOpen.available }
-        return ActionItem(
-            id = "plugin_job_${jobId}_${outcome.name}_$index",
-            title = line.title,
-            subtitle = line.detail,
-            run = { ctx -> target?.let { JobOpen.open(ctx, it) } },
-        )
+        val id = "plugin_job_${jobId}_${outcome.name}_$index"
+        return if (target == null) ActionItem(id = id, title = line.title, subtitle = line.detail)
+        else ActionItem(id = id, title = line.title, subtitle = line.detail, run = { ctx -> JobOpen.open(ctx, target) })
     }
 }

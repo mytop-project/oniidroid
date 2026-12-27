@@ -2013,6 +2013,53 @@ internal fun AppSettingsCatalogs.pluginsChanged(context: Context) {
     dev.droidtop.library.integrations.PluginStores.refreshAsync(context)
 }
 
+internal fun backgroundPermissionRows(
+    context: Context,
+    pluginId: String,
+    pluginLabel: String,
+    entries: List<dev.droidtop.pluginhost.ProvidedPoint>,
+    snap: PluginGrants.Snapshot,
+    setGrant: (Context, String, GrantState) -> Unit,
+): List<CatalogItem> = entries
+        .filter { it.point == BackgroundProtocol.SERVICE_POINT || it.point == BackgroundProtocol.SCHEDULE_POINT }
+        .flatMap { entry ->
+            val service = entry.point == BackgroundProtocol.SERVICE_POINT
+            val every = BackgroundProtocol.everyMs(entry)
+            val id = "plugin_${pluginId}_bg_${entry.point}_${BackgroundProtocol.entryId(entry)}"
+            val title = entry.label ?: pluginLabel
+            val key = BackgroundProtocol.entryKey(entry)
+            if (!service && every == null) {
+                // The scheduler cannot admit an invalid interval. Never advertise
+                // a working toggle for it or change the user's saved grant silently.
+                listOfNotNull<CatalogItem>(
+                    ActionItem(
+                        id = id,
+                        title = title,
+                        subtitle = context.getString(R.string.plugin_background_invalid_schedule),
+                        value = context.getString(R.string.plugin_background_unavailable),
+                    ),
+                    if (snap.states[key] == GrantState.GRANTED) ActionItem(
+                        id = "${id}_keep_off",
+                        title = context.getString(R.string.plugin_background_keep_off),
+                        subtitle = context.getString(R.string.plugin_background_keep_off_summary),
+                        run = { ctx ->
+                            setGrant(ctx, key, GrantState.DENIED)
+                        },
+                    ) else null,
+                )
+            } else listOf(
+                ToggleItem(
+                    id = id,
+                    title = title,
+                    subtitle = if (service) "Keeps running in the background" else "Runs every ${requireNotNull(every) / 60_000} minutes",
+                    current = BackgroundProtocol.entryOn(snap, entry),
+                    onToggle = { ctx, on ->
+                        setGrant(ctx, key, if (on) GrantState.GRANTED else GrantState.DENIED)
+                    },
+                ),
+            )
+        }
+
 internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, pluginId: String): List<CatalogGroup> {
     val installed = PluginStore.installed(context)
     val record = installed.firstOrNull { it.manifest.id == pluginId }
@@ -2111,26 +2158,10 @@ internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, plugin
         }
     }
     // Each background service and schedule has its own switch (docs/plugin-api.md 3 E8, E9), under the point's.
-    val backgroundItems = record.manifest.v2.provides
-        .filter { it.point == BackgroundProtocol.SERVICE_POINT || it.point == BackgroundProtocol.SCHEDULE_POINT }
-        .map { entry ->
-            val service = entry.point == BackgroundProtocol.SERVICE_POINT
-            val every = BackgroundProtocol.everyMs(entry)
-            ToggleItem(
-                id = "plugin_${pluginId}_bg_${entry.point}_${BackgroundProtocol.entryId(entry)}",
-                title = entry.label ?: record.manifest.label,
-                subtitle = when {
-                    service -> "Keeps running in the background"
-                    every == null -> "Cannot run: its schedule is not between 15 minutes and 30 days"
-                    else -> "Runs every ${every / 60_000} minutes"
-                },
-                current = BackgroundProtocol.entryOn(snap, entry),
-                onToggle = { ctx, on ->
-                    PluginGrants.forContext(ctx).set(pluginId, BackgroundProtocol.entryKey(entry), if (on) GrantState.GRANTED else GrantState.DENIED)
-                    pluginsChanged(ctx)
-                },
-            )
-        }
+    val backgroundItems = backgroundPermissionRows(context, pluginId, record.manifest.label, record.manifest.v2.provides, snap) { ctx, key, grant ->
+        PluginGrants.forContext(ctx).set(pluginId, key, grant)
+        pluginsChanged(ctx)
+    }
     val rest = rows
     val accessRow = run {
         val refusal = PluginTiers.refusal(record, snap)

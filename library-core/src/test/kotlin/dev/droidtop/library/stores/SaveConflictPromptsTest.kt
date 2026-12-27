@@ -125,7 +125,10 @@ class SaveConflictPromptsTest {
         runCurrent()
 
         assertTrue(launch.isCompleted)
-        assertEquals("Saves took too long to sync, so the game started on this device's files", launch.await())
+        val outcome = launch.await()!!
+        assertEquals("Save sync timed out. Continuing with this device's files.", outcome.line)
+        assertTrue(outcome.incomplete)
+        assertFalse(outcome.failed)
         assertSame(otherPrompt, SaveConflictPrompts.pending.value)
         assertFalse(other.isCompleted)
         otherPrompt.settle(null)
@@ -156,7 +159,18 @@ class SaveConflictPromptsTest {
         // Leaving the shell is equivalent to Decide later, not a destructive choice.
         SaveConflictPrompts.resolver = null
         runCurrent()
-        assertEquals("Saves differ", launch.await())
+        val outcome = launch.await()!!
+        assertEquals("Saves differ", outcome.line)
+        assertTrue(outcome.unresolved)
         assertNull(SaveConflictPrompts.pending.value)
+    }
+
+    @Test
+    fun normalOfflineOutcomeIsShownButAnUnchangedSyncIsQuiet() = runTest {
+        val offline = SaveSyncResult("Computer did not answer", incomplete = true)
+        assertEquals(offline, awaitBeforeLaunch(null, 100) { offline })
+        assertNull(awaitBeforeLaunch(null, 100) { SaveSyncResult("Saves match") })
+        val transfer = SaveSyncResult("One save received", downloaded = 1)
+        assertEquals(transfer, awaitBeforeLaunch(null, 100) { transfer })
     }
 }

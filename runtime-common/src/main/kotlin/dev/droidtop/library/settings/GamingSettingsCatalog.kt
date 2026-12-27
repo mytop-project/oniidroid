@@ -47,21 +47,7 @@ object GamingSettingsCatalog {
      * `category`, and the column sorts by this list, so where a group sits in the catalog does not
      * decide where its category sits.
      */
-    val CATEGORY_ORDER = listOf(
-        // Reorganised 2026-10-23 into short categories, one home per setting (mytop-project/tracker#610, the owner:
-        // "Settings would be very wise to reconfigure, yes").
-        // Nine since mytop-project/tracker#621 M8 (owner, 2026-10-23: "let's do all nine of those proposals"): Kids and
-        // guests is a section of Modes, as who the device is handed to is a mode, and Accessibility one of Appearance.
-        // Internet since 2026-11-22 (owner: "reflow the settings to put internet settings together, so we can present our
-        // own browser with deeper integration"): droidtop Browser and the sign-ins droidtop keeps for the web.
-        // Internet became Network on 2026-11-27 (mytop-project/tracker#964 step 7): the connection, downloads' networks,
-        // shares and paired devices joined the web there.
-        // Accounts and sources became Accounts on 2026-11-27 (tracker#964 step 8): sign-ins only.
-        "Modes", "Library", "Accounts", "Network", "Appearance",
-        // One tree for every mode since 2026-11-27 (tracker#964 step 10): Shell behaviour is Modes' Gaming section,
-        // Companion screen a row of Displays, and Controls and keyboard is Controls.
-        "Controls", "Displays", "System",
-    )
+    val CATEGORY_ORDER = SettingsHomePresentation.categoryOrder
     const val GROUP_INTERNET = "gaming_internet"
     const val GROUP_MORE_CONTROLS = "gaming_more_controls"
     const val ID_MORE_CONTROLS = "pref_gaming_more_controls"

@@ -98,9 +98,9 @@ object UpdatesPage {
         title = "Downloads",
         groups = { context ->
             UpdatesWaiting.refresh?.invoke(context)
-            listOf(PluginJobsScreen.updatesGroup()) + PluginJobsScreen.jobGroups()
+            PluginJobsScreen.quickGroups()
         },
-        live = kotlinx.coroutines.flow.combine(UpdatesWaiting.count, dev.droidtop.pluginhost.PluginJobsCenter.entries()) { _, _ -> },
+        live = kotlinx.coroutines.flow.combine(UpdatesWaiting.count, dev.droidtop.pluginhost.PluginJobsCenter.entries(), dev.droidtop.pluginhost.JobHistory.count) { _, _, _ -> },
     )
 
     /** The page, wherever it is opened: the left menu's Updates, a notification, Settings, the Quick Menu's row. */

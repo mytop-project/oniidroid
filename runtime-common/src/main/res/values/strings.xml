@@ -448,4 +448,10 @@
     <string name="updates_badge_empty">No updates listed</string>
     <string name="updates_app_offers_unreadable">Could not read the app offers</string>
     <string name="plugin_catalog_address_done">Done</string>
+
+    <string name="plugin_background_unavailable">Unavailable</string>
+    <string name="plugin_background_invalid_schedule">This task needs a schedule between 15 minutes and 30 days. Update the plugin to fix it.</string>
+    <string name="plugin_background_keep_off">Keep task off</string>
+    <string name="plugin_background_keep_off_summary">Do not run this task even if a later update fixes its schedule.</string>
+    <string name="save_sync_notice_source">Save sync</string>
 </resources>

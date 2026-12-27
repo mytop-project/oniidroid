@@ -27,23 +27,16 @@ class PluginJobsScreenTest {
         )
 
     @Test
-    fun `jobs fall into Current and Paused, each headed with its count, empty ones absent`() {
+    fun `active and paused jobs have one row each and history is always reachable`() {
         val groups = PluginJobsScreen.groupsFor(listOf(job("a", 10), job("b", 20), job("c", 5, paused = true)), nowMs = 0L)
-        assertEquals(listOf("Current (2)", "Paused (1)"), groups.map { it.title })
+        assertEquals(listOf("In progress (2)", "Paused (1)", null), groups.map { it.title })
+        assertEquals(listOf("plugin_job_a", "plugin_job_b", "plugin_job_c", "plugin_jobs_older"), groups.flatMap { it.items }.map { it.id })
     }
 
     @Test
-    fun `nothing running is one quiet row`() {
+    fun `nothing running remains truthful and History is a destination even when empty`() {
         val groups = PluginJobsScreen.groupsFor(emptyList(), nowMs = 0L)
-        assertEquals(listOf("plugin_jobs_none"), groups.single().items.map { it.id })
-    }
-
-    @Test
-    fun `older jobs stay reachable when the live list holds no finished job`() {
-        val empty = PluginJobsScreen.groupsFor(emptyList(), nowMs = 0L, older = true)
-        assertEquals(listOf("plugin_jobs_none", "plugin_jobs_older"), empty.single().items.map { it.id })
-        val running = PluginJobsScreen.groupsFor(listOf(job("a", 10)), nowMs = 0L, older = true)
-        assertEquals(listOf("plugin_jobs_show", "plugin_jobs_older"), running.last().items.map { it.id })
+        assertEquals(listOf("plugin_jobs_none", "plugin_jobs_older"), groups.flatMap { it.items }.map { it.id })
     }
 
     @Test
@@ -55,33 +48,41 @@ class PluginJobsScreenTest {
         assertTrue(unknown.progress!! < 0f)
         val failed = job("d", 100, done = true).copy(result = dev.droidtop.pluginhost.PluginResult.failure("Steam refused"))
         val done = PluginJobsScreen.jobRow(failed, nowMs = 0L)
-        // A finished job opens what it did: its page, with Open, Retry and Clear.
         assertTrue(done is NestedScreenItem)
         assertNull(done.progress)
         assertTrue(done.subtitle!!.endsWith("Steam refused"))
     }
 
     @Test
-    fun `jobs fall into Current, Waiting, Paused and Finished, with Clear finished heading Finished`() {
+    fun `active held paused failure and partial outcomes stay separate from recent successes`() {
+        val kind = "test_ui_transfer"
+        PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
         val held = job("h", 10, paused = true).copy(hold = "Waiting for Wi-Fi")
-        val finished = job("f", 100, done = true).copy(finishedAtMs = 5L)
-        val groups = PluginJobsScreen.groupsFor(listOf(job("a", 10), held, job("p", 5, paused = true), finished), nowMs = 0L)
-        assertEquals(listOf("Current (1)", "Waiting (1)", "Paused (1)", "Finished (1)"), groups.map { it.title })
-        // Show (the kind filter) heads Finished, then Clear finished, the rows, and Older jobs (mytop-project/tracker#940).
-        assertEquals(
-            listOf("plugin_jobs_show", "plugin_jobs_clear_finished", "plugin_job_f", "plugin_jobs_older"),
-            groups.last().items.map { it.id },
-        )
+        val finished = job("f", 100, done = true).copy(nativeKind = kind, finishedAtMs = 5L)
+        val failed = job("x", 100, done = true).copy(result = dev.droidtop.pluginhost.PluginResult.failure("Network failed"))
+        val partial = job("p2", 100, done = true).copy(report = dev.droidtop.pluginhost.JobReport(
+            listOf(dev.droidtop.pluginhost.ReportItem("A", dev.droidtop.pluginhost.Outcome.NEEDS_PICK)),
+        ))
+        val snapshot = listOf(job("a", 10), held, job("p", 5, paused = true), finished, failed, partial)
+        val groups = PluginJobsScreen.groupsFor(snapshot, nowMs = 0L)
+        assertEquals(listOf("In progress (1)", "Waiting (1)", "Paused (1)", "Needs attention (2)", "Recently completed", null), groups.map { it.title })
+        val ids = groups.flatMap { it.items }.map { it.id }
+        assertEquals(ids.size, ids.distinct().size)
+        assertTrue(groups.first { it.title == "Needs attention (2)" }.items.any { it.id == "plugin_job_p2" })
+        assertEquals(listOf("plugin_job_f"), groups.first { it.title == "Recently completed" }.items.map { it.id })
+        assertTrue(PluginJobsScreen.groupsFor(snapshot, 0L, recent = false).none { it.title == "Recently completed" })
+        assertEquals(dev.droidtop.library.settings.StatusMark.ATTENTION, PluginJobsScreen.jobRow(partial, 0L).statusMark)
     }
 
     @Test
-    fun `Show keeps the finished jobs of one kind`() {
-        val download = job("d", 100, done = true).copy(finishedAtMs = 5L, nativeKind = dev.droidtop.pluginhost.DownloadJobs.KIND)
+    fun `recent preview is bounded and background completion belongs in History`() {
+        val kind = "test_ui_preview"
+        PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
+        val finished = (1..5).map { i -> job("d$i", 100, done = true).copy(nativeKind = kind, finishedAtMs = i.toLong()) }
         val scrape = job("s", 100, done = true).copy(finishedAtMs = 6L, nativeKind = "library_scrape")
-        val groups = PluginJobsScreen.groupsFor(listOf(download, scrape), nowMs = 0L, kind = dev.droidtop.pluginhost.JobHistory.Kind.SCRAPES)
-        assertEquals("Finished (1)", groups.last().title)
-        assertTrue(groups.last().items.any { it.id == "plugin_job_s" })
-        assertTrue(groups.last().items.none { it.id == "plugin_job_d" })
+        val groups = PluginJobsScreen.groupsFor(finished + scrape, nowMs = 0L)
+        assertEquals(listOf("plugin_job_d5", "plugin_job_d4", "plugin_job_d3"), groups.first { it.title == "Recently completed" }.items.map { it.id })
+        assertTrue(groups.flatMap { it.items }.none { it.id == "plugin_job_s" })
     }
 
     @Test

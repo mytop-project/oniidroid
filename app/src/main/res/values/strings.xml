@@ -176,7 +176,7 @@
     <string name="companion_tasks_reading">Reading…</string>
     <string name="companion_tasks_nothing_running">Nothing running</string>
     <string name="ui_mode_passkey_passkey_to_leave">Passkey to leave %1$s</string>
-    <string name="onboarding_mode_question">What OniiDroid opens into</string>
+    <string name="onboarding_mode_question">What should OniiDroid open to?</string>
     <string name="onboarding_welcome">Welcome to OniiDroid</string>
     <string name="onboarding_mode_standard">Mobile</string>
     <string name="onboarding_mode_gaming">Gaming</string>
@@ -191,7 +191,10 @@
     <string name="onboarding_desktop_skipped_unavailable">Desktop (didn’t pass its check): Desktop</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_done">Done</string>
-    <string name="onboarding_standard_requires_home">Android-style home screen. Requires OniiDroid as your Home app.</string>
+    <string name="onboarding_standard_requires_home">Android apps and widgets. Uses OniiDroid as your Home app.</string>
+    <string name="onboarding_mode_gaming_summary">Games, your library and quick settings. Built for a controller.</string>
+    <string name="onboarding_mode_desktop_summary">Linux desktop and apps. Use touch, a keyboard or a mouse.</string>
+    <string name="companion_close">Close companion</string>
     <string name="onboarding_additional_modes">Optional modes</string>
     <string name="onboarding_enable_additional">Enable %1$s</string>
     <string name="onboarding_import">Import</string>

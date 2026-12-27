@@ -112,6 +112,10 @@
          app Android grants this to (docs/SPEC.md, Mobile mode, "Seeing the installed apps"). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- The launcher may ask Android's package installer to display its uninstall confirmation.
+         This is only REQUEST_DELETE_PACKAGES, never the privileged DELETE_PACKAGES permission. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <!-- Optional Usage access: lets the Apps view read when an app opened outside droidtop was last used,
          for its Recently used filter. The person grants it in system settings, with a plain explanation
          first; without it the filter reads only droidtop's own launch log, and nothing needs it. -->

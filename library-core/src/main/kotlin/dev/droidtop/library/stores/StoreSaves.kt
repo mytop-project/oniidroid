@@ -3,6 +3,9 @@ package dev.droidtop.library.stores
 import android.content.Context
 import android.util.Log
 import dev.droidtop.library.computers.ComputerSaves
+import dev.droidtop.library.settings.Notices
+import dev.droidtop.library.settings.NoticeTone
+import dev.droidtop.runtime.R
 import dev.droidtop.net.peer.Computers
 import dev.droidtop.pluginhost.PluginJobsCenter
 import java.io.File
@@ -76,9 +79,19 @@ object StoreSaves {
      */
     suspend fun beforeLaunch(context: Context, entryId: String, title: String): String? {
         titles[entryId] = title
-        return awaitBeforeLaunch(resolver, LAUNCH_WAIT_MS) { launchResolver ->
+        val result = awaitBeforeLaunch(resolver, LAUNCH_WAIT_MS) { launchResolver ->
             syncWithResolver(context, entryId, title, SaveSyncPhase.BEFORE_LAUNCH, launchResolver)
-        }
+        } ?: return null
+        // One shared notification path, for native PC, Enginehost and
+        // AppInterface launchers. The existing Recent surface retains it
+        // after launch; a missing host gets the same platform notice.
+        Notices.flash(
+            result.line,
+            tone = if (result.failed || result.unresolved || result.incomplete) NoticeTone.Caution else NoticeTone.Info,
+            source = context.getString(R.string.save_sync_notice_source),
+            context = context,
+        )
+        return result.line
     }
 
     /**
@@ -133,6 +146,7 @@ object StoreSaves {
             removed = a.removed + b.removed,
             failed = a.failed || b.failed,
             unresolved = a.unresolved || b.unresolved,
+            incomplete = a.incomplete || b.incomplete,
         )
     }
 

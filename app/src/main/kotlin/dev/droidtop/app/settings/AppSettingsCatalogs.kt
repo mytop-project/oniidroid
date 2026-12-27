@@ -84,6 +84,7 @@ import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.DeveloperMenu
 import dev.droidtop.library.settings.CatalogScreen
+import dev.droidtop.library.settings.UiModePrefs
 import dev.droidtop.library.settings.ChoiceItem
 import dev.droidtop.library.settings.ChoiceOption
 import dev.droidtop.library.settings.DocumentPickItem
@@ -194,8 +195,12 @@ object AppSettingsCatalogs {
         SettingsScreenRegistry.register(dev.droidtop.library.integrations.LinkRouter.handlersScreen())
         SettingsScreenRegistry.register(dev.droidtop.library.integrations.AppCatalogScreen.screen())
         SettingsScreenRegistry.register(dev.droidtop.library.integrations.AppCatalogScreen.reviewScreen())
-        // Downloads and Updates leads with getting games and closes with each source's standing (mytop-project/tracker#644).
-        SettingsScreenRegistry.register(PluginJobsScreen.screen(lead = StoresCatalog::getGamesGroups, trail = StoresCatalog::sourcesGroups))
+        // One live Downloads destination with existing Get content and source adapters behind its navigation.
+        SettingsScreenRegistry.register(PluginJobsScreen.screen(
+            lead = StoresCatalog::getGamesGroups,
+            trail = StoresCatalog::sourcesGroups,
+            artwork = ::downloadArtwork,
+        ))
         SettingsScreenRegistry.register(DownloadRulesCatalog.screen())
         SettingsScreenRegistry.register(dev.droidtop.library.integrations.ManualDownloads.screen())
         SettingsScreenRegistry.register(MeteredConnectionCatalog.screen())
@@ -211,6 +216,17 @@ object AppSettingsCatalogs {
         // The one settings tree every mode opens (docs/SPEC.md "One settings tree"): Mobile's Settings row and Desktop's
         // Start > Settings show it in droidtop's screen host; the Gaming shell draws it in place.
         SettingsScreenRegistry.register(dev.droidtop.shell.gamepad.SettingsRoot.screen())
+        // The ordinary Mobile launcher Settings now opens the shared root, so its previous native
+        // root's Place shortcuts retain their own destination, not a second Settings menu.
+        SettingsScreenRegistry.register(CatalogScreen("launcher_places", "Places", groups = { ctx ->
+            listOf(CatalogGroup("places", null, dev.droidtop.library.settings.Place.visible(UiModePrefs.get(ctx)).map { place ->
+                ActionItem("place:${place.screenId}", place.title,
+                    run = { owner ->
+                        if (place in dev.droidtop.library.settings.Place.reachable(UiModePrefs.get(owner)))
+                            owner.startActivity(dev.droidtop.library.settings.Place.openIntent(owner, place))
+                    }, icon = place.icon)
+            }))
+        }))
         SettingsScreenRegistry.register(moreControlsScreen())
         SettingsScreenRegistry.register(HelpCatalog.screen())
         // Settings > Library > Storage: what installed games take, biggest first (it sat inside Game sources until step 9).
@@ -228,6 +244,23 @@ object AppSettingsCatalogs {
         SettingsScreenRegistry.register(DroidtopWideSettings.standardScreen())
         SettingsScreenRegistry.register(DroidtopWideSettings.developerScreen())
         SettingsScreenRegistry.register(ContainersCatalog.screen())
+    }
+
+    /** Only published library art with an exact admitted game identity. No scans or new fetch in a job refresh. */
+    private fun downloadArtwork(context: Context, jobs: List<dev.droidtop.pluginhost.PluginJobsCenter.Entry>): Map<String, String> {
+        val storeJobs = dev.droidtop.library.stores.StoreInstallJob.byGame(jobs).entries.associate { (key, job) -> job.jobId to key }
+        val wantedStore = storeJobs.values.toSet()
+        val wantedIds = jobs.mapNotNull { (it.open as? dev.droidtop.pluginhost.OpenTarget.Game)?.entryId }.toSet()
+        if (wantedStore.isEmpty() && wantedIds.isEmpty()) return emptyMap()
+        val published = LibraryCore.library(context).backgroundScanState(LibraryKinds.GAMES).value.orEmpty()
+            .filter { !it.hidden && (it.id in wantedIds || it.pcInfo?.storeId in wantedStore) }
+        val byId = published.filter { it.id in wantedIds }.groupBy { it.id }
+        val byStore = published.filter { it.pcInfo?.storeId in wantedStore }.groupBy { it.pcInfo?.storeId }
+        return jobs.mapNotNull { job ->
+            val game = (job.open as? dev.droidtop.pluginhost.OpenTarget.Game)?.entryId?.let { byId[it]?.singleOrNull() }
+                ?: storeJobs[job.jobId]?.let { byStore[it]?.singleOrNull() }
+            game?.artworkUri?.toString()?.let { job.jobId to it }
+        }.toMap()
     }
 
     // ------------------------------------------------------------------

@@ -51,6 +51,9 @@ class OnboardingEntryTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         compose.onNodeWithText("Gaming").assertExists().assertIsSelected()
         compose.onNodeWithText("Desktop").assertExists()
+        compose.onNodeWithText("What should OniiDroid open to?").assertExists()
+        compose.onNodeWithText("Games, your library and quick settings. Built for a controller.").assertExists()
+        compose.onNodeWithText("Linux desktop and apps. Use touch, a keyboard or a mouse.").assertExists()
         compose.onNodeWithText("Import").assertIsDisplayed()
         // D-pad selection moves/activates the same focusable row as touch, once.
         compose.onNodeWithText("Mobile").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
@@ -138,6 +141,7 @@ class OnboardingEntryTest {
         compose.runOnIdle { assertEquals(0, restores) }
         compose.onNodeWithText("Restore").performClick()
         compose.onNodeWithText("Restart OniiDroid").assertIsDisplayed()
+        compose.onAllNodesWithText("Back").assertCountEquals(0)
         compose.runOnIdle { assertEquals(1, restores) }
         compose.onNodeWithText("Done").performClick()
         compose.runOnIdle { assertEquals(1, backs) }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +43,38 @@ import dev.droidtop.library.settings.CompanionPrefs
 import dev.droidtop.runtime.CompanionSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** A real dismiss backdrop and a noninteractive content hit area. Children still own their clicks and gestures. */
+@Composable
+internal fun CompanionSheetFrame(
+    onClose: () -> Unit,
+    content: @Composable BoxWithConstraintsScope.(Modifier) -> Unit,
+) {
+    val closeLabel = stringResource(R.string.companion_close)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.4f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = closeLabel,
+                    onClick = onClose,
+                )
+                .semantics { contentDescription = closeLabel },
+        )
+        // The panel participates in hit-testing so blank content doesn't
+        // fall through to the backdrop. Unlike clickable {}, this adds no
+        // action/focus/semantics and consumes none of the child's gestures.
+        val shield = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent(PointerEventPass.Final)
+            }
+        }
+        content(shield)
+    }
+}
 
 /**
  * The companion on a device with one screen (docs/SPEC.md "The companion's tabs", One screen; mytop-project/tracker#414
@@ -58,18 +94,10 @@ class CompanionSheetActivity : AppCompatActivity() {
                 val context = LocalContext.current
                 LaunchedEffect(Unit) { withContext(Dispatchers.IO) { CompanionPrefs.load(context.applicationContext) } }
                 val settings by CompanionPrefs.settings.collectAsState()
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.4f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { finish() }
-                        .semantics { contentDescription = "Close the companion" },
-                ) {
-                    val panel = Modifier
+                CompanionSheetFrame(onClose = { finish() }) { shield ->
+                    val panel = shield
                         .clip(RoundedCornerShape(if (tray) 16.dp else 0.dp))
                         .background(MaterialTheme.colorScheme.background)
-                        // Taps inside the panel stay in it.
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     if (tray) {
                         Column(
                             modifier = panel
