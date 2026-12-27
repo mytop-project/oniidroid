@@ -12,7 +12,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class, manifest = Config.NONE)
 class SharedSettingsEntryTest {
     @Test fun mobilePreferenceLinksOpenExactExistingNativeFragments() {
         val ctx = RuntimeEnvironment.getApplication()

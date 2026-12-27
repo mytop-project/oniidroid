@@ -336,6 +336,8 @@ dependencies {
     // functions (UpdateNow/AppSelfUpdate.mayCheck), so :app carries plain
     // JVM tests now; CI runs :app:testDebugUnitTest with the rest.
     testImplementation(libs.junit)
+    // Settings entry tests exercise real Android Context and Intent behavior.
+    testImplementation(libs.robolectric)
     // OnboardingRun writes and reads the saved first run as org.json, and
     // the resume-and-migrate tests exercise that path; android.jar's
     // org.json is a throwing stub in JVM tests, so the real library backs
@@ -412,15 +414,14 @@ tasks.matching { it.name == "mergeDebugAndroidTestAssets" }.configureEach { depe
 // AGP 9 built-in Kotlin uses the same bytecode target as Java.
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-// Opt in only for the Android screenshot job. Ordinary unit tests need neither
-// the merged app resources nor the recorder on their classpath.
+// Opt in only for the Android screenshot job. Ordinary unit tests can use
+// Robolectric without merged app resources or the screenshot recorder.
 if (providers.gradleProperty("gamingScreenWalk").isPresent) {
     android {
         sourceSets.getByName("test").kotlin.srcDir("src/screenWalk/kotlin")
         testOptions.unitTests.isIncludeAndroidResources = true
     }
     dependencies {
-        testImplementation(libs.robolectric)
         testImplementation(platform(libs.androidx.compose.bom))
         testImplementation(libs.androidx.compose.ui.test.junit4)
         testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
