@@ -27,6 +27,6 @@ permissions:
 
 jobs:
   libraries:
-    uses: mytop-project/droidtop-platforms/.github/workflows/library-specs.yml@fc5db06a4668f1db4860e363585e871db2a6a0e8
+    uses: mytop-project/droidtop-platforms/.github/workflows/library-specs.yml@ca4b2e90d8a496f004b37821f913cd02026a5aaa
     with:
-      platforms-ref: fc5db06a4668f1db4860e363585e871db2a6a0e8
+      platforms-ref: ca4b2e90d8a496f004b37821f913cd02026a5aaa
