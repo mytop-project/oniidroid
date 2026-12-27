@@ -32,6 +32,9 @@ import dev.droidtop.library.integrations.AcquireContentSources
 import dev.droidtop.library.integrations.PluginAppStatus
 import dev.droidtop.library.integrations.PluginCatalog
 import dev.droidtop.library.integrations.PluginCatalogScreen
+import dev.droidtop.library.integrations.PluginRestoreHints
+import dev.droidtop.runtime.R
+import java.io.File
 import dev.droidtop.library.integrations.PluginBackground
 import dev.droidtop.library.integrations.PluginFacets
 import dev.droidtop.library.integrations.PluginPanels
@@ -183,6 +186,7 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                 ),
             )
         },
+        restoredPluginsGroup(context, installed.map { it.manifest.id to it.manifest.origin }.toSet()),
         getPluginsGroup(catalogsSummary),
         CatalogGroup(
             id = "plugins_installed",
@@ -424,6 +428,85 @@ internal fun AppSettingsCatalogs.appInterfaceRow(app: dev.droidtop.pluginhost.Ap
 }
 
 /** The Plugins place's first group (mytop-project/tracker#513): getting plugins, above the installed list. */
+private fun AppSettingsCatalogs.restoredPluginsGroup(
+    context: Context,
+    installed: Set<Pair<String, String>>,
+): CatalogGroup? {
+    val file = File(context.filesDir, PluginRestoreHints.FILE_NAME)
+    val hints = PluginRestoreHints.read(file)
+    val missing = hints.missingPlugins(installed)
+    val catalogs = hints.missingCatalogs(
+        dev.droidtop.library.integrations.PluginCatalogSources.all(context)
+            .mapNotNull { source -> source.indexUrl?.let { source.id to it } }.toSet(),
+    )
+    if (missing.isEmpty() && catalogs.isEmpty()) return null
+    return CatalogGroup(
+        id = "plugins_restore",
+        title = context.getString(R.string.plugin_restore_title),
+        items = listOf(
+            NestedScreenItem(
+                id = "plugins_restore_review",
+                title = context.getString(R.string.plugin_restore_review),
+                subtitle = context.getString(R.string.plugin_restore_summary, missing.size, catalogs.size),
+                inline = CatalogScreen(
+                    id = "plugins_restore_review_page",
+                    title = context.getString(R.string.plugin_restore_review),
+                    groups = { ctx -> withContext(Dispatchers.IO) {
+                        val current = PluginRestoreHints.read(File(ctx.filesDir, PluginRestoreHints.FILE_NAME))
+                        val nowInstalled = PluginStore.installed(ctx).map { it.manifest.id to it.manifest.origin }.toSet()
+                        listOf(
+                            CatalogGroup(
+                                id = "plugins_restore_actions",
+                                title = null,
+                                items = listOf(
+                                    TextBlockItem(id = "plugins_restore_note", text = ctx.getString(R.string.plugin_restore_note)),
+                                    NestedScreenItem(
+                                        id = "plugins_restore_catalogs",
+                                        title = ctx.getString(R.string.plugin_restore_catalogs_action),
+                                        inline = PluginCatalogScreen.screen(),
+                                    ),
+                                    NestedScreenItem(
+                                        id = "plugins_restore_official",
+                                        title = ctx.getString(R.string.plugin_restore_official_action),
+                                        inline = PluginCatalogScreen.officialScreen(),
+                                    ),
+                                ),
+                            ),
+                            CatalogGroup(
+                                id = "plugins_restore_missing",
+                                title = ctx.getString(R.string.plugin_restore_missing),
+                                items = current.missingPlugins(nowInstalled).map { plugin ->
+                                    ActionItem(
+                                        id = "plugins_restore_missing_${plugin.origin}_${plugin.id}",
+                                        title = plugin.label,
+                                        subtitle = ctx.getString(R.string.plugin_restore_identity, plugin.id, plugin.origin),
+                                        value = plugin.version.takeIf { it.isNotEmpty() },
+                                    )
+                                }.ifEmpty {
+                                    listOf(ActionItem(id = "plugins_restore_none", title = ctx.getString(R.string.plugin_restore_all_installed)))
+                                },
+                            ),
+                            CatalogGroup(
+                                id = "plugins_restore_clear",
+                                title = null,
+                                items = listOf(AsyncActionItem(
+                                    id = "plugins_restore_dismiss",
+                                    title = ctx.getString(R.string.plugin_restore_dismiss),
+                                    confirmTitle = ctx.getString(R.string.plugin_restore_dismiss_confirm),
+                                    run = { c, _ ->
+                                        PluginRestoreHints.write(File(c.filesDir, PluginRestoreHints.FILE_NAME), PluginRestoreHints())
+                                        c.getString(R.string.plugin_restore_dismissed)
+                                    },
+                                )),
+                            ),
+                        )
+                    } },
+                ),
+            ),
+        ),
+    )
+}
+
 internal fun AppSettingsCatalogs.getPluginsGroup(catalogsSummary: String?) = CatalogGroup(
     id = "plugins_add",
     title = "Get plugins",
@@ -1930,6 +2013,53 @@ internal fun AppSettingsCatalogs.pluginsChanged(context: Context) {
     dev.droidtop.library.integrations.PluginStores.refreshAsync(context)
 }
 
+internal fun backgroundPermissionRows(
+    context: Context,
+    pluginId: String,
+    pluginLabel: String,
+    entries: List<dev.droidtop.pluginhost.ProvidedPoint>,
+    snap: PluginGrants.Snapshot,
+    setGrant: (Context, String, GrantState) -> Unit,
+): List<CatalogItem> = entries
+        .filter { it.point == BackgroundProtocol.SERVICE_POINT || it.point == BackgroundProtocol.SCHEDULE_POINT }
+        .flatMap { entry ->
+            val service = entry.point == BackgroundProtocol.SERVICE_POINT
+            val every = BackgroundProtocol.everyMs(entry)
+            val id = "plugin_${pluginId}_bg_${entry.point}_${BackgroundProtocol.entryId(entry)}"
+            val title = entry.label ?: pluginLabel
+            val key = BackgroundProtocol.entryKey(entry)
+            if (!service && every == null) {
+                // The scheduler cannot admit an invalid interval. Never advertise
+                // a working toggle for it or change the user's saved grant silently.
+                listOfNotNull<CatalogItem>(
+                    ActionItem(
+                        id = id,
+                        title = title,
+                        subtitle = context.getString(R.string.plugin_background_invalid_schedule),
+                        value = context.getString(R.string.plugin_background_unavailable),
+                    ),
+                    if (snap.states[key] == GrantState.GRANTED) ActionItem(
+                        id = "${id}_keep_off",
+                        title = context.getString(R.string.plugin_background_keep_off),
+                        subtitle = context.getString(R.string.plugin_background_keep_off_summary),
+                        run = { ctx ->
+                            setGrant(ctx, key, GrantState.DENIED)
+                        },
+                    ) else null,
+                )
+            } else listOf(
+                ToggleItem(
+                    id = id,
+                    title = title,
+                    subtitle = if (service) "Keeps running in the background" else "Runs every ${requireNotNull(every) / 60_000} minutes",
+                    current = BackgroundProtocol.entryOn(snap, entry),
+                    onToggle = { ctx, on ->
+                        setGrant(ctx, key, if (on) GrantState.GRANTED else GrantState.DENIED)
+                    },
+                ),
+            )
+        }
+
 internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, pluginId: String): List<CatalogGroup> {
     val installed = PluginStore.installed(context)
     val record = installed.firstOrNull { it.manifest.id == pluginId }
@@ -2028,26 +2158,10 @@ internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, plugin
         }
     }
     // Each background service and schedule has its own switch (docs/plugin-api.md 3 E8, E9), under the point's.
-    val backgroundItems = record.manifest.v2.provides
-        .filter { it.point == BackgroundProtocol.SERVICE_POINT || it.point == BackgroundProtocol.SCHEDULE_POINT }
-        .map { entry ->
-            val service = entry.point == BackgroundProtocol.SERVICE_POINT
-            val every = BackgroundProtocol.everyMs(entry)
-            ToggleItem(
-                id = "plugin_${pluginId}_bg_${entry.point}_${BackgroundProtocol.entryId(entry)}",
-                title = entry.label ?: record.manifest.label,
-                subtitle = when {
-                    service -> "Keeps running in the background"
-                    every == null -> "Cannot run: its schedule is not between 15 minutes and 30 days"
-                    else -> "Runs every ${every / 60_000} minutes"
-                },
-                current = BackgroundProtocol.entryOn(snap, entry),
-                onToggle = { ctx, on ->
-                    PluginGrants.forContext(ctx).set(pluginId, BackgroundProtocol.entryKey(entry), if (on) GrantState.GRANTED else GrantState.DENIED)
-                    pluginsChanged(ctx)
-                },
-            )
-        }
+    val backgroundItems = backgroundPermissionRows(context, pluginId, record.manifest.label, record.manifest.v2.provides, snap) { ctx, key, grant ->
+        PluginGrants.forContext(ctx).set(pluginId, key, grant)
+        pluginsChanged(ctx)
+    }
     val rest = rows
     val accessRow = run {
         val refusal = PluginTiers.refusal(record, snap)

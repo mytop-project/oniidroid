@@ -2,6 +2,7 @@
 #include "default_keymap.h"
 #include "output_match.h"
 #include "pixel_swizzle.h"
+#include "host_transport.h"
 
 #include <android/api-level.h>
 #include <android/log.h>
@@ -11,6 +12,8 @@
 #include <sys/syscall.h>
 #include <wayland-client.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cerrno>
 #include <condition_variable>
 #include <cstring>
@@ -41,6 +44,7 @@
 #include "wlr-output-management-unstable-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "input-method-unstable-v2-client-protocol.h"
+#include "mytop-host-outputs-v1-client-protocol.h"
 
 #define LOG_TAG "hostbridge/wl"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -106,6 +110,8 @@ struct TrackedOutput {
     int32_t width = 0;
     int32_t height = 0;
     int32_t scale = 1;
+    int32_t transform = 0;
+    bool done = false;
     // The capture drawing this output into an Android surface, or null.
     OutputCapture* capture = nullptr;
 };
@@ -145,6 +151,11 @@ struct WaylandGlobals {
     // Guarded by placements_mutex; replaced whole at each `done`.
     std::mutex placements_mutex;
     std::vector<OutputPlacement> placements;
+    bool private_endpoint = false;
+    std::atomic<bool> hosted_protocol_seen{false};
+    mytop_host_outputs_v1* hosted_outputs = nullptr;
+    uint32_t hosted_global = 0;
+    HostedOutputMailbox hosted;
 
     // Clipboard. NOT required at connect() time, unlike the five above: a
     // compositor without it still gives a usable desktop, just one whose
@@ -858,25 +869,32 @@ constexpr zwlr_foreign_toplevel_manager_v1_listener kToplevelManagerListener = {
 
 void destroyCapture(OutputCapture* cap); // fwd decl: an output that goes takes its capture with it
 
-void output_geometry(void*, wl_output*, int32_t, int32_t, int32_t, int32_t, int32_t,
-                     const char*, const char*, int32_t) {}
+void output_geometry(void* data, wl_output*, int32_t, int32_t, int32_t, int32_t, int32_t,
+                     const char*, const char*, int32_t transform) {
+    auto* tracked=static_cast<TrackedOutput*>(data);
+    tracked->transform=transform; tracked->done=false;
+}
 void output_mode(void* data, wl_output*, uint32_t flags, int32_t width, int32_t height, int32_t) {
     if (!(flags & WL_OUTPUT_MODE_CURRENT)) return;
     auto* tracked = static_cast<TrackedOutput*>(data);
     tracked->width = width;
     tracked->height = height;
+    tracked->done = false;
 }
 void output_done(void* data, wl_output*) {
     auto* tracked = static_cast<TrackedOutput*>(data);
+    tracked->done = true;
     LOGI("compositor output %s (wl_output v%u): %dx%d scale %d",
          tracked->name.empty() ? "(unnamed)" : tracked->name.c_str(), tracked->version,
          tracked->width, tracked->height, tracked->scale);
 }
 void output_scale(void* data, wl_output*, int32_t factor) {
-    static_cast<TrackedOutput*>(data)->scale = factor;
+    auto* tracked=static_cast<TrackedOutput*>(data);
+    tracked->scale=factor; tracked->done=false;
 }
 void output_name(void* data, wl_output*, const char* name) {
-    static_cast<TrackedOutput*>(data)->name = name;
+    auto* tracked=static_cast<TrackedOutput*>(data);
+    tracked->name=name; tracked->done=false;
 }
 void output_description(void*, wl_output*, const char*) {}
 constexpr wl_output_listener kOutputListener = {
@@ -889,6 +907,22 @@ constexpr wl_output_listener kOutputListener = {
 };
 
 // ---- registry ----
+static std::string boundedAscii(const char* value,size_t limit) {
+    std::string result;
+    if (!value) return result;
+    while (*value && result.size()<limit) {
+        unsigned char c=static_cast<unsigned char>(*value++);
+        result.push_back(c>=32 && c<=126?static_cast<char>(c):'?');
+    }
+    return result;
+}
+void hosted_output_result(void* data,mytop_host_outputs_v1*,uint32_t serial,uint32_t success,
+        const char* name,const char* reason) {
+    auto* globals=static_cast<WaylandGlobals*>(data);
+    globals->hosted.reply(serial,HostedOutputResult{success==1,boundedAscii(name,64),boundedAscii(reason,160)});
+}
+constexpr mytop_host_outputs_v1_listener kHostedOutputListener={.result=hosted_output_result};
+
 
 void registry_global(void* data, wl_registry* registry, uint32_t name,
                       const char* interface, uint32_t version) {
@@ -921,7 +955,20 @@ void registry_global(void* data, wl_registry* registry, uint32_t name,
         globals->screencopy_manager = static_cast<zwlr_screencopy_manager_v1*>(
             wl_registry_bind(registry, name, &zwlr_screencopy_manager_v1_interface, version));
         globals->screencopy_version = version;
+    } else if (std::strcmp(interface,mytop_host_outputs_v1_interface.name)==0) {
+        if (globals->private_endpoint && version>=1 && !globals->hosted_outputs) {
+            // Sticky for this connection even if the compositor later
+            // withdraws the global. Do not revert to legacy input routing.
+            globals->hosted_protocol_seen=true;
+            globals->hosted_outputs=static_cast<mytop_host_outputs_v1*>(
+                wl_registry_bind(registry,name,&mytop_host_outputs_v1_interface,1));
+            if (globals->hosted_outputs) {
+                globals->hosted_global=name;
+                mytop_host_outputs_v1_add_listener(globals->hosted_outputs,&kHostedOutputListener,globals);
+            }
+        }
     } else if (std::strcmp(interface, zwlr_output_manager_v1_interface.name) == 0) {
+        if (globals->private_endpoint) return; // never use the legacy manager on the hosted endpoint
         // Capped at the version this client's listeners were written for:
         // binding higher would deliver events with no handler.
         uint32_t bound = version < 4 ? version : 4;
@@ -1028,6 +1075,12 @@ void registry_global_remove(void* data, wl_registry* /* registry */, uint32_t na
     // is still not handled: the compositor itself exiting is noticed by the
     // dispatch loop instead (connectionLost).
     auto* globals = static_cast<WaylandGlobals*>(data);
+    if (globals->hosted_global==name) {
+        globals->hosted.invalidate("Private output control was withdrawn");
+        if (globals->hosted_outputs) mytop_host_outputs_v1_destroy(globals->hosted_outputs);
+        globals->hosted_outputs=nullptr;
+        globals->hosted_global=0;
+    }
     for (auto it = globals->outputs.begin(); it != globals->outputs.end(); ++it) {
         TrackedOutput* tracked = it->get();
         if (tracked->globalName != name) continue;
@@ -1703,8 +1756,10 @@ void WaylandClient::dispatchLoop() {
     bool broken = false;
     while (dispatchThreadRunning_ && !broken) {
         runPendingTasks();
+        dispatchHostedOutputs();
         while (wl_display_prepare_read(display_) != 0) {
             if (wl_display_dispatch_pending(display_) < 0) { broken = true; break; }
+            dispatchHostedOutputs();
         }
         if (broken) break;
         fds[0].events = POLLIN;
@@ -1719,7 +1774,10 @@ void WaylandClient::dispatchLoop() {
         }
         fds[0].revents = 0;
         fds[1].revents = 0;
-        if (poll(fds, 2, captureWaitMs()) < 0) {
+        int wait=captureWaitMs();
+        const int hostedWait=globals_?globals_->hosted.waitMs():-1;
+        if (hostedWait>=0 && (wait<0 || hostedWait<wait)) wait=hostedWait;
+        if (poll(fds, 2, wait) < 0) {
             wl_display_cancel_read(display_);
             if (errno == EINTR) continue;
             broken = true;
@@ -1742,6 +1800,7 @@ void WaylandClient::dispatchLoop() {
         LOGW("the compositor connection failed (%s); dispatch thread exiting", strerror(errno));
         connectionLost_ = true;
     }
+    if (globals_) globals_->hosted.invalidate("Compositor output dispatch ended");
     // Anything posted from now on runs inline in its caller; anything
     // already posted runs here, so no caller waits forever.
     {
@@ -1768,14 +1827,25 @@ bool WaylandClient::connect(const char* socketPath) {
         return false;
     }
 
+    return connectOwnedFd(fd,false);
+}
+bool WaylandClient::connectFd(int fd) {
+    return connectOwnedFd(fd,true);
+}
+bool WaylandClient::connectOwnedFd(int fd,bool privateEndpoint) {
+    if (!takeConnectedUnixStream(fd)) {
+        LOGE("host connection is not a connected Unix stream");
+        return false;
+    }
+    // libwayland takes ownership of fd, including when connection setup fails.
     display_ = wl_display_connect_to_fd(fd);
     if (!display_) {
-        LOGE("wl_display_connect_to_fd failed for %s", socketPath);
-        close(fd);
+        LOGE("wl_display_connect_to_fd failed");
         return false;
     }
 
     globals_ = new WaylandGlobals();
+    globals_->private_endpoint=privateEndpoint;
     if (!toplevels_) toplevels_ = new ToplevelState();
     globals_->toplevel_state = toplevels_;
     toplevels_->globals = globals_;
@@ -1785,8 +1855,10 @@ bool WaylandClient::connect(const char* socketPath) {
     // Round-trip twice: once to receive the initial batch of `global`
     // events, once more so any interface-version-dependent follow-up from
     // binding (none currently, but cheap insurance) is flushed too.
-    wl_display_roundtrip(display_);
-    wl_display_roundtrip(display_);
+    if (wl_display_roundtrip(display_) < 0 || wl_display_roundtrip(display_) < 0) {
+        disconnect();
+        return false;
+    }
 
     if (!globals_->compositor || !globals_->seat || !globals_->screencopy_manager ||
         !globals_->virtual_pointer_manager || !globals_->virtual_keyboard_manager) {
@@ -1866,9 +1938,22 @@ bool WaylandClient::connect(const char* socketPath) {
              "follow text fields, only the bar's Keyboard button");
     }
 
-    LOGI("connected to primary container compositor at %s", socketPath);
+    // The pinned hosted server boots exactly one output at logical origin.
+    // wl_output geometry cannot reveal a pre-existing multi-output layout.
+    if (globals_->hosted_outputs && globals_->outputs.size()==1) {
+        auto& output=*globals_->outputs.front();
+        if (output.version>=4 && output.done && HostedOutputMailbox::validName(output.name) &&
+            output.width>0 && output.height>0 && output.scale==1 && output.transform==0) {
+            globals_->placements={{output.name,true,0,0,output.width,output.height,0,1.0}};
+            globals_->hosted.admit();
+        }
+    }
+    LOGI("connected to primary container compositor");
 
+    connectionLost_=false;
     startDispatchThread();
+    if ((!dispatchThreadHandle_ || wakeFd_<0) && globals_->private_endpoint)
+        globals_->hosted.invalidate("Output dispatch unavailable");
     return true;
 }
 
@@ -1911,6 +1996,7 @@ void WaylandClient::disconnect() {
         if (globals_->virtual_keyboard) zwp_virtual_keyboard_v1_destroy(globals_->virtual_keyboard);
         if (globals_->text_keyboard) zwp_virtual_keyboard_v1_destroy(globals_->text_keyboard);
         if (globals_->toplevel_manager) zwlr_foreign_toplevel_manager_v1_destroy(globals_->toplevel_manager);
+        if (globals_->hosted_outputs) mytop_host_outputs_v1_destroy(globals_->hosted_outputs);
         if (textField_ && textField_->method) zwp_input_method_v2_destroy(textField_->method);
         if (globals_->input_method_manager) zwp_input_method_manager_v2_destroy(globals_->input_method_manager);
         // Their captures were stopped above (stopAllPresenting).
@@ -2034,8 +2120,104 @@ struct SizeRequest {
 
 std::vector<OutputPlacement> WaylandClient::outputPlacements() {
     if (!globals_) return {};
-    std::lock_guard<std::mutex> lock(globals_->placements_mutex);
-    return globals_->placements;
+    auto read=[&] {
+        std::lock_guard<std::mutex> lock(globals_->placements_mutex);
+        return globals_->placements;
+    };
+    if (!globals_->private_endpoint) return read();
+    return globals_->hosted.readCoherent(read).value_or(std::vector<OutputPlacement>{});
+}
+
+bool WaylandClient::hasHostedOutputProtocol() const {
+    return globals_ && globals_->private_endpoint && globals_->hosted_protocol_seen;
+}
+
+bool WaylandClient::supportsHostedOutputs() const {
+    return globals_ && globals_->private_endpoint && globals_->hosted.available() && !connectionLost_;
+}
+bool WaylandClient::hostedOutputAuthorityLost() {
+    return hasHostedOutputProtocol() && (connectionLost_ || globals_->hosted.authorityLost());
+}
+uint32_t WaylandClient::submitHostedOutput(HostedOutputRequest request) {
+    if (!supportsHostedOutputs()) return 0;
+    auto serial=globals_->hosted.submit(std::move(request));
+    if (serial) wake();
+    return serial;
+}
+std::optional<HostedOutputResult> WaylandClient::pollHostedOutput(uint32_t serial) {
+    return globals_?globals_->hosted.poll(serial):
+        std::optional<HostedOutputResult>(HostedOutputResult{false,{},"Compositor disconnected"});
+}
+void WaylandClient::cancelHostedOutput(uint32_t serial) {
+    if (globals_) globals_->hosted.cancel(serial);
+    wake();
+}
+// Dispatch-thread only. Success is not enough: creation waits for the name
+// and done event, resizing waits for actual mode/transform, and removal
+// waits for the output registry global to disappear.
+void WaylandClient::dispatchHostedOutputs() {
+    if (!globals_ || !globals_->hosted_outputs || !globals_->hosted.available()) return;
+    auto* globals=globals_;
+    auto& mailbox=globals->hosted;
+    if (auto reply=mailbox.awaitingRegistry()) {
+        const auto& command=reply->command;
+        const auto& request=command.request;
+        const std::string& name=reply->result.name;
+        auto* output=findOutput(globals,name);
+        const bool removing=request.op==HostedOutputOp::Remove;
+        const bool ready=removing?!output:(output && output->done && output->name==name &&
+            output->width==request.width && output->height==request.height &&
+            output->transform==static_cast<int32_t>(request.transform) &&
+            output->scale==static_cast<int32_t>((request.scale120+119)/120));
+        if (ready) {
+            mailbox.confirm(command.serial,[&] {
+                std::lock_guard<std::mutex> lock(globals->placements_mutex);
+                auto& placements=globals->placements;
+                auto found=std::find_if(placements.begin(),placements.end(),[&](const auto& p){return p.name==name;});
+                if (removing) {
+                    if (found!=placements.end()) placements.erase(found);
+                } else {
+                    OutputPlacement placement{name,true,request.x,request.y,request.width,request.height,
+                        static_cast<int32_t>(request.transform),static_cast<double>(request.scale120)/120.0};
+                    if (found==placements.end()) placements.push_back(std::move(placement));
+                    else *found=std::move(placement);
+                }
+            });
+        }
+    }
+    // An unexpected topology cannot safely be translated into coordinates.
+    if (!mailbox.pending()) {
+        bool matches=true;
+        {
+            std::lock_guard<std::mutex> lock(globals->placements_mutex);
+            matches=globals->placements.size()==globals->outputs.size();
+            for (const auto& p:globals->placements) {
+                auto* output=findOutput(globals,p.name);
+                if (!output || output->name!=p.name || !output->done || output->width!=p.modeWidth ||
+                    output->height!=p.modeHeight || output->transform!=p.transform ||
+                    output->scale!=static_cast<int32_t>(std::ceil(p.scale))) matches=false;
+            }
+        }
+        if (!matches) mailbox.invalidate("Unexpected hosted output topology; reconnect to restore control");
+    }
+    if (auto command=mailbox.take()) {
+        const auto& request=command->request;
+        auto* manager=globals->hosted_outputs;
+        if (request.op==HostedOutputOp::Create) {
+            mytop_host_outputs_v1_create(manager,command->serial,request.width,request.height,
+                request.x,request.y,request.scale120,request.transform);
+            return;
+        }
+        auto* output=findOutput(globals,request.name);
+        if (!output || output->name!=request.name || !output->done) {
+            mailbox.reply(command->serial,{false,{},"The named output is not live"});
+            return;
+        }
+        if (request.op==HostedOutputOp::Configure)
+            mytop_host_outputs_v1_configure(manager,command->serial,output->output,
+                request.width,request.height,request.x,request.y,request.scale120,request.transform);
+        else mytop_host_outputs_v1_remove(manager,command->serial,output->output);
+    }
 }
 
 bool WaylandClient::setOutputSize(const std::string& outputName, int32_t width, int32_t height, double scale) {
@@ -2043,7 +2225,7 @@ bool WaylandClient::setOutputSize(const std::string& outputName, int32_t width, 
     runOnDispatchThread([](WaylandClient* self, void* arg) {
         auto* req = static_cast<SizeRequest*>(arg);
         auto* globals = self->globals_;
-        if (!globals || !globals->output_manager) {
+        if (!globals || globals->private_endpoint || !globals->output_manager) {
             LOGW("compositor offers no wlr-output-management; the desktop stays at its own size");
             return;
         }
@@ -2057,43 +2239,71 @@ bool WaylandClient::setOutputSize(const std::string& outputName, int32_t width, 
 
 void WaylandClient::injectPointerMotion(double dx, double dy) {
     if (!globals_ || !globals_->virtual_pointer) return;
-    uint32_t timeMs = 0; // 0 lets the compositor timestamp it — fine for injected input
-    zwlr_virtual_pointer_v1_motion(globals_->virtual_pointer, timeMs,
-                                    wl_fixed_from_double(dx), wl_fixed_from_double(dy));
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+    auto send=[&] {
+        uint32_t timeMs = 0; // 0 lets the compositor timestamp it
+        zwlr_virtual_pointer_v1_motion(globals_->virtual_pointer,timeMs,
+            wl_fixed_from_double(dx),wl_fixed_from_double(dy));
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) {
+        if (std::isfinite(dx) && std::isfinite(dy) && (dx!=0 || dy!=0))
+            globals_->hosted.pointerMotion(send);
+    } else send();
 }
 
-void WaylandClient::injectPointerMotionAbsolute(double x, double y, uint32_t extentWidth, uint32_t extentHeight) {
-    if (!globals_ || !globals_->virtual_pointer) return;
-    zwlr_virtual_pointer_v1_motion_absolute(
-        globals_->virtual_pointer, 0,
-        static_cast<uint32_t>(x), static_cast<uint32_t>(y),
-        extentWidth, extentHeight);
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+uint64_t WaylandClient::hostedPointerEpoch() const {
+    return hasHostedOutputProtocol()?globals_->hosted.pointerEpoch():0;
+}
+void WaylandClient::disarmHostedPointer() {
+    if (hasHostedOutputProtocol()) globals_->hosted.disarmPointer();
+}
+bool WaylandClient::injectPointerMotionAbsolute(double x,double y,uint32_t extentWidth,uint32_t extentHeight,
+        uint64_t hostedEpoch) {
+    if (!globals_ || !globals_->virtual_pointer) return false;
+    auto send=[&] {
+        zwlr_virtual_pointer_v1_motion_absolute(globals_->virtual_pointer,0,
+            static_cast<uint32_t>(x),static_cast<uint32_t>(y),extentWidth,extentHeight);
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) {
+        if (extentWidth>0 && extentHeight>0 && std::isfinite(x) && std::isfinite(y) &&
+            x>=0 && y>=0 && x<=extentWidth && y<=extentHeight)
+            return globals_->hosted.pointerMotionForEpoch(hostedEpoch,send);
+        globals_->hosted.disarmPointer();
+        return false;
+    }
+    send();
+    return true;
 }
 
 void WaylandClient::injectPointerButton(uint32_t linuxButtonCode, bool pressed) {
     if (!globals_ || !globals_->virtual_pointer) return;
-    zwlr_virtual_pointer_v1_button(globals_->virtual_pointer, 0, linuxButtonCode,
-                                    pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+    auto send=[&] {
+        zwlr_virtual_pointer_v1_button(globals_->virtual_pointer,0,linuxButtonCode,
+            pressed?WL_POINTER_BUTTON_STATE_PRESSED:WL_POINTER_BUTTON_STATE_RELEASED);
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) globals_->hosted.pointerButton(linuxButtonCode,pressed,send);
+    else send();
 }
 
 void WaylandClient::injectPointerAxis(double horizontal, double vertical) {
     if (!globals_ || !globals_->virtual_pointer) return;
-    if (horizontal != 0.0) {
-        zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer, 0, WL_POINTER_AXIS_HORIZONTAL_SCROLL,
-                                      wl_fixed_from_double(horizontal));
-    }
-    if (vertical != 0.0) {
-        zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer, 0, WL_POINTER_AXIS_VERTICAL_SCROLL,
-                                      wl_fixed_from_double(vertical));
-    }
-    zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
-    wl_display_flush(display_);
+    auto send=[&] {
+        if (horizontal!=0.0) zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer,0,
+            WL_POINTER_AXIS_HORIZONTAL_SCROLL,wl_fixed_from_double(horizontal));
+        if (vertical!=0.0) zwlr_virtual_pointer_v1_axis(globals_->virtual_pointer,0,
+            WL_POINTER_AXIS_VERTICAL_SCROLL,wl_fixed_from_double(vertical));
+        zwlr_virtual_pointer_v1_frame(globals_->virtual_pointer);
+        wl_display_flush(display_);
+    };
+    if (hasHostedOutputProtocol()) {
+        if (std::isfinite(horizontal) && std::isfinite(vertical) && (horizontal!=0 || vertical!=0))
+            globals_->hosted.pointerScroll(send);
+    } else send();
 }
 
 void WaylandClient::injectKey(uint32_t evdevKeyCode, bool pressed, bool typed) {
@@ -2245,25 +2455,43 @@ bool WaylandClient::activateToplevel(uint64_t id) {
 }
 
 namespace {
-struct ToplevelMinimizeRequest {
+struct ToplevelStateRequest {
     uint64_t id;
-    bool minimized;
+    bool enabled;
     bool ok = false;
 };
 } // namespace
 
 bool WaylandClient::setToplevelMinimized(uint64_t id, bool minimized) {
-    ToplevelMinimizeRequest request{id, minimized};
+    ToplevelStateRequest request{id, minimized};
     runOnDispatchThread([](WaylandClient* self, void* arg) {
-        auto* req = static_cast<ToplevelMinimizeRequest*>(arg);
+        auto* req = static_cast<ToplevelStateRequest*>(arg);
         if (!self->toplevels_) return;
         auto* handle = reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(req->id);
         std::lock_guard<std::mutex> lock(self->toplevels_->mutex);
         if (!findEntryLocked(self->toplevels_, handle)) return;
-        if (req->minimized) {
+        if (req->enabled) {
             zwlr_foreign_toplevel_handle_v1_set_minimized(handle);
         } else {
             zwlr_foreign_toplevel_handle_v1_unset_minimized(handle);
+        }
+        req->ok = true;
+    }, &request);
+    return request.ok;
+}
+
+bool WaylandClient::setToplevelMaximized(uint64_t id, bool maximized) {
+    ToplevelStateRequest request{id, maximized};
+    runOnDispatchThread([](WaylandClient* self, void* arg) {
+        auto* req = static_cast<ToplevelStateRequest*>(arg);
+        if (!self->toplevels_) return;
+        auto* handle = reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(req->id);
+        std::lock_guard<std::mutex> lock(self->toplevels_->mutex);
+        if (!findEntryLocked(self->toplevels_, handle)) return;
+        if (req->enabled) {
+            zwlr_foreign_toplevel_handle_v1_set_maximized(handle);
+        } else {
+            zwlr_foreign_toplevel_handle_v1_unset_maximized(handle);
         }
         req->ok = true;
     }, &request);

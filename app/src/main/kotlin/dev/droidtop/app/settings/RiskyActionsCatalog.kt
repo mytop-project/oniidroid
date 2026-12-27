@@ -25,7 +25,8 @@ object RiskyActionsCatalog {
     fun screen() = CatalogScreen(
         id = SCREEN_ID,
         title = "Risky actions",
-        subtitle = "What OniiDroid may change in other apps for you. All of it is off until you turn it on",
+        subtitle = "These allow future requests. You still confirm each change.",
+        showRowSummaries = true,
         groups = { context -> groups(context) },
     )
 
@@ -61,7 +62,7 @@ object RiskyActionsCatalog {
                 ToggleItem(
                     id = "risky_class_${risk.id}",
                     title = risk.title,
-                    subtitle = risk.summary + if (switches.master) "" else ". Needs Allow risky actions first",
+                    subtitle = if (switches.master) risk.summary else "Inactive until Allow risky actions is on. ${risk.summary}",
                     current = risk in switches.classes,
                     onToggle = { ctx, on -> withContext(Dispatchers.IO) { RiskyActions.setClass(ctx, risk, on) } },
                 )

@@ -24,6 +24,7 @@ import dev.droidtop.library.credentials.CredentialStore
 import dev.droidtop.library.scraper.PcScraperSourcePrefs
 import dev.droidtop.library.settings.ToggleItem
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.SubScreenItem
 import dev.droidtop.library.settings.DeveloperMenu
 import dev.droidtop.shell.standard.HomeRolePrefs
 import org.json.JSONArray
@@ -430,13 +431,6 @@ object DroidtopWideSettings {
                             registryId = ContainersCatalog.SCREEN_ID,
                             icon = dev.droidtop.library.settings.CatalogIcon.CONTAINERS,
                         ),
-                        // Desktop's Start > Settings opens this page in droidtop's screen host (mytop-project/tracker#692):
-                        // the rest of Settings is one row away.
-                        dev.droidtop.library.settings.NestedScreenItem(
-                            id = "pref_desktop_all_settings",
-                            title = "Settings",
-                            registryId = SCREEN_GLOBAL,
-                        ),
                     ),
                 ),
             )
@@ -448,11 +442,20 @@ object DroidtopWideSettings {
         title = "Mobile mode",
         groups = { context -> listOf(CatalogGroup(
             id = "standard", title = null,
-            items = listOf(orientationChoice(context, Mode.LAUNCHER)),
+            items = listOf(orientationChoice(context, Mode.LAUNCHER)) + launcherPreferenceLinks(),
         )) },
-        // One row: drawn as a section of Global settings, not a level of its own (docs/SPEC.md
-        // "Settings layout").
+        // Native launcher preferences retain their own write paths as explicit leaf handoffs.
+        // The shared Modes category is the only primary Settings destination.
         merged = true,
+    )
+
+    /** Existing Murine root's exact five preference fragments; no second launcher catalog or preference storage. */
+    private fun launcherPreferenceLinks() = listOf(
+        SubScreenItem("launcher-icons", "Icons", "Open launcher icon settings", "app.murinelauncher.settings.SettingsIconsFragment"),
+        SubScreenItem("launcher-home", "Home screen", "Open launcher home screen settings", "app.murinelauncher.settings.SettingsHomeFragment"),
+        SubScreenItem("launcher-drawer", "App drawer", "Open launcher app drawer settings", "app.murinelauncher.settings.SettingsDrawerFragment"),
+        SubScreenItem("launcher-search-bar", "Search bar", "Open launcher search bar settings", "app.murinelauncher.settings.SettingsQsbFragment"),
+        SubScreenItem("launcher-other", "Other launcher settings", "Open additional launcher preferences", "app.murinelauncher.settings.SettingsMiscFragment"),
     )
 
     /**
@@ -849,14 +852,25 @@ object DroidtopWideSettings {
      * A droidtop backup archive (a zip), or a settings file from before the archive (JSON): the settings apply now,
      * and an archive's files wait for the next start ([DroidtopBackup.finishPendingRestore]).
      */
-    private fun readBackup(context: Context, uri: Uri): String = readBackupFrom(context) { context.contentResolver.openInputStream(uri) }
+    internal data class RestoreResult(val success: Boolean, val message: String)
+
+    internal fun restorePickedBackup(context: Context, uri: Uri): RestoreResult =
+        restoreBackupFrom(context) { context.contentResolver.openInputStream(uri) }
+
+    private fun readBackup(context: Context, uri: Uri): String = restorePickedBackup(context, uri).message
 
     /** [readBackup] from whatever [open] opens anew each time it is called: a picked file, or a file fetched from a share. */
     private fun readBackupFrom(
         context: Context,
         includePluginData: Boolean = false,
         open: () -> java.io.InputStream?,
-    ): String = runCatching {
+    ): String = restoreBackupFrom(context, includePluginData, open).message
+
+    private fun restoreBackupFrom(
+        context: Context,
+        includePluginData: Boolean = false,
+        open: () -> java.io.InputStream?,
+    ): RestoreResult = runCatching {
         val head = open()?.use { stream -> ByteArray(2).also { stream.read(it) } }
             ?: error("the file could not be opened")
         if (head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
@@ -865,16 +879,16 @@ object DroidtopWideSettings {
             staged.settings?.let { applySettings(context, it) }
             val plugins = if (staged.plugins.isEmpty()) "" else
                 " Reinstall these plugins from Plugins: ${staged.plugins.joinToString(", ")}."
-            return@runCatching "Restored the settings. The rest (${staged.files} files) is put in place the next time OniiDroid " +
-                "starts: restart OniiDroid now.$plugins"
+            return@runCatching RestoreResult(true, "Restored the settings. The rest (${staged.files} files) is put in place the next time OniiDroid " +
+                "starts: restart OniiDroid now.$plugins")
         }
         val text = open()?.use { it.bufferedReader().readText() }
             ?: error("the file could not be opened")
         applySettings(context, JSONObject(text))
-        "Restored. Restart OniiDroid for every setting to apply."
+        RestoreResult(true, "Restored. Restart OniiDroid for every setting to apply.")
     }.getOrElse {
         android.util.Log.w("droidtop.settings", "Restore failed", it)
-        "Restore failed. Check that the file is an OniiDroid backup and try again."
+        RestoreResult(false, "Restore failed. Check that the file is an OniiDroid backup and try again.")
     }
 
     /**
@@ -964,7 +978,7 @@ object DroidtopWideSettings {
         input: java.io.InputStream,
         credentials: Boolean,
         verifyComplete: () -> Unit,
-    ) {
+    ): DroidtopBackup.Staged {
         val staged = DroidtopBackup.stage(
             context,
             input,
@@ -973,6 +987,7 @@ object DroidtopWideSettings {
             verifyComplete = verifyComplete,
         )
         staged.settings?.let { applySettings(context, it, allowCredentials = credentials, allowDeviceSignIn = credentials) }
+        return staged
     }
 
     private fun applySettings(

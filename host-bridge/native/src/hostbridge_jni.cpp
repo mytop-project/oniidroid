@@ -311,10 +311,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     return JNI_VERSION_1_6;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz, jstring waylandSocketPath) {
-    const char* path = env->GetStringUTFChars(waylandSocketPath, nullptr);
-
+static jboolean connectBridge(JNIEnv* env, jobject thiz, const char* path, int fd, jbooleanArray hostedProtocol=nullptr) {
     jint key = identityHash(env, thiz);
 
     auto client = std::make_unique<hostbridge::WaylandClient>();
@@ -369,9 +366,13 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz,
         LOGI("onTextFieldFocus not found — the keyboard will not follow text fields");
     }
 
-    bool ok = client->connect(path);
-
-    env->ReleaseStringUTFChars(waylandSocketPath, path);
+    bool ok = path ? client->connect(path) : client->connectFd(fd);
+    // Report initial protocol observation without taking the shared client
+    // lock a second time; capability remains sticky in Kotlin and native.
+    if (hostedProtocol && env->GetArrayLength(hostedProtocol)==1) {
+        jboolean present=ok && client->hasHostedOutputProtocol()?JNI_TRUE:JNI_FALSE;
+        env->SetBooleanArrayRegion(hostedProtocol,0,1,&present);
+    }
 
     if (ok) {
         std::lock_guard<std::mutex> lock(g_clientsMutex);
@@ -384,6 +385,20 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz,
     }
 
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeConnect(JNIEnv* env, jobject thiz, jstring waylandSocketPath) {
+    const char* path = env->GetStringUTFChars(waylandSocketPath, nullptr);
+    if (!path) return JNI_FALSE;
+    jboolean ok = connectBridge(env, thiz, path, -1);
+    env->ReleaseStringUTFChars(waylandSocketPath, path);
+    return ok;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeConnectFd(JNIEnv* env, jobject thiz, jint fd,jbooleanArray hostedProtocol) {
+    return connectBridge(env,thiz,nullptr,fd,hostedProtocol);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -480,6 +495,75 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeOutputNames(JNIEnv* env, jobject t
     return result;
 }
 
+// These calls never queue synchronous runOnDispatchThread tasks and never
+// wait for the compositor. A busy JNI client map returns conservative failure
+// (or pending during poll), instead of tying up Android's input/UI thread.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeHasHostedOutputProtocol(JNIEnv* env,jobject thiz) {
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (!lock.owns_lock()) return JNI_FALSE;
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->hasHostedOutputProtocol()?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeSupportsHostedOutputs(JNIEnv* env,jobject thiz) {
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (!lock.owns_lock()) return JNI_FALSE;
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->supportsHostedOutputs()?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeHostedOutputAuthorityLost(JNIEnv* env,jobject thiz) {
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    // Busy is not proof of authority loss; a later poll can observe it.
+    if (!lock.owns_lock()) return JNI_FALSE;
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->hostedOutputAuthorityLost()?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeSubmitHostedOutput(JNIEnv* env,jobject thiz,jint op,jstring name,
+        jint width,jint height,jint x,jint y,jint scale120,jint transform) {
+    if (op<0 || op>2 || !name || scale120<0 || transform<0) return 0;
+    const std::string outputName=toStdString(env,name);
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (!lock.owns_lock()) return 0;
+    auto* client=findClient(identityHash(env,thiz));
+    if (!client) return 0;
+    hostbridge::HostedOutputRequest request{static_cast<hostbridge::HostedOutputOp>(op),outputName,
+        width,height,x,y,static_cast<uint32_t>(scale120),static_cast<uint32_t>(transform)};
+    return static_cast<jlong>(client->submitHostedOutput(std::move(request)));
+}
+extern "C" JNIEXPORT jobject JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativePollHostedOutput(JNIEnv* env,jobject thiz,jlong serial) {
+    if (serial<=0 || serial>UINT32_MAX) return nullptr;
+    std::optional<hostbridge::HostedOutputResult> result;
+    {
+        std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+        if (!lock.owns_lock()) return nullptr;
+        auto* client=findClient(identityHash(env,thiz));
+        result=client?client->pollHostedOutput(static_cast<uint32_t>(serial)):
+            std::optional<hostbridge::HostedOutputResult>(hostbridge::HostedOutputResult{false,{},"Compositor disconnected"});
+    }
+    if (!result) return nullptr;
+    jclass cls=env->FindClass("dev/droidtop/hostbridge/HostedOutputResult");
+    if (!cls) return nullptr;
+    jmethodID ctor=env->GetMethodID(cls,"<init>","(ZLjava/lang/String;Ljava/lang/String;)V");
+    if (!ctor) {env->DeleteLocalRef(cls);return nullptr;}
+    jstring name=env->NewStringUTF(result->name.c_str());
+    jstring reason=env->NewStringUTF(result->reason.c_str());
+    jobject value=(name && reason)?env->NewObject(cls,ctor,result->success?JNI_TRUE:JNI_FALSE,name,reason):nullptr;
+    env->DeleteLocalRef(name);env->DeleteLocalRef(reason);env->DeleteLocalRef(cls);
+    return value;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeCancelHostedOutput(JNIEnv* env,jobject thiz,jlong serial) {
+    if (serial<=0 || serial>UINT32_MAX) return;
+    std::unique_lock<std::mutex> lock(g_clientsMutex,std::try_to_lock);
+    if (lock.owns_lock()) {
+        if (auto* client=findClient(identityHash(env,thiz))) client->cancelHostedOutput(static_cast<uint32_t>(serial));
+    }
+}
+
 // Every output-management head's place in the layout, as OutputPlacement objects (HostBridge.kt's
 // injectPointerMotionAbsolute(outputName, ...) maps a point onto one with OutputLayout.kt).
 extern "C" JNIEXPORT jobjectArray JNICALL
@@ -526,13 +610,24 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeInjectPointerMotion(JNIEnv* env, j
     }
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_dev_droidtop_hostbridge_HostBridge_nativeInjectPointerMotionAbsolute(
-    JNIEnv* env, jobject thiz, jdouble x, jdouble y, jint extentWidth, jint extentHeight) {
+extern "C" JNIEXPORT jlong JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeHostedPointerEpoch(JNIEnv* env,jobject thiz) {
     std::lock_guard<std::mutex> lock(g_clientsMutex);
-    if (auto* client = findClient(identityHash(env, thiz))) {
-        client->injectPointerMotionAbsolute(x, y, static_cast<uint32_t>(extentWidth), static_cast<uint32_t>(extentHeight));
-    }
+    auto* client=findClient(identityHash(env,thiz));
+    return client?static_cast<jlong>(client->hostedPointerEpoch()):0;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeDisarmHostedPointer(JNIEnv* env,jobject thiz) {
+    std::lock_guard<std::mutex> lock(g_clientsMutex);
+    if (auto* client=findClient(identityHash(env,thiz))) client->disarmHostedPointer();
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeInjectPointerMotionAbsolute(
+    JNIEnv* env,jobject thiz,jdouble x,jdouble y,jint extentWidth,jint extentHeight,jlong hostedEpoch) {
+    std::lock_guard<std::mutex> lock(g_clientsMutex);
+    auto* client=findClient(identityHash(env,thiz));
+    return client && client->injectPointerMotionAbsolute(x,y,static_cast<uint32_t>(extentWidth),
+        static_cast<uint32_t>(extentHeight),static_cast<uint64_t>(hostedEpoch))?JNI_TRUE:JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -674,6 +769,15 @@ Java_dev_droidtop_hostbridge_HostBridge_nativeSetToplevelMinimized(JNIEnv* env, 
     std::lock_guard<std::mutex> lock(g_clientsMutex);
     if (auto* client = findClient(identityHash(env, thiz))) {
         return client->setToplevelMinimized(static_cast<uint64_t>(id), minimized == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_droidtop_hostbridge_HostBridge_nativeSetToplevelMaximized(JNIEnv* env, jobject thiz, jlong id, jboolean maximized) {
+    std::lock_guard<std::mutex> lock(g_clientsMutex);
+    if (auto* client = findClient(identityHash(env, thiz))) {
+        return client->setToplevelMaximized(static_cast<uint64_t>(id), maximized == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
     }
     return JNI_FALSE;
 }

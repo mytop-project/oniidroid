@@ -26,4 +26,11 @@ class JobNoticesTest {
         assertEquals("3 downloads finished", JobNotices.groupLine(failed = false, count = 3))
         assertEquals("2 downloads did not finish", JobNotices.groupLine(failed = true, count = 2))
     }
+
+    @Test fun partialReportDoesNotAnnounceReady() {
+        val partial = ended("p", 1L).copy(report = dev.droidtop.pluginhost.JobReport(listOf(
+            dev.droidtop.pluginhost.ReportItem("Partial", dev.droidtop.pluginhost.Outcome.NEEDS_PICK),
+        )))
+        assertEquals("Hades needs attention", JobNotices.line(partial))
+    }
 }

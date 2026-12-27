@@ -149,6 +149,8 @@ internal fun OnboardingScaffold(
     // A specific control that takes the pad's selection first, when the step
     // has a clearer first action than Next (Your games: "Add a folder").
     initialFocus: FocusRequester? = null,
+    selectHint: Boolean = true,
+    backHint: Boolean = true,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val window = currentShellWindow()
@@ -160,7 +162,7 @@ internal fun OnboardingScaffold(
     // read off the main thread), so the preferred target is asked again
     // until something holds the selection, and the forward action takes
     // it when nothing else can.
-    LaunchedEffect(title) {
+    LaunchedEffect(title, primary != null) {
         repeat(FOCUS_ATTEMPTS) {
             runCatching {
                 when {
@@ -273,10 +275,10 @@ internal fun OnboardingScaffold(
         // The shell's hint row: the legend of what the pad's buttons do
         // here, and on a touch screen the buttons themselves.
         HintRow(
-            bindings = listOf(
-                HintBinding(GamepadAction.A, "Select"),
-                HintBinding(GamepadAction.B, "Back"),
-            ),
+            bindings = buildList {
+                if (selectHint) add(HintBinding(GamepadAction.A, "Select"))
+                if (backHint) add(HintBinding(GamepadAction.B, "Back"))
+            },
         )
     }
 }

@@ -3,23 +3,12 @@ package dev.droidtop.app
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import dev.droidtop.app.settings.AppSettingsCatalogs
 import dev.droidtop.library.integrations.PluginHub
 import dev.droidtop.shell.gamepad.CatalogNavigator
-import dev.droidtop.shell.gamepad.LocalShellWindow
-import dev.droidtop.shell.gamepad.currentShellWindow
-import dev.droidtop.shell.gamepad.groundBackground
-import dev.droidtop.shell.gamepad.input.GamepadAction
-import dev.droidtop.shell.gamepad.input.HintBinding
-import dev.droidtop.shell.gamepad.input.HintRow
 
 /**
  * Where a plugin page opens in Standard and Desktop (docs/plugin-api.md 1.9): the Plugins list and a panel from the
@@ -43,20 +32,7 @@ class PluginHubActivity : AppCompatActivity() {
         }
         setContent {
             dev.droidtop.app.ui.DroidtopTheme(gamingThemed = dev.droidtop.app.ui.rememberGamingThemed()) {
-                CompositionLocalProvider(LocalShellWindow provides currentShellWindow()) {
-                    Column(Modifier.fillMaxSize().groundBackground()) {
-                        Box(Modifier.weight(1f)) {
-                            CatalogNavigator(root = screen, onExit = { finish() }, refreshKey = resumed)
-                        }
-                        HintRow(
-                            bindings = listOf(
-                                HintBinding(GamepadAction.A, "Select"),
-                                HintBinding(GamepadAction.B, "Back"),
-                                HintBinding(GamepadAction.Y, "Info"),
-                            ),
-                        )
-                    }
-                }
+                StandaloneCatalogContent(root = screen, onExit = { finish() }, refreshKey = resumed)
             }
         }
     }

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "hosted_output_mailbox.h"
 
 // Thin C++ wrapper around a wl_display connection to the primary container's
 // compositor, plus the registry globals hostbridge needs. See wayland_client.cpp
@@ -116,6 +117,10 @@ public:
     // async screencopy frame delivery work without the caller polling).
     bool connect(const char* socketPath);
 
+    // Takes ownership of an already connected private Unix stream endpoint.
+    // The endpoint is consumed even on failure; there is no path fallback.
+    bool connectFd(int fd);
+
     void disconnect();
 
     bool isConnected() const { return display_ != nullptr; }
@@ -136,6 +141,16 @@ public:
 
     // The names of the outputs that have one, primary first. Any thread.
     std::vector<std::string> outputNames();
+
+    // Private hosted output protocol. Submit returns a serial immediately;
+    // polling never waits for the compositor or the dispatch thread.
+    bool hasHostedOutputProtocol() const;
+    bool supportsHostedOutputs() const;
+    bool hostedOutputAuthorityLost();
+    uint32_t submitHostedOutput(HostedOutputRequest request);
+    std::optional<HostedOutputResult> pollHostedOutput(uint32_t serial);
+    void cancelHostedOutput(uint32_t serial);
+
 
     // Starts (or restarts, if already presenting) a continuous screencopy
     // capture loop of that output into `window`. Each output has at most
@@ -186,7 +201,9 @@ public:
     // reason; don't add a mutex "just in case" without re-reading that
     // guarantee first.
     void injectPointerMotion(double dx, double dy);
-    void injectPointerMotionAbsolute(double x, double y, uint32_t extentWidth, uint32_t extentHeight);
+    bool injectPointerMotionAbsolute(double x,double y,uint32_t extentWidth,uint32_t extentHeight,uint64_t hostedEpoch);
+    uint64_t hostedPointerEpoch() const;
+    void disarmHostedPointer();
     void injectPointerButton(uint32_t linuxButtonCode, bool pressed);
     void injectPointerAxis(double horizontal, double vertical);
     // [typed]: the key was derived from a character (an on-screen keyboard), so it goes through the
@@ -242,6 +259,7 @@ public:
     // when the compositor offers no foreign-toplevel-management at all.
     bool activateToplevel(uint64_t id);
     bool setToplevelMinimized(uint64_t id, bool minimized);
+    bool setToplevelMaximized(uint64_t id, bool maximized);
     bool closeToplevel(uint64_t id);
 
     // ---- Clipboard, over ext-data-control-v1 ----
@@ -277,6 +295,8 @@ private:
     // Frame pacing (wayland_client.cpp): the dispatch loop's poll timeout
     // until the next paced capture, and starting those that are due.
     int captureWaitMs();
+    bool connectOwnedFd(int fd,bool privateEndpoint);
+    void dispatchHostedOutputs();
     void startDueCaptures();
 
     struct wl_display* display_ = nullptr;

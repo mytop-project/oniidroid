@@ -3,6 +3,10 @@ package dev.droidtop.app.settings
 import android.content.Context
 import android.net.Uri
 import dev.droidtop.pluginhost.PluginStore
+import dev.droidtop.library.integrations.PluginCatalogSources
+import dev.droidtop.library.integrations.PluginRestoreHints
+import dev.droidtop.library.integrations.RestoredCatalog
+import dev.droidtop.library.integrations.RestoredPlugin
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -18,8 +22,8 @@ import org.json.JSONObject
  *
  * What it holds: the settings ([settings.json][SETTINGS], the same JSON "Back up settings" wrote), the game records
  * under `files/library/games`, the play log, the person's own databases (play history, favourites, collections, links;
- * scraped metadata and edits), and the list of installed plugins. What it never holds: games, ROMs, downloaded themes,
- * folder grants and plugin approvals, which need the person's consent again, and plugins themselves, which are fetched
+ * scraped metadata and edits), and plugin/catalog reinstallation hints. What it never holds: games, ROMs, downloaded themes,
+ * folder grants, catalog trust and plugin approvals, which need the person's consent again, and plugins themselves, which are fetched
  * and verified anew from their sources.
  *
  * A restore applies the settings at once and stages every file in [PENDING]; the next start of droidtop moves them
@@ -30,6 +34,7 @@ object DroidtopBackup {
     const val MANIFEST = "manifest.json"
     const val SETTINGS = "settings.json"
     const val PLUGINS = "plugins.json"
+    private const val CATALOGS = "catalogs.json"
     private const val PLUGIN_DATA = "plugin-data"
 
     /**
@@ -58,7 +63,7 @@ object DroidtopBackup {
      */
     fun destinationOf(name: String): String? {
         if (name.startsWith("/") || name.contains('\\') || name.split('/').any { it == ".." || it == "." }) return null
-        if (name == SETTINGS || name == MANIFEST || name == PLUGINS) return null
+        if (name == SETTINGS || name == MANIFEST || name == PLUGINS || name == CATALOGS) return null
         if (name.startsWith("databases/")) return name.removePrefix("databases/").takeIf { it in DATABASES }?.let { "databases/$it" }
         if (!name.startsWith("files/")) return null
         val rest = name.removePrefix("files/")
@@ -110,6 +115,13 @@ object DroidtopBackup {
                     JSONArray(plugins.map { JSONObject().put("id", it.manifest.id).put("label", it.manifest.label).put("version", it.manifest.version).put("origin", it.manifest.origin) })
                         .toString(2).toByteArray(),
                 )
+                // Review hints, not trust records: omit keys, disclaimer acceptance, approvals and code.
+                val catalogHints = PluginCatalogSources.added(PluginCatalogSources.storeFile(context)).mapNotNull { catalog ->
+                    catalog.indexUrl?.let { RestoredCatalog(catalog.id, catalog.name, it) }
+                }
+                val addresses = PluginRestoreHints(catalogs = catalogHints).toJson().getJSONArray("catalogs")
+                put(CATALOGS, PluginRestoreHints(catalogs = PluginRestoreHints.catalogsFrom(addresses))
+                    .toJson().getJSONArray("catalogs").toString(2).toByteArray())
                 for (tree in FILE_TREES) {
                     val root = File(files, tree)
                     root.walkTopDown().filter { it.isFile }.forEach { file ->
@@ -166,7 +178,13 @@ object DroidtopBackup {
     }
 
     /** What reading an archive found: its settings, and how many files wait for the next start. */
-    data class Staged(val settings: JSONObject?, val files: Int, val plugins: List<String>)
+    data class Staged(
+        val settings: JSONObject?,
+        val files: Int,
+        val pluginHints: PluginRestoreHints,
+    ) {
+        val plugins: List<String> get() = pluginHints.plugins.map { it.label }
+    }
 
     /**
      * Reads the archive at [uri]: its settings are handed back to be applied now, and every file it may hold is staged
@@ -243,10 +261,11 @@ object DroidtopBackup {
         }
     }
 
-    private fun readArchive(input: InputStream, pending: File, includePluginData: Boolean, includePairing: Boolean = false): Staged {
+    internal fun readArchive(input: InputStream, pending: File, includePluginData: Boolean, includePairing: Boolean = false): Staged {
         var settings: JSONObject? = null
         var manifest: JSONObject? = null
-        var plugins = emptyList<String>()
+        var plugins = emptyList<RestoredPlugin>()
+        var catalogs = emptyList<RestoredCatalog>()
         var files = 0
         val pluginSpace = mutableMapOf<String, Long>()
         val pluginBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -258,9 +277,8 @@ object DroidtopBackup {
                     when (entry.name) {
                         MANIFEST -> manifest = JSONObject(zip.readBytes().decodeToString())
                         SETTINGS -> settings = JSONObject(zip.readBytes().decodeToString())
-                        PLUGINS -> plugins = JSONArray(zip.readBytes().decodeToString()).let { list ->
-                            (0 until list.length()).mapNotNull { list.optJSONObject(it)?.optString("label")?.takeIf { l -> l.isNotBlank() } }
-                        }
+                        PLUGINS -> plugins = PluginRestoreHints.pluginsFrom(readHintsArray(zip))
+                        CATALOGS -> catalogs = PluginRestoreHints.catalogsFrom(readHintsArray(zip))
                         else -> {
                             val pluginDestination = if (includePluginData) pluginDataDestination(entry.name) else null
                             val to = destinationOf(entry.name) ?: pluginDestination
@@ -283,7 +301,18 @@ object DroidtopBackup {
         }
         val format = manifest?.optInt("format", 0) ?: 0
         check(format in 1..FORMAT) { "not an OniiDroid backup this version can read" }
-        return Staged(settings, files, plugins)
+        val pluginHints = PluginRestoreHints(plugins, catalogs)
+        if (pluginHints.plugins.isNotEmpty() || pluginHints.catalogs.isNotEmpty()) {
+            PluginRestoreHints.write(File(pending, PluginRestoreHints.FILE_NAME), pluginHints)
+        }
+        return Staged(settings, files, pluginHints)
+    }
+
+    private fun readHintsArray(input: InputStream): JSONArray {
+        val bytes = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        copyPluginFile(input, bytes, PluginRestoreHints.MAX_ARCHIVE_BYTES.toLong(), buffer)
+        return JSONArray(bytes.toString(Charsets.UTF_8.name()))
     }
 
     /**
@@ -327,6 +356,11 @@ object DroidtopBackup {
             }
             File(pending, PLUGIN_DATA).listFiles()?.filter { it.isDirectory }?.forEach {
                 PluginStore.stageRestoredData(context, it.name, it)
+            }
+            // Persist only sanitized checklist hints. Nothing installs or trusts a plugin or catalog on restore.
+            File(pending, PluginRestoreHints.FILE_NAME).takeIf { it.isFile }?.let { staged ->
+                val target = File(context.filesDir, PluginRestoreHints.FILE_NAME)
+                PluginRestoreHints.write(target, PluginRestoreHints.read(target).mergedWith(PluginRestoreHints.read(staged)))
             }
         }.onFailure { android.util.Log.w("droidtop.backup", "Finishing a restore failed", it) }
         pending.deleteRecursively()

@@ -7,11 +7,14 @@ import dev.droidtop.library.StoreUpdate
 import dev.droidtop.library.stores.StoreLibraries
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /**
@@ -32,7 +35,9 @@ import org.json.JSONObject
  */
 internal object StoreUpdates {
     /** A store's answer for one game; [latest] is null when the store names no version. */
-    data class Result(val update: StoreUpdate, val latest: String?)
+    data class Result(val update: StoreUpdate, val latest: String?, val checkedMs: Long = System.currentTimeMillis())
+
+    data class Sweep(val checked: Int, val answered: Int)
 
     private const val TAG = "droidtop.StoreUpdates"
     private const val FILE_NAME = "store-updates.json"
@@ -63,30 +68,54 @@ internal object StoreUpdates {
     private var checkedAt = 0L
 
     private val running = AtomicBoolean(false)
+    private val checks = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun file(context: Context): File = File(context.filesDir, FILE_NAME)
 
     /** The last stored answer for a store id ("steam:440"); null when none was ever recorded. */
-    fun resultFor(id: String): Result? = known[id]
+    fun resultFor(id: String): Result? = known[id]?.takeIf {
+        System.currentTimeMillis() - it.checkedMs in 0 until RECHECK_MS
+    }
 
     /** Reads the file once per scan; a missing or unreadable file is simply "nothing known". */
     fun load(context: Context) {
         val file = file(context)
-        if (!file.isFile) return
+        if (!file.isFile) {
+            known = emptyMap()
+            checkedAt = 0L
+            return
+        }
         runCatching {
             val json = JSONObject(file.readText())
+            // The old schema included partial/cached answers and treated
+            // every unknown code as CURRENT. Recheck rather than migrate it.
+            if (json.optInt("schema") != 2) {
+                known = emptyMap()
+                checkedAt = 0L
+                return
+            }
             val games = json.optJSONObject("games") ?: JSONObject()
             val read = buildMap<String, Result> {
                 games.keys().forEach { id ->
                     val row = games.optJSONObject(id) ?: return@forEach
-                    val update = if (row.optString("u") == "A") StoreUpdate.AVAILABLE else StoreUpdate.CURRENT
-                    put(id, Result(update, row.optString("v").ifBlank { null }))
+                    val update = when (row.optString("u")) {
+                        "A" -> StoreUpdate.AVAILABLE
+                        "C" -> StoreUpdate.CURRENT
+                        else -> return@forEach
+                    }
+                    val checked = row.optLong("t", 0L)
+                    if (checked <= 0L) return@forEach
+                    put(id, Result(update, row.optString("v").ifBlank { null }, checked))
                 }
             }
             known = read
             checkedAt = json.optLong("checkedAt", 0L)
-        }.onFailure { Log.w(TAG, "Could not read the store update answers", it) }
+        }.onFailure {
+            known = emptyMap()
+            checkedAt = 0L
+            Log.w(TAG, "Could not read the store update answers", it)
+        }
     }
 
     /**
@@ -95,12 +124,14 @@ internal object StoreUpdates {
      * nothing.
      */
     fun refreshInBackground(context: Context, installedIds: List<String>) {
-        if (System.currentTimeMillis() - checkedAt < RECHECK_MS) return
+        if (System.currentTimeMillis() - checkedAt in 0 until RECHECK_MS) return
         if (!running.compareAndSet(false, true)) return
         val app = context.applicationContext
         scope.launch {
             try {
-                refresh(app, installedIds)
+                checks.withLock { if (System.currentTimeMillis() - checkedAt !in 0 until RECHECK_MS) refresh(app, installedIds) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 Log.w(TAG, "Asking the stores about updates failed", failure)
             } finally {
@@ -113,24 +144,39 @@ internal object StoreUpdates {
     fun recheck(context: Context, id: String) {
         val app = context.applicationContext
         scope.launch {
-            val answer = runCatching { ask(app, id) }.getOrNull() ?: return@launch
-            val next = known.toMutableMap()
-            if (answer.update == StoreUpdate.AVAILABLE || answer.update == StoreUpdate.CURRENT) next[id] = answer else next.remove(id)
-            persist(app, next, checkedAt)
+            checks.withLock {
+                val answer = askBounded(app, id)
+                val next = known.toMutableMap()
+                if (answer != null) next[id] = answer else next.remove(id)
+                persist(app, next, checkedAt)
+            }
         }
     }
 
-    private suspend fun refresh(context: Context, installedIds: List<String>) {
-        val next = known.filterKeys { it in installedIds }.toMutableMap()
-        var answered = 0
-        for (id in installedIds) {
-            // No answer (not signed in, offline, no check for this store)
-            // keeps what was known; it is never turned into "current".
-            val answer = withTimeoutOrNull(ASK_TIMEOUT_MS) { runCatching { ask(context, id) }.getOrNull() } ?: continue
-            answered++
-            if (answer.update == StoreUpdate.UNKNOWN) next.remove(id) else next[id] = answer
+    // User-initiated check: bypass the freshness throttle, but serialize the
+    // read with scheduled checks and install-completion checks. No downloads.
+    suspend fun refreshNow(context: Context, installedIds: List<String>): Sweep =
+        checks.withLock { refresh(context.applicationContext, installedIds) }
+
+    private suspend fun askBounded(context: Context, id: String): Result? = withTimeoutOrNull(ASK_TIMEOUT_MS) {
+        try {
+            ask(context, id)?.takeIf { it.update == StoreUpdate.AVAILABLE || it.update == StoreUpdate.CURRENT }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Store did not confirm an update", failure)
+            null
         }
-        if (answered > 0 || next != known) persist(context, next, if (answered > 0) System.currentTimeMillis() else checkedAt)
+    }
+
+    private suspend fun refresh(context: Context, installedIds: List<String>): Sweep {
+        val ids = installedIds.distinct()
+        val next = mutableMapOf<String, Result>()
+        for (id in ids) askBounded(context, id)?.let { next[id] = it }
+        // Failed/offline answers invalidate previous actionable offers.
+        // UNKNOWN is absent, never serialized as a successful current row.
+        persist(context, next, System.currentTimeMillis())
+        return Sweep(ids.size, next.size)
     }
 
     /** The store's answer, or null when it cannot be asked right now or has no check at all. */
@@ -138,9 +184,11 @@ internal object StoreUpdates {
         markers[id]?.let { marker ->
             val build = marker.buildId ?: return null
             val store = StoreLibraries.byId(marker.storeId) ?: return null
+            if (!store.signedIn(context)) return null
             return store.checkMarkerUpdate(context, marker.gameId, build)?.let { Result(it.update, it.latest) }
         }
         val store = StoreLibraries.forKey(id) ?: return null
+        if (!store.signedIn(context)) return null
         return store.checkUpdate(context, id.substringAfter(':'))?.let { Result(it.update, it.latest) }
     }
 
@@ -148,9 +196,13 @@ internal object StoreUpdates {
         runCatching {
             val games = JSONObject()
             next.forEach { (id, result) ->
-                games.put(id, JSONObject().put("u", if (result.update == StoreUpdate.AVAILABLE) "A" else "C").put("v", result.latest ?: ""))
+                games.put(id, JSONObject().put("u", if (result.update == StoreUpdate.AVAILABLE) "A" else "C").put("v", result.latest ?: "").put("t", result.checkedMs))
             }
-            file(context).writeText(JSONObject().put("checkedAt", at).put("games", games).toString())
+            val target = file(context)
+            // Readers never see a partial JSON file.
+            val temporary = File(target.parentFile, "$FILE_NAME.tmp")
+            temporary.writeText(JSONObject().put("schema", 2).put("checkedAt", at).put("games", games).toString())
+            check(temporary.renameTo(target)) { "Could not replace store update answers" }
             known = next
             checkedAt = at
         }.onFailure { Log.w(TAG, "Could not save the store update answers", it) }

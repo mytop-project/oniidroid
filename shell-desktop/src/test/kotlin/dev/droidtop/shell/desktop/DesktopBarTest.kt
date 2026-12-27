@@ -18,6 +18,14 @@ import org.junit.Test
 /** The Desktop bar's pure decisions (mytop-project/tracker#731): pad routes, the row choice, titles and icons. */
 class DesktopBarTest {
     @Test
+    fun `desktop hints require present controller actively driving the desktop`() {
+        assertFalse(BarInputMode.showsLegend(true, false))
+        assertFalse(BarInputMode.showsLegend(false, true))
+        assertFalse(BarInputMode.showsLegend(false, false))
+        assertTrue(BarInputMode.showsLegend(true, true))
+    }
+
+    @Test
     fun `four pad buttons are droidtop's, the rest stay with the container`() {
         assertEquals(Route.START_MENU, DesktopPadRoutes.routeFor(KeyEvent.KEYCODE_BUTTON_START))
         assertEquals(Route.QUICK_MENU, DesktopPadRoutes.routeFor(KeyEvent.KEYCODE_BUTTON_R2))

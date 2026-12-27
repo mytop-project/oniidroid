@@ -1,8 +1,14 @@
 package dev.droidtop.hostbridge
 
+import android.os.ParcelFileDescriptor
 import android.view.Surface
 import androidx.annotation.Keep
 import dev.droidtop.runtime.DisplayOutput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -38,6 +44,10 @@ data class Toplevel(
     val output: String = "",
 )
 
+/** A private hosted display mutation, not merely successful request delivery. */
+@Keep
+data class HostedOutputResult(val success: Boolean, val name: String, val reason: String)
+
 /**
  * Android's ONLY privileged surface in the whole system, mirroring dom0's
  * narrow GUI-daemon role in Qubes. Does not implement a compositor, window
@@ -59,6 +69,8 @@ data class Toplevel(
 class HostBridge : HostBridgeInput {
     @Volatile
     private var connected = false
+    @Volatile
+    private var hostedOutputProtocol = false
 
     /** The embedded US keymap's modifiers, read from the text the compositor was given. */
     private val usModifiers by lazy { XkbModifierMap.parse(String(nativeDefaultKeymap(), Charsets.UTF_8)) }
@@ -71,7 +83,24 @@ class HostBridge : HostBridgeInput {
     private val modifiers by lazy { mapOf(false to KeyboardModifiers(usModifiers), true to KeyboardModifiers(usModifiers)) }
 
     fun connect(waylandSocketPath: String): Boolean {
-        connected = nativeConnect(waylandSocketPath)
+        hostedOutputProtocol = false
+        return finishConnection(nativeConnect(waylandSocketPath))
+    }
+
+    /** Transfer a pre-connected private host endpoint; never fall back to a guest socket. */
+    fun connect(endpoint: ParcelFileDescriptor): Boolean {
+        if (connected) {
+            endpoint.close()
+            return false
+        }
+        val protocol = BooleanArray(1)
+        val success = nativeConnectFd(endpoint.detachFd(), protocol)
+        hostedOutputProtocol = success && protocol[0]
+        return finishConnection(success)
+    }
+
+    private fun finishConnection(success: Boolean): Boolean {
+        connected = success
         // The person's choice holds on every connection; the native side takes the seat by default.
         if (connected && !inputMethodTaken) nativeSetInputMethodTaken(false)
         // A new connection's keyboards are new: nothing is held or locked there, and the layout one has the US
@@ -90,6 +119,7 @@ class HostBridge : HostBridgeInput {
             nativeStopPresenting()
             nativeDisconnect()
             connected = false
+            hostedOutputProtocol = false
         }
     }
 
@@ -160,6 +190,71 @@ class HostBridge : HostBridgeInput {
     fun setOutputSize(outputName: String, width: Int, height: Int, scale: Double = 0.0): Boolean =
         outputName.isNotEmpty() && width > 0 && height > 0 && nativeSetNamedOutputSize(outputName, width, height, scale)
 
+    /**
+     * Native hosted protocol presence, not layout readiness. Sticky during
+     * pending or failed mutations: callers must not switch to whole-layout
+     * input merely because [supportsHostedOutputs] temporarily returns false.
+     */
+    fun hasHostedOutputProtocol(): Boolean {
+        if (!connected) return false
+        if (!hostedOutputProtocol && nativeHasHostedOutputProtocol()) hostedOutputProtocol = true
+        return hostedOutputProtocol
+    }
+
+    /** True only on the private inherited endpoint after a named primary was observed. */
+    fun supportsHostedOutputs(): Boolean = connected && nativeSupportsHostedOutputs()
+
+    /**
+     * True only when private hosted topology authority was retired, not while
+     * a mutation is pending or after a confirmed refusal. Poll from the session
+     * watchdog; a busy native client map is not evidence of terminal loss.
+     */
+    fun hostedOutputAuthorityLost(): Boolean = connected && hasHostedOutputProtocol() && nativeHostedOutputAuthorityLost()
+
+    /** Create an actual virtual display; the returned name is the confirmed wl_output name. */
+    suspend fun createHostedOutput(
+        width: Int, height: Int, x: Int, y: Int, scale: Double = 1.0, transform: Int = 0,
+    ): HostedOutputResult = hostedOutputOperation(0, "", width, height, x, y, scale, transform)
+
+    /** Resize/move/rotate an existing named display, preserving its identity. */
+    suspend fun configureHostedOutput(
+        name: String, width: Int, height: Int, x: Int, y: Int, scale: Double = 1.0, transform: Int = 0,
+    ): HostedOutputResult = hostedOutputOperation(1, name, width, height, x, y, scale, transform)
+
+    /** The compositor refuses to remove the last active display. */
+    suspend fun removeHostedOutput(name: String): HostedOutputResult =
+        hostedOutputOperation(2, name, 0, 0, 0, 0, 1.0, 0)
+
+    private suspend fun hostedOutputOperation(
+        operation: Int, name: String, width: Int, height: Int, x: Int, y: Int, scale: Double, transform: Int,
+    ): HostedOutputResult = withContext(Dispatchers.IO) {
+        if (!connected) return@withContext HostedOutputResult(false, "", "Compositor disconnected")
+        if (operation != 2 && (width !in 64..4096 || height !in 64..4096 || x !in -16384..16384 ||
+                y !in -16384..16384 || !scale.isFinite() || scale !in 0.25..4.0 || transform !in 0..7)
+        ) return@withContext HostedOutputResult(false, "", "Invalid hosted display geometry")
+        if (operation != 0 && (name.isEmpty() || name.length >= 64 || !name.matches(Regex("[A-Za-z0-9._-]+"))))
+            return@withContext HostedOutputResult(false, "", "Invalid hosted display name")
+        val serial = nativeSubmitHostedOutput(operation, name, width, height, x, y, (scale * 120).roundToInt(), transform)
+        if (serial == 0L) return@withContext HostedOutputResult(false, "", "Private output control is unavailable or busy")
+        var complete = false
+        try {
+            // Native expiry is four seconds from submission and independent
+            // of this coroutine. The outer bound includes JNI polling delays.
+            val result = withTimeoutOrNull(5500L) {
+                var reply = nativePollHostedOutput(serial)
+                while (reply == null) {
+                    delay(20)
+                    reply = nativePollHostedOutput(serial)
+                }
+                reply
+            }
+            complete = result != null
+            result ?: HostedOutputResult(false, "", "Output change was not confirmed; reconnect before retrying")
+        } finally {
+            if (!complete) nativeCancelHostedOutput(serial)
+        }
+    }
+
     // ---- Input injection, called from :input-seat's InputSeat ----
 
     /** Relative pointer motion (trackpad-style delta), in compositor-defined units. */
@@ -173,7 +268,7 @@ class HostBridge : HostBridgeInput {
      * one output, use the named form below.
      */
     override fun injectPointerMotionAbsolute(x: Double, y: Double, extentWidth: Int, extentHeight: Int) {
-        nativeInjectPointerMotionAbsolute(x, y, extentWidth, extentHeight)
+        nativeInjectPointerMotionAbsolute(x, y, extentWidth, extentHeight, 0L)
     }
 
     /**
@@ -187,18 +282,27 @@ class HostBridge : HostBridgeInput {
      * above, so buttons and scrolling need no output.
      */
     override fun injectPointerMotionAbsolute(outputName: String, x: Double, y: Double, extentWidth: Int, extentHeight: Int): Boolean {
-        if (outputName.isEmpty() || !connected) return false
-        val motion = OutputLayout.absoluteMotion(outputPlacements(), outputName, x, y, extentWidth, extentHeight)
-            ?: return false
+        if (!connected) return false
+        val hosted = hasHostedOutputProtocol()
+        // Capture the topology epoch before reading the placement snapshot.
+        // Native checks it atomically against the admitted motion; zero is
+        // deliberately never accepted on a hosted output protocol connection.
+        val epoch = if (hosted) nativeHostedPointerEpoch() else 0L
+        val motion = if (outputName.isEmpty() || (hosted && epoch == 0L)) null
+        else OutputLayout.absoluteMotion(outputPlacements(), outputName, x, y, extentWidth, extentHeight)
+        if (motion == null) {
+            if (hosted) nativeDisarmHostedPointer()
+            return false
+        }
         // Each value fits a uint32 (OutputLayout keeps it there); toInt() keeps its bits, which the JNI side reads
         // back as unsigned. A Double holds every uint32 exactly.
-        nativeInjectPointerMotionAbsolute(
+        return nativeInjectPointerMotionAbsolute(
             motion.x.toDouble(),
             motion.y.toDouble(),
             motion.extentWidth.toInt(),
             motion.extentHeight.toInt(),
+            epoch,
         )
-        return true
     }
 
     /**
@@ -270,6 +374,9 @@ class HostBridge : HostBridgeInput {
 
     /** Requests minimize/unminimize. Returns false if [id] is no longer a live toplevel. */
     fun setToplevelMinimized(id: Long, minimized: Boolean): Boolean = nativeSetToplevelMinimized(id, minimized)
+
+    /** Requests maximize/unmaximize directly through foreign-toplevel management. */
+    fun setToplevelMaximized(id: Long, maximized: Boolean): Boolean = nativeSetToplevelMaximized(id, maximized)
 
     /** Requests the toplevel close itself (e.g. the app's own window-close handling). Not a guarantee it exits. */
     fun closeToplevel(id: Long): Boolean = nativeCloseToplevel(id)
@@ -349,6 +456,7 @@ class HostBridge : HostBridgeInput {
     }
 
     private external fun nativeConnect(waylandSocketPath: String): Boolean
+    private external fun nativeConnectFd(fd: Int, hostedProtocol: BooleanArray): Boolean
     private external fun nativeDisconnect()
     private external fun nativeConnectionLost(): Boolean
     private external fun nativeSetInputMethodTaken(taken: Boolean)
@@ -360,8 +468,20 @@ class HostBridge : HostBridgeInput {
     private external fun nativeSetOutputSize(width: Int, height: Int, scale: Double): Boolean
     private external fun nativeSetNamedOutputSize(outputName: String, width: Int, height: Int, scale: Double): Boolean
     private external fun nativeOutputPlacements(): Array<OutputPlacement>
+    private external fun nativeHasHostedOutputProtocol(): Boolean
+    private external fun nativeSupportsHostedOutputs(): Boolean
+    private external fun nativeHostedOutputAuthorityLost(): Boolean
+    private external fun nativeSubmitHostedOutput(
+        operation: Int, name: String, width: Int, height: Int, x: Int, y: Int, scale120: Int, transform: Int,
+    ): Long
+    private external fun nativePollHostedOutput(serial: Long): HostedOutputResult?
+    private external fun nativeCancelHostedOutput(serial: Long)
     private external fun nativeInjectPointerMotion(dx: Double, dy: Double)
-    private external fun nativeInjectPointerMotionAbsolute(x: Double, y: Double, extentWidth: Int, extentHeight: Int)
+    private external fun nativeHostedPointerEpoch(): Long
+    private external fun nativeDisarmHostedPointer()
+    private external fun nativeInjectPointerMotionAbsolute(
+        x: Double, y: Double, extentWidth: Int, extentHeight: Int, hostedEpoch: Long,
+    ): Boolean
     private external fun nativeInjectPointerButton(linuxButtonCode: Int, pressed: Boolean)
     private external fun nativeInjectPointerAxis(horizontal: Double, vertical: Double)
     private external fun nativeInjectKey(evdevKeyCode: Int, pressed: Boolean, typed: Boolean)
@@ -372,6 +492,7 @@ class HostBridge : HostBridgeInput {
     private external fun nativeGetToplevels(): Array<Toplevel>
     private external fun nativeActivateToplevel(id: Long): Boolean
     private external fun nativeSetToplevelMinimized(id: Long, minimized: Boolean): Boolean
+    private external fun nativeSetToplevelMaximized(id: Long, maximized: Boolean): Boolean
     private external fun nativeCloseToplevel(id: Long): Boolean
 
     companion object {

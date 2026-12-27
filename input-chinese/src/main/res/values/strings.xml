@@ -2,13 +2,13 @@
 <!-- Chinese typing through RIME (mytop-project/tracker#903 H8b). The strip's lines while it cannot type yet, and its settings row. -->
 <resources>
     <!-- One line on the candidate strip, in place of candidates, while Chinese cannot type. -->
-    <string name="rime_unavailable_network">Chinese needs its %1$d MB dictionary first, and there is no connection. It tries again in the next text field.</string>
-    <string name="rime_unavailable_server">Chinese couldn\'t download its dictionary. The server answered %1$d. It tries again in the next text field.</string>
-    <string name="rime_unavailable_truncated">Chinese\'s dictionary download stopped partway. It tries again in the next text field.</string>
-    <string name="rime_unavailable_checksum">Chinese\'s dictionary download wasn\'t the expected file, so it wasn\'t kept. It tries again in the next text field.</string>
-    <string name="rime_unavailable_storage">There is no room for Chinese\'s %1$d MB dictionary.</string>
-    <string name="rime_unavailable_library">Chinese typing couldn\'t start on this device.</string>
-    <string name="rime_unavailable_data">Chinese typing couldn\'t read its dictionary.</string>
+    <string name="rime_unavailable_network">A connection is needed to download the Chinese dictionary (%1$d MB). Retrying next time you enter text.</string>
+    <string name="rime_unavailable_server">Couldn\'t download the Chinese dictionary (server response %1$d). Retrying next time you enter text.</string>
+    <string name="rime_unavailable_truncated">The Chinese dictionary download was interrupted. Retrying next time you enter text.</string>
+    <string name="rime_unavailable_checksum">The Chinese dictionary download didn\'t match the expected file and was discarded. Retrying next time you enter text.</string>
+    <string name="rime_unavailable_storage">Not enough storage for the Chinese dictionary (%1$d MB).</string>
+    <string name="rime_unavailable_library">Couldn\'t start Chinese typing on this device.</string>
+    <string name="rime_unavailable_data">Couldn\'t read the Chinese dictionary.</string>
 
     <!-- Keyboard settings: the Chinese row. -->
     <string name="rime_settings_title">Chinese</string>

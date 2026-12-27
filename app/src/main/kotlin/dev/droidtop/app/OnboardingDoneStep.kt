@@ -130,6 +130,7 @@ internal fun DoneStep(
     gamingConfigured: Boolean,
     desktopConfigured: Boolean,
     desktopOffered: Boolean,
+    desktopUnavailable: Boolean,
     gamesFound: Int,
     gamesStillCounting: Boolean,
     gamesSoFar: Int,
@@ -172,12 +173,15 @@ internal fun DoneStep(
         add("OniiDroid opens into ${if (defaultMode == Mode.LAUNCHER) "its home screen" else defaultMode.label}.")
     }
     // Each line names the Settings section it lives in.
+    val desktopUnavailableNote = stringResource(R.string.onboarding_desktop_skipped_unavailable)
     val skipped = buildList {
         if (homeChoice != HomeImplementation.NONE && !homeHeld) {
             add("Home button (Home still opens another app): Settings > Home screen")
         }
         if (gamingConfigured && !storageGranted) add("File access for your game folders: Game folders")
-        if (desktopOffered && !desktopConfigured) add("Desktop (no Linux system chosen yet): Desktop")
+        if (desktopOffered && !desktopConfigured) add(
+            if (desktopUnavailable) desktopUnavailableNote else "Desktop (no Linux system chosen yet): Desktop",
+        )
         if (!controllerAnswered) add("Controller: Input")
         if (keyboardSkipped) add("Keyboard: Input")
     }

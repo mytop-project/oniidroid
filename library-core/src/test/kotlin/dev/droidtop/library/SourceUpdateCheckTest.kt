@@ -94,6 +94,31 @@ class SourceUpdateCheckTest {
     }
 
     @Test
+    fun `manual list check asks linked providers before usual due time but preserves the per-record throttle`() = runBlocking {
+        val store = FakeLinks(mapOf(
+            "a" to SourceKey("forum", "1"), "b" to SourceKey("forum", "2"),
+            "c" to SourceKey("absent", "3"), "d" to SourceKey("computer:pc1", "4"),
+        ))
+        val sources = FakeSources(listOf("forum"), mapOf("forum/1" to UpdateSources.Answer.Version("1.0", null)))
+        val round = check(store, sources)
+        val initial = round.round(manual = true)!!
+        assertEquals(2, initial.asked)
+        assertEquals(1, initial.answered)
+        assertEquals(1, initial.unavailable)
+        assertTrue(initial.error != null)
+        clock += 30_000L
+        assertEquals(0, round.round(manual = true)!!.asked)
+        clock += 31_000L
+        assertEquals(0, round.round()!!.asked)
+        sources.answers = mapOf("forum/1" to UpdateSources.Answer.Version("1.1", null))
+        val refreshed = round.round(manual = true)!!
+        assertEquals(2, refreshed.asked)
+        assertEquals(setOf("a"), refreshed.changedIds)
+        assertEquals("1.1", store.answers[SourceKey("forum", "1")]?.version)
+        assertTrue(sources.calls.all { it.first == "forum" })
+    }
+
+    @Test
     fun `a failing source stops only its own part, and a source that is not installed is not asked`() = runBlocking {
         val store = FakeLinks(mapOf("a" to SourceKey("forum", "1"), "b" to SourceKey("feed", "x"), "c" to SourceKey("gone-plugin", "7")))
         val sources = FakeSources(listOf("forum", "feed"), mapOf("feed/x" to UpdateSources.Answer.Version("2.0", null)), failing = setOf("forum"))

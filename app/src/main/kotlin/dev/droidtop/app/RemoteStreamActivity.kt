@@ -53,7 +53,7 @@ import java.util.concurrent.Executors
  * window a launch named, [WatchSet] says what showing it means, [WindowRenderers] draws it, and [InputAdapter] and
  * [Gamepads] turn touches, keys and pads into the host's input.
  *
- * It is asked for by [ComputerLaunch.openWindowcast] (a game the computer started
+ * It is asked for by [ComputerLaunch.stream] or [ComputerLaunch.watch] (a game the computer started
  * with `stream: windowcast`) and by opening a computer's application in the library. The request is the computer's
  * device id, its windowcast address and, optionally, part of a window's title. A computer this device has not
  * paired with Windowcast can enter the PIN the computer shows.

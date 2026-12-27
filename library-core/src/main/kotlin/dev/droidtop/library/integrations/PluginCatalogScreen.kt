@@ -1,11 +1,14 @@
 package dev.droidtop.library.integrations
 
 import dev.droidtop.library.settings.Notice
+import dev.droidtop.library.settings.words
+import dev.droidtop.runtime.R
 import dev.droidtop.library.settings.toUri
 import dev.droidtop.library.settings.NoticeItem
 import dev.droidtop.library.settings.NoticePlacement
 import dev.droidtop.library.settings.NoticeTone
 import android.content.Context
+import java.io.File
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogChip
@@ -37,15 +40,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 /**
- * Plugins > Add (docs/SPEC.md 12a "The catalog", "Added catalogs", "Known
- * catalogs"): droidtop's own catalog opens straight from Add ([officialScreen]),
- * and [screen] is the other catalogs -- the ones the person added, the known
- * ones to switch on with a press, and the address form. A catalog opens its
+ * Plugins > Add (docs/SPEC.md 12a "The catalog", "Added catalogs"): droidtop's
+ * own catalog opens straight from Add ([officialScreen]), and [screen] shows
+ * catalogs the person added, review hints from their backup, and the address
+ * form. No third-party catalog is promoted by the app. A catalog opens its
  * own screen of plugins -- label, description, an "Unofficial" badge for
  * every catalog but droidtop's, the row's own action (Install / Update to
  * <version> / no action, saying why when there is none) and, above the rows,
  * Install all and Update all. Adding a catalog is one flow however it starts
- * (a known catalog's press, a typed address, a QR code; an action link's `catalog.add` step reviews the same way):
+ * (a restored address, a typed address, a QR code; an action link's `catalog.add` step reviews the same way):
  * fetch, review (its name, its disclaimer, whether it is signed, each origin's
  * key fingerprint) and an explicit Accept; nothing is listed or trusted before
  * that. These are [CatalogScreen]s carried inline by the Plugins screen, which
@@ -170,7 +173,8 @@ object PluginCatalogScreen {
 
     private suspend fun catalogsGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
         val added = PluginCatalogSources.added(PluginCatalogSources.storeFile(context))
-        val known = PluginCatalogSources.knownNotAdded(added)
+        val restored = PluginRestoreHints.read(File(context.filesDir, PluginRestoreHints.FILE_NAME))
+            .missingCatalogs(added.mapNotNull { source -> source.indexUrl?.let { source.id to it } }.toSet())
         val proposal = pendingProposal
         // The review is the whole screen while there is one: the notice and its Accept are never below a form.
         if (proposal != null) return@withContext listOf(proposalGroup(proposal))
@@ -192,22 +196,20 @@ object PluginCatalogScreen {
                     },
                 )
             },
-            if (known.isEmpty()) {
-                null
-            } else {
+            restored.takeIf { it.isNotEmpty() }?.let { catalogs ->
                 CatalogGroup(
-                    id = "plugins_catalogs_known",
-                    title = "Catalogs you can switch on",
-                    items = known.map { catalog ->
+                    id = "plugins_catalogs_restore",
+                    title = words(R.string.plugin_restore_catalogs),
+                    items = catalogs.map { catalog ->
                         AsyncActionItem(
-                            id = "plugins_catalogs_known_${slug(catalog.id)}",
+                            id = "plugins_catalog_restore_${slug(catalog.id + catalog.indexUrl)}",
                             title = catalog.name,
-                            subtitle = "${catalog.about}. Not part of OniiDroid: you read its notice before it is added",
+                            subtitle = catalog.indexUrl,
                             chip = UNOFFICIAL,
-                            value = "Switch on",
+                            value = words(R.string.plugin_catalog_review),
                             run = { ctx, onStatus ->
-                                pendingAddress = catalog.address
-                                fetch(ctx, catalog.address, onStatus)
+                                pendingAddress = catalog.indexUrl
+                                fetch(ctx, catalog.indexUrl, onStatus)
                             },
                         )
                     },
@@ -217,6 +219,10 @@ object PluginCatalogScreen {
                 id = "plugins_catalogs_add",
                 title = "Add by address",
                 items = listOf(
+                    TextBlockItem(
+                        id = "plugins_catalogs_manual_notice",
+                        text = words(R.string.plugin_catalog_manual_notice),
+                    ),
                     TextInputItem(
                         id = "plugins_catalogs_add_address",
                         title = "Catalog address",
@@ -273,12 +279,12 @@ object PluginCatalogScreen {
      * shown), then its address, whether it is signed and every key fingerprint as rows, and Discard. Plain words: a
      * "publisher" is an origin, and a fingerprint is what a key is called when two are compared.
      */
-    private fun proposalGroup(proposal: PluginCatalog.Proposal): CatalogGroup {
+    internal fun proposalGroup(proposal: PluginCatalog.Proposal): CatalogGroup {
         val newOrigins = proposal.origins.count { it.existing == null && it.keyBase64 != null }
         val gate = "plugins_catalogs_proposal_read_$proposalSerial"
         return CatalogGroup(
             id = "plugins_catalogs_proposal",
-            title = "Review before adding",
+            title = words(R.string.plugin_catalog_review),
             chips = listOf(CatalogChip("Unofficial")),
             items = buildList {
                 // U2 (docs/SPEC.md 7k, "Notices"): the caution banner; the address and signature are the rows below.
@@ -288,9 +294,8 @@ object PluginCatalogScreen {
                         notice = Notice(
                             tone = NoticeTone.Caution,
                             title = "Unofficial list",
-                            body = "Add from it only if someone you trust pointed you to it.",
-                            details = "Not checked by droidtop. " +
-                                "\nAddress: ${proposal.indexUrl}",
+                            body = words(R.string.plugin_catalog_unofficial_warning),
+                            details = words(R.string.plugin_catalog_unofficial_details, proposal.indexUrl),
                         ),
                         placement = NoticePlacement.Page,
                     ),
@@ -300,9 +305,9 @@ object PluginCatalogScreen {
                 add(
                     ActionItem(
                         id = "plugins_catalogs_proposal_signed",
-                        title = "Signed by the catalog",
-                        subtitle = if (proposal.signed) null else "OniiDroid can only check that it came from this address",
-                        value = if (proposal.signed) "Yes" else "No",
+                        title = words(R.string.plugin_catalog_signature),
+                        subtitle = words(if (proposal.signed) R.string.plugin_catalog_signature_verified_detail else R.string.plugin_catalog_signature_unsigned_detail),
+                        value = words(if (proposal.signed) R.string.plugin_catalog_signature_verified else R.string.plugin_catalog_signature_unsigned),
                     ),
                 )
                 proposal.info.keyBase64?.let { master ->
@@ -310,8 +315,8 @@ object PluginCatalogScreen {
                         ActionItem(
                             id = "plugins_catalogs_proposal_catalog_key",
                             title = "Catalog key",
-                            subtitle = "A later copy under another key is refused",
-                            value = UserOriginKeys.fingerprint(master) ?: "unreadable",
+                            subtitle = words(R.string.plugin_catalog_key_refresh),
+                            value = UserOriginKeys.fingerprint(master) ?: words(R.string.plugin_catalog_key_unreadable),
                         ),
                     )
                 }
@@ -319,8 +324,8 @@ object PluginCatalogScreen {
                 add(
                     AsyncActionItem(
                         id = "plugins_catalogs_proposal_accept",
-                        title = "Accept and add",
-                        subtitle = "Each plugin still asks before it runs",
+                        title = words(R.string.plugin_catalog_accept),
+                        subtitle = words(R.string.plugin_catalog_accept_detail),
                         gate = gate,
                         confirmTitle = "Accept the notice of \"${proposal.info.name}\"" +
                             (if (newOrigins > 0) " and trust its $newOrigins publisher${if (newOrigins == 1) "" else "s"}?" else "?"),
@@ -356,7 +361,7 @@ object PluginCatalogScreen {
             notice = Notice(
                 tone = NoticeTone.Caution,
                 title = if (changed) CHANGED_NOTICE_TITLE else NOTICE_TITLE,
-                body = if (gate != null) "Read it to the end: Accept opens there" else null,
+                body = if (gate != null) words(R.string.plugin_catalog_read_notice) else null,
                 source = catalogName,
             ),
         )
@@ -374,18 +379,18 @@ object PluginCatalogScreen {
     /** One publisher's key as a row: its name and what accepting does with it in the title, the key's fingerprint in the value column. */
     private fun originRow(origin: PluginCatalog.ProposedOrigin): ActionItem {
         val key = origin.keyBase64
-        val fingerprint = key?.let { UserOriginKeys.fingerprint(it) } ?: "unreadable"
+        val fingerprint = key?.let { UserOriginKeys.fingerprint(it) } ?: words(R.string.plugin_catalog_key_unreadable)
         val existing = origin.existing
-        val title = when {
-            key == null -> "Publisher \"${origin.origin}\": no usable key, so its plugins are not offered"
-            existing == null -> "Publisher \"${origin.origin}\": new, trusted when you accept"
-            UserOriginKeys.keySha256(existing.keyBase64) == UserOriginKeys.keySha256(key) -> "Publisher \"${origin.origin}\": a key you already trust"
-            else -> "Publisher \"${origin.origin}\": not added, you trust a different key (${UserOriginKeys.fingerprint(existing.keyBase64)})"
+        val status = when {
+            key == null -> words(R.string.plugin_catalog_origin_no_key)
+            existing == null -> words(R.string.plugin_catalog_origin_new)
+            UserOriginKeys.keySha256(existing.keyBase64) == UserOriginKeys.keySha256(key) -> words(R.string.plugin_catalog_origin_trusted)
+            else -> words(R.string.plugin_catalog_origin_different, UserOriginKeys.fingerprint(existing.keyBase64) ?: words(R.string.plugin_catalog_key_unreadable))
         }
         return ActionItem(
             id = "plugins_catalogs_proposal_origin_${origin.origin}",
-            title = title,
-            subtitle = "Unofficial, not checked",
+            title = words(R.string.plugin_catalog_publisher, origin.origin),
+            subtitle = status,
             value = fingerprint,
         )
     }
@@ -435,7 +440,7 @@ object PluginCatalogScreen {
             if (batchRunning) {
                 add(ActionItem(
                     id = "plugins_catalog_install_all_$sourceId",
-                    title = "Working on catalog plugins",
+                    title = words(R.string.plugin_catalog_batch_working),
                     progress = -1f,
                 ))
             } else if (index != null && PluginCatalog.listable(current, index)) {
@@ -508,7 +513,7 @@ object PluginCatalogScreen {
                         id = "plugins_catalog_bulk_result_$sourceId",
                         notice = Notice(
                             tone = if (bulkResult?.incomplete == true) NoticeTone.Caution else NoticeTone.Info,
-                            title = if (bulkResult?.incomplete == true) "Batch incomplete" else "Finished",
+                            title = words(if (bulkResult?.incomplete == true) R.string.plugin_catalog_batch_incomplete else R.string.plugin_catalog_batch_finished),
                             body = said,
                             action = dev.droidtop.library.settings.NoticeAction("OK") {
                                 lastBulk.update { batches ->
@@ -553,7 +558,7 @@ object PluginCatalogScreen {
                     ChoiceItem(
                         id = "plugins_catalog_channel_$sourceId",
                         title = "Channel",
-                        subtitle = "Testing and Unstable come sooner, less tested",
+                        subtitle = words(R.string.plugin_catalog_channel_summary),
                         options = PluginChannel.entries.map { ChoiceOption(it.id, it.label) },
                         current = PluginChannels.forContext(context).catalog(sourceId).id,
                         onSelect = { ctx, value -> PluginChannel.of(value)?.let { PluginChannels.forContext(ctx).setCatalog(sourceId, it) } },
@@ -578,7 +583,7 @@ object PluginCatalogScreen {
                     ActionItem(
                         id = "plugins_catalog_empty",
                         title = if (load.published) "Catalog unavailable" else "No catalog is published yet",
-                        subtitle = if (load.published) "Select Refresh catalog to try again." else null,
+                        subtitle = if (load.published) words(R.string.plugin_catalog_refresh_retry) else null,
                     ),
                 )
             }
@@ -702,7 +707,7 @@ object PluginCatalogScreen {
                 AsyncActionItem(
                     id = "plugins_catalog_remove",
                     title = "Remove this catalog",
-                    subtitle = "Its installed plugins stay",
+                    subtitle = words(R.string.plugin_catalog_remove_detail),
                     confirmTitle = "Remove \"${source.name}\"?",
                     run = { ctx, _ ->
                         if (source.id in installing.getAndUpdate { it + source.id }) {
@@ -826,7 +831,7 @@ object PluginCatalogScreen {
                 value = "Update to ${latest!!.version}",
                 run = { ctx, onStatus -> installCurrent(ctx, latest!!, onStatus) },
             )
-            installed != null -> ActionItem(id = id, title = "Installed", value = "Installed ${installed.manifest.version}")
+            installed != null -> ActionItem(id = id, title = words(R.string.plugin_catalog_installed), value = words(R.string.plugin_catalog_version, installed.manifest.version))
             latest?.incompatibility() != null -> ActionItem(
                 id = id,
                 title = "Incompatible with your version",
@@ -841,11 +846,11 @@ object PluginCatalogScreen {
             )
             !offered -> ActionItem(
                 id = id,
-                title = "Not offered",
+                title = words(R.string.plugin_catalog_unavailable),
                 value = when (state) {
-                    PluginCatalog.OriginState.NotTrusted -> "Trust its origin first"
-                    is PluginCatalog.OriginState.KeyChanged -> "Its key changed"
-                    is PluginCatalog.OriginState.Superseded -> "New key; refresh"
+                    PluginCatalog.OriginState.NotTrusted -> words(R.string.plugin_catalog_trust_key_first)
+                    is PluginCatalog.OriginState.KeyChanged -> words(R.string.plugin_catalog_key_changed)
+                    is PluginCatalog.OriginState.Superseded -> words(R.string.plugin_catalog_key_refresh_needed)
                     is PluginCatalog.OriginState.Unusable -> "Not available (${state.reason})"
                     PluginCatalog.OriginState.Offered -> ""
                 },

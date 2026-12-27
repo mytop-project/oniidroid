@@ -26,6 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import dev.droidtop.shell.gamepad.Measure
@@ -56,6 +62,10 @@ internal fun SelectableRow(
     // the theme here.
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    // Opt-in for rows with actual mutually-exclusive or switch semantics.
+    // The existing click/pad modifier remains the only actionable node.
+    choiceRole: Role? = null,
+    checked: Boolean? = null,
     // Null for a row that is information with its own action beside it (a
     // games folder and its Remove), rather than a choice to be made.
     onClick: (() -> Unit)? = null,
@@ -71,6 +81,11 @@ internal fun SelectableRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = window.pressTarget + Space.Sm)
+            .then(if (choiceRole != null) Modifier.semantics(mergeDescendants = true) {
+                role = choiceRole
+                if (checked != null) toggleableState = ToggleableState(checked)
+                else this.selected = selected
+            } else Modifier)
             // The pad's A answers the row, and the shell's accent ring
             // says which row the pad is on; the fill stays the "chosen"
             // cue. Onboarding showed no focus at all (dq-coordinator-24,
@@ -122,7 +137,8 @@ internal fun SelectableRow(
                 "\u2713",
                 color = MenuTokens.Accent,
                 style = TypeRole.rowTitle,
-                modifier = Modifier.semantics { contentDescription = "Chosen" },
+                modifier = if (choiceRole != null) Modifier.clearAndSetSemantics { }
+                    else Modifier.semantics { contentDescription = "Chosen" },
             )
         }
         trailing?.invoke()

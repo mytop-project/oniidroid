@@ -70,6 +70,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOn
@@ -183,7 +184,7 @@ internal fun BoxScope.DesktopViewport(
     onOpenSetup: () -> Unit,
     prefs: DesktopPrefs.Values,
     outputNames: List<String> = emptyList(),
-    onPrimarySized: (width: Int, height: Int, scale: Double) -> Unit = { _, _, _ -> },
+    onPrimarySized: suspend (width: Int, height: Int, scale: Double) -> Boolean = { _, _, _ -> false },
     /** The session's window actions, for the title-bar buttons over the surface (mytop-project/tracker#910); null with none. */
     windows: DesktopWindows? = null,
 ) {
@@ -201,12 +202,21 @@ internal fun BoxScope.DesktopViewport(
         // The primary's touch takes the unnamed call while it is the only output, and its own output's name once
         // the desktop has another (PointerTarget.choose, mytop-project/tracker#908 step D3): the unnamed call would spread
         // it over both.
+        // A hosted layout always names the primary, even before its first secondary
+        // has finished admission. Capability is selected once for this connection,
+        // so losing layout authority never turns into whole-layout touch.
+        val hostedNamedOutput = remember(hostBridge) { hostBridge.hasHostedOutputProtocol() }
         androidx.compose.runtime.SideEffect {
-            router.pointerTarget = dev.droidtop.input.PointerTarget.choose(
-                primary = true,
-                surfaceOutput = outputNames.firstOrNull(),
-                outputCount = outputNames.size,
-            )
+            router.pointerTarget = if (hostedNamedOutput) {
+                outputNames.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { dev.droidtop.input.PointerTarget.Output(it) }
+                    ?: dev.droidtop.input.PointerTarget.Nowhere
+            } else {
+                dev.droidtop.input.PointerTarget.choose(
+                    primary = true,
+                    surfaceOutput = outputNames.firstOrNull(),
+                    outputCount = outputNames.size,
+                )
+            }
         }
         val primarySized by rememberUpdatedState(onPrimarySized)
         // The keys Android keeps (Super, Alt+Tab, Ctrl+Space) come to this session through droidtop's accessibility
@@ -236,6 +246,23 @@ internal fun BoxScope.DesktopViewport(
         // worked out from, here and in Settings, rather than whichever screen the activity or Settings is on.
         var surfaceDpi by remember(hostBridge) { mutableStateOf<Int?>(null) }
         val scope = rememberCoroutineScope()
+        data class Resize(val viewWidth: Int, val viewHeight: Int, val width: Int, val height: Int, val scale: Double)
+        val resizeQueue = remember(hostBridge) { Channel<Resize>(Channel.CONFLATED) }
+        // Serialize requests instead of cancelling a request already accepted by the compositor.
+        LaunchedEffect(hostBridge, resizeQueue) {
+            for (resize in resizeQueue) {
+                if (surfaceSize != (resize.viewWidth to resize.viewHeight)) continue
+                val sized = primarySized(resize.width, resize.height, resize.scale)
+                if (surfaceSize != (resize.viewWidth to resize.viewHeight)) continue
+                val actual = hostBridge.outputPlacements().firstOrNull { it.enabled && it.name == outputNames.firstOrNull() }
+                router.transform = PointerTransform(
+                    viewWidth = resize.viewWidth,
+                    viewHeight = resize.viewHeight,
+                    outputWidth = actual?.modeWidth?.takeIf { it > 0 } ?: if (sized) resize.width else primaryOutput.widthPx,
+                    outputHeight = actual?.modeHeight?.takeIf { it > 0 } ?: if (sized) resize.height else primaryOutput.heightPx,
+                )
+            }
+        }
         fun applySize(width: Int, height: Int) {
             val dpi = surfaceDpi ?: context.resources.displayMetrics.densityDpi
             val scale = DesktopScale.resolve(currentPrefs.scale, dpi)
@@ -245,15 +272,15 @@ internal fun BoxScope.DesktopViewport(
             val factor = DesktopScale.resolutionFactor(currentPrefs.resolution)
             val (outW, outH) = DesktopScale.outputSize(width, height, factor)
             val outputScale = DesktopScale.outputScale(scale, factor)
-            val sized = hostBridge.setOutputSize(outW, outH, outputScale)
-            // An output right of the primary is placed against the primary's box, which this changes.
-            if (sized) primarySized(outW, outH, outputScale)
+            // Keep input valid on the old captured geometry while the requested size is pending.
+            val actual = hostBridge.outputPlacements().firstOrNull { it.enabled && it.name == outputNames.firstOrNull() }
             router.transform = PointerTransform(
                 viewWidth = width,
                 viewHeight = height,
-                outputWidth = if (sized) outW else primaryOutput.widthPx,
-                outputHeight = if (sized) outH else primaryOutput.heightPx,
+                outputWidth = actual?.modeWidth?.takeIf { it > 0 } ?: primaryOutput.widthPx,
+                outputHeight = actual?.modeHeight?.takeIf { it > 0 } ?: primaryOutput.heightPx,
             )
+            resizeQueue.trySend(Resize(width, height, outW, outH, outputScale))
         }
         LaunchedEffect(prefs.scale, prefs.resolution) {
             surfaceSize?.let { (width, height) -> applySize(width, height) }
@@ -297,6 +324,7 @@ internal fun BoxScope.DesktopViewport(
                         }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            surfaceSize = null
                             router.transform = null
                             router.releaseHeldInput()
                             hostBridge.stopPresenting()

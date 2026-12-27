@@ -150,8 +150,38 @@ object UpdateChecks {
         }
         val providers = AppCatalogs.providers(app)
         if (providers.isNotEmpty()) onStatus("Checking the app catalogs...")
-        providers.forEach { record -> runCatching { AppCatalogs.refresh(app, record, null) {} } }
-        // Store games: the stores' own sweep, which updates what the person keeps up to date (Download rules).
+        var appFailures = 0
+        providers.forEach { record ->
+            try {
+                val outcome = AppCatalogs.refreshOutcome(app, record, null) {}
+                if (!outcome.ok) appFailures++
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                appFailures++
+                android.util.Log.w("droidtop.Updates", "Could not refresh an app catalog", error)
+            }
+        }
+        // Plugin packages and game release metadata are separate. Ask explicitly linked sources only.
+        onStatus("Checking game updates...")
+        val linkedPass = try {
+            Result.success(dev.droidtop.app.LibraryCore.library(app).checkLinkedUpdatesNow())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("droidtop.Updates", "Could not check linked game sources", error)
+            Result.failure(error)
+        }
+        // Store games: discovery is read-only and separate from the stores' automatic policy.
+        onStatus(app.getString(R.string.update_check_store_status))
+        val storePass = try {
+            Result.success(dev.droidtop.runtime.windows.PcLibrary.checkStoreUpdates(app))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("droidtop.Updates", "Could not check store games", error)
+            Result.failure(error)
+        }
         StoreAutoUpdates.request(app)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         val catalogFailures = PluginCatalog.refreshProblems(app).size
@@ -160,6 +190,33 @@ object UpdateChecks {
             if (catalogFailures > 0) {
                 add(app.resources.getQuantityString(
                     dev.droidtop.app.R.plurals.update_check_catalog_failures, catalogFailures, catalogFailures,
+                ))
+            }
+            if (appFailures > 0) {
+                add(app.resources.getQuantityString(
+                    dev.droidtop.app.R.plurals.update_check_app_failures, appFailures, appFailures,
+                ))
+            }
+            val linked = linkedPass.getOrNull()
+            if (linkedPass.isFailure) add(app.getString(R.string.update_check_game_sources_failed))
+            else if (linked == null) add(app.getString(R.string.update_check_game_sources_running))
+            else {
+                if (linked.unavailable > 0) add(app.resources.getQuantityString(
+                    R.plurals.update_check_game_sources_unavailable, linked.unavailable, linked.unavailable,
+                ))
+                val noAnswer = linked.asked - linked.answered
+                if (noAnswer > 0) add(app.resources.getQuantityString(
+                    R.plurals.update_check_game_sources_unanswered, noAnswer, noAnswer,
+                ))
+            }
+            val stores = storePass.getOrNull()
+            if (stores == null) add(app.getString(R.string.update_check_store_failed))
+            else {
+                if (stores.unknown > 0) add(app.resources.getQuantityString(
+                    R.plurals.update_check_store_unknown, stores.unknown, stores.unknown,
+                ))
+                if (stores.failedStores > 0) add(app.resources.getQuantityString(
+                    R.plurals.update_check_store_read_failed, stores.failedStores, stores.failedStores,
                 ))
             }
             when {

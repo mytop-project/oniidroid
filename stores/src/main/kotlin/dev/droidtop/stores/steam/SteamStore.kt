@@ -438,28 +438,70 @@ class SteamStore : StoreLibrary {
         }
     }
 
-    /** The installed build of each depot against the one Steam serves on the branch now. */
+    /** The committed installed depots against a fresh Steam answer for the exact branch. */
     override suspend fun checkUpdate(context: Context, gameId: String): StoreUpdateCheck? {
         val appId = gameId.toIntOrNull() ?: return null
         if (!signedIn(context)) return null
-        val install = withContext(Dispatchers.IO) { db(context).installs().find(appId) } ?: return null
-        if (!install.isDownloaded || install.installPath.isBlank()) return null
-        val builds = withContext(Dispatchers.IO) { SteamInstalls.installedBuilds(File(install.installPath)) }
-        if (builds.isEmpty()) return null
+        val db = db(context)
+        val install = withContext(Dispatchers.IO) { db.installs().find(appId) } ?: return null
+        if (!install.isDownloaded || install.installPath.isBlank() || install.downloadedDepots.isEmpty()) return null
+        val builds = withContext(Dispatchers.IO) { SteamInstalls.confirmedBuilds(File(install.installPath)) } ?: return null
+        val branch = install.branch.ifBlank { SteamDownload.BRANCH }
+        val choice = withContext(Dispatchers.IO) { SteamChoices.get(context, appId) }
+        // The normal install job follows this choice. A deliberate branch
+        // change belongs to the branch picker, not to a release update offer.
+        if (choice.branch != branch) return null
         return runCatchingCancellable {
             SteamSession.use(context) {
                 SteamSession.logOn(context).getOrThrow()
                 val apps = SteamSession.apps ?: return@use null
+                // Match installed ownership against the current log-on's
+                // package list, not an old owned-games answer.
+                val currentPackages = SteamSession.licences()
+                    .filter { it.licenseFlags.none { flag -> flag in SteamOwnership.ENDED } }
+                    .mapTo(HashSet()) { it.packageID }
+                val owns = withContext(Dispatchers.IO) {
+                    val ownership = SteamOwnership.of(
+                        db.licenses().all().filter { it.packageId in currentPackages },
+                        SteamLibraryRows.accountId(context),
+                    )
+                    val dlc = db.apps().dlcKinds().filter { it.base == appId }.map { it.id }
+                    ownership.statusOf(appId, dlc, installed = true) != SteamOwnership.Status.NONE
+                }
+                if (!owns) return@use null
                 val fresh = withContext(Dispatchers.IO) {
-                    SteamLibrarySync.refreshApp(db(context), apps, appId) { SteamUfsCache.save(context, appId, it) }
+                    SteamLibrarySync.refreshApp(db, apps, appId, allowCached = false) { SteamUfsCache.save(context, appId, it) }
                 } ?: return@use null
-                val branch = install.branch.ifBlank { SteamDownload.BRANCH }
-                // A locked branch's manifests are encrypted until its password has opened them.
-                val password = withContext(Dispatchers.IO) { SteamChoices.get(context, appId).branchPasswords[branch] }
-                val live = runCatchingCancellable { SteamBranches.resolve(apps, fresh, branch, password) }.getOrDefault(fresh)
-                val behind = SteamInstalls.isBehind(builds, live.depots, branch) ?: return@use null
+                if (branch != SteamDownload.BRANCH && branch !in fresh.branches) return@use null
+                // Failed decryption or a deleted branch is UNKNOWN, not an
+                // invitation to compare the public branch's metadata.
+                val live = SteamBranches.resolve(apps, fresh, branch, choice.password)
+                val expected = install.downloadedDepots.toSet()
+                val remote = live.depots.mapValues { (_, depot) -> depot.manifests[branch]?.gid }
+                val behind = SteamInstalls.compareConfirmed(builds, expected, remote) ?: return@use null
+                // A separate DLC app has its own public branch. If this
+                // install has separate DLC records, compare fresh metadata for
+                // each of those records too, not the base game's beta.
+                val separate = withContext(Dispatchers.IO) {
+                    install.dlcDepots.mapNotNull { id -> db.installs().find(id)?.takeIf { it.isDownloaded } }
+                }
+                var dlcBehind = false
+                for (dlc in separate) {
+                    if (dlc.installPath != install.installPath || dlc.branch.ifBlank { SteamDownload.BRANCH } != SteamDownload.BRANCH)
+                        return@use null
+                    val dlcLive = SteamLibrarySync.refreshApp(db, apps, dlc.id, allowCached = false) ?: return@use null
+                    val dlcRemote = dlcLive.depots.mapValues { (_, depot) -> depot.manifests[SteamDownload.BRANCH]?.gid }
+                    val differs = SteamInstalls.compareConfirmed(builds, dlc.downloadedDepots.toSet(), dlcRemote) ?: return@use null
+                    dlcBehind = dlcBehind || differs
+                }
+                // A changed package/platform selection can add a depot or
+                // remove one. Reconcile through the store's installation
+                // planner; do not claim current from a subset of the plan.
+                val plan = withContext(Dispatchers.IO) { SteamDownload.planFor(db, live, choice) }
+                val proved = expected + separate.flatMap { it.downloadedDepots }
+                if (plan.isEmpty || plan.all.keys != proved) return@use null
                 StoreUpdateCheck(
-                    if (behind) StoreUpdate.AVAILABLE else StoreUpdate.CURRENT,
+                    if (behind || dlcBehind) StoreUpdate.AVAILABLE else StoreUpdate.CURRENT,
                     live.branches[branch]?.buildId?.takeIf { it > 0 }?.let { "build $it" },
                 )
             }

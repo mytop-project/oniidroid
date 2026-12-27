@@ -12,6 +12,8 @@ import dev.droidtop.hostbridge.DesktopOutputs
 import dev.droidtop.hostbridge.DesktopWindows
 import dev.droidtop.hostbridge.HostBridge
 import dev.droidtop.hostbridge.SwayOutputs
+import dev.droidtop.hostbridge.HostedOutputs
+import dev.droidtop.hostbridge.SessionOutputController
 import dev.droidtop.runtime.BundledImageRepositories
 import dev.droidtop.runtime.CompositorProvisioning
 import dev.droidtop.runtime.Container
@@ -29,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,11 +73,12 @@ sealed interface DesktopSessionState {
         val runtime: ContainerRuntime,
         val container: Container,
         /**
-         * Whether the desktop can have an output on another display ([DesktopSessionService.extendTo]): only sway makes
-         * a headless output on demand ([SwayOutputs]). Under labwc nothing extends, so no screen is offered the desktop
-         * or asked about it (UI review 2026-12-11, item 4).
+         * Whether the admitted compositor can create a named virtual output on another display.
+         * The hosted protocol must be present; unsupported sessions offer no second screen.
          */
         val extendable: Boolean = false,
+        val hosted: Boolean = false,
+        val outputAuthorityLost: Boolean = false,
     ) : DesktopSessionState {
         /** The display the desktop's primary output is drawn for. */
         val primaryOutput: DisplayOutput get() = outputs.first().display
@@ -203,7 +207,9 @@ class DesktopSessionService : Service() {
         DesktopKeyboardLayout.stopWatching(applicationContext)
         displayListener?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayListener = null
-        swayOutputs = null
+        displayCommands?.queue?.close()
+        displayCommands = null
+        sessionOutputs = null
         libraryEntries?.stop()
         libraryEntries = null
         pluginWindows?.stop()
@@ -270,7 +276,7 @@ class DesktopSessionService : Service() {
             return
         }
         val provisioning = try {
-            provisioningFor(repository)
+            provisioningFor(repository, runtime)
         } catch (t: Throwable) {
             fail("This Linux system has no desktop OniiDroid can set up. Choose another in Desktop setup.", t,
                 log = "Couldn't determine how to provision a compositor: ${t.message}")
@@ -292,6 +298,15 @@ class DesktopSessionService : Service() {
         }
         android.util.Log.i(TAG, "Primary container: ${primary.id}")
 
+        try {
+            runtime.validatePrimaryProvisioning(primary, provisioning)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            fail("The existing Linux system is not supported by this desktop review.", t,
+                log = "Primary compatibility check failed: ${t.message}")
+            return
+        }
         booting = runtime to primary
         // The panel's files are read by sway as it starts; written every time, so an update reaches them.
         // The desktop dark or light as droidtop is, and its background (docs/SPEC.md 2b "Desktop appearance", #694).
@@ -299,7 +314,7 @@ class DesktopSessionService : Service() {
         dev.droidtop.runtime.DesktopAppearance.dark = dark
         val backgroundChoice = DesktopSetupPrefs.background(applicationContext)
         val background = backgroundChoice.color(dark)
-        runCatching { dev.droidtop.runtime.DesktopPanel.writeConfigs(
+        if (!provisioning.requiresPrivateHost) runCatching { dev.droidtop.runtime.DesktopPanel.writeConfigs(
                 filesDir, DesktopSetupPrefs.panel(applicationContext), DesktopSetupPrefs.tileWindows(applicationContext), background,
                 picture = backgroundChoice == dev.droidtop.runtime.DesktopAppearance.Background.PICTURE,
             ) }
@@ -321,18 +336,49 @@ class DesktopSessionService : Service() {
         logContainerIdentity(runtime, primary)
 
         val hostBridge = HostBridge()
-        val socketPath = runtime.primaryWaylandSocketPath()
-        if (!hostBridge.connect(socketPath)) {
-            fail("The desktop started, but OniiDroid couldn't show it.", log = "HostBridge couldn't connect to $socketPath")
+        val connectionDescription = if (provisioning.requiresPrivateHost) "private compositor endpoint" else runtime.primaryWaylandSocketPath()
+        val connected = if (provisioning.requiresPrivateHost) {
+            runtime.takePrimaryHostEndpoint()?.let { hostBridge.connect(it) } ?: false
+        } else {
+            hostBridge.connect(connectionDescription)
+        }
+        if (!connected) {
+            fail("The desktop started, but OniiDroid couldn't show it.", log = "HostBridge couldn't connect to $connectionDescription")
             return
         }
-        android.util.Log.i(TAG, "HostBridge connected to $socketPath — desktop session up")
+        android.util.Log.i(TAG, "HostBridge connected to $connectionDescription — desktop session up")
 
         val windows = DesktopWindows(hostBridge, provisioning.compositorCommand, runtime.hostSocketDir())
-        // Outputs for other displays (mytop-project/tracker#908, step D2): sway alone can make a headless output on demand.
-        // Set before the session is published, so the first extendTo that follows it finds them.
-        val extendable = provisioning.compositorCommand.substringBefore(' ') == "sway"
-        if (extendable) swayOutputs = SwayOutputs(hostBridge, runtime.hostSocketDir())
+        // Select the one controller that the admitted compositor actually offers.
+        // Hosted Carabiner never falls back to Sway IPC or to a public output control.
+        val hosted = provisioning.requiresPrivateHost
+        sessionOutputs = when {
+            hosted && hostBridge.supportsHostedOutputs() -> HostedOutputs(hostBridge)
+            !hosted && provisioning.compositorCommand.substringBefore(' ') == "sway" -> SwayOutputs(hostBridge, runtime.hostSocketDir())
+            else -> null
+        }
+        val extendable = sessionOutputs != null
+        if (extendable) {
+            val commands = SessionDisplayQueue<HostBridge, DisplayCommand>(hostBridge)
+            displayCommands = commands
+            scope.launch {
+                for (command in commands.queue) {
+                    when (command) {
+                        is DisplayCommand.Extend -> {
+                            val result = extendNow(commands.bridge, command.display)
+                            val callback = command.completed
+                            if (callback != null) {
+                                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                                    val live = _stateHolder.value as? DesktopSessionState.Connected
+                                    if (live?.hostBridge === commands.bridge) callback(result)
+                                }
+                            }
+                        }
+                        is DisplayCommand.Retract -> retractNow(commands.bridge, command.displayId)
+                    }
+                }
+            }
+        }
         _stateHolder.value = DesktopSessionState.Connected(
             hostBridge,
             listOf(DesktopOutput(primaryDisplayOutput(), hostBridge.outputNames().firstOrNull().orEmpty())),
@@ -340,10 +386,18 @@ class DesktopSessionService : Service() {
             runtime,
             primary,
             extendable,
+            hosted,
         )
+        if (hosted && !extendable && provisioning.carabinerAlpineSeries == "3.23") {
+            dev.droidtop.library.settings.Notices.flash(
+                getString(R.string.desktop_fixed_alpine_output),
+                tone = dev.droidtop.library.settings.NoticeTone.Caution,
+                context = applicationContext,
+            )
+        }
         pluginWindows = DesktopPluginWindows(applicationContext, hostBridge, windows).also { it.start(scope) }
         scope.launch { watchCompositor(hostBridge) }
-        if (extendable) watchDisplayRemovals()
+        if (extendable) watchDisplayRemovals(hostBridge)
         libraryEntries = DesktopLibraryEntries(applicationContext, LibraryCore.library(applicationContext)).also { it.start(scope) }
         // The Docker Engine API on docker.sock and the libpod API on podman.sock, for clients that talk to a daemon
         // (docs/SPEC.md 3d, D14, D15).
@@ -372,7 +426,16 @@ class DesktopSessionService : Service() {
      * and the page says the desktop stopped.
      */
     private suspend fun watchCompositor(hostBridge: HostBridge) {
-        while (!hostBridge.connectionLost()) kotlinx.coroutines.delay(COMPOSITOR_CHECK_MS)
+        while (!hostBridge.connectionLost()) {
+            if (hostBridge.hostedOutputAuthorityLost()) {
+                _stateHolder.update { state ->
+                    if (state is DesktopSessionState.Connected && state.hostBridge === hostBridge && !state.outputAuthorityLost) {
+                        state.copy(extendable = false, outputAuthorityLost = true)
+                    } else state
+                }
+            }
+            kotlinx.coroutines.delay(COMPOSITOR_CHECK_MS)
+        }
         android.util.Log.e(TAG, "The compositor closed the connection; ending the desktop session")
         endedBecause = "It closed unexpectedly, and the windows that were open on it closed with it."
         stopSelf()
@@ -383,13 +446,14 @@ class DesktopSessionService : Service() {
      * the main thread and only queues the retract, which talks to sway, on the session's IO scope; a display with no
      * output of the desktop's makes it a no-op.
      */
-    private fun watchDisplayRemovals() {
+    private fun watchDisplayRemovals(bridge: HostBridge) {
         val displays = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return
         val listener = object : android.hardware.display.DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) = Unit
             override fun onDisplayChanged(displayId: Int) = Unit
             override fun onDisplayRemoved(displayId: Int) {
-                scope.launch { retractNow(displayId) }
+                val live = _stateHolder.value as? DesktopSessionState.Connected
+                if (live?.hostBridge === bridge) retract(displayId)
             }
         }
         displays.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
@@ -398,7 +462,11 @@ class DesktopSessionService : Service() {
         if (!scope.isActive) {
             displays.unregisterDisplayListener(listener)
             displayListener = null
-            swayOutputs = null
+            if (displayCommands?.bridge === bridge) {
+                displayCommands?.queue?.close()
+                displayCommands = null
+                sessionOutputs = null
+            }
         }
     }
 
@@ -421,10 +489,15 @@ class DesktopSessionService : Service() {
             android.util.Log.i(TAG, "Reusing the primary container made from ${repository.id}")
             return existing
         }
+        if (existing != null && provisioning.requiresPrivateHost) {
+            error("The existing Linux system belongs to another selection. It has not been replaced.")
+        }
         firstStart = true
         // The page names the phase in plain words; the repository's path ("library/alpine") is for the log.
         _stateHolder.value = DesktopSessionState.Connecting(firstStart = true, downloading = true)
-        val image = CraneImageCatalogResolver(applicationContext).resolveCurrent(repository)
+        val resolver = CraneImageCatalogResolver(applicationContext)
+        val image = if (provisioning.requiresPrivateHost) resolver.resolve(repository, checkNotNull(provisioning.carabinerAlpineSeries))
+            else resolver.resolveCurrent(repository)
         android.util.Log.i(
             TAG,
             "Creating the primary container from ${image.repository.registry}/${image.repository.repository}:${image.tag} " +
@@ -456,7 +529,22 @@ class DesktopSessionService : Service() {
             )
     }
 
-    private fun provisioningFor(repository: KnownImageRepository): PrimaryProvisioning {
+    private suspend fun provisioningFor(repository: KnownImageRepository, runtime: ContainerRuntime): PrimaryProvisioning {
+        if (CarabinerReviewPackage.enabled(applicationContext)) {
+            val existing = runtime.listContainers().firstOrNull { it.container.role == ContainerRole.PRIMARY }?.container
+            val series = if (existing == null) {
+                // The user selected Alpine; resolve a fresh qualified stable series, not an arbitrary latest tag.
+                "3.24"
+            } else {
+                check(DesktopSetupPrefs.primaryCreatedFrom(applicationContext) == repository.id) {
+                    "The existing Linux system belongs to another selection; it has not been replaced."
+                }
+                checkNotNull(CompositorProvisioning.carabinerSeriesOf(runtime.primaryAlpineRelease(existing).orEmpty())) {
+                    "The existing Linux system is not a qualified Alpine series; it has not been replaced."
+                }
+            }
+            return CarabinerReviewPackage.prepare(applicationContext, repository, series)
+        }
         val desktopEnvironment = repository.desktopEnvironment
             ?: error("PRIMARY entry ${repository.id} has no desktopEnvironment set")
         return CompositorProvisioning.plan(
@@ -603,12 +691,22 @@ class DesktopSessionService : Service() {
         @Volatile
         private var appContext: android.content.Context? = null
 
-        /** What adds and removes the session's outputs; null without a session, or under a compositor other than sway. */
+        /** What adds and removes the session's outputs; null without an admitted output lifecycle. */
         @Volatile
-        private var swayOutputs: SwayOutputs? = null
+        private var sessionOutputs: SessionOutputController? = null
 
-        /** One output change at a time: each reads the session's outputs, talks to sway, then records the result. */
+        /** One output change at a time: each reads the session, asks the compositor, then records its result. */
         private val outputsLock = Mutex()
+
+        private sealed interface DisplayCommand {
+            data class Extend(val display: DisplayOutput, val completed: ((Boolean) -> Unit)?) : DisplayCommand
+            data class Retract(val displayId: Int) : DisplayCommand
+        }
+
+        /** Session identity and FIFO queue are published together, before Connected. */
+        @Volatile
+        private var displayCommands: SessionDisplayQueue<HostBridge, DisplayCommand>? = null
+
 
         /**
          * Gives the Android display [display] its own output in the desktop (mytop-project/tracker#908, step D2): a new
@@ -622,12 +720,11 @@ class DesktopSessionService : Service() {
          * its compositor cannot make another output ([DesktopSessionState.Connected.extendable]: it used to return
          * true under labwc, and the other screen opened a window with no desktop in it).
          */
-        fun extendTo(display: DisplayOutput): Boolean {
+        fun extendTo(display: DisplayOutput, completed: ((Boolean) -> Unit)? = null): Boolean {
             val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
             if (!session.extendable) return false
-            val scope = sessionScope ?: return false
-            scope.launch { extendNow(display) }
-            return true
+            val commands = displayCommands ?: return false
+            return commands.offer(session.hostBridge, DisplayCommand.Extend(display, completed))
         }
 
         /**
@@ -636,66 +733,120 @@ class DesktopSessionService : Service() {
          * on the session's IO scope; returns false when no session is up.
          */
         fun retract(displayId: Int): Boolean {
-            if (_stateHolder.value !is DesktopSessionState.Connected) return false
-            val scope = sessionScope ?: return false
-            scope.launch { retractNow(displayId) }
-            return true
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
+            if (session.outputAuthorityLost) return false
+            val commands = displayCommands ?: return false
+            return commands.offer(session.hostBridge, DisplayCommand.Retract(displayId))
         }
 
         /**
-         * The primary's output was asked for [width] x [height] pixels at [scale] (a rotation, another Desktop scale
-         * or render resolution; DesktopViewport, mytop-project/tracker#908 step D3): every display [extendTo] gave an
-         * output is extended again, which sizes it at the current settings and places it right of the primary's new
-         * box. The placing waits until the compositor reports the primary's new size, since the box is read from
-         * that. Nothing happens with the primary alone, so the one-screen desktop does exactly what it did. Returns
-         * at once; the work runs on the session's IO scope.
+         * Resize the actual primary and then reflow extra displays in the same
+         * serialized session. Never claim a hosted resize from a fallback.
          */
-        fun primaryResized(width: Int, height: Int, scale: Double) {
-            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return
-            if (session.outputs.size <= 1) return
-            val scope = sessionScope ?: return
-            val sway = swayOutputs ?: return
-            scope.launch {
-                val primaryName = session.outputs.first().outputName
-                if (primaryName.isNotEmpty() && !sway.awaitReported(primaryName, width, height, scale)) {
-                    android.util.Log.w(TAG, "$primaryName did not report ${width}x$height scale $scale in time; placing the others anyway")
-                }
-                val now = _stateHolder.value as? DesktopSessionState.Connected ?: return@launch
-                if (now.hostBridge !== session.hostBridge) return@launch
-                // Only outputs that still exist: one retracted meanwhile is not made again.
-                DesktopOutputs.extraDisplays(now.outputs).forEach { extendNow(it, existingOnly = true) }
-            }
+        suspend fun resizePrimary(width: Int, height: Int, scale: Double): Boolean {
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return false
+            val scope = sessionScope ?: return false
+            // Surface disposal may cancel the waiting UI, but not an admitted
+            // native output operation while this desktop session remains alive.
+            return scope.async(Dispatchers.IO) { resizePrimaryNow(session.hostBridge, width, height, scale) }.await()
         }
 
-        /** [existingOnly]: only size and place an output the display already has; never make one. */
-        private suspend fun extendNow(display: DisplayOutput, existingOnly: Boolean = false) = outputsLock.withLock {
-            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock
-            if (display.androidDisplayId == session.primaryOutput.androidDisplayId) return@withLock
-            if (existingOnly && DesktopOutputs.outputFor(session.outputs, display.androidDisplayId) == null) return@withLock
-            val sway = swayOutputs ?: run {
-                android.util.Log.i(TAG, "Not adding an output for display ${display.androidDisplayId}: the compositor is not sway")
-                return@withLock
+        private suspend fun resizePrimaryNow(bridge: HostBridge, width: Int, height: Int, scale: Double): Boolean =
+            outputsLock.withLock {
+                val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock false
+                if (session.hostBridge !== bridge || session.outputAuthorityLost || bridge.hostedOutputAuthorityLost()) return@withLock false
+                val controller = sessionOutputs
+                val primaryName = session.outputs.first().outputName
+                val sized = if (controller != null) {
+                    controller.resizePrimary(primaryName, width, height, scale)
+                } else {
+                    !session.hosted && session.hostBridge.setOutputSize(width, height, scale)
+                }
+                if (!sized) return@withLock false
+                if (!isCurrentSession(session)) return@withLock false
+                if (controller != null) {
+                    reflow(session, controller, session.outputs.drop(1))
+                }
+                true
             }
-            val context = appContext ?: return@withLock
-            val name = DesktopOutputs.outputFor(session.outputs, display.androidDisplayId)?.outputName
-                ?: sway.create()
-                ?: return@withLock
-            // Recorded before it is placed, so a retract finds it even when placing fails.
-            recordOutputs(session.hostBridge) { DesktopOutputs.extended(it, display, name) }
+
+        private fun isCurrentSession(session: DesktopSessionState.Connected): Boolean =
+            (_stateHolder.value as? DesktopSessionState.Connected)?.hostBridge === session.hostBridge
+
+        /** The hosted layout is left-to-right in Android's session display order. */
+        private fun placementX(session: DesktopSessionState.Connected, target: String?): Int? {
+            if (!session.hosted) return 0 // the transitional Sway controller owns legacy placement
+            val preceding = session.outputs.takeWhile { it.outputName != target }.map { it.outputName }
+            return DesktopOutputs.nextPosition(session.hostBridge.outputPlacements(), preceding)
+        }
+
+        private data class DisplayGeometry(val width: Int, val height: Int, val scale: Double)
+
+        private fun displayGeometry(context: android.content.Context, display: DisplayOutput): DisplayGeometry {
             val prefs = dev.droidtop.library.settings.DesktopPrefs.read(context)
             val factor = DesktopScale.resolutionFactor(prefs.resolution)
             val (width, height) = DesktopScale.outputSize(display.widthPx, display.heightPx, factor)
             val scale = DesktopScale.outputScale(DesktopScale.resolve(prefs.scale, display.densityDpi), factor)
-            if (!sway.place(name, width, height, scale)) {
-                android.util.Log.w(TAG, "Output $name for display ${display.androidDisplayId} could not be placed")
+            return DisplayGeometry(width, height, scale)
+        }
+
+        // Called with outputsLock held. Stop at the first unacknowledged geometry, so
+        // no following output is laid out based on a guessed preceding mode.
+        private suspend fun reflow(
+            session: DesktopSessionState.Connected,
+            controller: SessionOutputController,
+            entries: List<DesktopOutput>,
+        ) {
+            val context = appContext ?: return
+            for (entry in entries) {
+                if (!isCurrentSession(session) || session.hostBridge.hostedOutputAuthorityLost()) break
+                val x = placementX(session, entry.outputName) ?: break
+                val (w, h, scale) = displayGeometry(context, entry.display)
+                if (!controller.place(entry.outputName, w, h, scale, x)) {
+                    android.util.Log.w(TAG, "Could not reflow ${entry.outputName}")
+                    break
+                }
             }
         }
 
-        private suspend fun retractNow(displayId: Int) = outputsLock.withLock {
+        private suspend fun extendNow(bridge: HostBridge, display: DisplayOutput): Boolean = outputsLock.withLock {
+            val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock false
+            if (session.hostBridge !== bridge || !session.extendable || session.outputAuthorityLost || bridge.hostedOutputAuthorityLost()) return@withLock false
+            if (display.androidDisplayId == session.primaryOutput.androidDisplayId) return@withLock false
+            val controller = sessionOutputs ?: return@withLock false
+            val context = appContext ?: return@withLock false
+            val existing = DesktopOutputs.outputFor(session.outputs, display.androidDisplayId)?.outputName
+            val x = placementX(session, existing) ?: return@withLock false
+            val (width, height, scale) = displayGeometry(context, display)
+            val name = if (existing == null) {
+                // Hosted create includes placement and is only recorded after the admitted result.
+                controller.create(width, height, scale, x) ?: return@withLock false
+            } else {
+                if (!controller.place(existing, width, height, scale, x)) return@withLock false
+                existing
+            }
+            if (!isCurrentSession(session) || session.outputs.any { it.outputName == name && it.display.androidDisplayId != display.androidDisplayId }) {
+                return@withLock false
+            }
+            recordOutputs(session.hostBridge) { DesktopOutputs.extended(it, display, name) }
+            val updated = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock false
+            if (updated.hostBridge !== session.hostBridge) return@withLock false
+            if (session.hosted && existing != null) {
+                reflow(updated, controller, updated.outputs.dropWhile { it.outputName != name }.drop(1))
+            }
+            true
+        }
+
+        private suspend fun retractNow(bridge: HostBridge, displayId: Int) = outputsLock.withLock {
             val session = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock
+            if (session.hostBridge !== bridge || session.outputAuthorityLost || bridge.hostedOutputAuthorityLost()) return@withLock
             val output = DesktopOutputs.outputFor(session.outputs, displayId) ?: return@withLock
-            swayOutputs?.unplug(output.outputName)
+            val controller = sessionOutputs ?: return@withLock
+            if (!controller.unplug(output.outputName)) return@withLock
+            val following = session.outputs.dropWhile { it.outputName != output.outputName }.drop(1)
             recordOutputs(session.hostBridge) { DesktopOutputs.retracted(it, displayId) }
+            val updated = _stateHolder.value as? DesktopSessionState.Connected ?: return@withLock
+            if (session.hosted && updated.hostBridge === session.hostBridge) reflow(updated, controller, following)
         }
 
         /** Changes the outputs of the session on [hostBridge], if it is still the one up. */

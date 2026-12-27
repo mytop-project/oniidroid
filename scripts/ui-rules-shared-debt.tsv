@@ -1,0 +1,25 @@
+# mytop-ui pin 1e4e8e9c14bcb6374d530a5231a4e73fa1a86969, 23 remaining exact sites (22 corrected). Not a path exemption.
+# Remove each entry with its fix. --inventory shows all sites; --all rejects even registered debt.
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/CatalogNavigator.kt:                        title = "Search settings",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageDetails.kt:                    title = "Title",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageDetails.kt:                title = "Game notes",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersionFacts.kt:            subtitle = "No local folder recorded".takeIf { local != null && version !in local },
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingGameScreen.kt:                "Link a store page", subtitle = "Its address, or the store's code for the game", tab = PageTab.THREAD,
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingRetroGamesScreen.kt:                            title = "BIOS",
+catalog-literals	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingRetroGamesScreen.kt:                            title = "Emulator",
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageFocusedLayout.kt:        removed -> Text("This game is no longer in your library.")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageFolderControls.kt:            Text("Version: $it", style = MaterialTheme.typography.bodySmall)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:        Text("Using a different folder than preferred version $it.", style = MaterialTheme.typography.bodySmall)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:        false -> if (!runningStatusUnavailable) Text("This game is running. ${GamingQuitPrompt.EXTERNAL}")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageLaunchStatus.kt:    selectedFolder?.let { Text("Selected game folder: $it", style = MaterialTheme.typography.bodySmall) }
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageStoreLinks.kt:        Text("Store links", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Get the update from its source, then add the updated game folder.")
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Local folders", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Updates found", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamePageVersions.kt:            Text("Versions", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingCollectionMembership.kt:            label = { Text("Collection name") },
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingHomeScreen.kt:                Text("No games yet.", color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingRetroGamesScreen.kt:            Text("Nothing to show.", color = MenuTokens.OnSurfaceMuted, style = TypeRole.body)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/GamingScreensaverSettings.kt:    if (showHeading) Text("Screensaver", style = MaterialTheme.typography.titleMedium)
+literal-text	vendor/mytop-ui/components/src/commonMain/kotlin/dev/droidtop/shell/gamepad/theme/GamingThemeSelection.kt:        Text("Gaming Mode theme", style = MaterialTheme.typography.titleMedium)
+raw-corners	vendor/mytop-ui/gaming-ui/android-support/src/main/kotlin/dev/droidtop/ui/shared/TextEntry.kt:                .clip(RoundedCornerShape(6.dp))

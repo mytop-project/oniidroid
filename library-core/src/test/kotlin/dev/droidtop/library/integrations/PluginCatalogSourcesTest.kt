@@ -391,12 +391,4 @@ class PluginCatalogSourcesTest {
         assertNull(PluginCatalogSources.addressFromLink("not a link"))
     }
 
-    @Test
-    fun `a known catalog is offered until it is added`() {
-        assertEquals(listOf("gamegrab-sources/catalog"), PluginCatalogSources.knownNotAdded(emptyList()).map { it.id })
-        val gamegrab = added.copy(id = "gamegrab-sources/catalog")
-        assertTrue(PluginCatalogSources.knownNotAdded(listOf(gamegrab)).isEmpty())
-        // Every known catalog is reachable by the same address rule a typed one is.
-        PluginCatalogSources.KNOWN.forEach { assertNotNull(PluginCatalogSources.indexUrlFor(it.address)) }
-    }
 }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 object JobNotices {
     private const val DONE_GROUP = "jobs_done"
     private const val FAILED_GROUP = "jobs_failed"
+    private const val ATTENTION_GROUP = "jobs_attention"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
@@ -53,7 +54,11 @@ object JobNotices {
 
     /** What a flash says for [entry] ending. Pure. */
     internal fun line(entry: PluginJobsCenter.Entry): String =
-        if (entry.state == JobState.FAILED) "${entry.title} did not download" else "${entry.title} is ready"
+        when {
+            entry.state == JobState.FAILED -> "${entry.title} did not download"
+            PluginJobsScreen.phaseOf(entry) == dev.droidtop.library.settings.DownloadPhase.NEEDS_ATTENTION -> "${entry.title} needs attention"
+            else -> "${entry.title} is ready"
+        }
 
     /** What a flash says for [count] downloads ending the same way. Pure. */
     internal fun groupLine(failed: Boolean, count: Int): String =
@@ -61,14 +66,15 @@ object JobNotices {
 
     private fun announce(entry: PluginJobsCenter.Entry) {
         val failed = entry.state == JobState.FAILED
+        val attention = PluginJobsScreen.phaseOf(entry) == dev.droidtop.library.settings.DownloadPhase.NEEDS_ATTENTION
         Notices.flash(
             line(entry),
-            tone = if (failed) NoticeTone.Caution else NoticeTone.Info,
-            mark = if (failed) JobLook.FAILED else JobLook.DONE,
-            group = if (failed) FAILED_GROUP else DONE_GROUP,
-            groupLine = { count -> groupLine(failed, count) },
+            tone = if (attention) NoticeTone.Caution else NoticeTone.Info,
+            mark = when { failed -> JobLook.FAILED; attention -> null; else -> JobLook.DONE },
+            group = when { failed -> FAILED_GROUP; attention -> ATTENTION_GROUP; else -> DONE_GROUP },
+            groupLine = { count -> if (attention && !failed) "$count downloads need attention" else groupLine(failed, count) },
             opens = { PluginJobsScreen.pageOf(entry.jobId, entry.title) },
-            groupOpens = { PluginJobsScreen.screen() },
+            groupOpens = { dev.droidtop.library.settings.SettingsScreenRegistry.get(dev.droidtop.library.settings.Place.ID_DOWNLOADS, null) },
         )
     }
 }

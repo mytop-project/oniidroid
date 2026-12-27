@@ -39,9 +39,6 @@ data class PluginCatalogSource(
     val acceptedDisclaimer: Int = 0,
 )
 
-/** A catalog droidtop lists by name ([PluginCatalogSources.KNOWN]); [id] is the id its index declares, [address] where it is fetched from. */
-data class KnownCatalog(val id: String, val name: String, val address: String, val about: String)
-
 /**
  * The catalogs the person added, in droidtop's own private storage (`filesDir/plugin-catalogs.json`),
  * written whole through AtomicWrite like the key store beside it. The official catalog is not
@@ -59,7 +56,10 @@ object PluginCatalogSources {
     fun storeFile(context: Context): File = File(context.filesDir, STORE_NAME)
 
     /** The official catalog, then the added ones in the order they were added. Disk. */
-    fun all(context: Context): List<PluginCatalogSource> = listOf(OFFICIAL) + added(storeFile(context))
+    fun all(context: Context): List<PluginCatalogSource> = all(storeFile(context))
+
+    /** No built-in third-party catalog or directory: entries are added only after the person's review. */
+    fun all(file: File): List<PluginCatalogSource> = listOf(OFFICIAL) + added(file)
 
     fun byId(context: Context, id: String): PluginCatalogSource? = all(context).firstOrNull { it.id == id }
 
@@ -141,24 +141,6 @@ object PluginCatalogSources {
         if (uri.query != null || uri.fragment != null) return null
         return if (trimmed.endsWith(".json", ignoreCase = true)) trimmed else "$trimmed/$INDEX_FILE"
     }
-
-    /**
-     * The catalogs droidtop lists by name so a person can switch one on with a press instead of typing an
-     * address (docs/SPEC.md 12a "Known catalogs"). The press fetches the catalog and shows the same review
-     * and notice as any added catalog; nothing is added or trusted before Accept. droidtop's own catalog
-     * is not here: it is always on.
-     */
-    val KNOWN: List<KnownCatalog> = listOf(
-        KnownCatalog(
-            id = "gamegrab-sources/catalog",
-            name = "gamegrab-sources",
-            address = "https://github.com/gamegrab-sources/catalog",
-            about = "Plugins that reach content on sites that are not part of OniiDroid",
-        ),
-    )
-
-    /** The known catalogs the person has not added yet. */
-    fun knownNotAdded(added: List<PluginCatalogSource>): List<KnownCatalog> = KNOWN.filter { known -> added.none { it.id == known.id } }
 
     /** `droidtop://add-catalog?address=<catalog address>`: a link a catalog's own page can carry. [LINK_SCHEME] is shared by every droidtop:// link. */
     const val LINK_SCHEME = "droidtop"

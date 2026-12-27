@@ -225,28 +225,69 @@ Instead, mirror Qubes OS's dom0/AppVM split:
   container *is* the desktop. Ordinary window management, multi-output
   configuration, etc. are the compositor's problem, not ours — we're
   consuming a mature project instead of building one.
-  **Which compositor, and its floating-vs-tiling behavior, is a user
-  config choice, not something droidtop hardcodes** — consistent with
-  §2a's "we don't force what's in the container" principle. [vendor/sway]
-  (../vendor/sway) (wlroots-based, MIT) is one reasonable preset — its
-  default tiling behavior is real *policy* sitting on top of wlroots, not
-  something inherent to what droidtop actually needs (that's wlroots'
-  headless backend + the wlr-screencopy/virtual-pointer/virtual-keyboard
-  protocols, which any wlroots compositor exposes access to) — and sway
-  itself can be configured floating-only (`floating enable` catch-all
-  rules) for a user who wants sway specifically but not its tiling.
-  [labwc](https://github.com/labwc/labwc) (wlroots-based, GPL-2.0) is a
-  second preset worth offering: a window-*stacking* compositor explicitly
-  modeled on Openbox, ordinary floating windows with no tiling policy to
-  configure around at all. Neither is vendored as a submodule the way
-  sway's protocol headers/Android-side deps are — both run as ordinary
-  packages inside the primary container's own Linux userland (whatever
-  base distro's package manager), not something droidtop cross-compiles.
-  **Not yet independently verified**: labwc's headless-backend support
-  specifically — confirmed to be a real, actively-maintained wlroots
-  stacking compositor, but headless-backend behavior wasn't confirmed by
-  reading its actual backend-selection code, only inferred from being
-  wlroots-based generally.
+  Owner decision (2026-12-26): "rip out that custom compositor and replace it
+  with carabiner". The managed primary desktop therefore targets Carabiner,
+  shared with Lavender and Lilac, as its sole supported compositor. The existing
+  Sway/labwc provisioning is historical transitional behavior, not an additional
+  supported backend after cutover. User containers and their installed applications
+  remain intact; compositor replacement does not erase or rebuild user storage.
+
+  Admission for the Android host is a dedicated inherited connected Unix stream
+  descriptor, separate from the ordinary guest Wayland socket. Capture, virtual
+  input, desktop output administration, foreign window management and clipboard
+  control must not leak to guests (including same-UID clients). Transport must
+  work through both the existing rooted and non-root container launchers. The
+  Android bridge remains a client, not another compositor.
+
+  Cutover requires a signed Carabiner package for each supported primary
+  distribution/architecture; real headless display capture and pointer/keyboard
+  delivery; output create, resize and remove; window placement/control and
+  clipboard; XWayland and ordinary guest application launch. Qualify those
+  against both container runtimes and on the RP5 before switching the managed
+  package and removing Sway/labwc presets and Sway IPC code. Package migration
+  must preserve the user's data and avoid a broken launcher on failed admission.
+
+  The nonpublishing Carabiner rig review uses exact independently qualified
+  native packages for Alpine 3.23 r1 (Carabiner 4903146) and 3.24 r2 (22cb30f), both
+  aarch64 and x86_64, bundled in the signed review Android APK with their
+  disposable public signing keys. Both qualified series enable the existing Android
+  host-bridge taskbar and clipboard clients through the private endpoint only;
+  native capture, seat, task and clipboard smoke passed on both architectures.
+  Taskbar activation, minimize, close and maximize/restore use the compositor's
+  own foreign-toplevel requests. Android uses the reported maximized state,
+  not a second placement model, and offers no snap action until a supported
+  compositor geometry operation exists.
+  Dynamic virtual outputs are admitted only on the qualified 3.24 r2 package.
+  The 3.23 r2 install fixture passed render/input/rotation/scale/removal but
+  failed compositor teardown on the stock wlroots 0.19.2 runtime; keep the
+  qualified fixed-output r1 package without replacing the user's system
+  libraries. The Android host does not advertise resize/extra displays on 3.23.
+  Hosted virtual outputs use the private Carabiner output protocol, not Sway IPC:
+  resize the primary or create/configure/remove a named output using the
+  compositor's arrangement acknowledgement. Android has one serialized session
+  output controller; secondary outputs are placed from acknowledged logical
+  geometry in Android display order. Open a second-screen activity only after
+  the native output exists; a failed creation shows a notice rather than an
+  empty surface. Keep the primary and never record a denied create/remove.
+  Display commands are admitted in a session-owned FIFO; secondary Activity
+  launches carry a one-use request token and may not claim a later request.
+  If the compositor might have applied a change without acknowledgement,
+  leave applications running, suspend pointer input for the session and
+  show a persistent restart explanation instead of offering more display changes.
+  Changes to output size, scale or rotation are queued off the UI thread and
+  use the existing rendering and input layout rather than a second compositor.
+  These hosted output changes need native and handheld qualification before a
+  release; window moves/snapping and IME remain separate capabilities.
+  Select the package by a read-only inspection
+  of the existing rootfs, not its presumed catalog tag. The review assets are
+  outside the globally bound app storage and are bound only to the primary;
+  the install plan copies them to private temporary files before hash/signature
+  checks. Every validation is explicitly short-circuited and trust is limited
+  to that install invocation. Existing unsupported distro/version or a different
+  primary catalog identity is refused without stopping or replacing the primary.
+  No production release, public update-feed entry, or permanent second
+  compositor is introduced by the review. The existing Sway rollout remains
+  transitional until the Carabiner review passes on the actual handheld.
 - **Android's app code (`:host-bridge`) is a thin, privileged bridge only**
   — analogous to dom0's narrow GUI-daemon role in Qubes. It is a Wayland
   *client* of the primary container's compositor, doing exactly two things:
@@ -602,7 +643,9 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   its readout (network, VPN, battery) and opens it. The tray's own drop-down (volume, brightness, Do Not
   Disturb, network, Bluetooth) is deleted: those are the Quick Menu's tiles over the settings catalog, so
   there is one control panel, not two.
-- **The bar says which buttons.** With a pad attached (`ShellWindow.padPresent`) a strip beside the bar
+- **The bar says which buttons only while a controller drives it.** A built-in controller being present
+  alone does not keep the Gaming legend on the desktop (owner's desktop review, 2026-12-26).
+  Once controller input mode has settled, and only while a pad is present, a strip beside the bar
   (`PadLegend`, not tappable) names Start, R2, L1 and R1; it is a strip of its own so the bar keeps its
   width for the window list on a 768 dp console. The bar's size follows the input mode (owner, 2026-11-05,
   mytop-project/tracker#690 and #913; `ShellWindow.barTarget`): a finger's size after a touch, the pad's denser 48dp of the
@@ -639,7 +682,7 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   soon as another one comes to the front, so Settings was gone after one HOME.
 - **A narrow bar gives the windows a strip of their own** (mytop-project/tracker#750, rig 2638). The window list is the
   bar's one weighted slot, so on a 411 dp phone screen the buttons and tray took the whole width and no window,
-  Android app or droidtop screen could show. When the bar's own items (Start, the pins, Modes and the chips, the
+  Android app or droidtop screen could show. When the bar's own items (Start, the pins and the tray controls, the
   tray), at the widths they measure, leave the window list less than 200 dp (`WINDOW_LIST_MIN`, about one window
   button), the pins and the window list sit in a second row on the screen side of the buttons, shown only while
   there is something in it. Decided from what the items measure, not from the screen's width (rig 2026-11-04, build
@@ -652,10 +695,11 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
 - **One bar, in droidtop's look** (mytop-project/tracker#555 D4, 2026-10-15). The whole Desktop shell is
   wrapped in `GamingTheme {}`, so the bar, its sheets and the Quick Menu read the palette Gaming reads (the
   active theme's), through `MaterialTheme` and `MenuTokens` alike; the bar's ground is `MenuTokens.Ground`
-  and its buttons are flat chips (`MenuTokens.Card`, `RowShape`), not Material's filled pills. droidtop's bar
-  keeps what only Android can do: Start, pins, the running windows and Android apps, Switch mode, the plugin,
-  companion and clipboard items, and the tray, which opens the Quick Menu. Terminal, Containers and Settings
-  are Start's System rows, not bar buttons. The tray is Gaming's status readout (`StatusCluster`, one component,
+  and its controls use shared flat desktop chrome, not Gaming cards, while keeping the existing
+  input target sizes. Real running windows are the focus, highlighting only an active task; pins with
+  art are compact accessible icon buttons. OniiDroid's bar keeps Start, pins, the running windows
+  and Android apps, plugin, companion and clipboard items, and the tray, which opens the Quick Menu.
+  Terminal, Containers, Switch mode and Settings are Start's System rows, not duplicate bar buttons. The tray is Gaming's status readout (`StatusCluster`, one component,
   mytop-project/tracker#691): the clock in Android's 12 or 24 hour format, the network and battery glyphs with the
   battery's percent, then VPN when one is up and the waiting notifications as a count on a badge. Before, it was
   a line of glyph text ("◤ 3/4", "ETH", "✕", "⚡", "3 new"), and the only clock was Waybar's `date +%H:%M`, 24
@@ -11603,6 +11647,22 @@ part of its program's window and is not offered on its own
 (`RemoteChoices`). Computers is also a place (7j, "Places in every mode"),
 so Desktop's Start menu and Mobile's settings list reach it in one step.
 
+**Desktop permission and startup (2026-12-26, owner: "The windowcast reference
+implementation, including pythia's agent mode, desktop streaming, and etc. How
+are those?").** "Show <computer>" and a remote application entry both use the
+paired agent's authenticated `Watch` request (hello feature `watch`), with
+this device's existing Windowcast viewer identity. Only a `Watching` reply
+with a valid explicit Windowcast address, or the protocol-defined default
+port on the actual authenticated direct session address, opens the stream.
+An old peer, games-only permission, refusal, missing direct/explicit address
+or failure is explained. A malformed explicit address, a relay/tunnel with
+no direct endpoint, or a stale saved candidate never supplies a fallback. The agent starts and
+authorizes the Windowcast host; OniiDroid does not implement it. A game launch
+still uses `LaunchGame`, with its existing feature gates. The last
+authenticated session's address and verified identity migration take precedence
+over stale paired-row metadata, and the Windowcast host identity is checked
+before showing pictures or sending inputs.
+
 **A stream is the running game (mytop-project/tracker#428).** Opening a computer's
 application (`REMOTE_STREAM`) or a computer's game (`COMPUTER_GAME`, which
 streams it, mytop-project/tracker#860) starts the stream screen through the one
@@ -11774,7 +11834,8 @@ Onboarding is one scaffold, not a set of unrelated screens. The scaffold owns:
 
 - **Progress**, always visible, counting the real steps of this run: "Step 3 of 6" over one segment
   per step. The plan is the pipeline (`plannedSteps`), so the count and the flow cannot drift apart;
-  the total can only change on the first step, where the answer that decides it is given. The earlier
+  the total can change on the first step, where the answer that decides it is given, or when Desktop’s actual
+  capability check removes its Keyboard step (onboarding UX review, 2026-12-25). The earlier
   "parts that never change" count (2026-09-25) is gone with the merge: with every step a real question
   there is nothing to pass over silently, and a person who is not setting up Desktop is never told
   there are steps left that they will not see (owner, 2026-10-01: "progress counts the real steps").
@@ -11834,27 +11895,21 @@ already knows is not a step (the controller, below), and the facts it would have
 last screen. Where a reason must come before a system prompt (file access, the keyboard) it is one
 line.
 
-1. **What droidtop opens into** (`MODE`; this is also the welcome). Title "Welcome to droidtop".
-   No body. Rows: **Gaming** (preselected) and **Desktop**, then one tick row, **Set up Desktop too**
-   (or "Gaming too", whichever is not chosen). Forward: Next. Every row is title-only so all three are
-   on screen on a 1080p landscape handheld (emulator-5560, 2026-10-01, d01-welcome.png). The chosen mode is
-   what droidtop's icon opens and, with droidtop as the Home app, where Home goes; a mode not set up
-   is switched off at the end and runs nothing (§2c, Rule 1; `appModesOnAfterOnboarding`). The
-   modes are written only at the end, so leaving part-way changes nothing. A rerun starts from the
-   modes that are on and the default mode as it is.
-2. **The Home button** (`HOME`). Body: "What should open when you press Home?" (one line, so three
-   rows fit above the action area at 1080p landscape; the Android confirmation is said on the rows
-   that cause it). Rows, with the chosen mode's name where "Gaming" stands here: **Keep my home
-   screen as it is** (title only; preselected, so a straight run through never changes the home
-   screen); **droidtop** ("Home opens Gaming. Android asks you to confirm."); **droidtop's home
-   screen** ("Its own app drawer and widgets"). The rows for other installed launchers went with the
-   Alternative forwarder on 2026-12-11 (2c, "The alternative home launcher is removed"): a person who
-   wants another launcher keeps it, with the first row. More rows than fit scroll, by D-pad or by swipe. Forward: Next. What the rows mean: "droidtop" is Mobile with the chosen mode as
-   the default mode (Home goes to the default mode, §2c); "droidtop's home screen" is Mobile with
-   the home screen as the default mode (the old "Opens into Android" answer, folded in here). Next enables the matching HOME
-   activity and, when droidtop does not hold Home, asks Android for the role (§2c, "Holding the
-   role"): Android's own screen appears over the next step, and the summary says whether it took.
-   droidtop never picks a launcher for anyone; the default is to change nothing.
+1. **What droidtop opens into** (`MODE`; this is also the welcome). Three equally selectable primary modes:
+   **Mobile** (the standard Android-style launcher), **Gaming**, and **Desktop**. Gaming remains the first-run
+   default. The separate optional-mode section enables the other app-hosted modes with switches; it does not
+   ask the primary-mode question twice. Mobile uses the real Android Home role, so that requirement is stated
+   before it is selected. **Import** is available before setup is complete: choose the existing signed one-time
+   migration from the other installation, or select a backup file and confirm replacing local library data.
+   Failure/cancellation stays in onboarding; a successful import exits without writing fresh setup answers over
+   imported settings, and the existing restart notice applies. No additional storage permission is asked for the
+   file picker, and all migration consent/signature checks remain in place.
+2. **The Home button** (`HOME`). For Gaming or Desktop, the three distinct outcomes are keep the current Android
+   home, set the Home button to open the chosen mode, or use OniiDroid's Mobile home screen (app drawer/widgets).
+   For Mobile as the primary mode there is only one required outcome: grant OniiDroid Android's Home role.
+   The page stays until Android actually grants that role; Back lets the person choose a different mode.
+   The primary mode and additional app-hosted modes are persisted and applied only when setup finishes.
+   The wizard never silently makes OniiDroid the chosen Home app.
 2a. **Your screens** (`SCREENS`; only when two screens are connected when the run starts, mytop-project/tracker#598).
    Body: "Which screen should droidtop's menus be on? The other one gets the companion." One row per connected screen,
    named with built-in or external and its size, and none preselected (no screen is assumed better, 4c "What each
@@ -11900,7 +11955,14 @@ line.
    situation first, as a value ("Desktop can run here (not rooted, a little slower)."; rooted: "(rooted,
    full speed)"), never a backend error string, which goes to the log. When the
    mode cannot run on this device, droidtop says so, presents no list, and the forward action is
-   "Continue without Desktop"; a Desktop ticked on such a device stays off, and its reason is kept for Desktop
+   "Continue without Desktop" for an optional mode; a Desktop ticked on such a device stays off, and its
+   Keyboard step is omitted. While the check is pending there is no forward action; Back remains available
+   when there is a previous step. A failed primary Desktop instead offers "Choose another mode", returning
+   to the primary choice without silently selecting any mode. The user may choose Mobile or Gaming (Home
+   still follows the normal role/default rules), or explicitly try Desktop again. Finishing cannot enable
+   or open a primary Desktop that failed or has not completed its check; a legacy saved run whose check was
+   never answered resumes the check. A known-failed capability and a deliberate continuation without it
+   are distinct from an in-flight check. An unavailable Desktop's reason is kept for Desktop
    mode's page (§3, `DesktopSetupPrefs.cantRunReason`, cleared when a later check passes). When it can, the Linux
    systems are the one choice component, each named in plain words ("Alpine Linux with the Sway desktop",
    `desktopChoiceName`; until 2026-12-11 the catalog's ids, "alpine with sway"), with "Official" or "Community build"
@@ -11947,7 +12009,7 @@ line.
    when a system was chosen ("Desktop: Linux system chosen."); an identified controller ("Controller:
    A (the bottom button) confirms and B goes back."); and "droidtop opens into Gaming." "Skipped",
    each line naming its Settings section: the Home button when Android did not hand Home over, file
-   access, Desktop without a system, the controller (only when one was attached and nothing identified
+   access, Desktop without a system or that did not pass its device check, the controller (only when one was attached and nothing identified
    it), the keyboard. "Not set up": what a newcomer will want a minute later and is asked where it is
    used (scraping, the Windows games download). The three sentences that used to close these sections
    ("Find these later in Settings.", "Set these up when you want them.", "All settings can be
@@ -15900,9 +15962,16 @@ paragraphs).
 `latestVersion` (null unless the store names one) and `update`, a
 three-valued `StoreUpdate`: `UNKNOWN`, `CURRENT`, `AVAILABLE`. Every
 store answers through `StoreLibrary.checkUpdate` (7g "Stores"): Steam
-compares the build of each depot installed (read off the depot manifests
-the download keeps in the game's folder) with the one Steam serves on the
-branch now and names the build ("build 1234567"); Epic compares the installed build with the one it serves now; Amazon
+compares the committed manifest IDs in the downloader's `depot.config`
+against fresh product metadata for the installed and selected branch;
+cached manifest filenames alone do not prove installation. The current
+Steam login must still grant the game; each recorded depot, including
+separate DLC on its own public branch, must have a complete comparison and
+the current install plan must match the recorded depot scope. Manifest IDs
+are opaque and differ even if a branch rolls back; no numeric ordering or
+comparison against a community-source version. Incomplete, unlicensed,
+pending, changed branch or cached-only data is `UNKNOWN`, never `CURRENT`.
+When known Steam names the offered build ("build 1234567"); Epic compares the installed build with the one it serves now; Amazon
 compares the installed version id with the live one and says `CURRENT` or
 `AVAILABLE`; GOG compares the build id the install was made from (recorded as
 the download ends, `GOGGame.installedBuildId`, with its version name for the
@@ -15919,7 +15988,13 @@ exists"; nothing ever shows a store
 game as up to date unless its store said so. The answers are asked in the
 background by `StoreUpdates` (`:runtime-windows`), for installed games of a
 signed-in store, at most every six hours and once more for a game whose
-download just ended; never inside a scan and never while drawing. They are
+download just ended; never inside a scan and never while drawing.
+`PcLibrary.checkStoreUpdates` also permits an explicitly requested read-only
+check, serialized with background work, independently of automatic install
+policy. (Owner, 2026-12-26: "We also, I think, might not have steam update
+tracking".) Unanswered checks invalidate prior actionable offers; each
+answer expires after six hours. The cache is written atomically and a cache
+from the preceding incomplete-evidence scheme must be checked anew. They are
 kept in a small file in the app's files directory, which the PC provider's
 store stamp includes, so the next walk picks them up and a library scan
 itself makes no network call. `GameUpdates.forStore(pcInfo)` turns an
@@ -22286,6 +22361,7 @@ menu still list every `listed` place.
 - **Social** (`social`, `SocialCatalog`; mytop-project/tracker#313, #327): the friends
   and conversations of every social provider, Steam and plugins alike, see
   "Social" below. In Gaming it is the Quick Menu's Social section, not a left menu row.
+- **2026-12-26 Downloads restructure review** (supersedes the placement rules in the historical paragraph below; the approved Updates page itself is unchanged). The landing is actual active transfer/job state and the one Updates shortcut, then waiting, paused, attention and a bounded recent successful transfer preview. History is one destination for live terminal records and the existing archived database, preserving their different real actions and retention. Get content and Sources are nested from the landing and read only when opened; Download settings retains the existing rules. There is no new scheduler or automatic download action. The same jobs center and existing job controls are authoritative; partial failures need attention rather than a success mark. Full physical qualification is required before promotion. See docs/reviews/downloads-restructure-20261226.md.
 - **Downloads and Updates** (`plugin_jobs`, `PluginJobsScreen`; "Downloads and installs" until 2026-10-24) is the
   Steam-style downloads view, and **nothing here starts an update** (owner, 2026-10-29, mytop-project/tracker#749, replacing
   the 2026-10-24 placement of #639 where Updates was this place's first row: "This is supposed to be a tab like the
@@ -22968,7 +23044,7 @@ Not in this step, and why: a success tone (it needs its colours in mytop-ui's no
 9. In a modal the safe choice comes first (left) and has the focus.
 10. Never tell a person to do something they cannot do from where they are; give them the action.
 
-**Enforcement** (`scripts/check-ui-rules.sh`, run by `android-checks.yml`): `--check` fails on a site of a switched-on rule, `--inventory` lists every rule's remaining sites, and `scripts/test-check-ui-rules.sh` proves each rule catches its fixture. The rules: `Toast.makeText` outside `Notices`; `colorScheme.error` outside `:ui-shared`; `run = {}`; a `TextBlockItem` starting "WARNING" or a "(high risk)" suffix; hex colours in screens; the names the notice and text-entry work deletes (`MenuHint`, `SafeModeBanner`, `ReinitPill`, `MenuTokens.Danger`/`DangerPlate`, `OwnFieldKeyboard`); banned words in `Notice(` strings and in permission titles; `TextField`/`OutlinedTextField`/`BasicTextField` outside `TextEntry`; and byte, duration and relative-time formatting outside `ValueFormat` ("Values" below); and, in the companion's own files, a string that says helper, Shizuku, provider, Risky, root, adb, IME or kernel (`companion-words`, mytop-project/tracker#786 rule 10, on since 2026-10-30; a rule may name the only paths it applies to, `only:INCLUDE except EXCLUDE`). The companion's helper page in `CompanionPins.kt` is excused until it moves to droidtop > Advanced; the words of catalog pages the companion draws are checked as each page moves onto it. Each rule is switched on in the commit that clears its last site. **Copy budgets are a ratchet (mytop-project/tracker#485 F2c).** A row title written as a literal longer than the limits file's `copyWarnings.title` (40 characters), or a subtitle longer than `copyWarnings.body` (90), counts against `copy-budget`; `COPY_CEILING` is the count at the last copy pass, `--check` fails when the count goes above it, and the commit that shortens copy lowers it to the new count. The first pass brought the long titles to none and the count from 90 to 75, all subtitles. **What a line says (owner, 2026-11-15, mytop-project/tracker#153).** Every settings row carries one short line saying what it does, unless its title already says it all; that line helps the person choose. Nothing restates the title, explains how droidtop works inside, or says "its own page". A confirmation is a word or two naming the action ("Updating all"). One string does one job: the how (mechanism, limits, Android's names for things) goes behind Info (Y), and an undo is the row's own state. Errors are active: "Couldn't X", then the reason when it is known and the next step when there is one. No semicolon splices and no parenthetical asides in on-screen text. `copy-phrases` (a row's literal title, line, value or confirmation) and `copy-phrases-res` (every module's string resources) fail a semicolon splice, "its own page", the passive "could not be" and "Recommended."; both are on. **A row with nothing to do is inert (mytop-project/tracker#587, `empty-run` on since 2026-10-28).** An `ActionItem` given no `run` is a fact, a state or an empty line (`ActionItem.inert`, `CatalogItem.isInert`, true for a `TextBlockItem` too): the Gaming renderer shows no A hint on it and A does nothing, as plugin-api promises for an inert node. `run = {}`, which drew "A Select" on 219 such rows, is gone and may not come back.
+**Enforcement** (`scripts/check-ui-rules.sh`, run by `android-checks.yml`): `--check` fails on a site of a switched-on rule, `--inventory` lists every rule's remaining sites, and `scripts/test-check-ui-rules.sh` proves each rule catches its fixture. The rules: `Toast.makeText` outside `Notices`; `colorScheme.error` outside `:ui-shared`; `run = {}`; a `TextBlockItem` starting "WARNING" or a "(high risk)" suffix; hex colours in screens; the names the notice and text-entry work deletes (`MenuHint`, `SafeModeBanner`, `ReinitPill`, `MenuTokens.Danger`/`DangerPlate`, `OwnFieldKeyboard`); banned words in `Notice(` strings and in permission titles; `TextField`/`OutlinedTextField`/`BasicTextField` outside `TextEntry`; and byte, duration and relative-time formatting outside `ValueFormat` ("Values" below); and, in the companion's own files, a string that says helper, Shizuku, provider, Risky, root, adb, IME or kernel (`companion-words`, mytop-project/tracker#786 rule 10, on since 2026-10-30; a rule may name the only paths it applies to, `only:INCLUDE except EXCLUDE`). The companion's helper page in `CompanionPins.kt` is excused until it moves to droidtop > Advanced; the words of catalog pages the companion draws are checked as each page moves onto it. Each rule is switched on in the commit that clears its last site. Mounted first-party shared UI is checked as well; the exact existing shared violations remain visible in the inventory, and only that shrinking debt list is accepted by the normal check (see the shared source mount section below). **Copy budgets are a ratchet (mytop-project/tracker#485 F2c).** A row title written as a literal longer than the limits file's `copyWarnings.title` (40 characters), or a subtitle longer than `copyWarnings.body` (90), counts against `copy-budget`; `COPY_CEILING` is the count at the last copy pass, `--check` fails when the count goes above it, and the commit that shortens copy lowers it to the new count. The first pass brought the long titles to none and the count from 90 to 75, all subtitles. **What a line says (owner, 2026-11-15, mytop-project/tracker#153).** Every settings row carries one short line saying what it does, unless its title already says it all; that line helps the person choose. Nothing restates the title, explains how droidtop works inside, or says "its own page". A confirmation is a word or two naming the action ("Updating all"). One string does one job: the how (mechanism, limits, Android's names for things) goes behind Info (Y), and an undo is the row's own state. Errors are active: "Couldn't X", then the reason when it is known and the next step when there is one. No semicolon splices and no parenthetical asides in on-screen text. `copy-phrases` (a row's literal title, line, value or confirmation) and `copy-phrases-res` (every module's string resources) fail a semicolon splice, "its own page", the passive "could not be" and "Recommended."; both are on. **A row with nothing to do is inert (mytop-project/tracker#587, `empty-run` on since 2026-10-28).** An `ActionItem` given no `run` is a fact, a state or an empty line (`ActionItem.inert`, `CatalogItem.isInert`, true for a `TextBlockItem` too): the Gaming renderer shows no A hint on it and A does nothing, as plugin-api promises for an inert node. `run = {}`, which drew "A Select" on 219 such rows, is gone and may not come back.
 
 ### Values: one formatter (decided 2026-10-14, mytop-project/tracker#485 F2a)
 
@@ -24343,6 +24419,12 @@ Pythia (mytop-project/pythia) is a game manager for the computer. It does droidt
     `choice`. "Decide later", or a launch from a shell with no dialog,
     changes nothing and says "Saves differ between this device and <computer>.
     Choose which to keep"; the next sync asks again.
+  - Concurrent syncs put distinct questions in order, without replacing the
+    question already on screen. The answer belongs only to that question:
+    leaving Gaming or cancelling a pending question is "Decide later", not
+    a choice of either side. The launch's time limit is extended only for
+    its own question (including one waiting its turn), not another game's
+    dialogue. This implements the owner's "we ask the user" rule above.
   - A side with no files takes the other's set without a question.
   - The baseline moves file by file, so a sync cut short is finished by the
     next one rather than being read as a change on both sides.
@@ -24558,6 +24640,12 @@ the right ones is the person's call, as in "Removing an older version"
   The pairing-finished screen asks once, with both switches, and leaving it
   without an answer keeps them off. A game this device has too stays one
   entry, this device's own, and the switches change nothing about save sync.
+  An owned-but-uninstalled store title and a missing indexed folder are not
+  advertised as installed: they carry neither a transferable path nor an
+  installed version or size. If a scan has both an owned-only and an installed
+  row under the same exact game key, the real install is the peer's record.
+  Launching or explicitly copying a computer card uses the key supplied
+  by that computer, not a key guessed from the card's title.
   Opening such a game asks its computer to start it when the game is not
   Steam's ("Starting a game on a computer: games the computer's program
   starts"); otherwise, and for an application, it says which computer has
@@ -25777,8 +25865,18 @@ shell's `createCollectionWithGame` (a new collection that already holds the
 game, or nothing left behind) and `PcRunnerOptions.resolveAndPlay`'s
 `onRunnerResolved`, which tells the launch screen which runner starts the game.
 A Gaming change is now a mytop-ui change, released, then pinned here. The UI
-rules script (scripts/check-ui-rules.sh) scans droidtop's tree only, so it no
-longer reads the Gaming screens until mytop-ui runs the same rules.
+rules script reads droidtop's own tree and the mounted first-party mytop-ui
+production source sets. Test/gallery and unrelated upstream vendor trees are
+not Android production chrome. A checked-in shared gitlink without its source
+is an explicit check failure, not a passing empty inventory. The existing
+shared violations are recorded at their exact path and source text in
+`scripts/ui-rules-shared-debt.tsv`. The file is a shrinking multiset:
+new, changed or duplicated sites fail, and corrected sites must leave the
+list in the commit that pins the correction. `--inventory` includes all
+sites, and `--check --all` also rejects existing debt. The first audit
+(2026-12-24, owner: “check for consistency and everything”) records 45
+violations across switched-on rules; see
+[UI source review](ui-source-review-2026-12-24.md).
 
 **Dependency versions.** One version source per dependency: module
 build files name catalog aliases, never inline version strings.
@@ -25805,6 +25903,25 @@ module writes its own list (`writeComposeVersions`), as Gradle 9 refuses to reso
 configuration from a root task.
 
 ## 10b. Releases and updates (directed 2026-09-02)
+
+
+**Updates dashboard redesign (owner, 2026-12-26 ET: "let's completely redo the updates UI").** This supersedes the
+kind strip and previous separate check-result row. Updates is one page of status sections in every shell via
+`CatalogPage`, not repeated All/source tabs. Available contains directly executable offers; In progress contains
+actual starts, downloads, wait/hold, pause and install steps plus orphaned active update jobs, linked to the existing
+job controls. Needs attention contains manual source/engine actions, failures, trust holds and incomplete checks;
+Current describes the installed OniiDroid release only. The row always shows labelled installed/available versions
+and its source or next action, regardless of Settings' Info text preference. Check now is one action with real
+check timing; OniiDroid's current/failure/offer stays on its own stable row (owner follow-up: the second "OniiDroid
+is up to date" appears after hitting Check), never a transient duplicate result. Other source failures remain visible.
+Update all appears only with at least two ready direct offers and counts them; retry individual failed offers and
+review manually installed releases separately. The batch excludes OniiDroid itself, held keys, source review,
+active jobs and changed offers; revalidate the exact displayed offers first and do not partially start a changed
+batch. All existing per-kind policies, download rules, package installer confirmation, source approval, and
+plugin permissions remain unchanged. The shared catalog task-list style gives each row a compact, readable summary
+and keeps controller focus by stable item identity across live changes. Do not infer full success from a check
+attempt or the absence of cached offers; Downloads remains the source of job activity. The shortcut's count is
+pending offers, not an all-sources freshness claim.
 
 **OniiDroid self-update entry (owner feedback, 2026-12-03 ET).** The checked
 availability message could not start the update, while the actual action was
@@ -28910,29 +29027,24 @@ what the index says is display data, never a trust decision.
   - **Where.** Plugins > Add > "More catalogs": "Your catalogs" (the added
     ones; each opens that catalog's own screen: Install all, Update all,
     refresh, its plugins, and an "About this catalog" group with its address,
-    signature, disclaimer and "Remove this catalog"), "Catalogs you can switch
-    on" ("Known catalogs" below) and "Add by address": an address field (the
+    signature, disclaimer and "Remove this catalog"), "Catalogs from your backup"
+    when the person's transfer included addresses to review, and "Add by address": an address field (the
     catalog's GitHub repository, which droidtop turns into
     `raw.githubusercontent.com/<owner>/<repo>/HEAD/index.json`, or the
     https address of its index.json; plain http is refused), "Fetch this
     catalog", and "Read a QR code" (a photo or screenshot of the catalog's
     QR code, decoded on the device with zxing, the library droidtop
     already draws QR codes with; there is no live camera scanner).
-  - **Known catalogs (owner, 2026-10-10, mytop-project/tracker#458: "we need to
-    simplify the process of adding the plugins").** Adding a catalog is one
-    flow, `PluginCatalog.propose` then `accept`, however it starts, and there
-    are three ways to start it besides the address field:
-    - **A short list of known catalogs**
-      (`PluginCatalogSources.KNOWN`: id, name, address, one line). droidtop's
-      own catalog is always on and is not in the list; every other entry is OFF
-      until the person presses "Switch on". The press fetches the catalog and
-      opens the same review as a typed address: the notice IN FULL above
-      Accept, "Unofficial", its keys. Nothing is added or trusted before that
-      Accept, so switching a known catalog on is exactly as safe as typing its
-      address, and a known catalog is listed for convenience, never trusted.
-      The list holds gamegrab-sources/catalog (the first one, which "droidtop
-      ships no address for" used to say). A known catalog disappears from the
-      list once it is added.
+  - **Discovering third-party catalogs (owner, 2026-12-26).** OniiDroid
+    ships no third-party catalog recommendations or prelisted catalog addresses.
+    A separate third-party directory could be added by its address in a future
+    generic discovery flow, with a prominent caveat emptor notice and explicit
+    review; neither the directory nor its entries would be official or trusted
+    merely by appearing there. Adding a catalog remains one flow,
+    `PluginCatalog.propose` then `accept`, however it starts:
+    - A previously added address restored from the person's backup is a
+      checklist hint only. It carries no catalog keys, disclaimer acceptance,
+      plugin code, permissions or approval state. Each is reviewed afresh.
     - **A link.** A catalog's README, its web page and its QR code carry a
       droidtop action link (below, "Action links"): `catalog.add` for the
       catalog, `key.trust` for each publisher key it vouches for, and
@@ -29037,18 +29149,12 @@ what the index says is display data, never a trust decision.
     written through a temp file and a rename; each added catalog's index
     is cached under `filesDir/plugin-catalog/added/<first 16 hex of the
     SHA-256 of its id>/index.json`, the official one where it always was.
-  - **The first one** is gamegrab-sources/catalog
-    (`https://raw.githubusercontent.com/gamegrab-sources/catalog/main/index.json`):
-    every plugin of the gamegrab-sources organisation, built by that
-    repository's own workflow from the signed bundles in each repository's
-    releases (certified ones under origin `gamegrab` and the
-    organisation's master, independent ones under the origin and key the
-    repository commits in `droidtop-plugin-key.json`), with the owner's
-    disclaimer. Its master and index signature arrive when the owner
-    provisions them (`catalog-master-key.json`, `CATALOG_SIGNING_KEY`,
-    `CATALOG_SIGNING_CERT`); until then the index names no master and is
-    unsigned. It is the first of the known catalogs ("Known catalogs"), off until
-    the person switches it on.
+  - **Third-party publication.** Independently operated catalog repositories
+    publish their own indexes and signatures. Users supply the address or a
+    link; OniiDroid never presents a third-party catalog as a built-in selection.
+    Imports retain only catalog addresses and original plugin identification as
+    a reinstallation checklist. Publishers and plugins are reviewed individually.
+
 
   Unit-tested in `library-core` (`PluginCatalogSourcesTest`: addresses,
   the store, the blocks, the disclaimer gate, the offer rule, the

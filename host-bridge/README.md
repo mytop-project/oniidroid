@@ -171,3 +171,39 @@ See [docs/SPEC.md](../docs/SPEC.md) §11 for the broader open risks (sway
 headless-backend performance, Wine's Wayland driver maturity, etc.) that
 this module's implementation being "complete" doesn't resolve on its own —
 those need a live compositor to actually test against.
+
+### Private Carabiner virtual outputs
+
+The client protocol XML in `native/protocol/mytop-host-outputs-v1.xml` is an
+unmodified copy from Carabiner commit
+`f25244160e1633cdb9f0145c5d153513c7a03cbc` (also present in
+`77b2a87fc9940fcb52bdb84df7156b73fe3da80e`). SHA-256:
+`3ea28f29ff5f1d2febf51fb596d71c04e3bc3c5b4f49617edc0e3497e0ddcac8`.
+
+`supportsHostedOutputs` is true only for a private inherited connection that
+advertised that protocol and one initial named output. Create, configure and
+remove are suspend APIs; one mutation is queued at a time and each result
+must have the matching wire serial. A successful create waits for the named
+`wl_output`; configure waits for its actual raw mode and transform; remove
+waits for registry disappearance. Positions and exact 1/120 scales are the
+acknowledged request values, since wl_output alone does not report these.
+During a mutation, or if a sent mutation times out, placement reads fail
+closed. No public socket or Sway IPC fallback is used for these operations.
+The Android view must use named output placement for multi-output input and
+avoid starting a second mutation until the first result has been collected.
+
+Hosted pointer routing uses a process-unique layout epoch. The named motion
+path captures that epoch before reading placements and the native mailbox
+checks it when marshaling the motion; unnamed or stale hosted coordinates are
+refused. Starting a mutation disarms new pointer presses and scrolling until
+fresh admitted motion. While layout is pending or uncertain, motion, new
+presses and scrolling are suppressed; release of an already forwarded
+button remains permitted. Protocol presence stays sticky until disconnect,
+distinct from the currently ready output control capability. Connections
+without the hosted output protocol keep their existing pointer behavior.
+
+The session watchdog can distinguish terminal hosted topology loss with
+`hostedOutputAuthorityLost()`: sent timeout or ambiguous cancellation,
+unexpected successful output identity, global withdrawal or broken dispatch.
+Queued expiry/cancellation, pending mutation and confirmed refusal do not
+retire authority. A retired connection cannot regain it by polling or retry.

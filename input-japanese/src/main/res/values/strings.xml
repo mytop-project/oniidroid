@@ -2,13 +2,13 @@
 <!-- Japanese typing through Mozc (mytop-project/tracker#903 H7c). The strip's lines while it cannot type yet, and its settings row. -->
 <resources>
     <!-- One line on the candidate strip, in place of candidates, while Japanese cannot type. -->
-    <string name="mozc_unavailable_network">Japanese needs its %1$d MB dictionary first, and there is no connection. It tries again in the next text field.</string>
-    <string name="mozc_unavailable_server">Japanese couldn\'t download its dictionary. The server answered %1$d. It tries again in the next text field.</string>
-    <string name="mozc_unavailable_truncated">Japanese\'s dictionary download stopped partway. It tries again in the next text field.</string>
-    <string name="mozc_unavailable_checksum">Japanese\'s dictionary download wasn\'t the expected file, so it wasn\'t kept. It tries again in the next text field.</string>
-    <string name="mozc_unavailable_storage">There is no room for Japanese\'s %1$d MB dictionary.</string>
-    <string name="mozc_unavailable_library">Japanese typing couldn\'t start on this device.</string>
-    <string name="mozc_unavailable_data">Japanese typing couldn\'t read its dictionary.</string>
+    <string name="mozc_unavailable_network">A connection is needed to download the Japanese dictionary (%1$d MB). Retrying next time you enter text.</string>
+    <string name="mozc_unavailable_server">Couldn\'t download the Japanese dictionary (server response %1$d). Retrying next time you enter text.</string>
+    <string name="mozc_unavailable_truncated">The Japanese dictionary download was interrupted. Retrying next time you enter text.</string>
+    <string name="mozc_unavailable_checksum">The Japanese dictionary download didn\'t match the expected file and was discarded. Retrying next time you enter text.</string>
+    <string name="mozc_unavailable_storage">Not enough storage for the Japanese dictionary (%1$d MB).</string>
+    <string name="mozc_unavailable_library">Couldn\'t start Japanese typing on this device.</string>
+    <string name="mozc_unavailable_data">Couldn\'t read the Japanese dictionary.</string>
 
     <!-- Keyboard settings: the Japanese row. -->
     <string name="mozc_settings_title">Japanese</string>

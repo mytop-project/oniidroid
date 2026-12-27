@@ -9,12 +9,20 @@ name: Android checks
 
 on:
   workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        default: ""
+      embed_carabiner:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 # Nothing here publishes or pushes; Gradle and the vendor builds get a
 # read-only token (mytop-project/enginehost docs/security/2026-09-24-ci-supply-chain.md).
 permissions:
   contents: read
+  actions: read
 
 jobs:
   checks:
@@ -32,7 +40,13 @@ jobs:
           # wlroots, moonlight-common-c, mbedtls, libffi, ...) are large;
           # we only ever need their current tip, not history.
           fetch-depth: 1
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
+
+      - name: Verify exact checkout
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 
       - name: Fetch the vendored sources
         # Recursive, minus two dead Droidspaces submodules; see the script.
@@ -40,6 +54,14 @@ jobs:
 
       - name: Set up the Android build
         uses: ./.github/actions/android-setup
+
+      - name: Embed qualified Carabiner review package
+        if: inputs.embed_carabiner || (!inputs.source_sha && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/unstable'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 build-scripts/fetch-carabiner-review.py app/build/generated/carabinereview/carabinereview
+          echo CARABINER_REVIEW=1 >> "$GITHUB_ENV"
 
       # These run in their own workflow so that a failing check turns THIS
       # run red and never costs anyone the installable build: this
@@ -213,6 +235,18 @@ jobs:
             g++ -O2 $flags -I host-bridge/native/src host-bridge/native/test/pixel_swizzle_test.cpp -o /tmp/pixel_swizzle_test
             /tmp/pixel_swizzle_test
           done
+
+      - name: host-bridge private socket transport
+        if: always()
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror host-bridge/native/test/host_transport_test.cpp -o /tmp/host_transport_test
+          /tmp/host_transport_test
+
+      - name: host-bridge bounded hosted output transaction mailbox
+        if: always()
+        run: |
+          g++ -std=c++20 -pthread -Wall -Wextra -Werror host-bridge/native/test/hosted_output_mailbox_test.cpp -o /tmp/hosted_output_mailbox_test
+          /tmp/hosted_output_mailbox_test
 
       - name: Plugin conformance (python fixture)
         # docs/plugin-api.md 3 I2 (mytop-project/tracker#71): the python kind's fixture through the same

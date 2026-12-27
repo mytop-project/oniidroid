@@ -8,9 +8,17 @@ name: Android build
 
 on:
   push:
-    branches: [unstable, testing, stable]
+    branches: [testing, stable]
   workflow_dispatch:
     inputs:
+      source_ref:
+        description: Optional refs/heads/NAME, refs/tags/NAME or full ancestor SHA; qualification only
+        type: string
+        default: ""
+      publish_run_id:
+        description: Unstable only; qualified previous run ID, with Publish explicitly selected
+        type: string
+        default: ""
       legacy_identity:
         # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code under the old app ID
         # dev.droidtop.app and the label Droidtop, so it installs over an existing Droidtop and carries the migration
@@ -26,11 +34,9 @@ on:
         type: boolean
         default: false
       publish_oniidroid:
-        # Publishes this OniiDroid build (not the legacy_identity one) as the next per-build release on OniiDroid's own
-        # update list (the "oniidroid-" tags, build-scripts/release_channel.py), from whichever branch it was built.
-        # The owner said yes on 2026-12-12 ("OniiDroid: yes. Let's also pop it in the droidtop updater and swap
-        # over"). Ignored with legacy_identity.
-        description: Publish this OniiDroid build to OniiDroid's update list
+        # Historical builds and develop cannot publish. Unstable artifacts must
+        # be qualified and independently verified before a separate promotion.
+        description: Publish the qualified channel build, or explicitly promote the named unstable run
         type: boolean
         default: false
 
@@ -41,15 +47,46 @@ on:
 # docs/security/2026-09-24-ci-supply-chain.md, H3).
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  checks:
-    if: github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'
-    uses: ./.github/workflows/android-checks.yml
-  build:
-    # develop is not built on push (the push trigger names the channels), but a build of it can be requested by hand:
-    # workflow_dispatch on develop builds the APK. Only the publish job below is tied to a channel.
+  resolve:
     runs-on: ubuntu-24.04
+    outputs:
+      source_sha: ${{ steps.source.outputs.source_sha }}
+      historical: ${{ steps.source.outputs.historical }}
+      signing: ${{ steps.source.outputs.signing }}
+      embed_carabiner: ${{ steps.source.outputs.embed_carabiner }}
+      publish_run: ${{ steps.source.outputs.publish_run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Resolve exact qualification source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          LEGACY_IDENTITY: ${{ inputs.legacy_identity }}
+          PUBLISH_ONIIDROID: ${{ inputs.publish_oniidroid }}
+          PUBLISH_BRIDGE: ${{ inputs.publish_bridge }}
+          PUBLISH_RUN_ID: ${{ inputs.publish_run_id }}
+        run: python3 build-scripts/resolve_android_build.py
+  checks:
+    needs: resolve
+    if: needs.resolve.outputs.publish_run == ''
+    uses: ./.github/workflows/android-checks.yml
+    with:
+      source_sha: ${{ needs.resolve.outputs.source_sha }}
+      embed_carabiner: ${{ needs.resolve.outputs.embed_carabiner == 'true' }}
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.publish_run == ''
+    runs-on: ubuntu-24.04
+    env:
+      SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+      HISTORICAL: ${{ needs.resolve.outputs.historical }}
+      RELEASE_SIGNING: ${{ needs.resolve.outputs.signing }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -58,9 +95,13 @@ jobs:
           # wlroots, moonlight-common-c, mbedtls, libffi, ...) are large;
           # we only ever need their current tip, not history.
           fetch-depth: 1
+          ref: ${{ needs.resolve.outputs.source_sha }}
           # Gradle and the vendor builds run in this job; they have no
           # business with a git credential left in .git/config.
           persist-credentials: false
+
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 
       - name: Fetch the vendored sources
         # Recursive, minus two dead Droidspaces submodules; see the script.
@@ -75,13 +116,21 @@ jobs:
       - name: Set up the Android build
         uses: ./.github/actions/android-setup
 
+      - name: Embed qualified Carabiner review package
+        if: needs.resolve.outputs.embed_carabiner == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 build-scripts/fetch-carabiner-review.py app/build/generated/carabinereview/carabinereview
+          echo CARABINER_REVIEW=1 >> "$GITHUB_ENV"
+
       - name: Version code
         # The number of commits reachable from this commit; see
         # build-scripts/release_channel.py for why it and not run_number.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          code=$(python3 build-scripts/release_channel.py version-code "$GITHUB_SHA")
+          code=$(python3 build-scripts/release_channel.py version-code "$SOURCE_SHA")
           echo "versionCode $code"
           echo "VERSION_REVISION=$code" >> "$GITHUB_ENV"
 
@@ -92,31 +141,24 @@ jobs:
         # new; the publish job makes it the release notes.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 build-scripts/release_channel.py changelog app/build/generated/changelog/changelog.json "$VERSION_REVISION" "$GITHUB_SHA"
+        run: python3 build-scripts/release_channel.py changelog app/build/generated/changelog/changelog.json "$VERSION_REVISION" "$SOURCE_SHA"
 
       - name: Decode signing keystore
-        # Only decodes when the secret actually exists — PR builds from
-        # forks don't get repo secrets, and this step no-op'ing rather than
-        # failing lets those still build (just with Android's default
-        # ephemeral debug signing) instead of blocking on a secret they
-        # can't have. The check has to live inside the script, not in a
-        # step-level `if:` — GitHub Actions rejects `secrets` references
-        # inside `if:` conditionals outright (a workflow-file parse error,
-        # confirmed from run 32409339266 failing instantly with "This run
-        # likely failed because of a workflow file issue" — zero jobs ever
-        # started). See app/build.gradle.kts for why a persistent keystore
-        # matters: without one, every CI run signs with a brand-new random
-        # debug key (fresh runner VM, no persisted debug.keystore), so every
-        # past build's release would have had a different signing identity
-        # and users had to fully uninstall before installing a newer build.
+        # Only an ordinary build of the selected release branch may receive
+        # production signing credentials. Explicit historical refs and develop
+        # are qualification-only and use an ephemeral debug identity.
         env:
-          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_KEYSTORE_BASE64: ${{ needs.resolve.outputs.signing == 'true' && secrets.SIGNING_KEYSTORE_BASE64 || '' }}
+          SIGNING_REQUIRED: ${{ needs.resolve.outputs.signing }}
         run: |
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/droidtop-release.jks"
             echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/droidtop-release.jks" >> "$GITHUB_ENV"
+          elif [ "$SIGNING_REQUIRED" = true ]; then
+            echo "::error::Release signing key unavailable; refusing an incompatible build."
+            exit 1
           else
-            echo "No SIGNING_KEYSTORE_BASE64 secret available (e.g. a fork PR) — building with Android's default debug signing instead."
+            echo "Qualification uses Android's ephemeral debug signing."
           fi
 
       - name: Report the runner's cores and memory
@@ -129,11 +171,11 @@ jobs:
       - name: Build release and debug APKs
         env:
           DROIDTOP_LEGACY_IDENTITY: ${{ inputs.legacy_identity && '1' || '' }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ needs.resolve.outputs.signing == 'true' && secrets.SIGNING_STORE_PASSWORD || '' }}
+          SIGNING_KEY_ALIAS: ${{ needs.resolve.outputs.signing == 'true' && secrets.SIGNING_KEY_ALIAS || '' }}
+          SIGNING_KEY_PASSWORD: ${{ needs.resolve.outputs.signing == 'true' && secrets.SIGNING_KEY_PASSWORD || '' }}
           # droidtop's TheGamesDB application key: a build without the secret leaves it blank.
-          THEGAMESDB_APP_KEY: ${{ secrets.THEGAMESDB_APP_KEY }}
+          THEGAMESDB_APP_KEY: ${{ needs.resolve.outputs.signing == 'true' && secrets.THEGAMESDB_APP_KEY || '' }}
         # Both variants every time, so a channel always carries the pair
         # the in-app "Install debug builds" switch chooses between. The
         # debug APK exists to be inspectable (run-as, a debugger), never to
@@ -178,8 +220,20 @@ jobs:
         env:
           DROIDTOP_LEGACY_IDENTITY: ${{ inputs.legacy_identity && '1' || '' }}
         run: |
-          python3 build-scripts/release_channel.py info app/build/outputs "$VERSION_REVISION" "$GITHUB_SHA"
+          python3 build-scripts/release_channel.py info app/build/outputs "$VERSION_REVISION" "$SOURCE_SHA"
           cp app/build/generated/changelog/changelog.json app/build/outputs/changelog.json
+          python3 - <<'PYPROVENANCE'
+          import json, os
+          with open("app/build/outputs/build-provenance.json", "w") as f:
+              json.dump({
+                  "sourceCommit": os.environ["SOURCE_SHA"],
+                  "workflowRef": os.environ["GITHUB_REF"],
+                  "workflowCommit": os.environ["GITHUB_SHA"],
+                  "runId": os.environ["GITHUB_RUN_ID"],
+                  "historical": os.environ["HISTORICAL"] == "true",
+                  "releaseSigning": os.environ["RELEASE_SIGNING"] == "true",
+              }, f, indent=2)
+          PYPROVENANCE
 
       - name: Upload APK
         # The universal APKs are the only APKs the build makes (no per-ABI
@@ -192,6 +246,7 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/release-info.json
             app/build/outputs/changelog.json
+            app/build/outputs/build-provenance.json
           if-no-files-found: error
 
       - name: Upload on-device check APK
@@ -293,16 +348,49 @@ jobs:
             done
           done
 
+  publish-unstable:
+    # Separate explicit promotion, with no build/signing credentials and no
+    # source override. Only exact previously qualified unstable bytes.
+    needs: resolve
+    if: needs.resolve.outputs.publish_run != ''
+    concurrency:
+      group: android-release-unstable
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
+          persist-credentials: false
+      - name: Verify the previous unstable build and original APK signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ needs.resolve.outputs.publish_run }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python3 build-scripts/verify_unstable_artifact.py "$BUILD_RUN" "$SOURCE_SHA" outputs
+      - name: Publish only the verified unstable bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/unstable" --jq .object.sha)" = "$SOURCE_SHA"
+          python3 build-scripts/release_channel.py publish-build outputs --no-replace
+
   publish:
     # The release job gets write access only after the APK build succeeds.
     # Unstable keeps versioned history, while Testing and Stable keep their updater tags.
-    needs: [build, checks]
+    needs: [resolve, build, checks]
     if: >-
-      ${{ !cancelled() && needs.build.result == 'success' && !inputs.legacy_identity &&
-          ((github.event_name == 'workflow_dispatch' && inputs.publish_oniidroid) ||
-           github.ref == 'refs/heads/unstable' ||
-           (needs.checks.result == 'success' &&
-            (github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable'))) }}
+      ${{ !cancelled() && needs.resolve.outputs.signing == 'true' &&
+          needs.build.result == 'success' && needs.checks.result == 'success' &&
+          !inputs.legacy_identity && (github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable') }}
     concurrency:
       group: android-release-${{ github.ref_name }}
       cancel-in-progress: false
@@ -328,9 +416,7 @@ jobs:
           CHANNEL: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$CHANNEL" = unstable ]; then
-            python3 build-scripts/release_channel.py publish-build outputs
-          elif [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" = "$GITHUB_SHA" ]; then
             python3 build-scripts/release_channel.py publish "$CHANNEL" outputs
           else
             echo "A newer commit has been promoted to $CHANNEL. Keeping this APK as a workflow artifact."
@@ -342,8 +428,8 @@ jobs:
     # the only job here besides publish with a token that can write releases. Before publishing it checks that the
     # APK really is the old app ID at this run's versionCode and is signed with the same certificate as the newest
     # Droidtop build already published, since a wrong ID or key would leave every Droidtop install unable to take it.
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.legacy_identity && inputs.publish_bridge }}
+    needs: [resolve, build, checks]
+    if: ${{ !cancelled() && needs.resolve.outputs.signing == 'true' && needs.build.result == 'success' && needs.checks.result == 'success' && inputs.legacy_identity && inputs.publish_bridge }}
     concurrency:
       group: android-release-bridge
       cancel-in-progress: false

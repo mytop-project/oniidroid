@@ -1,12 +1,69 @@
 package dev.droidtop.runtime
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class ContainerLayoutTest {
     private val plan = PrimaryProvisioning(installCommand = "false && true", compositorCommand = "sway")
+
+    @Test
+    fun `review preflight admits only the qualified Alpine stable series`() {
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.0\n", "3.23"))
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.23.4", "3.23"))
+        assertTrue(CompositorProvisioning.carabinerReviewSupports("3.24.0", "3.24"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.24.0", "3.23"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.23.0_alpha", "3.23"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("", "3.23"))
+        assertFalse(CompositorProvisioning.carabinerReviewSupports("3.25.1", "3.24"))
+        assertEquals(null, CompositorProvisioning.carabinerSeriesOf("3.24.0_beta"))
+    }
+
+    @Test
+    fun `review plan copies before hashing and installs only private verified copies`() {
+        val pin = "a".repeat(64)
+        val keyPin = "b".repeat(64)
+        val plan = CompositorProvisioning.carabinerReviewPlan("/cache/carabinereview", "3.24", "aarch64",
+            "review.apk", pin, "review.rsa.pub", keyPin)
+        val command = plan.installCommand
+        assertTrue(command.indexOf("cp /run/oniidroid-host-assets/review.apk") < command.indexOf("$pin"))
+        assertTrue(command.indexOf("cp /run/oniidroid-host-assets/review.rsa.pub") < command.indexOf("$keyPin"))
+        assertTrue(command.contains("apk verify --keys-dir"))
+        assertTrue(command.contains("--repositories-file"))
+        assertFalse(command.contains("--allow-untrusted"))
+        assertFalse(command.substringAfter("apk add").contains("/run/oniidroid-host-assets"))
+        assertTrue(command.contains("/alpine/v3.24/main"))
+        assertFalse(command.contains("/alpine/v3.23/"))
+        val script = ContainerLayout.primaryInitScript(plan, 10234, 567)
+        assertTrue(script.indexOf("/etc/alpine-release") in 0 until script.indexOf("if ! grep -qx"))
+    }
+
+    @Test
+    fun `Carabiner requires a private descriptor and announces its PID before provisioning`() {
+        val carabiner = PrimaryProvisioning("true", "mytop-compositor", carabinerAlpineSeries = "3.23")
+        assertTrue(carabiner.requiresPrivateHost)
+        val noBroker = ContainerLayout.primaryInitScript(carabiner)
+        assertTrue(noBroker.trimEnd().endsWith("exit 1"))
+        assertFalse(noBroker.contains("if ! { true; }"))
+        val host = ContainerLayout.primaryInitScript(carabiner, 10234, 567)
+        assertTrue(host.indexOf(PrimaryHostBroker.PID_PREFIX) in 0 until host.indexOf("if ! grep"))
+        assertEquals("exec mytop-host-attach /run/oniidroid-host/broker 10234 567", host.trimEnd().lines().last())
+        assertFalse(host.contains("exec mytop-compositor"))
+        val rooted = ContainerLayout.primaryInitScript(carabiner, 10234, 0)
+        assertEquals("exec mytop-host-attach /run/oniidroid-host/broker 10234 0", rooted.trimEnd().lines().last())
+    }
+
+    @Test
+    fun `same UID is not authority to receive the private Wayland endpoint`() {
+        val expected = PrimaryHostIdentity(567, 10234)
+        assertTrue(expected.matches(567, 10234))
+        assertFalse(expected.matches(568, 10234))
+        assertFalse(expected.matches(567, 0))
+        assertFalse(expected.matches(0, 10234))
+        assertFalse(PrimaryHostIdentity(567, 0).matches(568, 0))
+    }
 
     @Test
     fun `the boot script checks the install itself instead of trusting set -e`() {

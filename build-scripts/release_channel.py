@@ -31,7 +31,7 @@ while reviewing, and when cutting a real version):
       (app/.../update/AppSelfUpdate.kt): its field names, and the asset names
       it points at, are a contract with every installed build.
 
-  publish-build OUTPUTS
+  publish-build OUTPUTS [--no-replace]
       Publishes the APKs, release-info.json and changelog.json under OUTPUTS
       to a brand new, permanent release tagged by this build's version
       (v0.2.0-dev.<code>, matching versionName). This is what every push to
@@ -493,7 +493,7 @@ def print_fragments():
     print(render_sections(merge_sections(fragments.values())))
 
 
-def publish_build(outputs):
+def publish_build(outputs, replace=True):
     with open(os.path.join(outputs, "release-info.json")) as f:
         info = json.load(f)
     commit = info["commit"]
@@ -526,7 +526,13 @@ def publish_build(outputs):
     # half-uploaded release or failing outright. Any OTHER version's release
     # is never touched.
     if release_or_none(tag) is not None:
+        if not replace:
+            sys.exit(f"Release {tag} already exists; refusing to replace it")
         gh("release", "delete", tag, "--yes", "--cleanup-tag")
+    if not replace:
+        existing_tag = gh("api", f"repos/{REPO}/git/ref/tags/{tag}", check=False)
+        if existing_tag.returncode == 0 or "HTTP 404" not in existing_tag.stderr:
+            sys.exit(f"Tag {tag} exists or could not be checked; refusing to publish")
 
     stage = tempfile.mkdtemp()
     files = []
@@ -548,8 +554,8 @@ def main(argv):
         print(version_code(argv[1]))
     elif len(argv) == 4 and argv[0] == "info":
         write_info(argv[1], int(argv[2]), argv[3])
-    elif len(argv) == 2 and argv[0] == "publish-build":
-        publish_build(argv[1])
+    elif len(argv) in (2, 3) and argv[0] == "publish-build" and (len(argv) == 2 or argv[2] == "--no-replace"):
+        publish_build(argv[1], replace=len(argv) == 2)
     elif len(argv) == 3 and argv[0] == "publish":
         publish(argv[1], argv[2])
     elif len(argv) in (3, 4) and argv[0] == "changelog":

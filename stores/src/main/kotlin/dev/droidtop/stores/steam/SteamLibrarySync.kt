@@ -307,10 +307,16 @@ internal object SteamLibrarySync {
     /**
      * Fresh product info for one app (an install, an update check, a save
      * sync), stored over the old row; the stored row when Steam does not
-     * answer. [onUfs] gets the app's Auto-Cloud save locations from the same answer; every caller keeps them
+     * answer unless [allowCached] is false (an update needs fresh evidence). [onUfs] gets the app's Auto-Cloud save locations from the same answer; every caller keeps them
      * ([SteamUfsCache]), so a game's save folder is known before its first launch (tracker#580).
      */
-    suspend fun refreshApp(db: SteamDatabase, apps: SteamApps, appId: Int, onUfs: (SteamUfs) -> Unit = {}): SteamApp? {
+    suspend fun refreshApp(
+        db: SteamDatabase,
+        apps: SteamApps,
+        appId: Int,
+        allowCached: Boolean = true,
+        onUfs: (SteamUfs) -> Unit = {},
+    ): SteamApp? {
         val known = db.apps().find(appId)
         val token = runCatchingCancellable { apps.picsGetAccessTokens(appIds = listOf(appId), packageIds = emptyList()).await().appTokens[appId] }
             .getOrNull() ?: 0L
@@ -319,11 +325,11 @@ internal object SteamLibrarySync {
                 .results.firstNotNullOfOrNull { it.apps[appId] }
         }.onFailure { Timber.tag(TAG).w(it, "Steam did not answer for app $appId") }.getOrNull()
         // A large app's full answer is empty; its metadata-only answer names the file to fetch (as readApps).
-        var info = ask(metaDataOnly = false) ?: return known
+        var info = ask(metaDataOnly = false) ?: return known.takeIf { allowCached }
         var kv = withContext(Dispatchers.IO) { SteamPics.keyValuesOf(info) }
         if (kv == null) {
-            info = ask(metaDataOnly = true) ?: return known
-            kv = withContext(Dispatchers.IO) { SteamPics.keyValuesOf(info) } ?: return known
+            info = ask(metaDataOnly = true) ?: return known.takeIf { allowCached }
+            kv = withContext(Dispatchers.IO) { SteamPics.keyValuesOf(info) } ?: return known.takeIf { allowCached }
         }
         val fresh = SteamPics.appFrom(kv).copy(
             id = appId,

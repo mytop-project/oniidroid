@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.droidtop.library.integrations.PluginPanels
 import dev.droidtop.library.integrations.PluginTiles
@@ -130,11 +130,7 @@ internal fun CompanionPinsSection() {
     val canEdit = ControlAccess.shows(uiMode, "", ControlAccess.GROUP_COMPANION)
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val columns = when {
-                maxWidth >= 600.dp -> 4
-                maxWidth >= 360.dp -> 3
-                else -> 2
-            }
+            val columns = companionPinColumns(maxWidth.value, LocalDensity.current.fontScale)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shown.chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,7 +288,7 @@ private fun PinFace(
         // An on/off tile shows its switch, as the Quick Menu's tile does (show, then say: mytop-project/tracker#738).
         on?.let { androidx.compose.material3.Switch(checked = it, onCheckedChange = null) }
         if (value != null) {
-            Text(value, style = MaterialTheme.typography.bodySmall, color = if (lit) colors.onPrimaryContainer else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = if (lit) colors.onPrimaryContainer else colors.onSurfaceVariant)
         }
     }
 }
@@ -420,7 +416,7 @@ private fun PluginTilePin(tile: PluginTiles.Tile, state: TileState?, modifier: M
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (lit) colors.onPrimaryContainer else colors.onSurface, maxLines = 2)
         if (value != null) {
-            Text(value, style = MaterialTheme.typography.bodySmall, color = if (lit) colors.onPrimaryContainer else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = if (lit) colors.onPrimaryContainer else colors.onSurfaceVariant)
         }
     }
 }

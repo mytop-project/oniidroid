@@ -39,6 +39,13 @@ class OnboardingModesTest {
     }
 
     @Test
+    fun `Standard alone does not enable unrelated modes`() {
+        assertEquals(emptySet<Mode>(), appModesOnAfterOnboarding(false, false, false, Mode.LAUNCHER))
+        assertEquals(setOf(Mode.GAMING), appModesOnAfterOnboarding(true, false, false, Mode.LAUNCHER))
+        assertEquals(setOf(Mode.DESKTOP), appModesOnAfterOnboarding(false, true, true, Mode.LAUNCHER))
+    }
+
+    @Test
     fun `the mode onboarding opens into is on`() {
         // A mode cannot be opened while it is off.
         assertEquals(

@@ -129,6 +129,7 @@ object ComputerLibraryCycle {
             hash = 31 * hash + listOf(
                 ComputerLibrary.keyOf(e), e.favorite, e.hidden, e.completed, e.rating, e.gameName, e.sortName, e.kidGame,
                 e.playtimeSeconds, e.lastPlayedEpochMs, e.pcInfo?.installPath,
+                ComputerLibrary.advertisedInstalled(e), e.pcInfo?.installedVersion, e.pcInfo?.sizeBytes,
             ).hashCode()
         }
         return hash

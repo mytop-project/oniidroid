@@ -181,6 +181,12 @@ interface ContainerRuntime {
      */
     suspend fun start(container: Container, provisioning: PrimaryProvisioning? = null, onProgress: (String) -> Unit = {})
 
+    /** Read-only admission for an existing primary, before the service takes responsibility for stopping it. */
+    suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) = Unit
+
+    /** Read the existing primary's actual Alpine release without starting or changing it. */
+    suspend fun primaryAlpineRelease(container: Container): String? = null
+
     /**
      * Ends everything running in [container]: for the PRIMARY its
      * compositor and every program on the desktop, for a sibling every
@@ -446,6 +452,9 @@ interface ContainerRuntime {
      * needs to expose where the result landed on the Android side.
      */
     fun primaryWaylandSocketPath(): String
+
+    /** Sole host bridge endpoint for a private compositor plan; consumed once, never a path fallback. */
+    fun takePrimaryHostEndpoint(): android.os.ParcelFileDescriptor? = null
 
     /**
      * The host side of [ContainerLayout.SOCKET_DIR]: the one directory

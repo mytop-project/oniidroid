@@ -13,6 +13,8 @@ import dev.droidtop.shell.gamepad.currentShellWindow
 import dev.droidtop.shell.gamepad.groundBackground
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,9 +94,16 @@ class LauncherSearchActivity : ComponentActivity() {
             return
         }
         val initialText = intent?.getStringExtra(LauncherSearch.EXTRA_TEXT).orEmpty()
+        val appResultsRevision = MutableStateFlow(0L)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                LauncherSearch.changes(applicationContext).collect { appResultsRevision.update { it + 1 } }
+            }
+        }
         setContent {
             dev.droidtop.app.ui.DroidtopTheme {
                 val entries by games.collectAsStateWithLifecycle()
+                val appResultsKey by appResultsRevision.collectAsStateWithLifecycle()
                 // Wait for Settings > Search bar preferences before showing optional provider results (tracker#704).
                 val providers by androidx.compose.runtime.produceState(false to false) {
                     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -107,6 +116,7 @@ class LauncherSearchActivity : ComponentActivity() {
                     games = entries,
                     calculator = providers.first,
                     androidPages = providers.second,
+                    appResultsKey = appResultsKey,
                     findApps = { query ->
                         LauncherSearch.findApps(applicationContext, query).map { hit ->
                             LauncherSearchApp(
