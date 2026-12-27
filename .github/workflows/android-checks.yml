@@ -43,7 +43,7 @@ jobs:
         uses: ./.github/actions/android-setup
 
       - name: Embed qualified Carabiner review package
-        if: github.ref == 'refs/heads/review/carabinereview-20261226' || github.ref == 'refs/heads/review/carabinereview-dynamic-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-search-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-boundary-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-qualification-20261227'
+        if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/review/carabinereview-20261226' || github.ref == 'refs/heads/review/carabinereview-dynamic-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-search-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-boundary-20261226' || github.ref == 'refs/heads/review/oniidroid-dev-ui-qualification-20261227'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
