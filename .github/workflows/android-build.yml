@@ -15,6 +15,10 @@ on:
         description: Optional refs/heads/NAME, refs/tags/NAME or full ancestor SHA; qualification only
         type: string
         default: ""
+      publish_run_id:
+        description: Unstable only; qualified previous run ID, with Publish explicitly selected
+        type: string
+        default: ""
       legacy_identity:
         # The last Droidtop update (docs/SPEC.md, "Moving to OniiDroid"): the same code under the old app ID
         # dev.droidtop.app and the label Droidtop, so it installs over an existing Droidtop and carries the migration
@@ -32,7 +36,7 @@ on:
       publish_oniidroid:
         # Historical builds and develop cannot publish. Unstable artifacts must
         # be qualified and independently verified before a separate promotion.
-        description: Publish the qualified Testing or Stable channel build
+        description: Publish the qualified channel build, or explicitly promote the named unstable run
         type: boolean
         default: false
 
@@ -53,6 +57,7 @@ jobs:
       historical: ${{ steps.source.outputs.historical }}
       signing: ${{ steps.source.outputs.signing }}
       embed_carabiner: ${{ steps.source.outputs.embed_carabiner }}
+      publish_run: ${{ steps.source.outputs.publish_run }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -65,15 +70,18 @@ jobs:
           LEGACY_IDENTITY: ${{ inputs.legacy_identity }}
           PUBLISH_ONIIDROID: ${{ inputs.publish_oniidroid }}
           PUBLISH_BRIDGE: ${{ inputs.publish_bridge }}
+          PUBLISH_RUN_ID: ${{ inputs.publish_run_id }}
         run: python3 build-scripts/resolve_android_build.py
   checks:
     needs: resolve
+    if: needs.resolve.outputs.publish_run == ''
     uses: ./.github/workflows/android-checks.yml
     with:
       source_sha: ${{ needs.resolve.outputs.source_sha }}
       embed_carabiner: ${{ needs.resolve.outputs.embed_carabiner == 'true' }}
   build:
     needs: resolve
+    if: needs.resolve.outputs.publish_run == ''
     runs-on: ubuntu-24.04
     env:
       SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
@@ -339,6 +347,41 @@ jobs:
               [ "$n" = 1 ]
             done
           done
+
+  publish-unstable:
+    # Separate explicit promotion, with no build/signing credentials and no
+    # source override. Only exact previously qualified unstable bytes.
+    needs: resolve
+    if: needs.resolve.outputs.publish_run != ''
+    concurrency:
+      group: android-release-unstable
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
+          persist-credentials: false
+      - name: Verify the previous unstable build and original APK signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ needs.resolve.outputs.publish_run }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python3 build-scripts/verify_unstable_artifact.py "$BUILD_RUN" "$SOURCE_SHA" outputs
+      - name: Publish only the verified unstable bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/unstable" --jq .object.sha)" = "$SOURCE_SHA"
+          python3 build-scripts/release_channel.py publish-build outputs --no-replace
 
   publish:
     # The release job gets write access only after the APK build succeeds.

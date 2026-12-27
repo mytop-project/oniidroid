@@ -19,13 +19,23 @@ class ResolveTests(unittest.TestCase):
         return resolve(source, "refs/heads/" + branch, A, "workflow_dispatch", self.api, **kw)
 
     def test_develop_default_has_no_release_signing(self):
-        self.assertEqual(self.call(), {"source_sha": A, "historical": False, "signing": False, "embed_carabiner": True})
+        self.assertEqual(self.call(), {"source_sha": A, "historical": False, "signing": False, "embed_carabiner": True, "publish_run": ""})
 
     def test_unstable_build_signs_but_cannot_publish(self):
         self.assertTrue(self.call(branch="unstable")["signing"])
         self.assertTrue(self.call(branch="unstable")["embed_carabiner"])
         with self.assertRaises(ValueError):
             self.call(branch="unstable", publish=True)
+
+    def test_promotion_is_explicit_unstable_previous_run_only(self):
+        r = self.call(branch="unstable", publish=True, publish_run="123")
+        self.assertEqual(r["publish_run"], "123")
+        self.assertFalse(r["signing"])
+        for branch, flags in (("develop", {"publish": True}), ("unstable", {}), ("stable", {"publish": True})):
+            with self.assertRaises(ValueError):
+                self.call(branch=branch, publish_run="123", **flags)
+        with self.assertRaises(ValueError):
+            self.call(B, "unstable", publish=True, publish_run="123")
 
     def test_explicit_ref_never_signs_even_from_unstable(self):
         for source in (B, "refs/heads/other", "refs/tags/v1"):

@@ -17,12 +17,18 @@ def sha(value):
     return value
 
 
-def resolve(source_ref, event_ref, event_sha, event, api, *, legacy=False, publish=False, bridge=False):
+def resolve(source_ref, event_ref, event_sha, event, api, *, legacy=False, publish=False, bridge=False, publish_run=""):
     event_sha = sha(event_sha)
     if event_ref not in BRANCHES:
         raise ValueError("Run this workflow from develop or a designated release branch")
     if event not in ("push", "workflow_dispatch"):
         raise ValueError("Unsupported build event")
+    if publish_run:
+        if (event_ref != "refs/heads/unstable" or event != "workflow_dispatch" or source_ref
+                or legacy or bridge or not publish or not re.fullmatch(r"[1-9][0-9]{0,19}", publish_run)):
+            raise ValueError("Promotion needs the actual unstable branch, explicit publication and a prior run ID")
+        return {"source_sha": event_sha, "historical": False, "signing": False,
+                "embed_carabiner": False, "publish_run": publish_run}
     if source_ref:
         if event != "workflow_dispatch" or legacy or publish or bridge:
             raise ValueError("Explicit revision builds are qualification-only")
@@ -59,13 +65,13 @@ def resolve(source_ref, event_ref, event_sha, event, api, *, legacy=False, publi
                 raise ValueError("Too many nested annotated tags")
         else:
             raise ValueError("Use refs/heads/NAME, refs/tags/NAME or a full commit SHA")
-        return {"source_sha": source, "historical": True, "signing": False, "embed_carabiner": False}
+        return {"source_sha": source, "historical": True, "signing": False, "embed_carabiner": False, "publish_run": ""}
     if event_ref == "refs/heads/develop" and (legacy or publish or bridge):
         raise ValueError("Develop builds are qualification-only")
     if event_ref == "refs/heads/unstable" and (publish or bridge):
         raise ValueError("Build unstable first without publication; promote the verified artifact separately")
     return {"source_sha": event_sha, "historical": False, "signing": event_ref in RELEASE,
-            "embed_carabiner": event_ref in ("refs/heads/develop", "refs/heads/unstable")}
+            "embed_carabiner": event_ref in ("refs/heads/develop", "refs/heads/unstable"), "publish_run": ""}
 
 
 def main():
@@ -77,7 +83,8 @@ def main():
                          os.environ["GITHUB_SHA"], os.environ["GITHUB_EVENT_NAME"], api,
                          legacy=os.environ.get("LEGACY_IDENTITY") == "true",
                          publish=os.environ.get("PUBLISH_ONIIDROID") == "true",
-                         bridge=os.environ.get("PUBLISH_BRIDGE") == "true")
+                         bridge=os.environ.get("PUBLISH_BRIDGE") == "true",
+                         publish_run=os.environ.get("PUBLISH_RUN_ID", ""))
     except (ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
