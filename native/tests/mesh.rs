@@ -585,7 +585,7 @@ fn a_newer_version_on_the_computer_is_seen_and_copied_through_the_tunnel() {
         "game_pull",
         &through_tunnel(json!({
             "game": { "key": key, "title": "Dt Sync Test" },
-            "parent": shelf, "folder_name": "Dt Sync Test v1.1", "progress": progress,
+            "parent": shelf, "folder_name": "Dt Sync Test v1.1", "expected_version": "1.1", "progress": progress,
         })),
     ))
     .unwrap();
@@ -598,6 +598,55 @@ fn a_newer_version_on_the_computer_is_seen_and_copied_through_the_tunnel() {
     assert_eq!(fs::read(older.join("DtSyncTest.exe")).unwrap(), b"MZ v1.0");
     let p: Value = serde_json::from_str(&fs::read_to_string(progress).unwrap()).unwrap();
     assert_eq!(p["done"], p["total"]);
+}
+
+/// The Android job carries the user's selected version rather than asking
+/// the peer for whatever version is current when the transfer starts.
+#[test]
+fn a_game_pull_requires_its_selected_version_and_existing_removable_root() {
+    let h = Handheld::new("VersionBoundCopier");
+    let games = temp("version-bound-pc-games");
+    let newer = games.join("DtSyncTest v1.2");
+    fs::create_dir_all(&newer).unwrap();
+    let payload = vec![7u8; 300_000];
+    fs::write(newer.join("DtSyncTest.exe"), b"MZ fixture v1.2").unwrap();
+    fs::write(newer.join("fixture.bin"), &payload).unwrap();
+    let (pc, _) = start_agent("PC-Version-Bound", &games, vec![h.id]);
+    // An isolated synthetic removable library, not a physical device.
+    let removable = h.dir.join("removable");
+    let shelf = removable.join("games");
+    fs::create_dir_all(&shelf).unwrap();
+    let copy = |version: Option<&str>, parent: &std::path::Path, name: &str| -> Value {
+        let mut args = h.args(&pc);
+        args["game"] = json!({ "key": "title2:dt-sync-test", "title": "Dt Sync Test" });
+        args["parent"] = json!(parent);
+        args["folder_name"] = json!(name);
+        if let Some(version) = version {
+            args["expected_version"] = json!(version);
+        }
+        serde_json::from_str(&call("game_pull", &args.to_string())).unwrap()
+    };
+
+    let missing = copy(None, &shelf, "Dt Sync Test v1.1");
+    assert!(missing["error"].as_str().unwrap_or_default().contains("selected version"), "{missing}");
+    let changed = copy(Some("1.1"), &shelf, "Dt Sync Test v1.1");
+    assert!(changed["error"].as_str().unwrap_or_default().contains("offered game changed"), "{changed}");
+    assert_eq!(fs::read_dir(&shelf).unwrap().count(), 0);
+
+    // Simulate removal after the user chose this root; no internal fallback
+    // and no newly created destination or partial transfer.
+    fs::remove_dir(&shelf).unwrap();
+    fs::remove_dir(&removable).unwrap();
+    let unavailable = copy(Some("1.2"), &shelf, "Dt Sync Test v1.2");
+    assert!(unavailable.get("error").is_some(), "{unavailable}");
+    assert!(!removable.exists());
+
+    fs::create_dir_all(&shelf).unwrap();
+    let copied = copy(Some("1.2"), &shelf, "Dt Sync Test v1.2");
+    assert!(copied.get("error").is_none(), "{copied}");
+    assert_eq!(copied["files"], 2);
+    assert_eq!(fs::read(shelf.join("Dt Sync Test v1.2/fixture.bin")).unwrap(), payload);
+    assert_eq!(fs::read_dir(&shelf).unwrap().count(), 1);
 }
 
 /// Docs/DESIGN.md section 8, protocol 2, from the handheld: a context is read

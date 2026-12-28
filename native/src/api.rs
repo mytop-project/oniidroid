@@ -960,9 +960,14 @@ fn game_pull(args: &Value) -> Outcome {
     let game: GameRef = serde_json::from_value(args["game"].clone())?;
     let parent = path_arg(args, "parent")?;
     let name = args["folder_name"].as_str().unwrap_or_default().to_string();
+    // No legacy unchecked fallback: the selected version is what the user agreed to copy.
+    let expected = args["expected_version"]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| Failure::Error("no selected version was given; refresh the computer's library".into()))?;
     let mut progress = progress_file(args["progress"].as_str().map(PathBuf::from));
     let mut s = connect(&key, args)?;
-    let copied = droidtop_agent_core::gamecopy::pull(&mut s.ch, &game, &parent, &name, &mut progress);
+    let copied = droidtop_agent_core::gamecopy::pull_expected(&mut s.ch, &game, &parent, &name, Some(expected), &mut progress);
     let v = located(serde_json::to_value(copied?)?, &s);
     bye(s);
     Ok(v)
