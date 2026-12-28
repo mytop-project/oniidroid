@@ -79,14 +79,27 @@ def verify_metadata(info, changelog, provenance, source, run_id):
 
 
 def verify_signer(output):
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$", output, re.M)
-    require([s.lower() for s in signers] == [SIGNER], "Wrong APK signing identity")
+    # SDK 35 reports "Signer #1", SDK 37 reports the actual scheme's "V2 Signer:".
+    # Require cryptographic success, the one admitted scheme and exactly one signer.
+    lines = output.splitlines()
+    require(lines.count("Verifies") == 1
+            and [line for line in lines if line.startswith("Number of signers:")] == ["Number of signers: 1"],
+            "APK does not have exactly one verified signer")
+    schemes = [line for line in lines if line.startswith("Verified using ") and line.endswith(": true")]
+    require(schemes == ["Verified using v2 scheme (APK Signature Scheme v2): true"],
+            "Wrong APK signing scheme")
+    # Count all certificate-digest records before parsing: an unknown label, malformed
+    # digest or additional signer is a failure, not a line silently ignored by regex.
+    certs = [line for line in lines if "certificate SHA-256 digest:" in line]
+    require(len(certs) == 1, "Missing or ambiguous APK signing identity")
+    signer = re.fullmatch(r"(?:Signer #1|V2 Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64})", certs[0])
+    require(signer is not None and signer.group(1).lower() == SIGNER, "Wrong APK signing identity")
 
 
 def verify_apk(apk, expected_digest, version, version_name, build_tools, pins, manifest):
     require(isinstance(expected_digest, str) and HEX.fullmatch(expected_digest.lower())
             and sha256(apk) == expected_digest.lower(), "APK digest mismatch")
-    result = subprocess.check_output([str(build_tools / "apksigner"), "verify", "--print-certs", str(apk)], text=True)
+    result = subprocess.check_output([str(build_tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk)], text=True)
     verify_signer(result)
     badging = subprocess.check_output([str(build_tools / "aapt"), "dump", "badging", str(apk)], text=True)
     require(re.search(r"^package: name='" + re.escape(PACKAGE) + r"' versionCode='" + str(version)
