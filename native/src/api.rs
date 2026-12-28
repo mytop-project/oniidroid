@@ -6,8 +6,8 @@
 //! "not_paired"}` (mytop-project/tracker#531).
 
 use droidtop_agent_core::sync::LockExt;
-use std::io::{Read, Write};
 use std::collections::BTreeMap;
+use std::io::{Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -1097,8 +1097,14 @@ struct HandheldHost {
 
 impl HandheldHost {
     fn for_peer(&self, peer: PeerId, save: Option<handheld_saves::SaveSession>) -> Self {
-        Self { name: self.name.clone(), values: self.values.clone(), state: self.state.clone(),
-               writing: self.writing.clone(), peer: Some(peer), save }
+        Self {
+            name: self.name.clone(),
+            values: self.values.clone(),
+            state: self.state.clone(),
+            writing: self.writing.clone(),
+            peer: Some(peer),
+            save,
+        }
     }
 }
 
@@ -1118,10 +1124,19 @@ impl droidtop_agent_core::server::Host for HandheldHost {
     fn saves(&self, _game: &GameRef) -> Option<(droidtop_agent_core::saves::SaveSpec, Roots)> {
         None
     }
-    fn managed_save(&self, peer: &PeerId, game: &GameRef) -> Option<droidtop_agent_core::Result<&droidtop_agent_core::managed_save::ManagedSaveFile>> {
+    fn managed_save(
+        &self,
+        peer: &PeerId,
+        game: &GameRef,
+    ) -> Option<droidtop_agent_core::Result<&droidtop_agent_core::managed_save::ManagedSaveFile>> {
         // Managed requests must never fall through to the legacy save path,
         // even when this authenticated peer has no current save grant.
-        Some(self.save.as_ref().ok_or_else(|| Error::Protocol("no exact handheld save admission".into())).and_then(|s| s.managed(peer, game)))
+        Some(
+            self.save
+                .as_ref()
+                .ok_or_else(|| Error::Protocol("no exact handheld save admission".into()))
+                .and_then(|s| s.managed(peer, game)),
+        )
     }
     fn archive_dir(&self, _game: &GameRef) -> PathBuf {
         unreachable!("handheld managed saves never use a legacy archive path")
@@ -1191,7 +1206,9 @@ struct ConnectionGuard {
     connections: Arc<Mutex<BTreeMap<u64, TrackedConnection>>>,
 }
 impl Drop for ConnectionGuard {
-    fn drop(&mut self) { self.connections.locked().remove(&self.id); }
+    fn drop(&mut self) {
+        self.connections.locked().remove(&self.id);
+    }
 }
 
 static SERVING: Mutex<Option<Serving>> = Mutex::new(None);
@@ -1209,7 +1226,11 @@ fn serve_start(args: &Value) -> Outcome {
     Ok(json!({ "port": port }))
 }
 
-fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, reconfigure: bool) -> std::result::Result<(Serving, u16), Failure> {
+fn start_handheld_listener(
+    args: &Value,
+    offers: handheld_saves::ManagedOffers,
+    reconfigure: bool,
+) -> std::result::Result<(Serving, u16), Failure> {
     let key = key_of(args)?;
     let name = args["name"].as_str().unwrap_or("droidtop").to_string();
     let peers: Vec<PeerId> = args["peers"]
@@ -1220,7 +1241,9 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
     check_announcements(&values).map_err(Failure::Error)?;
     let state = path_arg(args, "state")?;
     let port = args["port"].as_u64().map(|p| p as u16).unwrap_or(PORT);
-    if reconfigure { serve_stop()?; }
+    if reconfigure {
+        serve_stop()?;
+    }
     // The same listener transport is exercised with a loopback-only fixture.
     let bind = if reconfigure { "0.0.0.0" } else { "127.0.0.1" };
     let listener = TcpListener::bind((bind, port)).map_err(|e| Failure::Error(format!("could not serve on port {port} ({e})")))?;
@@ -1256,11 +1279,16 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
                 }
                 match listener.accept() {
                     Ok((stream, _)) => {
-                        let Ok(clone) = stream.try_clone() else { continue; };
+                        let Ok(clone) = stream.try_clone() else {
+                            continue;
+                        };
                         let id = next.fetch_add(1, Ordering::Relaxed);
                         {
                             let mut active = connections.locked();
-                            if stop.load(Ordering::Acquire) { let _ = clone.shutdown(Shutdown::Both); continue; }
+                            if stop.load(Ordering::Acquire) {
+                                let _ = clone.shutdown(Shutdown::Both);
+                                continue;
+                            }
                             active.insert(id, TrackedConnection { socket: clone, deadline: None });
                         }
                         let guard = ConnectionGuard { id, connections: connections.clone() };
@@ -1302,7 +1330,9 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
 fn serve_stop() -> Outcome {
     let serving = SERVING.locked().take();
     if let Some(serving) = serving {
-        if !serving.stop() { return Err(Failure::Error("The listener stopped, but some sessions are still closing".into())); }
+        if !serving.stop() {
+            return Err(Failure::Error("The listener stopped, but some sessions are still closing".into()));
+        }
     }
     Ok(json!({}))
 }
