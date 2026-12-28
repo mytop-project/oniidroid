@@ -318,7 +318,10 @@ class GamingScreenWalkTest {
         val fixture = hasText(AndroidScreenWalkFixtures.storeLabel)
         compose.waitUntil(15000) { compose.onAllNodesWithText("Steam").fetchSemanticsNodes().isNotEmpty() }
         if (compose.onAllNodes(fixture).fetchSemanticsNodes().isEmpty()) {
-            compose.onAllNodes(hasScrollToIndexAction() and hasAnyDescendant(hasText("Steam"))).onFirst().performScrollToNode(fixture)
+            // Resolve the actual list once. Steam is a lazy row and goes out of composition while
+            // scrolling, so a selector that requires it to stay visible loses the scroll owner.
+            val list = compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Steam"))).fetchSemanticsNode()
+            compose.onNode(SemanticsMatcher("Accounts list ${list.id}") { it.id == list.id }).performScrollToNode(fixture)
         }
         compose.onNode(fixture).performClick()
         compose.waitUntil(15000) { compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isNotEmpty() }
