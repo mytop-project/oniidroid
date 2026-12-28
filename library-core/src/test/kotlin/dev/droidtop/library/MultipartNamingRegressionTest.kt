@@ -31,9 +31,33 @@ class MultipartNamingRegressionTest {
         val derived = GameNaming.derive("Series/Chapter_2/v1.2/windows")
         assertEquals("Series", derived.name)
         assertEquals(2, derived.segment?.order)
+        assertEquals("1.2", derived.version)
         assertTrue(GameNaming.isStructuralFolderName("v1.2"))
         assertEquals("1.2", GameNaming.derive("Series/Chapter_2/v1.2").version)
         assertTrue(GameNaming.derive("rootless").segment == null)
+    }
+
+    @Test fun `a platform or release stage retains explicit version and variants below the part`() {
+        for (leaf in listOf("windows", "win64 build", "REC")) {
+            val derived = GameNaming.derive("Series/Part_2/v1.2-english-extra/$leaf")
+            assertEquals("Series", derived.name)
+            assertEquals("part2", GameNaming.segmentKey(derived.segment!!))
+            assertEquals("1.2", derived.version)
+            assertEquals("en", derived.language)
+            assertEquals(listOf("extra"), derived.mods)
+        }
+        // A version above an explicit part is not necessarily the part's version.
+        assertEquals("", GameNaming.derive("Series/v1.2/Part_2/windows").version)
+        assertEquals("", GameNaming.derive("Series/Part_2/windows").version)
+        assertTrue(GameNaming.derive("windows").unidentified)
+    }
+
+    @Test fun `an ordinary versioned build retains its version without altering title identity`() {
+        val derived = GameNaming.derive("Some Game/v1.2/windows")
+        assertEquals("Some Game", derived.name)
+        assertEquals("1.2", derived.version)
+        assertNull(derived.segment)
+        assertEquals(GameNaming.nameKey("Some Game"), GameNaming.nameKey(derived.name))
     }
 
     @Test fun `ordinary title words ending in a marker must not merge unrelated sequels`() {

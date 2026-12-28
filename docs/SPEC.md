@@ -23698,7 +23698,11 @@ copies, not two versions. The version/copy split is Pythia's
 (installed / latest known / update available).
 
 A **segment** is a part of a game: a week, a chapter, a part, an act, an
-episode, a season, a volume, a day or a disc. The default is the newest
+episode, a season, a volume, a day or a disc. An explicit bare version below a part is still its version when the
+playable folder is a platform or release-stage folder further down
+(for example `Series/Part_1/v1.2/windows`); a version above the part
+is not proof of that part's version. The original install path and entry
+id stay unchanged. The default is the newest
 version of the first segment; `LibraryGameGroup` maps the model back onto
 the `LibraryEntry` each folder actually is, so launching, artwork,
 scraped metadata and runner resolution are unchanged and a themed ES-DE

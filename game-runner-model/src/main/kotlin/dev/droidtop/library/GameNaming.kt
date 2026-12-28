@@ -186,12 +186,13 @@ object GameNaming {
      * nowhere to put "and this is chapter 3". droidtop does, so the
      * chapter is kept rather than thrown away.
      */
-    private data class Ancestor(val name: String, val segment: Segment?)
+    private data class Ancestor(val name: String, val segment: Segment?, val versionLeaf: String?)
 
     private fun meaningfulAncestor(pathParts: List<String>, maxLevels: Int = 2): Ancestor? {
         var index = pathParts.size - 2
         var levels = 0
         var segment: Segment? = null
+        var versionLeaf: String? = null
         // A version and an engine build folder may both sit between a titled
         // parent and one of its parts. Extend the short title lookback only
         // after an explicit part marker, with a second hard bound.
@@ -199,15 +200,27 @@ object GameNaming {
             val name = pathParts[index]
             if (name.isNotEmpty()) {
                 when (leafKind(name)) {
-                    LeafKind.TITLE -> return Ancestor(name, segment)
+                    LeafKind.TITLE -> return Ancestor(name, segment, versionLeaf)
                     LeafKind.PART -> if (segment == null) segment = segmentOf(name)
-                    LeafKind.BARE_VERSION, LeafKind.ENGINE_FOLDER, LeafKind.RELEASE_TAG -> Unit
+                    // A version between the program folder and the part is
+                    // the part's own version. One above the part may belong
+                    // to the series, so it is not evidence for this part.
+                    LeafKind.BARE_VERSION -> if (segment == null && versionLeaf == null) versionLeaf = name
+                    LeafKind.ENGINE_FOLDER, LeafKind.RELEASE_TAG -> Unit
                 }
             }
             index--
             levels++
         }
         return null
+    }
+
+    /** An engine or release-stage folder contributes no new title/version of its own. */
+    private fun fromAncestor(ancestor: Ancestor): Derived {
+        val versionLeaf = ancestor.versionLeaf
+            ?: return Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+        val (version, mods, language) = extractVersionOnly(versionLeaf)
+        return Derived(ancestor.name, version, mods, language, ancestor.segment)
     }
 
     /** A part-marker folder name read as a segment: its own label, and the number in it. */
@@ -307,7 +320,7 @@ object GameNaming {
             LeafKind.ENGINE_FOLDER -> {
                 val ancestor = meaningfulAncestor(parts)
                 return if (ancestor != null) {
-                    Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+                    fromAncestor(ancestor)
                 } else {
                     Derived(UNIDENTIFIED, "", emptyList(), null, unidentified = true)
                 }
@@ -317,7 +330,7 @@ object GameNaming {
             // and stays the title rather than becoming unidentified.
             LeafKind.RELEASE_TAG -> {
                 val ancestor = meaningfulAncestor(parts)
-                if (ancestor != null) return Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+                if (ancestor != null) return fromAncestor(ancestor)
             }
             LeafKind.TITLE -> Unit
         }

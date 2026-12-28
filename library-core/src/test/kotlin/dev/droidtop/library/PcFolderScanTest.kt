@@ -52,6 +52,26 @@ class PcFolderScanTest {
     }
 
     @Test
+    fun `multipart versions under platform folders remain separate and launch the newest`() {
+        file("Series/README.txt")
+        game("Series/Part_1/v1.0/windows", "EpisodeOne.exe")
+        game("Series/Part_1/v1.2/windows", "EpisodeOne.exe")
+        game("Series/Part_2/v2.0/linux", "EpisodeTwo.exe")
+        val paths = found()
+        assertEquals(listOf("Series/Part_1/v1.0/windows", "Series/Part_1/v1.2/windows", "Series/Part_2/v2.0/linux"), paths)
+        val grouped = GameGrouping.group(paths.mapIndexed { i, path ->
+            GameGrouping.Found("folder:CUSTOM_GAME_${i + 1}", namePath = path)
+        }).single()
+        assertEquals("Series", grouped.name)
+        assertEquals(listOf(1, 2), grouped.segments.map { it.order })
+        assertEquals(listOf("1.2", "1.0"), grouped.segments.first().versions.map { it.version })
+        assertEquals(listOf("2.0"), grouped.segments.last().versions.map { it.version })
+        assertEquals("folder:CUSTOM_GAME_2", grouped.defaultVersion?.playable?.path)
+        assertEquals(setOf("folder:CUSTOM_GAME_1", "folder:CUSTOM_GAME_2", "folder:CUSTOM_GAME_3"),
+            grouped.allVersions.flatMap { it.copies }.map { it.path }.toSet())
+    }
+
+    @Test
     fun `a game with payload and nonplayable part folders remains one game`() {
         file("Single Game/README.txt")
         game("Single Game/Binaries/Win64", "Main.exe")
