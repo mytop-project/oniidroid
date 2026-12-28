@@ -63,6 +63,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     private String box64Preset = Box86_64Preset.COMPATIBILITY;
     private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
     private Callback<Integer> terminationCallback;
+    private Callback<ProcessHelper.SpawnedProcess> processObserver;
+    public void setProcessObserver(Callback<ProcessHelper.SpawnedProcess> observer) { processObserver = observer; }
     private static final Object lock = new Object();
     private boolean wow64Mode = true;
     private final ContentsManager contentsManager;
@@ -417,7 +419,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                 if (terminationCallback != null)
                     terminationCallback.call(status);
             }
-        });
+        }, processObserver);
     }
 
     @NonNull

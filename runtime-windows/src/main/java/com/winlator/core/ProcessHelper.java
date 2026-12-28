@@ -302,7 +302,23 @@ public abstract class ProcessHelper {
         }
     }
 
+    /** A stable java.lang.Process object from the actual spawn; a PID alone can be reused. */
+    public static final class SpawnedProcess {
+        public final int pid;
+        private final java.lang.Process process;
+        SpawnedProcess(int pid, java.lang.Process process) { this.pid = pid; this.process = process; }
+        public boolean hasExited() {
+            try { process.exitValue(); return true; }
+            catch (IllegalThreadStateException stillRunning) { return false; }
+        }
+    }
+
     public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback) {
+        return exec(command, envp, workingDir, terminationCallback, null);
+    }
+
+    public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback,
+                           Callback<SpawnedProcess> observer) {
         int pid = -1;
         java.lang.Process process = null;
         try {
@@ -319,6 +335,8 @@ public abstract class ProcessHelper {
             pid = pidField.getInt(process);
             pidField.setAccessible(false);
 
+            // Register the actual process before a wait/termination callback can run.
+            if (observer != null) observer.call(new SpawnedProcess(pid, process));
             if (!debugCallbacks.isEmpty()) {
                 createDebugThread(process.getInputStream());
                 createDebugThread(process.getErrorStream());
@@ -582,6 +600,53 @@ public abstract class ProcessHelper {
         int affinityMask = 0;
         for (int i = from; i < to; i++) affinityMask |= (int)Math.pow(2, i);
         return affinityMask;
+    }
+
+    /** Strict census for save admission, not the best-effort UI process list.
+     * An unknown or unreadable owned process is never proof that the Wine runtime stopped. */
+    public static boolean hasNoGuestProcesses(String appPackage) {
+        if (appPackage == null || appPackage.isEmpty()) return false;
+        File proc = new File("/proc");
+        String[] ids = proc.list((dir, name) -> name.matches("[0-9]+"));
+        if (ids == null) return false;
+        int uid = Process.myUid();
+        final android.system.StructStat appExecutable;
+        try { appExecutable = Os.stat("/proc/self/exe"); }
+        catch (ErrnoException inaccessible) { return false; }
+        for (String id : ids) {
+            int pid;
+            try { pid = Integer.parseInt(id); }
+            catch (NumberFormatException invalid) { return false; }
+            if (pid == Process.myPid()) continue;
+            try {
+                if (Os.stat("/proc/" + pid).st_uid != uid) continue;
+            } catch (ErrnoException e) {
+                if ((e.errno == android.system.OsConstants.ENOENT || e.errno == android.system.OsConstants.ESRCH) && processGone(pid)) continue;
+                return false;
+            }
+            // Only Android processes of this application are not guests. The
+            // old best-effort process list suppresses read failures; do not use it here.
+            String command = readCmdline(pid);
+            if (command.isEmpty()) {
+                if (processGone(pid)) continue;
+                return false;
+            }
+            String first = firstArgument(command);
+            if (!first.equals(appPackage) && !first.startsWith(appPackage + ":")) return false;
+            try {
+                android.system.StructStat executable = Os.stat("/proc/" + pid + "/exe");
+                if (executable.st_dev != appExecutable.st_dev || executable.st_ino != appExecutable.st_ino) return false;
+            } catch (ErrnoException inaccessible) {
+                if ((inaccessible.errno == android.system.OsConstants.ENOENT || inaccessible.errno == android.system.OsConstants.ESRCH) && processGone(pid)) continue;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean processGone(int pid) {
+        try { Os.kill(pid, 0); return false; }
+        catch (ErrnoException e) { return e.errno == android.system.OsConstants.ESRCH; }
     }
 
     public static ArrayList<String> listRunningWineProcesses(){

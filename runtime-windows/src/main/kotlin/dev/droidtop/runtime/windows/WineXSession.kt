@@ -27,7 +27,9 @@ import com.winlator.xserver.XServer
 import dev.droidtop.library.diagnostics.RunLogCollector
 import dev.droidtop.runtime.windows.utils.X86_64Graphics
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -74,6 +76,7 @@ class WineXSession(
      * (WinePrecache) starts the game out of sight and must not be heard.
      */
     private val silent: Boolean = false,
+    private val gameEntryId: String? = null,
 ) {
 
     private val audioDriver: WineLaunchPlan.AudioDriver
@@ -97,6 +100,10 @@ class WineXSession(
 
     /** Counted down when the guest's end has been reported; the teardown waits for it before it stops listening. */
     private val ended = CountDownLatch(1)
+    private val lifecycle = Any()
+    private val stopRequested = AtomicBoolean(false)
+    private val stopped = CompletableFuture<WineRuntimeAuthority.Stopped?>()
+    private var launchReceipt: WineRuntimeAuthority.Launch? = null
 
     /**
      * Prepares the prefix, builds the environment and starts the guest.
@@ -108,10 +115,26 @@ class WineXSession(
      * happened.
      */
     fun start(onTerminated: (Int, String) -> Unit) {
+        awaitTeardown()
+        synchronized(lifecycle) {
+            check(!stopRequested.get()) { "The Windows session was cancelled before startup" }
+            val lease = authority.begin(WineRuntimeAuthority.Application(gameEntryId, prefix.id, target, directoryReceipt(prefix.rootDir)))
+                ?: error("The Windows runtime is busy with another game or save sync")
+            launchReceipt = lease
+            try {
+                startGuest(lease, onTerminated)
+            } catch (e: Throwable) {
+                authority.abandon(lease)
+                launchReceipt = null
+                throw e
+            }
+        }
+    }
+
+    private fun startGuest(lease: WineRuntimeAuthority.Launch, onTerminated: (Int, String) -> Unit) {
         // A wineserver left behind by a previous launch owns the prefix
         // and will refuse this one's; killing stale guests first is what
         // gamenative does before every launch, for the same reason.
-        awaitTeardown()
         runCatching { ProcessHelper.hardKillStaleWineProcesses() }
 
         val imageFs = ImageFs.find(context)
@@ -274,6 +297,9 @@ class WineXSession(
             this.envVars = envVars
             setWorkingDir(WineWorkingDirectory.resolve(workingDir, imageFs.rootDir))
             guestExecutable = WineLaunchPlan.guestExecutable(xServer.screenInfo.toString(), target, prefix.execArgs, arguments)
+            setProcessObserver { spawned ->
+                authority.spawned(lease, spawned.pid, directoryReceipt(File(prefix.rootDir, ".wine")), spawned::hasExited)
+            }
             setTerminationCallback { code ->
                 // The end of the process is reported before the threads reading its pipes have always
                 // delivered the last lines; wait for them (bounded) so the record has the end.
@@ -287,6 +313,7 @@ class WineXSession(
 
         ProcessHelper.addDebugCallback(outputCollector)
         try {
+            check(!stopRequested.get()) { "The Windows session was cancelled before guest startup" }
             environment.startEnvironmentComponents()
         } catch (e: Throwable) {
             ProcessHelper.removeDebugCallback(outputCollector)
@@ -317,34 +344,68 @@ class WineXSession(
      * It runs on [teardown], one thread in order; the next launch waits for it
      * ([awaitTeardown]) so it never meets a half-stopped guest.
      */
-    fun stop() {
-        val environment = this.environment ?: return
-        this.environment = null
-        val winHandler = xServer.winHandler
+    internal fun stop(): CompletableFuture<WineRuntimeAuthority.Stopped?> {
+        if (!stopRequested.compareAndSet(false, true)) return stopped
         teardown.execute {
-            // A game left with Back is paused (SIGSTOP). Continue it first: a stopped wineserver
-            // cannot answer `wineserver -k`, and the pause's own verifier must not stop anything
-            // again. Then whatever Wine is still listed is killed, the sweep the next launch does
-            // anyway, so a stopped session does not wait for one (mytop-project/tracker#249, rig on 1894).
-            runCatching { ProcessHelper.resumeAllWineProcesses() }
-            runCatching { winHandler?.stop() }
-            runCatching { environment.stopEnvironmentComponents() }
-            runCatching { ProcessHelper.killAllWineProcesses() }
-            // Keep listening until the end is reported (it carries the last lines), but not for ever.
-            runCatching { ended.await(ENDED_WAIT_SECONDS, TimeUnit.SECONDS) }
-            ProcessHelper.removeDebugCallback(outputCollector)
+            synchronized(lifecycle) {
+                val current = this.environment
+                this.environment = null
+                val lease = launchReceipt
+                launchReceipt = null
+                if (current == null || lease == null) {
+                    lease?.let(authority::abandon)
+                    stopped.complete(null)
+                    return@synchronized
+                }
+                val resumed = runCatching { ProcessHelper.resumeAllWineProcesses() }.isSuccess
+                val handlerStopped = runCatching { xServer.winHandler?.stop() }.isSuccess
+                val environmentStopped = runCatching { current.stopEnvironmentComponents() }.isSuccess
+                val killed = runCatching { ProcessHelper.killAllWineProcesses() }.isSuccess
+                val endedObserved = runCatching { ended.await(ENDED_WAIT_SECONDS, TimeUnit.SECONDS) }.getOrDefault(false)
+                ProcessHelper.removeDebugCallback(outputCollector)
+                val proof = authority.finish(lease,
+                    resumed && handlerStopped && environmentStopped && killed && endedObserved,
+                    { ProcessHelper.hasNoGuestProcesses(context.packageName) },
+                )
+                stopped.complete(proof)
+            }
+        }
+        return stopped
+    }
+
+    /** Borrow the exact runtime stop receipt only while no new native launch can start. */
+    internal fun saveAdmission(receipt: WineRuntimeAuthority.Stopped): dev.droidtop.library.stores.SaveAfterExitAdmission {
+        // Do not retain the Activity, renderer or XServer in a queued save job.
+        val app = context.applicationContext
+        return dev.droidtop.library.stores.SaveAfterExitAdmission {
+            val lease = authority.transfer(receipt) {
+                val selected = receipt.application.entryId?.let { PcContainers.forGame(app, it) }
+                selected?.id == receipt.application.prefixId &&
+                    selected?.rootDir?.let(::directoryReceipt) == receipt.application.prefixRoot &&
+                    directoryReceipt(File(receipt.saveRoot.path)) == receipt.saveRoot &&
+                    ProcessHelper.hasNoGuestProcesses(app.packageName)
+            }
+            lease?.let { dev.droidtop.library.stores.SaveAfterExitLease(File(receipt.saveRoot.path), it) }
         }
     }
 
     private companion object {
         /** One thread, so teardowns run one after another and in the order they were asked for. */
+        val authority = WineRuntimeAuthority()
+
+        fun directoryReceipt(path: File): WineRuntimeAuthority.DirectoryReceipt? = runCatching {
+            val real = path.canonicalFile
+            val stat = android.system.Os.stat(real.path)
+            if (!real.isDirectory) null else WineRuntimeAuthority.DirectoryReceipt(real.path, stat.st_dev, stat.st_ino)
+        }.getOrNull()
+
         val teardown: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "droidtop-wine-stop")
         }
 
         /** Blocks (off the main thread: [start] only) until every earlier teardown has finished, or [TEARDOWN_WAIT_SECONDS]. */
         fun awaitTeardown() {
-            runCatching { teardown.submit {}.get(TEARDOWN_WAIT_SECONDS, TimeUnit.SECONDS) }
+            teardown.submit {}.get(TEARDOWN_WAIT_SECONDS, TimeUnit.SECONDS)
         }
 
         const val TEARDOWN_WAIT_SECONDS = 20L

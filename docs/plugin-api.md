@@ -2820,6 +2820,17 @@ difference:
     synced game droidtop syncs the saves down first, as before its own
     launch (it may ask the person about a conflict), so the call can take
     seconds. `{known: false, ready: false}` while the library is loading.
+    **Managed prelaunch negotiation.** An explicit integer `prelaunchVersion: 1` requests an authoritative
+    result rather than the legacy folder hint. The reply includes `prelaunchVersion: 1`,
+    `prelaunchStatus` (`ready`, `blocked`, or `unmanaged`), `known`, `synced`, and `saveRoot`.
+    `ready` is reserved for an exact locally admitted game/version/root after actual qualified sync,
+    with an authenticated backend launch/finish receipt. This build does not issue managed
+    launch receipts: known managed games return `blocked` (no default folder preparation or sync),
+    affirmatively non-managed known games return `unmanaged`, and unknown games, unavailable library
+    or unsupported versions return `blocked`. No blocked/unmanaged reply carries a root.
+    A versioned `report_changed` cannot be accepted without an exact issued receipt, so this
+    build refuses it rather than falling back to the legacy folder/time report. Legacy callers
+    preserve their existing behavior, never proving managed readiness or an authoritative stop.
   - `saves report_changed {path, saveFolder, reason?, endedAtMs?}` →
     `{accepted, synced, engines: [{engine, line}], message}` (named
     `changed` in the first contract post; an op is named for what it

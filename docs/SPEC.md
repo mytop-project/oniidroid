@@ -9312,6 +9312,19 @@ it finds the PulseAudio daemon by its command line (`libpulseaudio.so`), which
 it also does before the next launch, so a daemon a stop missed ends there
 instead of accumulating.
 
+**Managed Windows save admission** (paired-copy direction relayed 2026-12-27: "stopped-game/launch lease not UI-only state").
+`WineXSession` reserves one runtime launch from before native startup through verified teardown, including games,
+precache and store tools. `BionicProgramLauncherComponent` records the actual spawned Java process object and positive PID
+before its wait callback. The stopped receipt requires every witnessed process to have exited, a completed teardown,
+and an affirmative same-UID guest-process census; unreadable process state or a timeout is not stopped. A receipt binds
+the exact library entry, launched prefix/target and the real prepared `.wine` directory identity. A new launch, changed
+prefix, missing root, failed teardown or process restart invalidates it. `WineGameActivity` no longer queues an outbound
+save sync before the guest has stopped: the queued job must consume its one-use receipt and hold the runtime transfer
+lease through actual sync, and rejects a different prefix. A new managed Wine launch cannot start while that lease is held.
+Save operations on the same prefix are serialized; legacy external app reports do not create this authority. This is an
+outbound managed Windows save guard, not a production incoming paired-file grant. Actual RP5 process-census behavior and
+local paired key/version/file/root approval still have to qualify before an incoming offer is enabled.
+
 Desktop mode is **out of scope here**. There a Windows program should
 appear as a window among others inside the container's sway compositor,
 which is a different presentation problem with a different answer;
@@ -27977,6 +27990,13 @@ and work with each other over the plugin API so no matter what, saves go where t
   (mytop-project/tracker#284) as each comes. The owner: "If we don't sync somewhere, there's nowhere to copy it to, and
   that's fine": with no engine for the game, nothing is copied. Only an app's plugin may ask, and droidtop copies saves only from shared storage or a
   card, never from a folder of its own, whoever names it (the `GAME_ENDED` broadcast included).
+  The authenticated broker also recognizes explicit integer `prelaunchVersion: 1` from Enginehost. A known game with no
+  OniiDroid managed save key answers `unmanaged`; a managed game without qualified exact local approval and authenticated
+  launch/finish receipt answers `blocked`, without running the legacy folder preparation/sync or offering a guessed root.
+  Unknown game/library and unsupported versions block. This build issues no versioned managed launch receipts and refuses
+  every corresponding finish report. The exported `GAME_ENDED` broadcast and older folder reports retain their legacy
+  semantics, never authorizing managed readiness or a stopped lease. A future `ready` requires actual qualified paired
+  prelaunch sync, exact existing root identity and an authenticated backend-owned launch/finish receipt.
 - **Games, not configs.** The owner: "droidtop should also present games for enginehost to register, but not
   necessarily their whole configs. Remember, we want configs to be created by the USER, not necessarily saved into the
   game folder". The plugin reads the library's engine games (`library.read list_engine_games`: identity, folder,

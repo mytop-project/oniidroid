@@ -77,6 +77,15 @@ class WineGameActivity : Activity() {
     private var gamePointer: OwnGameScreens.Pointer? = null
     private var rendererView: XServerRendererView? = null
     private var session: WineXSession? = null
+    private var stoppingSession: WineXSession? = null
+
+    private fun stopWineSession(): WineXSession? {
+        val current = session ?: stoppingSession ?: return null
+        session = null
+        stoppingSession = current
+        current.stop()
+        return current
+    }
     private var touchpadView: TouchpadView? = null
     private var touchMouse: TouchMouse? = null
     private var keyboard: Keyboard? = null
@@ -141,8 +150,7 @@ class WineGameActivity : Activity() {
         override fun stop() {
             // The guest's teardown is queued now (off the main thread), so a relaunch that follows
             // (Restart) waits for it; the screen then closes.
-            session?.stop()
-            session = null
+            stopWineSession()
             runOnUiThread { if (!isFinishing) finish() }
         }
     }
@@ -340,7 +348,7 @@ class WineGameActivity : Activity() {
             chrome = { chrome },
         )
 
-        val session = WineXSession(this, prefix, target, workingDir, xServer, arguments)
+        val session = WineXSession(this, prefix, target, workingDir, xServer, arguments, gameEntryId = entryId.takeIf { tool == null })
         this.session = session
         // Discovery is only a list of unresolved candidates. No automatic
         // installation may occur until exact trusted installer admission exists.
@@ -582,8 +590,7 @@ class WineGameActivity : Activity() {
         } else {
             Timber.e(cause, "Wine launch failed: %s", message)
         }
-        session?.stop()
-        session = null
+        stopWineSession()
         nothingRunning()
         setContentView(
             TextView(this).apply {
@@ -787,13 +794,25 @@ class WineGameActivity : Activity() {
         toggleHandler.removeCallbacksAndMessages(null)
         layoutDriver?.close()
         layoutDriver = null
-        if (isFinishing && !cancelledBeforeGameStart) entryId?.let { dev.droidtop.library.stores.StoreSaves.afterExit(applicationContext, it) }
+        val ending = stopWineSession()
+        if (isFinishing && !cancelledBeforeGameStart && tool == null && ending != null) entryId?.let { key ->
+            val app = applicationContext
+            ending.stop().thenAccept { receipt ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (receipt != null && receipt.application.entryId == key) {
+                        dev.droidtop.library.stores.StoreSaves.afterExit(app, key,
+                            admission = ending.saveAdmission(receipt))
+                    } else if (dev.droidtop.library.stores.StoreLibraries.forKey(key)?.hasCloudSaves == true ||
+                        dev.droidtop.net.peer.Computers.anyKnown()) {
+                        dev.droidtop.library.settings.Notices.flash("Couldn't confirm the Windows game stopped. Saves weren't synced.", context = app)
+                    }
+                }
+            }
+        }
         if (isFinishing) entryId?.let { key ->
             runCatching { dev.droidtop.library.stores.StoreLibraries.forKey(key)?.windowsGameEnded(applicationContext, key.substringAfter(':')) }
                 .onFailure { android.util.Log.w("droidtop.StoreLaunch", "The store session could not close", it) }
         }
-        session?.stop()
-        session = null
         blackScreen?.stop()
         blackScreen = null
         startupExecutor.shutdownNow()

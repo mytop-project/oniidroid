@@ -50,9 +50,22 @@ class AppInterfaceSaves(
     }
 
     override fun where(pluginId: String, args: JSONObject): JSONObject = runBlocking {
-        val entries = entries() ?: return@runBlocking notReady()
-        val game = find(entries, args.optString("path")) ?: return@runBlocking unknown()
+        val versioned = EnginehostPrelaunchV1.requested(args)
+        if (versioned && !EnginehostPrelaunchV1.supported(args)) {
+            return@runBlocking EnginehostPrelaunchV1.unavailable(false, false, "Unsupported save admission version")
+        }
+        val entries = entries() ?: return@runBlocking if (versioned)
+            EnginehostPrelaunchV1.unavailable(false, false, "OniiDroid's library isn't ready") else notReady()
+        val game = find(entries, args.optString("path")) ?: return@runBlocking if (versioned)
+            EnginehostPrelaunchV1.unavailable(false, false, "No exact local game is known") else unknown()
         val storeKey = EnginehostSaves.storeKeyOf(game.entry.id, game.entry.pcInfo?.storeId)
+        if (versioned) {
+            // This broker has no qualified managed Enginehost launch/finish
+            // receipt yet. Do not run legacy prepare/sync or expose a guessed
+            // root merely because the caller negotiated readiness.
+            return@runBlocking if (storeKey == null) EnginehostPrelaunchV1.unmanaged(game.entry.id)
+            else EnginehostPrelaunchV1.unavailable(true, true, "The managed save launch hasn't been admitted", game.entry.id)
+        }
         val answer = JSONObject().put("known", true).put("gameId", game.entry.id).put("synced", storeKey != null)
         // The launch's own steps (EngineGameProvider.launch): the folder is made and recorded, synced down, then named.
         val saveRoot = storeKey?.let { key ->
@@ -69,6 +82,7 @@ class AppInterfaceSaves(
      * ([dev.droidtop.pluginhost.PluginJobsCenter.startNative] keeps one job per game).
      */
     override fun changed(pluginId: String, args: JSONObject): JSONObject = runBlocking {
+        if (EnginehostPrelaunchV1.requested(args)) return@runBlocking EnginehostPrelaunchV1.rejectedFinish()
         val entries = entries() ?: return@runBlocking refused("OniiDroid's library is not ready yet; tell it again in a moment")
         val path = args.optString("path")
         val game = find(entries, path) ?: return@runBlocking refused("OniiDroid has no game at $path")
