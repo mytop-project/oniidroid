@@ -35,7 +35,7 @@ serde_json = "1"
 # The mesh test runs the real desktop agent as one of its computers. Test with one exact coherent
 # sync 0.5 family (games 0.6, saves 0.5, plugins 0.6). Use exact qualified source until released.
 # Older Pythia agents need the negotiated managed-exact-save capability before a managed offer.
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "f5e840d7d8c13e6dbdc6339fe6a026d67434db8d" }
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "874b696c53dd57de2e9ceff9c0d1fa4bb3c4027f" }
 droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
 
 [profile.release]
