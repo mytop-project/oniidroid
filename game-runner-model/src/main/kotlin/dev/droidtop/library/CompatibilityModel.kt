@@ -1,12 +1,28 @@
 package dev.droidtop.library
 
 /** Upstream evidence supports the platform, never a particular game or installed device. */
-data class PlatformRecommendation(val reason: String, val source: String) {
+data class PlatformRecommendation(
+    val reason: String,
+    val source: String,
+    val minAndroidApi: Int? = null,
+    val requires64Bit: Boolean = false,
+) {
+    /** Only measured minimum OS/ABI facts can rule out current provider releases. */
+    fun deviceRequirementMismatch(androidApi: Int, supports64Bit: Boolean): String? = when {
+        minAndroidApi != null && androidApi < minAndroidApi -> "Current release requires a newer Android version"
+        requires64Bit && !supports64Bit -> "Current release requires a 64-bit Android system"
+        else -> null
+    }
+
     companion object {
-        fun checked(version: Int?, scope: String?, recommended: Boolean?, reason: String?, source: String?): PlatformRecommendation? =
+        fun checked(
+            version: Int?, scope: String?, recommended: Boolean?, reason: String?, source: String?,
+            minAndroidApi: Int? = null, requires64Bit: Boolean? = null,
+        ): PlatformRecommendation? =
             if (version == 1 && scope == "platform" && recommended == true && !reason.isNullOrBlank() &&
+                (minAndroidApi == null || minAndroidApi in 1..1000) && requires64Bit != false &&
                 !source.isNullOrBlank() && runCatching { java.net.URI(source).let { it.scheme == "https" && !it.host.isNullOrBlank() && it.userInfo == null } }.getOrDefault(false)
-            ) PlatformRecommendation(reason, source) else null
+            ) PlatformRecommendation(reason, source, minAndroidApi, requires64Bit == true) else null
     }
 }
 
@@ -31,6 +47,7 @@ data class RomCompatibilityCandidate(
     val label: String,
     val installed: Boolean,
     val recommendation: PlatformRecommendation? = null,
+    val deviceRequirementMismatch: String? = null,
 )
 
 object CompatibilityProjection {
@@ -43,7 +60,12 @@ object CompatibilityProjection {
             CompatibilityRow(
                 id = row.id,
                 label = evidence?.label ?: row.label,
-                availability = if (row.installed) CompatibilityAvailability.INSTALLED else CompatibilityAvailability.CATALOGUED_NOT_INSTALLED,
+                availability = when {
+                    row.installed -> CompatibilityAvailability.INSTALLED
+                    evidence?.deviceRequirementMismatch != null -> CompatibilityAvailability.NOT_ON_DEVICE
+                    else -> CompatibilityAvailability.CATALOGUED_NOT_INSTALLED
+                },
+                reason = evidence?.deviceRequirementMismatch,
                 selected = selected != null,
                 recommendation = evidence?.recommendation,
             )

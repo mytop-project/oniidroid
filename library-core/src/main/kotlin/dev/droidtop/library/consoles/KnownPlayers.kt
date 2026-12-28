@@ -108,6 +108,9 @@ object KnownPlayers {
                         evidence.opt("recommended") as? Boolean,
                         evidence.opt("reason") as? String,
                         evidence.opt("source") as? String,
+                        if (evidence.has("minAndroidApi")) evidence.opt("minAndroidApi") as? Int ?: return@let null else null,
+                        if (evidence.has("requires64Bit")) evidence.opt("requires64Bit") as? Boolean ?: return@let null else null,
+
                     )
                 },
 

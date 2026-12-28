@@ -1,6 +1,7 @@
 package dev.droidtop.library.gameinfo
 
 import android.content.Context
+import android.os.Build
 import dev.droidtop.library.CompatibilityProjection
 import dev.droidtop.library.CompatibilityRow
 import dev.droidtop.library.LibraryEntry
@@ -28,7 +29,10 @@ object GameCompatibility {
             val installed = availablePlayers(context, system)
             val selected = resolveEmulator(context, system, entry.altEmulator)?.player?.id
             val candidates = known.map {
-                RomCompatibilityCandidate(it.id, it.pkg, it.label, isPackageInstalled(context, it.pkg), it.recommendation)
+                RomCompatibilityCandidate(
+                    it.id, it.pkg, it.label, isPackageInstalled(context, it.pkg), it.recommendation,
+                    it.recommendation?.deviceRequirementMismatch(Build.VERSION.SDK_INT, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()),
+                )
             } + installed.filter { player -> known.none { it.id == player.id } }.map {
                 RomCompatibilityCandidate(it.id, it.packageName, it.name, true)
             }

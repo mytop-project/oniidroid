@@ -38,6 +38,19 @@ class CompatibilityModelTest {
         assertEquals(evidence, rows.first().recommendation)
     }
 
+    @Test fun `documented requirements refuse an unavailable device but do not lie about installed packages`() {
+        val modern = evidence.copy(minAndroidApi = 29, requires64Bit = true)
+        val reason = modern.deviceRequirementMismatch(28, true)
+        assertNotNull(reason)
+        assertNotNull(modern.deviceRequirementMismatch(30, false))
+        assertNull(modern.deviceRequirementMismatch(30, true))
+        val candidate = RomCompatibilityCandidate("x", "emulator.x", "X", false, modern, reason)
+        assertEquals(CompatibilityAvailability.NOT_ON_DEVICE, CompatibilityProjection.rom(listOf(candidate), null).single().availability)
+        val installed = CompatibilityProjection.rom(listOf(candidate.copy(installed = true)), "x").single()
+        assertEquals(CompatibilityAvailability.INSTALLED, installed.availability)
+        assertEquals(reason, installed.reason)
+    }
+
     @Test fun `unsupported PC enginehost cannot become a recommended or setup action`() {
         val rows = CompatibilityProjection.pc(listOf(
             RunnerOption(GameLaunchStrategy.ENGINEHOST, RunnerState.NOT_FOR_THIS_GAME),
