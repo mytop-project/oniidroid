@@ -121,6 +121,15 @@ class GameIdentities(
     private val now: () -> Long = System::currentTimeMillis,
     private val newUid: () -> String = { UUID.randomUUID().toString() },
 ) {
+    /** Read existing identity without registering, minting, reattaching or altering any locator. */
+    suspend fun existingInstallIdentity(device: String, locator: String): dev.droidtop.library.ExistingInstallIdentity? {
+        val uid = store.uidAt(device, locator) ?: return null
+        val aliases = store.claimsOf(uid)
+            .filter { it.live && it.claim.namespace == ClaimNamespaces.ALIAS }
+            .map { it.claim.value }.distinct().sorted()
+        return dev.droidtop.library.ExistingInstallIdentity(uid, aliases)
+    }
+
     /**
      * The uid of what lives at [locator] on [device] (a path, or a store row), with [presented] claims added to it.
      * A locator seen before keeps its uid. A new one that presents a live strong claim another game already holds is
