@@ -17,17 +17,17 @@ class EnginehostPrelaunchV1Test {
     }
 
     @Test fun knownManagedWithoutExactBackendReceiptBlocksRatherThanReturnsLegacyRoot() {
-        val out = EnginehostPrelaunchV1.unavailable(true, true, "No admitted launch", "steam:123")
+        val out = EnginehostPrelaunchV1.unavailable(true, "No admitted launch", "steam:123")
         assertEquals(1, out.getInt("prelaunchVersion"))
         assertEquals("blocked", out.getString("prelaunchStatus"))
         assertTrue(out.getBoolean("known"))
-        assertTrue(out.getBoolean("synced"))
+        assertFalse(out.getBoolean("synced"))
         assertTrue(out.isNull("saveRoot"))
         assertFalse(out.has("launchReceipt"))
     }
 
     @Test fun unknownGameIsNotAffirmativelyUnmanagedAndNoVersionedFinishCanSucceed() {
-        val missing = EnginehostPrelaunchV1.unavailable(false, false, "No known game")
+        val missing = EnginehostPrelaunchV1.unavailable(false, "No known game")
         assertEquals("blocked", missing.getString("prelaunchStatus"))
         assertFalse(missing.getBoolean("known"))
         val unmanaged = EnginehostPrelaunchV1.unmanaged("local:fixture")

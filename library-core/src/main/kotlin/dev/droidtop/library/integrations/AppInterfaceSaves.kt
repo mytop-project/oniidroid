@@ -52,19 +52,28 @@ class AppInterfaceSaves(
     override fun where(pluginId: String, args: JSONObject): JSONObject = runBlocking {
         val versioned = EnginehostPrelaunchV1.requested(args)
         if (versioned && !EnginehostPrelaunchV1.supported(args)) {
-            return@runBlocking EnginehostPrelaunchV1.unavailable(false, false, "Unsupported save admission version")
+            return@runBlocking EnginehostPrelaunchV1.unavailable(false, "Unsupported save admission version")
         }
         val entries = entries() ?: return@runBlocking if (versioned)
-            EnginehostPrelaunchV1.unavailable(false, false, "OniiDroid's library isn't ready") else notReady()
-        val game = find(entries, args.optString("path")) ?: return@runBlocking if (versioned)
-            EnginehostPrelaunchV1.unavailable(false, false, "No exact local game is known") else unknown()
+            EnginehostPrelaunchV1.unavailable(false, "OniiDroid's library isn't ready") else notReady()
+        val requested = args.optString("path")
+        val game = if (versioned) {
+            // The caller sent the actual game root. Examine every indexed engine record
+            // rather than picking the first title or treating a parent folder as its identity.
+            val candidates = engineGamesOf(entries) { records().get(it.id)?.launch as? LaunchFacts.Engine }
+            EnginehostGameIdentity.exact(candidates, requested, EngineGame::path)
+        } else {
+            find(entries, requested)
+        }
+        if (game == null) return@runBlocking if (versioned)
+            EnginehostPrelaunchV1.unavailable(false, "No unique existing game root is known") else unknown()
         val storeKey = EnginehostSaves.storeKeyOf(game.entry.id, game.entry.pcInfo?.storeId)
         if (versioned) {
             // This broker has no qualified managed Enginehost launch/finish
             // receipt yet. Do not run legacy prepare/sync or expose a guessed
             // root merely because the caller negotiated readiness.
             return@runBlocking if (storeKey == null) EnginehostPrelaunchV1.unmanaged(game.entry.id)
-            else EnginehostPrelaunchV1.unavailable(true, true, "The managed save launch hasn't been admitted", game.entry.id)
+            else EnginehostPrelaunchV1.unavailable(true, "The managed save launch hasn't been admitted", game.entry.id)
         }
         val answer = JSONObject().put("known", true).put("gameId", game.entry.id).put("synced", storeKey != null)
         // The launch's own steps (EngineGameProvider.launch): the folder is made and recorded, synced down, then named.
@@ -169,7 +178,7 @@ class AppInterfaceSaves(
         /** The game whose folder is [path] (its game root, or the folder the library shows it by). Pure. */
         fun match(games: List<EngineGame>, path: String): EngineGame? {
             val wanted = normal(path) ?: return null
-            return games.firstOrNull { normal(it.path) == wanted } ?: games.firstOrNull { normal(it.entry.id) == wanted }
+            return games.singleOrNull { normal(it.path) == wanted || normal(it.entry.id) == wanted }
         }
 
         /** Whether a game shown by the folder [id] could be the one at [path]: the same folder, or one inside the other. Pure. */

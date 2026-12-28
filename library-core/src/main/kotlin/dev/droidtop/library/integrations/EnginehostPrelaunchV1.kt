@@ -17,8 +17,8 @@ internal object EnginehostPrelaunchV1 {
         else -> false
     }
 
-    fun unavailable(known: Boolean, synced: Boolean, reason: String, gameId: String? = null): JSONObject =
-        response(known, synced, "blocked", gameId).put("reason", reason)
+    fun unavailable(known: Boolean, reason: String, gameId: String? = null): JSONObject =
+        response(known, false, "blocked", gameId).put("reason", reason)
 
     /** No managed key in the current local library: the engine has no OniiDroid managed save grant. */
     fun unmanaged(gameId: String): JSONObject = response(true, false, "unmanaged", gameId)
