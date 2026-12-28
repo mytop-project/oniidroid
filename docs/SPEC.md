@@ -18028,7 +18028,13 @@ and A opens the account's own library on the store's site in the store's view
 are), never the public store page; droidtop does not download over a folder it
 did not install. The DLC row of a marker copy counts the DLC `.info` files in
 its folder. An answer reaches the folder game's row when its folder is walked
-again (a Rescan or a change to the folder).
+again (a Rescan or a change to the folder). A saved update answer includes the exact store, game and installed
+build the check used. A rescan that sees a changed or removed marker drops the
+old offer (or old current status); a check that finishes after a marker change
+cannot publish an answer for the new installation. A fresh check is needed,
+and it never downloads over an externally installed folder.
+This follows the owner's "Remember the version management stuff"
+(mytop-project/tracker#219, 2026-10-01; #222).
 
 **Installers in a games folder (2026-10-29, mytop-project/tracker#405).** A GOG
 offline installer kept in a games folder (`setup_<slug>_<version>_(<build>).exe`

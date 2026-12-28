@@ -328,7 +328,7 @@ object PcLibrary {
             // When each root was last walked, for Game sources > Folders: a walk that failed,
             // or a root that cannot be read (a card that is out), does not count.
             // A copy a store installed outside droidtop is asked about its build like the store's own installs.
-            StoreUpdates.rememberMarkers(groups.flatMap { it.games }.mapNotNull { game -> game.marker?.let { game.id to it } }.toMap())
+            StoreUpdates.rememberMarkers(groups.flatMap { it.games }.associate { it.id to it.marker })
             if (walkedOk) {
                 dev.droidtop.library.GamesRoots.markPcScanned(
                     context,
@@ -392,6 +392,7 @@ object PcLibrary {
                 gameFolders.flatMap { flashpointGames(it, root.absolutePath) }
             )
             .sortedBy { it.title.lowercase() }
+        StoreUpdates.rememberMarkers(games.associate { it.id to it.marker })
         FolderAt(root.absolutePath, top.absolutePath, folder.absolutePath, games)
     }
 
@@ -846,16 +847,20 @@ fun PcLibrary.Game.toStoreInstall(): StoreInstall? = installDir?.takeUnless { id
  * exactly the same values; two mappings would be two chances for a
  * merged entry to disagree with the one it replaced.
  */
-fun PcLibrary.Game.toPcInfo(): PcInfo = PcInfo(
-    storeId = id,
-    installed = installed,
-    holding = holding,
-    sizeBytes = sizeBytes,
-    installPath = installPath,
-    installedVersion = installedVersion,
-    externalIds = externalIds,
-    marker = marker,
-    installer = installer,
-    latestVersion = if (installed) StoreUpdates.resultFor(id)?.latest else null,
-    update = if (installed) StoreUpdates.resultFor(id)?.update ?: StoreUpdate.UNKNOWN else StoreUpdate.UNKNOWN,
-)
+fun PcLibrary.Game.toPcInfo(): PcInfo {
+    // One snapshot for the badge and version, tied to this row's marker.
+    val checked = if (installed) StoreUpdates.resultFor(id, marker) else null
+    return PcInfo(
+        storeId = id,
+        installed = installed,
+        holding = holding,
+        sizeBytes = sizeBytes,
+        installPath = installPath,
+        installedVersion = installedVersion,
+        externalIds = externalIds,
+        marker = marker,
+        installer = installer,
+        latestVersion = checked?.latest,
+        update = checked?.update ?: StoreUpdate.UNKNOWN,
+    )
+}
