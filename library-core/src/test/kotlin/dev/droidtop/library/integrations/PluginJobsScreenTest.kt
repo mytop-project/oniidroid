@@ -75,6 +75,22 @@ class PluginJobsScreenTest {
     }
 
     @Test
+    fun `full Downloads landing exposes attention and recent without settings categories`() {
+        val kind = "test_ui_attention_landing"
+        PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
+        val attention = (1..3).map { job("attention_$it", 100, done = true).copy(
+            result = dev.droidtop.pluginhost.PluginResult.failure("Fixture unavailable")) }
+        val recent = job("recent", 100, done = true).copy(nativeKind = kind, finishedAtMs = 2L)
+        val groups = PluginJobsScreen.groupsFor(attention + recent, nowMs = 0L)
+        assertEquals(listOf("Needs attention (3)", "Recently completed", null), groups.map { it.title })
+        assertTrue(groups.all { it.category == null })
+        assertEquals(3, groups.first().items.size)
+        assertEquals(1, groups.count { it.id == "plugin_jobs_history_link" })
+        assertEquals(dev.droidtop.library.settings.CatalogLayout.DOWNLOADS_DASHBOARD,
+            PluginJobsScreen.screen(lead = { emptyList() }, trail = { emptyList() }).layout)
+    }
+
+    @Test
     fun `recent preview is bounded and background completion belongs in History`() {
         val kind = "test_ui_preview"
         PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
