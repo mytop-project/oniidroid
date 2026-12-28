@@ -16,6 +16,7 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -49,9 +51,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -115,6 +122,7 @@ class StoreSignInActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (account != null) getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel()
         account?.close()
         account = null
         super.onDestroy()
@@ -179,6 +187,8 @@ class StoreSignInActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun signInWebView(context: Context, store: StoreLibrary, signIn: StoreSignIn.WebPage): WebView =
         WebView(context).apply {
+            // WebView exposes website fields to the selected Android Autofill service, not to the store adapter.
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             // The sign-in's fields type on the companion when it has the keyboard (docs/SPEC.md 4c).
             WebViewKeys.attach(this)
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -194,21 +204,36 @@ class StoreSignInActivity : AppCompatActivity() {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
-                    request?.url?.toString()?.let { codeFromAddress(store, signIn, it) } == true
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    if (request?.isForMainFrame == true) view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    return request?.url?.toString()?.let { codeFromAddress(store, signIn, it) } == true
+                }
 
                 // A same-site redirect can skip shouldOverrideUrlLoading on a
                 // current WebView and arrive here only (GameNative's Amazon
                 // sign-in found this), so the address is read here too.
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
+                    view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                     if (url != null && codeFromAddress(store, signIn, url)) view?.stopLoading()
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    if (url == null || signIn.isReturnPage(url) || !SignInCredentialOrigin.sameOrigin(signIn.url, url)) {
+                        view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (url == null || view == null || captured.get()) return
                     if (codeFromAddress(store, signIn, url)) return
+                    // Only the exact configured HTTPS origin and not a token-return page. Redirects remain usable,
+                    // but do not opt another origin into this app's credential surface.
+                    view.importantForAutofill = if (url == view.url && !signIn.isReturnPage(url) &&
+                        SignInCredentialOrigin.sameOrigin(signIn.url, url)) View.IMPORTANT_FOR_AUTOFILL_YES
+                    else View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                     signIn.codeInScript?.let { script ->
                         // The store keeps its session in the page's storage (Ubisoft): the script's answer is the sign-in.
                         if (signIn.isReturnPage(url)) view.evaluateJavascript(script) { result -> scriptString(result)?.let { finishWith(store, it) } }
@@ -358,6 +383,7 @@ private fun Busy(line: String) {
 
 @Composable
 private fun Choices(label: String, failure: String?, session: StoreAccountSignIn) {
+    val autofill = LocalAutofillManager.current
     var accountName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
@@ -371,7 +397,7 @@ private fun Choices(label: String, failure: String?, session: StoreAccountSignIn
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(onClick = { session.showQrCode() }, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.store_sign_in_show_a_qr_code)) }
+        Button(onClick = { autofill?.cancel(); session.showQrCode() }, modifier = Modifier.focusRequester(first)) { Text(stringResource(R.string.store_sign_in_show_a_qr_code)) }
         HorizontalDivider()
     }
     Text(stringResource(R.string.store_sign_in_with_your_account_name_and), style = MaterialTheme.typography.titleMedium)
@@ -389,7 +415,10 @@ private fun Choices(label: String, failure: String?, session: StoreAccountSignIn
         onValueChange = { accountName = it },
         label = { Text(session.accountLabel ?: stringResource(R.string.store_sign_in_account_name)) },
         singleLine = true,
-        modifier = if (session.offersQrCode) Modifier.widthIn(max = 480.dp).fillMaxWidth() else Modifier.widthIn(max = 480.dp).fillMaxWidth().focusRequester(first),
+        keyboardOptions = KeyboardOptions(keyboardType = if (session.accountLabel != null) KeyboardType.Email else KeyboardType.Text, autoCorrectEnabled = false),
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+            .semantics { contentType = ContentType.Username }
+            .then(if (session.offersQrCode) Modifier else Modifier.focusRequester(first)),
     )
     OutlinedTextField(
         value = password,
@@ -397,11 +426,15 @@ private fun Choices(label: String, failure: String?, session: StoreAccountSignIn
         label = { Text(stringResource(R.string.store_sign_in_password)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().semantics { contentType = ContentType.Password },
     )
     Button(
         enabled = accountName.isNotBlank() && password.isNotEmpty(),
         onClick = {
+            // The authentication step removes this form before the provider accepts the password.
+            // Cancel the native save session instead of prompting to save an unverified credential.
+            autofill?.cancel()
             session.signInWithPassword(accountName, password)
             password = ""
         },

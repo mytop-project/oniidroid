@@ -31,6 +31,7 @@ object HiddenWebViews {
 
     /** Puts [view] behind [content]; whether it could. Call on the main thread. */
     private fun attach(view: WebView, content: ViewGroup): Boolean {
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         view.isFocusable = false
         view.isFocusableInTouchMode = false
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
