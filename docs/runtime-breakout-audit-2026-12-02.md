@@ -44,12 +44,12 @@ resolves it was not checked); `:runtime-common` carries UI-side `library/setting
    `:launch` `ElfHeader.arch` parses ELF machine for `ContainerArch`. They answer different questions (interpreter,
    big-endian handling), so they were not merged without a parity test.
 2. **Done in this lane: `WineIcu`, `WineXAudioRegistry`, `WinePrefixSaves`** (java.io/nio only) to `:wine`.
-   **Still to do: `WineVcRuntimes`, `WineKeyNames`, `PrefixDrives`,
-   `redist/{PeInfo,RedistTable,RedistFinder}`** (pure by import, 40 to 190 lines each). `WineVcRuntimes` depends on the
+   **Also moved: `redist/{PeInfo,RedistTable,RedistFinder}` and their tests** (`wine.redist` in the shared library).
+   **Still to do: `WineVcRuntimes`, `WineKeyNames`, `PrefixDrives`** (pure by import, 40 to 190 lines each). `WineVcRuntimes` depends on the
    vendored `com.winlator.core.WineRegistryEditor`, so it moves only after that editor does, or with the registry
    write behind an interface. `WineKeyNames` needs the vendored `XKeycode` enum; `PrefixDrives` needs
-   `runtime-common`'s `EnvironmentMounts.WINE_DRIVE_LETTERS`; the redist files share a package and one test file
-   (`RedistTest`) with Android-coupled `RedistPlan`/`RedistInstall`, so they move with a test split. `RedistTable` is data and is the cleanest "launch templates as data" candidate.
+   `runtime-common`'s `EnvironmentMounts.WINE_DRIVE_LETTERS`. The redist discovery files and their tests have moved;
+   the Android-coupled prerequisite notice and plan remain in OniiDroid.
 3. **`:runtime-linux-noroot` pure files** `RootfsTarExtractor` (207), `ProotProcesses` (134), `TreeDelete`, `ProcStandIns`
    to `mytop-containers`. `RootfsTarExtractor` overlaps the `lib-split` lane's tar member-name rule in `mytop-archives`
    (`review/archive-tar-paths`); coordinate with that lane instead of moving it first.

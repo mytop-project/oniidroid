@@ -42,6 +42,8 @@ android {
             // mytop-project/mytop-plugins' android/aidl (mytop-project/tracker#867). Binder numbers a method by its place in the file,
             // so two hand-kept copies drifted (Enginehost's IPluginRuntime still described contract 1).
             aidl.srcDir("../vendor/mytop-plugins/android/aidl")
+            // The closed manifest identifiers come from the same shared library.
+            kotlin.srcDir("../vendor/mytop-plugins/manifest/src/main/kotlin")
             // The job state and numbers every job shares (mytop-project/mytop-downloads) come through :net-core, from
             // :aria2-engine, which compiles that library once for every module.
         }
@@ -50,6 +52,7 @@ android {
         getByName("test") {
             resources.srcDir("../docs/contracts")
             resources.srcDir("../vendor/mytop-plugins/android")
+            kotlin.srcDir("../vendor/mytop-plugins/manifest/src/test/kotlin")
         }
     }
 

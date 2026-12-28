@@ -2,6 +2,9 @@ package dev.droidtop.runtime.windows.redist
 
 import android.content.Context
 import dev.droidtop.library.settings.LAUNCHER_PREFS_FILE_NAME
+import dev.droidtop.shared.runners.wine.redist.PeInfo
+import dev.droidtop.shared.runners.wine.redist.RedistFinder
+import dev.droidtop.shared.runners.wine.redist.RedistTable
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONArray
