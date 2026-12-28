@@ -381,6 +381,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/unstable" --jq .object.sha)" = "$SOURCE_SHA"
+          python3 build-scripts/verify-platform-release.py
           python3 build-scripts/release_channel.py publish-build outputs --no-replace
 
   publish:
@@ -417,6 +418,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CHANNEL" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+            python3 build-scripts/verify-platform-release.py
             python3 build-scripts/release_channel.py publish "$CHANNEL" outputs
           else
             echo "A newer commit has been promoted to $CHANNEL. Keeping this APK as a workflow artifact."

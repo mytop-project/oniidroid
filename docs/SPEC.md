@@ -31105,6 +31105,9 @@ correct it — this is a starting hypothesis from the code, not a ledger.
 
 ## Release branches
 
+For platform data, the first-party refresh source is the published `droidtop-platforms/stable` channel. Before promoting an APK, its exact bundled platform snapshot must be an ancestor of that channel's published revision and the revision must contain a nonempty index. A missing or older channel blocks publication, not development qualification or use of the bundled seed. Older or unavailable refreshes cannot replace a newer bundled database. Custom sources retain their existing behavior.
+
+
 All changes land on `develop` first. Pushes to `develop` produce no builds, and this branch can run far ahead of the release channels.
 
 Promote a selected set of commits and their dependencies to `unstable` when they are ready for an Unstable build. A full promotion can fast-forward when the histories allow it. After a selective promotion, review the remaining changes and merge or cherry-pick them as appropriate. Promote from `unstable` to `testing`, then from `testing` to `stable`.
