@@ -382,7 +382,7 @@ object PluginBundleInstaller {
      * Writes the record whole through AtomicWrite, so a reader sees one record or the other, never a half-written file.
      * Switching a plugin to another version is this one write ([installedDir]).
      */
-    fun writeRecord(pluginsRoot: File, record: PluginRecord) {
+    fun writeRecord(pluginsRoot: File, record: PluginRecord) = PluginGrants.publishRecord {
         AtomicWrite.text(File(pluginsRoot, "${record.manifest.id}/record.json"), record.toJson().toString())
         PluginEpoch.bump()
     }

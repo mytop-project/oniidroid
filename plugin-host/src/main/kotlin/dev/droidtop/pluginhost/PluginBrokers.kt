@@ -147,6 +147,23 @@ class AppBrokerEnvironment(context: Context) : BrokerEnvironment {
         grantStore.set(pluginId, permission, state)
     }
 
+    override fun beginGrantDecision(record: PluginRecord, observed: PluginGrants.Snapshot): PluginGrants.Decision? {
+        val marks = PluginBrokers.userMarks(record.manifest.id)
+        if (marks.isEmpty()) return null
+        return grantStore.beginDecision(record, observed) { this.record(record.manifest.id) }?.copy(runtimeMarks = marks)
+    }
+
+    override fun decisionRuntimeActive(decision: PluginGrants.Decision): Boolean =
+        PluginBrokers.userMarks(decision.record.manifest.id).any { it in decision.runtimeMarks }
+
+    override fun finishGrantDecision(decision: PluginGrants.Decision, permission: String, answer: GrantAnswer): Boolean {
+        val id = decision.record.manifest.id
+        if (resolution().isWaiting(id)) return false
+        return grantStore.finishDecision(decision, permission, answer, { record(id) }) {
+            decisionRuntimeActive(decision)
+        }
+    }
+
     override fun audit(pluginId: String, entry: AuditEntry) {
         auditLog.append(pluginId, entry)
     }
@@ -754,6 +771,12 @@ object PluginBrokers {
     fun userInitiated(pluginId: String): Boolean {
         val now = System.currentTimeMillis()
         return active[pluginId]?.any { it.user && now - it.startedMs < it.budgetMs } == true
+    }
+
+    /** Opaque identity of each still-live user-initiated call/job; a later call cannot revive an old prompt. */
+    internal fun userMarks(pluginId: String): Set<Any> {
+        val now = System.currentTimeMillis()
+        return active[pluginId].orEmpty().filter { it.user && now - it.startedMs < it.budgetMs }.toSet()
     }
 
     private val jobMarks = ConcurrentHashMap<String, Pair<String, Active>>()

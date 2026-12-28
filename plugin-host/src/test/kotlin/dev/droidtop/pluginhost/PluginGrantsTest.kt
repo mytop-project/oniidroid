@@ -24,6 +24,63 @@ class PluginGrantsTest {
         )
 
     @Test
+    fun `a later user call cannot take over an earlier live call identity`() = kotlinx.coroutines.runBlocking {
+        val id = "acme.prompt-identity"
+        val first = PluginBrokers.during(id, true, 60_000) { PluginBrokers.userMarks(id) }
+        assertEquals(1, first.size)
+        assertTrue(PluginBrokers.userMarks(id).isEmpty())
+        PluginBrokers.during(id, true, 60_000) {
+            val second = PluginBrokers.userMarks(id)
+            assertEquals(1, second.size)
+            assertTrue(second.none { it in first })
+        }
+    }
+
+    @Test
+    fun `delayed allow cannot overwrite denial or a same-state later decision`() {
+        val record = plugin(2, "acme.tool", obj("id" to "net.any"))
+        val id = record.manifest.id
+        grants.set(id, "net.any", GrantState.ASK)
+        val first = grants.beginDecision(record, grants.read(id)) { record }!!
+        grants.set(id, "net.any", GrantState.DENIED)
+        assertFalse(grants.finishDecision(first, "net.any", GrantAnswer.ALLOW, { record }))
+        assertEquals(GrantState.DENIED, grants.read(id).states["net.any"])
+        grants.set(id, "net.any", GrantState.ASK)
+        val second = grants.beginDecision(record, grants.read(id)) { record }!!
+        grants.set(id, "net.any", GrantState.ASK)
+        assertFalse(grants.finishDecision(second, "net.any", GrantAnswer.ALLOW, { record }))
+        assertEquals(GrantState.ASK, grants.read(id).states["net.any"])
+    }
+
+    @Test
+    fun `update while prompt waits invalidates every answer even after exact record returns`() {
+        val record = plugin(2, "acme.tool", obj("id" to "net.any"))
+        val id = record.manifest.id
+        grants.set(id, "net.any", GrantState.ASK)
+        var current = record
+        for (answer in GrantAnswer.entries) {
+            val decision = grants.beginDecision(record, grants.read(id)) { current }!!
+            PluginGrants.publishRecord { current = record.copy(archiveDigest = "new") }
+            PluginGrants.publishRecord { current = record }
+            assertFalse(grants.finishDecision(decision, "net.any", answer, { current }))
+            assertEquals(GrantState.ASK, grants.read(id).states["net.any"])
+        }
+    }
+
+    @Test
+    fun `unchanged live decision is applied once and expired user call cannot grant`() {
+        val record = plugin(2, "acme.tool", obj("id" to "net.any"))
+        val id = record.manifest.id
+        grants.set(id, "net.any", GrantState.ASK)
+        val decision = grants.beginDecision(record, grants.read(id)) { record }!!
+        assertFalse(grants.finishDecision(decision, "net.any", GrantAnswer.ALLOW, { record }) { false })
+        assertEquals(GrantState.ASK, grants.read(id).states["net.any"])
+        assertTrue(grants.finishDecision(decision, "net.any", GrantAnswer.ALLOW, { record }))
+        assertEquals(GrantState.GRANTED, grants.read(id).states["net.any"])
+        assertFalse(grants.finishDecision(decision, "net.any", GrantAnswer.NEVER, { record }))
+    }
+
+    @Test
     fun `a state round trips through the file`() {
         grants.set("acme.tool", "net.any", GrantState.DENIED)
         grants.set("acme.tool", "clipboard.read", GrantState.GRANTED)

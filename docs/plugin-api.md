@@ -5256,6 +5256,11 @@ Events (`onEvent`) travel the same older path. Moving these four onto the envelo
     the plugin "wants" it. A surface that cannot draw the sheet answers Not
     now. Only `invoke` and `handle` calls count as user-initiated: a job
     does not.
+  - A pending consent answer is bound to the installed record, the observed
+    grants, and the original live user call (when the broker asks). An
+    intervening record or grant change invalidates it; a later call cannot
+    revive an expired question. The caller must try again. This is a decision
+    boundary, not cancellation of a host operation already executing.
 - **The v2 envelope.**
   - `DroidtopPlugin.handle(PluginCall): PluginReply` and the AIDL method
     `IPluginRuntime.handle` carry the envelope of §1.3. A plugin that does not

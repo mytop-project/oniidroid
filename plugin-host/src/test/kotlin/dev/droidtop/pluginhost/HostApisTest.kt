@@ -24,6 +24,32 @@ class HostApisTest {
     private fun call(env: FakeEnv, api: String, op: String, args: JSONObject) = PluginReply.parse(BrokerCore("acme.net", env).call(request(api, op, args)))
 
     @Test
+    fun `a delayed permission prompt cannot grant a changed manifest or override a revocation`() {
+        val old = plugin(domains)
+        val id = old.manifest.id
+        for (change in listOf("update", "revocation", "expired")) {
+            val fake = FakeEnv(old).also {
+                it.user = true
+                it.setGrant(id, "net.domains", GrantState.ASK)
+            }
+            val env = object : BrokerEnvironment by fake {
+                override fun prompt(request: GrantPromptRequest): GrantAnswer {
+                    when (change) {
+                        "update" -> fake.records[id] = old.copy(archiveDigest = "new")
+                        "revocation" -> fake.setGrant(id, "net.domains", GrantState.DENIED)
+                        "expired" -> fake.user = false
+                    }
+                    return GrantAnswer.ALLOW
+                }
+            }
+            val result = PluginReply.parse(BrokerCore(id, env).call(request("net", "http", obj("url" to "https://api.acme.example/v1"))))
+            assertEquals(change, PluginErrorCode.PERMISSION_DENIED, result.code)
+            assertTrue(change, fake.httpCalls.isEmpty())
+            assertEquals(if (change == "revocation") GrantState.DENIED else GrantState.ASK, fake.grants(id).states["net.domains"])
+        }
+    }
+
+    @Test
     fun `the url alone decides which network permission a request needs`() {
         val declared = plugin(domains).manifest.v2.permissions
         assertEquals("net.domains", NetScope.permissionFor(declared, "https://api.acme.example/v1"))
