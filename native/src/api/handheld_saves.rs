@@ -4,17 +4,24 @@
 //!
 //! No production caller grants a lease yet. The managed Android launch backend
 //! must provide its actual stopped/launch receipt before enabling this path.
+//! Admission constructors therefore compile only in the regression test build;
+//! production retains the empty listener/claim path, but cannot stage a grant.
 
 use droidtop_agent_core::keys::PeerId;
-use droidtop_agent_core::managed_save::{DirectoryIdentity, ManagedSaveFile};
+#[cfg(test)]
+use droidtop_agent_core::managed_save::DirectoryIdentity;
+use droidtop_agent_core::managed_save::ManagedSaveFile;
 use droidtop_agent_core::proto::GameRef;
+#[cfg(test)]
 use droidtop_agent_core::saves;
 use droidtop_agent_core::{Error, Result};
+#[cfg(test)]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
 const MAX_SAVE_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,15 +37,23 @@ pub(super) struct LocalGameReceipt {
 pub(super) struct SaveApproval {
     peer: PeerId,
     game: LocalGameReceipt,
+    #[cfg(test)]
     root: PathBuf,
+    #[cfg(test)]
     root_identity: DirectoryIdentity,
+    #[cfg(test)]
     parent_identity: DirectoryIdentity,
+    #[cfg(test)]
     literal: String,
+    #[cfg(test)]
     max_bytes: u64,
+    #[cfg(test)]
     archive: PathBuf,
+    #[cfg(test)]
     archive_identity: DirectoryIdentity,
 }
 
+#[cfg(test)]
 impl SaveApproval {
     pub(super) fn admit(
         peer: PeerId,
@@ -94,6 +109,7 @@ enum State {
     Unknown,
     Stopped(LocalGameReceipt),
     Transferring(LocalGameReceipt),
+    #[cfg(test)]
     Running(LocalGameReceipt),
 }
 
@@ -102,6 +118,7 @@ enum State {
 #[derive(Clone, Debug)]
 pub(super) struct LaunchGate(Arc<Mutex<State>>);
 
+#[cfg(test)]
 impl LaunchGate {
     pub(super) fn new() -> Self {
         Self(Arc::new(Mutex::new(State::Unknown)))
@@ -141,12 +158,14 @@ impl LaunchGate {
     }
 }
 
+#[cfg(test)]
 pub(super) struct LaunchLease {
     gate: LaunchGate,
     receipt: LocalGameReceipt,
     stopped: bool,
 }
 
+#[cfg(test)]
 impl LaunchLease {
     /// The backend has actually stopped this exact launch; other or missing
     /// receipts cannot clear the gate.
@@ -164,6 +183,7 @@ impl LaunchLease {
     }
 }
 
+#[cfg(test)]
 impl Drop for LaunchLease {
     fn drop(&mut self) {
         if self.stopped {
@@ -238,6 +258,7 @@ impl ManagedOffers {
         Self { claimed_lifetime, ..Self::default() }
     }
 
+    #[cfg(test)]
     pub(super) fn stage(&self, session: SaveSession, lifetime: Duration) -> bool {
         if lifetime.is_zero() || lifetime > Duration::from_secs(120) || !session.active() {
             return false;
