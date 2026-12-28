@@ -124,8 +124,15 @@ class WineXSession(
             try {
                 startGuest(lease, onTerminated)
             } catch (e: Throwable) {
-                authority.abandon(lease)
-                launchReceipt = null
+                if (this.environment == null) {
+                    authority.abandon(lease)
+                    launchReceipt = null
+                } else {
+                    // Actual startup may already own live guest components.
+                    // Hold the authority until the queued teardown owns them;
+                    // abandoning now lets a later launch race its global kill.
+                    stop()
+                }
                 throw e
             }
         }
@@ -137,6 +144,7 @@ class WineXSession(
         // gamenative does before every launch, for the same reason.
         runCatching { ProcessHelper.hardKillStaleWineProcesses() }
 
+        check(!stopRequested.get()) { "The Windows session was cancelled before preparation" }
         val imageFs = ImageFs.find(context)
         val contentsManager = ContentsManager(context).apply { syncContents() }
         val wineInfo = WineInfo.fromIdentifier(context, contentsManager, prefix.wineVersion)
@@ -148,6 +156,7 @@ class WineXSession(
         // why its result IS the base env rather than something merged
         // into one.
         val envVars: EnvVars = runBlocking { WinePrefixPreparation.prepare(context, prefix, xServer.screenInfo) }
+        check(!stopRequested.get()) { "The Windows session was cancelled during preparation" }
 
         val rootPath = imageFs.rootDir.path
         // Wine's own temp directory, from a previous run. gamenative
@@ -316,9 +325,9 @@ class WineXSession(
             check(!stopRequested.get()) { "The Windows session was cancelled before guest startup" }
             environment.startEnvironmentComponents()
         } catch (e: Throwable) {
-            ProcessHelper.removeDebugCallback(outputCollector)
-            runCatching { environment.stopEnvironmentComponents() }
-            this.environment = null
+            // The outer launch guard owns cleanup even after a partially
+            // started environment. Do not clear the real handle prematurely.
+            runCatching { ProcessHelper.removeDebugCallback(outputCollector) }
             throw e
         }
 
@@ -347,30 +356,49 @@ class WineXSession(
     internal fun stop(): CompletableFuture<WineRuntimeAuthority.Stopped?> {
         if (!stopRequested.compareAndSet(false, true)) return stopped
         teardown.execute {
-            synchronized(lifecycle) {
-                val current = this.environment
-                this.environment = null
-                val lease = launchReceipt
-                launchReceipt = null
-                if (current == null || lease == null) {
-                    lease?.let(authority::abandon)
-                    stopped.complete(null)
-                    return@synchronized
+            var lease: WineRuntimeAuthority.Launch? = null
+            try {
+                synchronized(lifecycle) {
+                    val current = this.environment
+                    this.environment = null
+                    lease = launchReceipt
+                    launchReceipt = null
+                    if (current == null) return@synchronized
+                    // Cleanup is required even if a partially failed startup
+                    // lost the receipt. Only actual proof permits save sync.
+                    val resumed = runCatching { ProcessHelper.resumeAllWineProcesses() }.isSuccess
+                    val handlerStopped = runCatching { xServer.winHandler?.stop() }.isSuccess
+                    val environmentStopped = runCatching { current.stopEnvironmentComponents() }.isSuccess
+                    val killed = runCatching { ProcessHelper.killAllWineProcesses() }.isSuccess
+                    val endedObserved = runCatching { ended.await(ENDED_WAIT_SECONDS, TimeUnit.SECONDS) }.getOrDefault(false)
+                    val callbackRemoved = runCatching { ProcessHelper.removeDebugCallback(outputCollector) }.isSuccess
+                    val complete = resumed && handlerStopped && environmentStopped && killed && endedObserved && callbackRemoved
+                    // A process killed moments ago may still be exiting. Wait
+                    // boundedly outside the authority monitor while this launch
+                    // still owns it, then recheck immediately under the monitor.
+                    val gone = complete && awaitGuestStop()
+                    lease?.let { held ->
+                        stopped.complete(authority.finish(held, gone) { ProcessHelper.hasNoGuestProcesses(context.packageName) })
+                    }
                 }
-                val resumed = runCatching { ProcessHelper.resumeAllWineProcesses() }.isSuccess
-                val handlerStopped = runCatching { xServer.winHandler?.stop() }.isSuccess
-                val environmentStopped = runCatching { current.stopEnvironmentComponents() }.isSuccess
-                val killed = runCatching { ProcessHelper.killAllWineProcesses() }.isSuccess
-                val endedObserved = runCatching { ended.await(ENDED_WAIT_SECONDS, TimeUnit.SECONDS) }.getOrDefault(false)
-                ProcessHelper.removeDebugCallback(outputCollector)
-                val proof = authority.finish(lease,
-                    resumed && handlerStopped && environmentStopped && killed && endedObserved,
-                    { ProcessHelper.hasNoGuestProcesses(context.packageName) },
-                )
-                stopped.complete(proof)
+            } catch (failure: Throwable) {
+                Log.w(WinePresentation.LOG_TAG, "Wine teardown couldn't establish stopped state", failure)
+            } finally {
+                lease?.let(authority::abandon)
+                stopped.complete(null) // no-op after confirmed completion
             }
         }
         return stopped
+    }
+
+    private fun awaitGuestStop(): Boolean {
+        val deadline = System.nanoTime() + 2_500_000_000L
+        while (!ProcessHelper.hasNoGuestProcesses(context.packageName)) {
+            if (System.nanoTime() >= deadline) return false
+            try { Thread.sleep(100) }
+            catch (_: InterruptedException) { Thread.currentThread().interrupt(); return false }
+        }
+        return true
     }
 
     /** Borrow the exact runtime stop receipt only while no new native launch can start. */
@@ -381,7 +409,7 @@ class WineXSession(
             val lease = authority.transfer(receipt) {
                 val selected = receipt.application.entryId?.let { PcContainers.forGame(app, it) }
                 selected?.id == receipt.application.prefixId &&
-                    selected?.rootDir?.let(::directoryReceipt) == receipt.application.prefixRoot &&
+                    selected?.rootDir?.let { directoryReceipt(it) } == receipt.application.prefixRoot &&
                     directoryReceipt(File(receipt.saveRoot.path)) == receipt.saveRoot &&
                     ProcessHelper.hasNoGuestProcesses(app.packageName)
             }

@@ -1157,25 +1157,38 @@ struct Serving {
     stop: Arc<AtomicBool>,
     listening: thread::JoinHandle<()>,
     offers: handheld_saves::ManagedOffers,
-    connections: Arc<Mutex<BTreeMap<u64, TcpStream>>>,
+    connections: Arc<Mutex<BTreeMap<u64, TrackedConnection>>>,
+}
+struct TrackedConnection {
+    socket: TcpStream,
+    deadline: Option<Instant>,
 }
 
 impl Serving {
-    fn stop(self) {
+    fn stop(self) -> bool {
         self.stop.store(true, Ordering::Release);
         self.offers.clear();
         // Interrupt live authenticated connections as well as the accept loop.
         // A stalled or revoked managed connection cannot keep reading data.
         for connection in self.connections.locked().values() {
-            let _ = connection.shutdown(Shutdown::Both);
+            let _ = connection.socket.shutdown(Shutdown::Both);
         }
         let _ = self.listening.join();
+        // The guard is dropped last by a connection thread, after its actual
+        // save lease and partial-file cleanup. A bounded stop cannot claim
+        // that a still-running connection has finished.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !self.connections.locked().is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let drained = self.connections.locked().is_empty();
+        drained
     }
 }
 
 struct ConnectionGuard {
     id: u64,
-    connections: Arc<Mutex<BTreeMap<u64, TcpStream>>>,
+    connections: Arc<Mutex<BTreeMap<u64, TrackedConnection>>>,
 }
 impl Drop for ConnectionGuard {
     fn drop(&mut self) { self.connections.locked().remove(&self.id); }
@@ -1224,7 +1237,7 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
     }
     let host = Arc::new(HandheldHost { name, values, state, writing: Arc::new(Mutex::new(())), peer: None, save: None });
     let seed = key.seed();
-    let connections = Arc::new(Mutex::new(BTreeMap::<u64, TcpStream>::new()));
+    let connections = Arc::new(Mutex::new(BTreeMap::<u64, TrackedConnection>::new()));
     let listening = {
         let stop = stop.clone();
         let offers = offers.clone();
@@ -1233,6 +1246,14 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
         thread::spawn(move || {
             while !stop.load(Ordering::Acquire) {
                 offers.expire();
+                // Absolute claimed-session deadline: even a peer trickling
+                // bytes can't keep an exclusive transfer lease indefinitely.
+                let now = Instant::now();
+                for connection in connections.locked().values() {
+                    if connection.deadline.is_some_and(|deadline| deadline <= now) {
+                        let _ = connection.socket.shutdown(Shutdown::Both);
+                    }
+                }
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let Ok(clone) = stream.try_clone() else { continue; };
@@ -1240,7 +1261,7 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
                         {
                             let mut active = connections.locked();
                             if stop.load(Ordering::Acquire) { let _ = clone.shutdown(Shutdown::Both); continue; }
-                            active.insert(id, clone);
+                            active.insert(id, TrackedConnection { socket: clone, deadline: None });
                         }
                         let guard = ConnectionGuard { id, connections: connections.clone() };
                         let (host, peers, offers, stop) = (host.clone(), peers.clone(), offers.clone(), stop.clone());
@@ -1260,6 +1281,11 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
                                 // after the peer has actually authenticated.
                                 let peer = ch.peer();
                                 let lease = offers.claim(&peer, stop.clone());
+                                if let Some(deadline) = lease.as_ref().and_then(|save| save.deadline()) {
+                                    if let Some(connection) = _guard.connections.locked().get_mut(&_guard.id) {
+                                        connection.deadline = Some(deadline);
+                                    }
+                                }
                                 let session = host.for_peer(peer, lease);
                                 let _ = droidtop_agent_core::server::serve(&mut ch, &session);
                             }
@@ -1275,7 +1301,9 @@ fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, 
 
 fn serve_stop() -> Outcome {
     let serving = SERVING.locked().take();
-    if let Some(serving) = serving { serving.stop(); }
+    if let Some(serving) = serving {
+        if !serving.stop() { return Err(Failure::Error("The listener stopped, but some sessions are still closing".into())); }
+    }
     Ok(json!({}))
 }
 

@@ -24336,8 +24336,12 @@ streamed by windowcast's host, which the agent embeds (Stream from
   deletion is not implicit. The shared protocol verifies contents and can keep a completed conflict copy on an explicit archive request before replacement.
   The actual handheld listener claims at most one already admitted native lease only after the exact peer authenticates;
   unused admission expires within its bounded lifetime (at most two minutes), and the connection consumes the offer once.
-  Listener stop clears pending offers, shuts active sockets and prevents new managed requests; an interrupted incomplete
-  file is removed without replacing the original. The normal listener begins with no grant. This native endpoint is not
+  A claimed connection has a ten-minute absolute lifetime, including while an incomplete body is arriving. Listener stop
+  clears pending offers, shuts active sockets and prevents new managed requests; it waits for actual connection/lease
+  cleanup for up to five seconds, and reports an error if cleanup remains pending. An interrupted incomplete file is removed
+  without replacing the original. On the Windows backend, partially started guest components retain launch authority
+  until teardown; a failed or unknown teardown establishes no saved-game stop receipt. A bounded process-exit census
+  must confirm actual guest exit before the final authority check. The normal listener begins with no grant. This native endpoint is not
   offered in production until the actual managed Android launch backend provides that stopped/launch authority and the
   paired client supports the exact-file capability. The existing external emulator intents do not provide an authoritative
   stop receipt. No production save grant is created from UI state or a peer request; socket cancellation does not undo

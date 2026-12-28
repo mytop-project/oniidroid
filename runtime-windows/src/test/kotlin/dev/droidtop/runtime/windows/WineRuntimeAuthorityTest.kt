@@ -80,4 +80,18 @@ class WineRuntimeAuthorityTest {
         assertNull(authority.finish(launch, true) { true })
     }
 
+
+    @Test fun failedTeardownReleasesAuthorityWithoutGrantingAnyReceipt() {
+        val authority = WineRuntimeAuthority()
+        val launch = authority.begin(game)!!
+        authority.spawned(launch, 42, saves) { true }
+        assertNull(authority.finish(launch, false) { error("failed teardown must not census") })
+        val next = authority.begin(game)!!
+        // An obsolete failure/cleanup cannot release the newer launch.
+        authority.abandon(launch)
+        assertNull(authority.begin(game))
+        authority.abandon(next)
+        assertNotNull(authority.begin(game))
+    }
+
 }

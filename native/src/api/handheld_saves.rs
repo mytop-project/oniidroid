@@ -137,7 +137,7 @@ impl LaunchGate {
             return None;
         }
         *state = State::Transferring(approval.game.clone());
-        Some(SaveSession { gate: self.clone(), approval, scope, transport_stop: None })
+        Some(SaveSession { gate: self.clone(), approval, scope, transport_stop: None, deadline: None })
     }
 }
 
@@ -184,11 +184,14 @@ pub(super) struct SaveSession {
     approval: SaveApproval,
     scope: ManagedSaveFile,
     transport_stop: Option<Arc<AtomicBool>>,
+    deadline: Option<Instant>,
 }
 
 impl SaveSession {
     fn active(&self) -> bool {
-        if self.transport_stop.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire)) {
+        if self.deadline.is_some_and(|until| until <= Instant::now())
+            || self.transport_stop.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire))
+        {
             return false;
         }
         self.gate.0.lock().ok().is_some_and(|state| *state == State::Transferring(self.approval.game.clone()))
@@ -197,6 +200,10 @@ impl SaveSession {
 
     pub(super) fn offers(&self, peer: &PeerId) -> bool {
         peer == &self.approval.peer && self.active()
+    }
+
+    pub(super) fn deadline(&self) -> Option<Instant> {
+        self.deadline
     }
 
     pub(super) fn managed(&self, peer: &PeerId, game: &GameRef) -> Result<&ManagedSaveFile> {
@@ -210,14 +217,27 @@ impl SaveSession {
 /// One pending, already admitted, exclusive save lease. The listener only
 /// claims it after actual peer authentication. No JSON operation registers it:
 /// the managed backend must supply the lease; ordinary startup is empty.
-#[derive(Clone, Default)]
-pub(super) struct ManagedOffers(Arc<Mutex<Option<PendingOffer>>>);
+#[derive(Clone)]
+pub(super) struct ManagedOffers {
+    pending: Arc<Mutex<Option<PendingOffer>>>,
+    claimed_lifetime: Duration,
+}
+impl Default for ManagedOffers {
+    fn default() -> Self {
+        Self { pending: Arc::new(Mutex::new(None)), claimed_lifetime: Duration::from_secs(600) }
+    }
+}
 struct PendingOffer {
     expiry: Instant,
     session: SaveSession,
 }
 
 impl ManagedOffers {
+    #[cfg(test)]
+    fn with_claimed_lifetime(claimed_lifetime: Duration) -> Self {
+        Self { claimed_lifetime, ..Self::default() }
+    }
+
     pub(super) fn stage(&self, session: SaveSession, lifetime: Duration) -> bool {
         if lifetime.is_zero() || lifetime > Duration::from_secs(120) || !session.active() {
             return false;
@@ -226,7 +246,7 @@ impl ManagedOffers {
             return false;
         };
         self.expire();
-        let Ok(mut pending) = self.0.lock() else {
+        let Ok(mut pending) = self.pending.lock() else {
             return false;
         };
         if pending.is_some() {
@@ -237,7 +257,7 @@ impl ManagedOffers {
     }
 
     pub(super) fn expire(&self) {
-        if let Ok(mut pending) = self.0.lock() {
+        if let Ok(mut pending) = self.pending.lock() {
             if pending.as_ref().is_some_and(|offer| offer.expiry <= Instant::now() || !offer.session.active()) {
                 *pending = None;
             }
@@ -246,18 +266,19 @@ impl ManagedOffers {
 
     pub(super) fn claim(&self, peer: &PeerId, stop: Arc<AtomicBool>) -> Option<SaveSession> {
         self.expire();
-        let mut pending = self.0.lock().ok()?;
+        let mut pending = self.pending.lock().ok()?;
         let offer = pending.as_ref()?;
         if stop.load(Ordering::Acquire) || offer.expiry <= Instant::now() || !offer.session.offers(peer) {
             return None;
         }
         let mut session = pending.take()?.session;
         session.transport_stop = Some(stop);
+        session.deadline = Some(Instant::now().checked_add(self.claimed_lifetime)?);
         Some(session)
     }
 
     pub(super) fn clear(&self) {
-        if let Ok(mut pending) = self.0.lock() {
+        if let Ok(mut pending) = self.pending.lock() {
             *pending = None;
         }
     }
@@ -564,7 +585,7 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert!(partial.exists());
-        serving.stop();
+        assert!(serving.stop());
         assert!(ch.recv_json::<Response>().is_err());
         drop(ch);
         let mut released = false;
@@ -597,5 +618,39 @@ mod tests {
         assert!(matches!(ask(&mut ch, Request::SaveSpec { game: fixture.game.clone() }), Response::Error { .. }));
         assert!(gate.begin_launch(&fixture.receipt).is_some());
         serving.stop();
+    }
+
+    #[test]
+    fn actual_claimed_deadline_interrupts_a_connection_with_an_incomplete_body() {
+        let fixture = Fixture::new();
+        let server = DeviceKey::generate();
+        let client = DeviceKey::generate();
+        let peer = client.peer_id();
+        let gate = LaunchGate::new();
+        assert!(gate.admit_stopped(fixture.receipt.clone()));
+        let offers = ManagedOffers::with_claimed_lifetime(Duration::from_millis(400));
+        assert!(offers.stage(gate.begin_transfer(fixture.approval(peer), peer).unwrap(), Duration::from_secs(10)));
+        let (serving, port) = real_listener(&fixture, &server, &[peer], offers);
+        let mut ch = connect_listener(port, &client, &server);
+        let incoming = fixture.dir.join("deadline-partial");
+        fs::write(&incoming, vec![1u8; 4096]).unwrap();
+        let entry = entry_for("<base>/slot.sav", &incoming).unwrap();
+        ch.send_json(&Request::FilePut { game: fixture.game.clone(), file: entry }).unwrap();
+        ch.send(&vec![1u8; 2048]).unwrap();
+        let partial = fixture.root.join(".slot.sav.dtpart");
+        for _ in 0..30 {
+            if partial.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(partial.exists());
+        // No explicit stop: the listener's absolute deadline must close the transport.
+        assert!(ch.recv_json::<Response>().is_err());
+        drop(ch);
+        assert!(serving.stop());
+        assert!(gate.begin_launch(&fixture.receipt).is_some());
+        assert!(!partial.exists());
+        assert_eq!(fs::read(&fixture.file).unwrap(), b"handheld original");
     }
 }
