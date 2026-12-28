@@ -326,11 +326,23 @@ class GamingScreenWalkTest {
         compose.onNode(fixture).performClick()
         // The Home/header can also contain the same account name. The detail's own signed-in
         // chip and action must both be visible, not just a matching name behind the pane.
-        val signedIn = "Signed in as ${AndroidScreenWalkFixtures.accountName}"
-        compose.waitUntil(15000) { compose.onAllNodesWithText(signedIn).fetchSemanticsNodes().isNotEmpty() &&
-            compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(signedIn).assertIsDisplayed()
-        compose.onNodeWithText("Sign out").assertIsDisplayed()
+        // StatusChip renders the full label in the active theme's case (caps or sentence case).
+        val signedIn = hasText("Signed in as ${AndroidScreenWalkFixtures.accountName}", ignoreCase = true)
+        try {
+            compose.waitUntil(15000) { compose.onAllNodes(signedIn).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(signedIn).assertIsDisplayed()
+            compose.onNodeWithText("Sign out").assertIsDisplayed()
+        } catch (failure: Throwable) {
+            // Preserve the real synthetic detail on failure rather than trying another blind selector.
+            runCatching {
+                val directory = File("build/screen-walk/account-detail-failure").apply { mkdirs() }
+                val file = File.createTempFile("detail-", ".png", directory)
+                captureScreenRoboImage(file)
+                println(compose.onAllNodes(isRoot()).fetchSemanticsNodes().map { it.toString() })
+            }
+            throw failure
+        }
     }
 
     /** Drive the actual Options row and its real CatalogSheet, not a preview of the compatibility model. */
