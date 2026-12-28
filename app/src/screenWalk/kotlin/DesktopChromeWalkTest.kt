@@ -59,34 +59,35 @@ class DesktopChromeWalkTest {
         compose.setContent {
             Surface(Modifier.fillMaxSize()) {
                 OverlayLayerHost(Modifier.fillMaxSize()) {
-                DesktopShell(
-                    library = library,
-                    hostBridge = null,
-                    primaryOutput = null,
-                    quickMenu = { openStart, dismiss ->
-                        QuickMenuStandalone(onOpenStartMenu = openStart, onDismiss = dismiss, startSection = QuickSection.APPS)
-                    },
-                    gamePage = { desktopLibrary, id, launch, downloads, close ->
-                        GamePageStandalone(desktopLibrary, id, launch, downloads, close)
-                    },
-                    rememberPcActions = { launch, downloads ->
-                        val actions = rememberPcLaunch(launch, downloads)
-                        DesktopPcActions(actions.launch) { PcLaunchOfferSheet(actions) }
-                    },
-                    search = { text, games, findApps, appResultsKey, open, settings, dismiss ->
-                        SideEffect { searchDismiss = dismiss }
-                        LauncherSearchScreen(text, games, findApps, open, dismiss, settingsRoot = settings, appResultsKey = appResultsKey)
-                    },
-                    onStartSession = { error("Test must not start a desktop session") },
-                    onOpenSetup = { error("Test must not open desktop setup") },
-                )
+                    DesktopShell(
+                        library = library,
+                        hostBridge = null,
+                        primaryOutput = null,
+                        quickMenu = { openStart, dismiss ->
+                            QuickMenuStandalone(onOpenStartMenu = openStart, onDismiss = dismiss, startSection = QuickSection.APPS)
+                        },
+                        gamePage = { desktopLibrary, id, launch, downloads, close ->
+                            GamePageStandalone(desktopLibrary, id, launch, downloads, close)
+                        },
+                        rememberPcActions = { launch, downloads ->
+                            val actions = rememberPcLaunch(launch, downloads)
+                            DesktopPcActions(actions.launch) { PcLaunchOfferSheet(actions) }
+                        },
+                        search = { text, games, findApps, appResultsKey, open, settings, dismiss ->
+                            SideEffect { searchDismiss = dismiss }
+                            LauncherSearchScreen(text, games, findApps, open, dismiss, settingsRoot = settings, appResultsKey = appResultsKey)
+                        },
+                        onStartSession = { error("Test must not start a desktop session") },
+                        onOpenSetup = { error("Test must not open desktop setup") },
+                    )
                 }
             }
         }
-        val start = hasText("Apps, games and download sources")
-        val windows = isDialog() and hasAnyDescendant(hasText("Windows"))
+        val start = isDialog() and hasAnyDescendant(hasText("Start", ignoreCase = true))
+        val startSearch = hasText("Search", ignoreCase = true) and hasAnyAncestor(start)
+        val windows = isDialog() and hasAnyDescendant(hasText("Windows", ignoreCase = true))
         val search = hasSetTextAction()
-        val quick = isDialog() and hasAnyDescendant(hasText("Running apps"))
+        val quick = isDialog() and hasAnyDescendant(hasText("Running apps", ignoreCase = true))
         val output = File("build/screen-walk/desktop-smoke").apply { mkdirs() }
         fun visible(matcher: SemanticsMatcher) {
             compose.waitUntil(15_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
@@ -138,7 +139,7 @@ class DesktopChromeWalkTest {
         // The visible taskbar Start button and Start row handoff use the same real owner.
         compose.onNodeWithText("Start").performClick()
         visible(start)
-        compose.onNode(start).performClick()
+        compose.onNode(startSearch).assertIsDisplayed().performClick()
         visible(search)
         absent(start)
         absent(windows)
