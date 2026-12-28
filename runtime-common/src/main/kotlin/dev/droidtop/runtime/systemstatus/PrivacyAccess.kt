@@ -74,7 +74,8 @@ object PrivacyAccess {
     }
 
     /** One of droidtop's own grants: what it is, whether droidtop has it, and why droidtop asks. */
-    data class Grant(val label: String, val held: Boolean, val reason: String)
+    enum class AccessKind { NOTIFICATION, USAGE, ACCESSIBILITY, BLUETOOTH, MORE_CONTROLS }
+    data class Grant(val label: String, val held: Boolean, val reason: String, val kind: AccessKind)
 
     fun droidtopGrants(context: Context): List<Grant> {
         val pkg = context.packageName
@@ -87,11 +88,11 @@ object PrivacyAccess {
             context.checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED
         val provider = runCatching { TaskManager.shell.capabilities().shellCommand }.getOrDefault(false)
         return listOf(
-            Grant("Notification access", listener, "Shows your notifications and lets you answer them on the companion"),
-            Grant("Usage access", usage, "Knows which app and game is in front, and sorts apps by data use"),
-            Grant("Accessibility service", accessibility, "Types into other apps on a second screen, takes screenshots, and plays the touches of the companion's pointer"),
-            Grant("Bluetooth", bluetooth, "Lists your Bluetooth devices on the companion"),
-            Grant("More controls", provider, "Closes apps for good, switches radios, and reads what other apps used"),
+            Grant("Notification access", listener, "Shows your notifications and lets you answer them on the companion", AccessKind.NOTIFICATION),
+            Grant("Usage access", usage, "Knows which app and game is in front, and sorts apps by data use", AccessKind.USAGE),
+            Grant("Accessibility service", accessibility, "Types into other apps on a second screen, takes screenshots, and plays the touches of the companion's pointer", AccessKind.ACCESSIBILITY),
+            Grant("Bluetooth", bluetooth, "Lists your Bluetooth devices on the companion", AccessKind.BLUETOOTH),
+            Grant("More controls", provider, "Closes apps for good, switches radios, and reads what other apps used", AccessKind.MORE_CONTROLS),
         )
     }
 }

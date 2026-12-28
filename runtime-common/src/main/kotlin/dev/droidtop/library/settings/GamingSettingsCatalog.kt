@@ -207,7 +207,20 @@ object GamingSettingsCatalog {
      * to 1.5 s for Shizuku) that only the Quick Menu and the companion draw.
      * The Quick Menu reads [groups] whole.
      */
-    fun settingsGroups(context: Context): List<CatalogGroup> = groups(context, includeQuick = false)
+    const val PERMISSIONS_SCREEN_ID = "permissions"
+
+    fun settingsGroups(context: Context): List<CatalogGroup> = groups(context, includeQuick = false) +
+        CatalogGroup(
+            id = "settings_permissions",
+            title = null,
+            category = "Permissions",
+            items = listOf(NestedScreenItem(
+                id = "settings_open_permissions",
+                title = words(R.string.gaming_review_permissions),
+                subtitle = words(R.string.gaming_review_permissions_summary),
+                registryId = PERMISSIONS_SCREEN_ID,
+            )),
+        )
 
     /**
      * The connection as a row: its kind in the value column ("Wi-Fi, signal 3/4", "Mobile data", "Offline", with "no

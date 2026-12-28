@@ -91,6 +91,9 @@ import dev.droidtop.library.settings.ButtonRole
 import dev.droidtop.library.settings.CatalogChip
 import dev.droidtop.library.settings.CatalogPage
 import dev.droidtop.library.settings.CatalogGroup
+import dev.droidtop.library.settings.CatalogLayout
+import dev.droidtop.library.settings.CatalogScreenLink
+import dev.droidtop.library.settings.PermissionReviewPresentation
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.DeveloperMenu
 import dev.droidtop.library.settings.CatalogScreen
@@ -135,7 +138,9 @@ internal fun AppSettingsCatalogs.pluginsScreen() = CatalogScreen(
     // A plugin's id opens its page, where it is approved: every "approve it" hint, notice and job leads straight there
     // (mytop-project/tracker#759). "permissions:<id>" opens its Permissions screen (a denied plugin view's way to change it).
     forDeepLink = { link ->
-        if (link.startsWith(AcquireContentSources.PERMISSIONS_LINK)) {
+        if (link == AcquireContentSources.PERMISSIONS_LINK) {
+            pluginPermissionReviewScreen()
+        } else if (link.startsWith(AcquireContentSources.PERMISSIONS_LINK)) {
             pluginPermissionsScreen(link.removePrefix(AcquireContentSources.PERMISSIONS_LINK))
         } else {
             pluginDetailScreen(link, pluginLabels[link] ?: "Plugin")
@@ -305,13 +310,6 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                     title = "Link handlers",
                     subtitle = "Which app opens which link",
                     registryId = dev.droidtop.library.integrations.LinkRouter.HANDLERS_ID,
-                ),
-                // Other apps that asked to start a game (mytop-project/tracker#124): their answers live with the plugins' grants.
-                NestedScreenItem(
-                    id = "plugins_external_launch",
-                    title = "Apps that start games",
-                    subtitle = "Apps that start your games",
-                    inline = externalLaunchScreen(),
                 ),
                 // One place for where plugins come from (#513): catalogs, repositories and keys, side by side.
                 NestedScreenItem(
@@ -1023,12 +1021,12 @@ internal fun AppSettingsCatalogs.pluginDetailPage(
             id = "plugin_${m.id}_permissions_group",
             title = "Permissions",
             items = listOf(
-                NestedScreenItem(
+                ActionItem(
                     id = "plugin_${m.id}_permissions",
-                    title = "Permissions",
-                    subtitle = summary,
-                    inline = pluginPermissionsScreen(m.id),
-                    valueLabel = { if (rows.isEmpty()) "None" else "${rows.size} total" },
+                    title = "Review permissions",
+                    subtitle = summary ?: "No permissions declared",
+                    run = { ctx -> ctx.startActivity(CatalogScreenLink.intent(ctx,
+                        dev.droidtop.library.settings.GamingSettingsCatalog.PERMISSIONS_SCREEN_ID, m.id)) },
                 ),
                 // What droidtop had to change to draw its pages (docs/SPEC.md 7, "Developer menu", "Notices"), for the plugin's maker.
                 // A Developer menu row (docs/SPEC.md 7, "Developer menu").
@@ -1873,14 +1871,175 @@ internal fun AppSettingsCatalogs.permissionRows(
     return rows.distinctBy { it.id }
 }
 
-internal fun AppSettingsCatalogs.pluginPermissionsScreen(pluginId: String) = CatalogScreen(
-    id = "plugin_permissions_$pluginId",
+/** A full-screen review of actual declared access, not a settings category rail. */
+internal fun AppSettingsCatalogs.pluginPermissionsScreen(pluginId: String, permissionId: String? = null) = CatalogScreen(
+    id = "plugin_permissions_$pluginId" + permissionId?.let { "_$it" }.orEmpty(),
     title = "Permissions",
     subtitle = null,
-    groups = { context -> withContext(Dispatchers.IO) { pluginPermissionGroups(context, pluginId) } },
+    layout = CatalogLayout.PERMISSION_REVIEW,
+    showRowSummaries = true,
+    groups = { context -> withContext(Dispatchers.IO) { pluginPermissionGroups(context, pluginId, permissionId) } },
     live = PluginGrants.changes,
 )
 
+internal fun samePermissionReview(
+    reviewed: dev.droidtop.pluginhost.PluginRecord,
+    current: dev.droidtop.pluginhost.PluginRecord,
+): Boolean = current.trust == PluginTrustState.APPROVED &&
+    reviewed.trust == PluginTrustState.APPROVED &&
+    current.manifest.id == reviewed.manifest.id &&
+    current.archiveDigest == reviewed.archiveDigest &&
+    current.approvedKeySha256 == reviewed.approvedKeySha256
+
+internal fun permissionStateLabel(state: GrantState): String = when (state) {
+    GrantState.GRANTED -> "Allowed"
+    GrantState.ASK -> "Ask first"
+    GrantState.DENIED -> "Blocked"
+}
+
+internal fun permissionReviewPresentation(
+    row: PermissionRow,
+    snap: PluginGrants.Snapshot,
+    unavailable: String?,
+    fullAccess: Boolean = false,
+): PermissionReviewPresentation {
+    val blocker = unavailable ?: if (snap.corrupt) "Permission records are unreadable; access is not assumed." else null
+    val fullAccessDisclaimer = fullAccess && row.id != PluginTiers.FULL_TRUST
+    return PermissionReviewPresentation(
+        effective = when {
+            blocker != null -> "Unavailable"
+            fullAccessDisclaimer -> "${permissionStateLabel(row.state)} by broker"
+            else -> permissionStateLabel(row.state)
+        },
+        explanation = blocker ?: if (fullAccessDisclaimer) {
+            "Full access may bypass broker restrictions; this is the broker's policy, not isolation."
+        } else when (row.state) {
+            GrantState.ASK -> "Asks at first use; nothing is granted yet."
+            GrantState.DENIED -> "The host refuses this declared capability."
+            GrantState.GRANTED -> "Allowed by this permission policy; host checks still apply."
+        },
+        savedChoice = when {
+            snap.corrupt -> "Permission records could not be read"
+            row.id in snap.fresh -> "New access from an update"
+            row.id in snap.states -> "Saved choice"
+            else -> "Default for this declared access"
+        },
+    )
+}
+
+private fun permissionUnavailable(
+    context: Context, record: dev.droidtop.pluginhost.PluginRecord, snap: PluginGrants.Snapshot,
+): String? = when {
+    record.trust == PluginTrustState.DENIED -> "Plugin approval was declined."
+    record.trust != PluginTrustState.APPROVED -> "Plugin approval is required."
+    !record.runnable() -> record.disabledReason ?: "Plugin is turned off."
+    snap.corrupt -> "Permission records are unreadable; access is not assumed."
+    else -> PluginTiers.refusal(record, snap)
+        ?: PluginRuntimeNeeds.missing(context, record.manifest)?.let { "Plugin ${it.message}." }
+        ?: PluginApiResolver.current(context).waiting[record.manifest.id]?.let { "A required plugin provider is unavailable." }
+}
+
+/** One central Settings destination for the host's real app and plugin permission records. */
+internal fun AppSettingsCatalogs.pluginPermissionReviewScreen(): CatalogScreen {
+    val filter = kotlinx.coroutines.flow.MutableStateFlow("all")
+    return CatalogScreen(
+        id = dev.droidtop.library.settings.GamingSettingsCatalog.PERMISSIONS_SCREEN_ID,
+        title = "Permissions",
+        layout = CatalogLayout.PERMISSION_REVIEW,
+        showRowSummaries = true,
+        forDeepLink = { id -> pluginPermissionsScreen(id) },
+        live = kotlinx.coroutines.flow.combine(PluginGrants.changes, filter) { _, _ -> Unit },
+        groups = { context -> withContext(Dispatchers.IO) {
+            val records = PluginStore.installed(context)
+            val grantStore = PluginGrants.forContext(context)
+            val selected = filter.value
+            val groups = mutableListOf<CatalogGroup>()
+            groups += CatalogGroup("permissions_filter", null, listOf(
+                ChoiceItem(id = "permissions_scope", title = "Access scope",
+                    options = listOf(ChoiceOption("all", "All access"), ChoiceOption("plugins", "Plugins"), ChoiceOption("apps", "Apps")),
+                    current = selected, permissionReviewFilter = true,
+                    onSelect = { _, value -> filter.value = value }),
+            ))
+            val approved = records.filter { it.trust == PluginTrustState.APPROVED }
+            val providerLabels = records.flatMap { it.manifest.v2.exports }.flatMap { it.permissions }.associate { it.id to it.label }
+            val counts = mutableMapOf<GrantState, Int>()
+            if (selected != "apps") {
+                val declared = approved.flatMap { record ->
+                    val snap = grantStore.read(record.manifest.id)
+                    if (snap.corrupt) emptyList() else {
+                        val unavailable = permissionUnavailable(context, record, snap)
+                        permissionRows(record, snap, providerLabels).map { row ->
+                            val presentation = permissionReviewPresentation(row, snap, unavailable,
+                                fullAccess = PluginTiers.of(record, snap) == dev.droidtop.pluginhost.PluginTier.FULL_TRUST)
+                            counts[row.state] = (counts[row.state] ?: 0) + 1
+                            row.tier to NestedScreenItem(
+                                id = "permission_review_${record.manifest.id}_${row.id}",
+                                title = row.label,
+                                subtitle = "${record.manifest.label} · ${presentation.effective}",
+                                inline = pluginPermissionsScreen(record.manifest.id, row.id), summaryShown = true,
+                            )
+                        }
+                    }
+                }
+                listOf(PermissionTier.CRITICAL to "Critical access", PermissionTier.DANGEROUS to "Sensitive access",
+                    PermissionTier.NORMAL to "Ordinary access").forEach { (tier, label) ->
+                    val rows = declared.filter { it.first == tier }.map { it.second }
+                    if (rows.isNotEmpty()) groups += CatalogGroup("permissions_tier_${tier.name}", label, rows)
+                }
+                val principals = records.map { record ->
+                    val snap = grantStore.read(record.manifest.id)
+                    val unavailable = permissionUnavailable(context, record, snap)
+                    if (record.trust == PluginTrustState.APPROVED)
+                        NestedScreenItem("permission_principal_${record.manifest.id}", record.manifest.label,
+                            subtitle = unavailable ?: "Review all its declared access", inline = pluginPermissionsScreen(record.manifest.id))
+                    else ActionItem("permission_principal_${record.manifest.id}", record.manifest.label,
+                        subtitle = unavailable ?: "Plugin approval is required.")
+                }
+                groups += CatalogGroup("permission_review_plugins", "By plugin",
+                    principals.ifEmpty { listOf(ActionItem("permission_review_empty", "No plugins installed")) })
+            }
+            if (selected != "plugins") {
+                val osGrants = dev.droidtop.runtime.systemstatus.PrivacyAccess.droidtopGrants(context)
+                groups += CatalogGroup("permissions_android", "OniiDroid device access", osGrants.map { grant ->
+                    ActionItem("permission_os_${grant.kind.name}", grant.label,
+                        subtitle = "${if (grant.held) "Available" else "Not available"} · ${grant.reason}",
+                        run = { ctx ->
+                            when (grant.kind) {
+                                dev.droidtop.runtime.systemstatus.PrivacyAccess.AccessKind.MORE_CONTROLS ->
+                                    ctx.startActivity(CatalogScreenLink.intent(ctx, dev.droidtop.library.settings.GamingSettingsCatalog.MORE_CONTROLS_SCREEN_ID))
+                                else -> {
+                                    val intent = when (grant.kind) {
+                                        dev.droidtop.runtime.systemstatus.PrivacyAccess.AccessKind.NOTIFICATION -> Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                        dev.droidtop.runtime.systemstatus.PrivacyAccess.AccessKind.USAGE -> Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                        dev.droidtop.runtime.systemstatus.PrivacyAccess.AccessKind.ACCESSIBILITY -> Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                        else -> Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                                    }
+                                    SettingsLaunch.start(ctx, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                        })
+                } + ActionItem("permissions_android_manage", "Manage other Android app permissions",
+                    subtitle = "Manage these permissions in Android Settings.",
+                    run = { ctx -> SettingsLaunch.start(ctx, Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }))
+                val callers = dev.droidtop.app.ExternalGameLaunch.callers(context)
+                val appRows = callers.map { pkg ->
+                    val state = dev.droidtop.app.ExternalGameLaunch.stateOf(context, pkg) ?: GrantState.ASK
+                    counts[state] = (counts[state] ?: 0) + 1
+                    NestedScreenItem("permissions_app_$pkg", dev.droidtop.app.ExternalGameLaunch.label(context, pkg),
+                        subtitle = "Start games · ${permissionStateLabel(state)}", inline = externalLaunchScreen(pkg))
+                }
+                groups += CatalogGroup("permissions_external_apps", "Apps that start games",
+                    appRows.ifEmpty { listOf(ActionItem("permissions_external_none", "No app has requested access")) })
+            }
+            val chips = GrantState.entries.map { state ->
+                CatalogChip("${counts[state] ?: 0} ${permissionStateLabel(state).lowercase()}")
+            }
+            CatalogPage(header = PageHeader("Permissions", "Configured access choices · device access shown separately", chips = chips),
+                groups = groups).asGroups()
+        } },
+    )
+}
 /**
  * Accounts and sources > Plugins > one plugin > Activity (docs/plugin-api.md 4.6): the activity log, newest first. For a
  * contained plugin that is everything it reached beyond its own process that is logged; a full-trust plugin can also
@@ -2037,7 +2196,9 @@ internal fun backgroundPermissionRows(
             )
         }
 
-internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, pluginId: String): List<CatalogGroup> {
+internal fun AppSettingsCatalogs.pluginPermissionGroups(
+    context: Context, pluginId: String, permissionId: String? = null,
+): List<CatalogGroup> {
     val installed = PluginStore.installed(context)
     val record = installed.firstOrNull { it.manifest.id == pluginId }
         ?: return listOf(
@@ -2048,12 +2209,27 @@ internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, plugin
             ),
         )
     val snap = PluginGrants.forContext(context).read(pluginId)
+    if (record.trust != PluginTrustState.APPROVED || snap.corrupt) {
+        val message = if (snap.corrupt) "Permission records could not be read. No new grants are written from this review."
+            else "This plugin must be approved before its permissions can be edited."
+        return CatalogPage(header = PageHeader(record.manifest.label, "Permissions"),
+            groups = listOf(CatalogGroup("plugin_permissions_unavailable", null,
+                listOf(ActionItem("plugin_permissions_unavailable_row", "Review unavailable", subtitle = message))))).asGroups()
+    }
+    val unavailable = permissionUnavailable(context, record, snap)
     val audit = PluginAudit.forContext(context)
     val providerLabels = installed.flatMap { it.manifest.v2.exports }.flatMap { it.permissions }.associate { it.id to it.label }
-    val rows = permissionRows(record, snap, providerLabels)
+    val rows = permissionRows(record, snap, providerLabels).filter { permissionId == null || it.id == permissionId }
     val format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
     val dayFormat = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT)
     val counts = PluginAudit.countsForContext(context)
+    fun currentForEdit(ctx: Context, row: PermissionRow): dev.droidtop.pluginhost.PluginRecord? {
+        val current = PluginStore.installed(ctx).firstOrNull { it.manifest.id == pluginId } ?: return null
+        if (!samePermissionReview(record, current)) return null
+        val currentSnap = PluginGrants.forContext(ctx).read(pluginId)
+        if (currentSnap.corrupt || permissionRows(current, currentSnap).firstOrNull { it.id == row.id }?.state != row.state) return null
+        return current
+    }
     fun item(row: PermissionRow): CatalogItem {
         // A logged call has its time; an everyday one is only counted per day (mytop-project/tracker#60, #61), so its day.
         val lastUsed = audit.lastUsed(pluginId, row.id)?.let { "Last used ${format.format(java.util.Date(it))}" }
@@ -2075,18 +2251,24 @@ internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, plugin
                 dev.droidtop.library.settings.ChoiceOption(GrantState.DENIED.name, "Blocked"),
             ),
             current = row.state.name,
+            permissionReview = permissionReviewPresentation(row, snap, unavailable,
+                fullAccess = PluginTiers.of(record, snap) == dev.droidtop.pluginhost.PluginTier.FULL_TRUST),
             onSelect = { ctx, value ->
                 val state = GrantState.fromId(value)
-                if (row.id == PluginTiers.FULL_TRUST && state == GrantState.GRANTED) {
-                    // mytop-project/tracker#481, D1: allowed only through the red dialog; the screen reads again on the grant.
-                    noticeScope.launch {
-                        if (PluginDangers.askFullAccess(record, update = false)) {
-                            withContext(Dispatchers.IO) { PluginGrants.forContext(ctx).set(pluginId, row.id, GrantState.GRANTED) }
-                            pluginsChanged(ctx)
-                        }
+                if (state != null && state != row.state) noticeScope.launch {
+                    val reviewed = withContext(Dispatchers.IO) { currentForEdit(ctx, row) }
+                    if (reviewed == null) {
+                        Notices.flash("Permissions changed; reopen the review before editing.", context = ctx)
+                        return@launch
                     }
-                } else {
-                    state?.let { PluginGrants.forContext(ctx).set(pluginId, row.id, it) }
+                    // Full access still requires the existing dedicated warning and explicit approval.
+                    if (row.id == PluginTiers.FULL_TRUST && state == GrantState.GRANTED &&
+                        !PluginDangers.askFullAccess(reviewed, update = false)) return@launch
+                    val written = withContext(Dispatchers.IO) {
+                        if (currentForEdit(ctx, row) == null) false
+                        else { PluginGrants.forContext(ctx).set(pluginId, row.id, state); true }
+                    }
+                    if (!written) Notices.flash("Permissions changed; no choice was written.", context = ctx)
                     pluginsChanged(ctx)
                 }
             },
@@ -2163,25 +2345,34 @@ internal fun AppSettingsCatalogs.pluginPermissionGroups(context: Context, plugin
             onToggle = { ctx, on -> dev.droidtop.pluginhost.DownloadSites.setSharing(ctx, pluginId, on) },
         )
     }
-    return listOfNotNull(
+    val permissionGroups = listOfNotNull(
         accessRow?.let { CatalogGroup(id = "plugin_permissions_access", title = "Access", items = listOf(it)) },
-        sharingItem?.let { CatalogGroup(id = "plugin_permissions_download_sites_group", title = "Download sites", items = listOf(it)) },
-        (modeItems + targetItems).takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_modes", "Where it appears", it) },
-        facetItems.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_facets", "What it shows", it) },
-        backgroundItems.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_background", "Background tasks", it) },
-        rest.filter { it.tier == PermissionTier.CRITICAL }.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_critical", "Critical", it.map(::item)) },
-        rest.filter { it.tier == PermissionTier.DANGEROUS }.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_dangerous", "Sensitive", it.map(::item)) },
-        rest.filter { it.tier == PermissionTier.NORMAL }.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_normal", "Can", it.map(::item)) },
+        rest.filter { it.tier == PermissionTier.CRITICAL }.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_critical", "Critical access", it.map(::item)) },
+        rest.filter { it.tier == PermissionTier.DANGEROUS }.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_dangerous", "Sensitive access", it.map(::item)) },
+        rest.filter { it.tier == PermissionTier.NORMAL }.takeIf { it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_normal", "Ordinary access", it.map(::item)) },
+        if (permissionId != null) CatalogGroup("plugin_permissions_full_link", null,
+            listOf(NestedScreenItem("plugin_permissions_open_all", "All access for ${record.manifest.label}",
+                inline = pluginPermissionsScreen(pluginId)))) else null,
+        sharingItem?.takeIf { permissionId == null }?.let { CatalogGroup(id = "plugin_permissions_download_sites_group", title = "Download sites", items = listOf(it)) },
+        (modeItems + targetItems).takeIf { permissionId == null && it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_modes", "Where it appears", it) },
+        facetItems.takeIf { permissionId == null && it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_facets", "What it shows", it) },
+        backgroundItems.takeIf { permissionId == null && it.isNotEmpty() }?.let { CatalogGroup("plugin_permissions_background", "Background tasks", it) },
         if (rows.isEmpty()) {
             CatalogGroup(
                 id = "plugin_permissions_none",
                 title = null,
-                items = listOf(ActionItem(id = "plugin_permissions_none_row", title = "This plugin asks for no permissions")),
+                items = listOf(ActionItem(id = "plugin_permissions_none_row", title = if (permissionId == null) "This plugin asks for no permissions" else "This capability is no longer declared")),
             )
         } else {
             null
         },
     )
+    val chips = GrantState.entries.map { state ->
+        CatalogChip("${rows.count { it.state == state }} ${permissionStateLabel(state).lowercase()}")
+    }
+    return CatalogPage(header = PageHeader(record.manifest.label,
+        unavailable ?: "Permissions · choose a policy for each declared capability", chips = chips),
+        groups = permissionGroups).asGroups()
 }
 
 /** "Provided by" (docs/plugin-api.md 2.3): one choice per API that more than one running plugin provides. Nothing is ranked for the user. */

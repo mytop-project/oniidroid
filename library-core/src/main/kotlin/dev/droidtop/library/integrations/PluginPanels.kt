@@ -171,17 +171,19 @@ object PluginPanels {
             withContext(Dispatchers.IO) {
                 val rows: List<CatalogItem> = listed(context, PluginModes.ofSurface(surface)).map { listed ->
                     val panel = listed.panel
-                    // The glyph says how it stands; the value is its first tile's state, or the state in words when that
-                    // needs the person.
-                    val mark = listed.status.mark
-                    val value = if (mark != null && mark != dev.droidtop.library.settings.StatusMark.WORKING) listed.status.word else summary(panel)
-                    NestedScreenItem(
-                        id = "plugin_panel_${panel.pluginId}",
-                        title = panel.label,
-                        inline = panelScreen(context, panel, surface, game, withMore = true, onReplyScreen = onReplyScreen),
-                        valueLabel = { value },
+                    // One compact feature card (PluginFeatureCard): icon, name, glyph, the status in words on one line, and
+                    // the first tile's last known state as the value while the plugin runs as it should.
+                    dev.droidtop.library.settings.PluginFeatureCard.row(
+                        pluginId = panel.pluginId,
+                        name = panel.label,
+                        statusWord = listed.status.word,
+                        mark = listed.status.mark,
+                        lastTileState = summary(panel),
                         iconFile = listed.iconFile,
-                        statusMark = mark,
+                        tileStateUsable = listed.status.word == "Running",
+                        panel = panelScreen(
+                            context, panel, surface, game, withMore = true, onReplyScreen = onReplyScreen, status = listed.status,
+                        ),
                     )
                 }
                 listOfNotNull(
@@ -189,7 +191,7 @@ object PluginPanels {
                         id = "plugin_panels_list",
                         title = null,
                         items = rows.ifEmpty {
-                            listOf(ActionItem(id = "plugin_panels_none", title = "No plugins yet", subtitle = "Plugins you add show here, each with its own panel"))
+                            listOf(ActionItem(id = "plugin_panels_none", title = "No plugins yet", subtitle = "Add a plugin to see its features here"))
                         },
                     ),
                     if (!showManage) {
@@ -204,7 +206,7 @@ object PluginPanels {
                                 NestedScreenItem(
                                     id = "plugin_panels_manage",
                                     title = "Manage plugins",
-                                    subtitle = "Get plugins, update them, and say what each may do",
+                                    subtitle = "Install or update plugins",
                                     registryId = AcquireContentSources.PLUGINS_SCREEN_ID,
                                 ),
                             ),
@@ -229,6 +231,7 @@ object PluginPanels {
         game: ContextTarget?,
         withMore: Boolean,
         onReplyScreen: (CatalogScreen) -> Unit = {},
+        status: PluginStatus.Status? = null,
     ): CatalogScreen {
         val record = panel.record
         val hostContext = JSONObject().put("surface", surface)
@@ -237,7 +240,7 @@ object PluginPanels {
         val tiles: suspend (Context) -> List<CatalogGroup> = { ctx ->
             withContext(Dispatchers.IO) { listOfNotNull(PluginManagedApp.noticeGroup(ctx, record, surface)) } + tileGroups(ctx, panel, onReplyScreen)
         }
-        val more: List<CatalogGroup> = if (withMore) moreGroups(context, record) else emptyList()
+        val more: List<CatalogGroup> = if (withMore) moreGroups(context, record, status) else emptyList()
         val id = "plugin_panel_${panel.pluginId}_$surface"
         val entry = panel.entry
         // The companion draws a plugin's `companion.tab` facets where it has them (mytop-project/tracker#602): about the
@@ -340,7 +343,7 @@ object PluginPanels {
      * version, and a newer one from a catalog with the press that installs it (mytop-project/tracker#792: the companion's page
      * showed neither). Reads the catalogs as last fetched, never the network.
      */
-    private fun moreGroups(context: Context, record: PluginRecord): List<CatalogGroup> {
+    private fun moreGroups(context: Context, record: PluginRecord, status: PluginStatus.Status? = null): List<CatalogGroup> {
         val m = record.manifest
         val userKeys = dev.droidtop.pluginhost.UserOriginKeys.load(dev.droidtop.pluginhost.UserOriginKeys.storeFile(context))
         val offer = PluginCatalog.offerFor(PluginCatalog.listings(context), record, userKeys)
@@ -376,15 +379,17 @@ object PluginPanels {
             // Every panel's frame ends with the way to what the plugin may do (mytop-project/tracker#521 item 8): droidtop's own
             // row on every host, so no plugin adds a "permissions" or "about" row of its own.
             add(
-                NestedScreenItem(
+                ActionItem(
                     id = "plugin_panel_${m.id}_permissions",
                     title = "Permissions",
-                    subtitle = "What ${m.label} may do, and its page",
-                    inline = SettingsScreenRegistry.get(AcquireContentSources.PLUGINS_SCREEN_ID, m.id),
+                    subtitle = "Open Settings filtered to this plugin",
+                    run = { ctx -> ctx.startActivity(dev.droidtop.library.settings.CatalogScreenLink.intent(
+                        ctx, dev.droidtop.library.settings.GamingSettingsCatalog.PERMISSIONS_SCREEN_ID, m.id)) },
                 ),
             )
         }
-        return if (items.isEmpty()) emptyList() else listOf(CatalogGroup(id = "plugin_panel_${m.id}_more", title = null, items = items))
+        val chips = status?.let { dev.droidtop.library.settings.PluginFeatureCard.statusChips(it.word, it.mark) }.orEmpty()
+        return if (items.isEmpty()) emptyList() else listOf(CatalogGroup(id = "plugin_panel_${m.id}_more", title = null, items = items, chips = chips))
     }
 
     /** A tile's state as a value column: On or Off for a toggle, else what it reports. */

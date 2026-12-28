@@ -56,7 +56,6 @@ internal object AccountsCredentialsCatalog {
      * The central Permissions screen, which another change owns. Linked only while it is registered; until then the
      * plugin's own page (where its Permissions are) is the way there.
      */
-    const val PERMISSIONS_SCREEN_ID = "permissions"
 
     fun storeArg(key: String) = "store:$key"
     fun pluginArg(pluginId: String) = "plugin:$pluginId"
@@ -306,16 +305,12 @@ internal object AccountsCredentialsCatalog {
         return AppSettingsCatalogs.signInFromRow(ctx, current, switch, strict = true)
     }
 
-    /** Where to answer the sign-in permission: the central Permissions when it exists, else the plugin's page. */
+    /** Review the exact declared sign-in capability in the central permission renderer. */
     private fun permissionsRow(pluginId: String, label: String): CatalogItem =
-        if (SettingsScreenRegistry.get(PERMISSIONS_SCREEN_ID) != null) {
-            NestedScreenItem(
-                id = "accounts_credentials_plugin_${pluginId}_permissions",
-                title = words(R.string.accounts_credential_off),
-                subtitle = words(R.string.accounts_credential_permission, label),
-                registryId = PERMISSIONS_SCREEN_ID,
-            )
-        } else {
-            dev.droidtop.library.integrations.AcquireContentSources.pluginPageRow("accounts_credentials_plugin_${pluginId}_permissions", words(R.string.accounts_credential_permission_fallback, label), pluginId)
-        }
+        NestedScreenItem(
+            id = "accounts_credentials_plugin_${pluginId}_permissions",
+            title = words(R.string.accounts_credential_off),
+            subtitle = words(R.string.accounts_credential_permission, label),
+            inline = AppSettingsCatalogs.pluginPermissionsScreen(pluginId, "web.session"),
+        )
 }

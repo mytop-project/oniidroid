@@ -183,6 +183,7 @@ object AppSettingsCatalogs {
         SettingsScreenRegistry.register(platformsScreen())
         SettingsScreenRegistry.register(integrationsScreen())
         SettingsScreenRegistry.register(pluginsScreen())
+        SettingsScreenRegistry.register(pluginPermissionReviewScreen())
         SettingsScreenRegistry.register(pluginKeysScreen())
         SettingsScreenRegistry.register(keysAndAccountsScreen())
         // Opened on their own by droidtop:// action links (LinkActivity, LinkRouter); More catalogs is also inside Plugins > Add.
@@ -1557,14 +1558,17 @@ object AppSettingsCatalogs {
      * games"): every app that asked, with its answer as the same three chips a plugin's permission has. An app is listed
      * once it asked; nothing here can add one.
      */
-    internal fun externalLaunchScreen() = CatalogScreen(
-        id = "plugins_external_launch_screen",
+    internal fun externalLaunchScreen(packageFilter: String? = null) = CatalogScreen(
+        id = "plugins_external_launch_screen" + packageFilter?.let { "_$it" }.orEmpty(),
         title = "Apps that start games",
+        layout = dev.droidtop.library.settings.CatalogLayout.PERMISSION_REVIEW,
+        showRowSummaries = true,
         groups = { context ->
             withContext(Dispatchers.IO) {
-                val callers = dev.droidtop.app.ExternalGameLaunch.callers(context)
+                val callers = dev.droidtop.app.ExternalGameLaunch.callers(context).filter { packageFilter == null || it == packageFilter }
                 val rows: List<CatalogItem> = callers.map { pkg ->
-                    val state = dev.droidtop.app.ExternalGameLaunch.stateOf(context, pkg) ?: GrantState.ASK
+                    val persisted = dev.droidtop.app.ExternalGameLaunch.stateOf(context, pkg)
+                    val state = persisted ?: GrantState.ASK
                     dev.droidtop.library.settings.ChoiceItem(
                         id = "plugins_external_launch_$pkg",
                         title = dev.droidtop.app.ExternalGameLaunch.label(context, pkg),
@@ -1575,9 +1579,21 @@ object AppSettingsCatalogs {
                             dev.droidtop.library.settings.ChoiceOption(GrantState.DENIED.name, "Blocked", dev.droidtop.library.settings.NoticeTone.Danger),
                         ),
                         current = state.name,
+                        permissionReview = dev.droidtop.library.settings.PermissionReviewPresentation(
+                            effective = permissionStateLabel(state),
+                            explanation = "Controls whether this app can ask OniiDroid to start a game.",
+                            savedChoice = if (persisted == null) "No readable saved choice" else "Saved choice",
+                        ),
                         onSelect = { ctx, value ->
-                            GrantState.fromId(value)?.let { chosen ->
-                                noticeScope.launch { withContext(Dispatchers.IO) { dev.droidtop.app.ExternalGameLaunch.set(ctx, pkg, chosen) } }
+                            GrantState.fromId(value)?.takeIf { it != state }?.let { chosen ->
+                                noticeScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        if (pkg in dev.droidtop.app.ExternalGameLaunch.callers(ctx) &&
+                                            dev.droidtop.app.ExternalGameLaunch.stateOf(ctx, pkg) == persisted) {
+                                            dev.droidtop.app.ExternalGameLaunch.set(ctx, pkg, chosen)
+                                        }
+                                    }
+                                }
                             }
                         },
                     )

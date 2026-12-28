@@ -4056,6 +4056,8 @@ exhaustive list.
 
 ### 4.1 Permissions, grouped
 
+The full-screen permission review (owner, 2026-12-28) is separate from the compact Quick Menu plugin panel. Settings > Permissions opens a central review of app and plugin access; the compact Quick Menu links into the filtered editor for its plugin. The global page also shows Android device access and app game-launch choices without mixing their authorities. Each approved plugin opens the same authoritative grants editor. Ordinary, sensitive and critical declarations are separately labeled. Each choice shows Allowed, Ask first and Blocked, whether the value is saved or a default, and effective availability when approval, runtime or other existing host gates prevent use. Moving a controller selection never changes access; a deliberate picker choice is needed. Critical full access retains its existing warning. No new grants are inferred from presentation, and an unavailable/corrupt record does not show as allowed.
+
 Tiers:
 
 - **normal**: granted when the user approves the plugin. The approval
