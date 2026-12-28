@@ -288,6 +288,7 @@ class SourceUpdateCheck(
     )
 
     private val running = Mutex()
+    private val attempts = SourceAttemptThrottle<SourceKey>()
 
     /** A due round, a check of [only], or a manual list-wide check (still rate-limited per record). */
     suspend fun round(only: SourceKey? = null, manual: Boolean = false): Outcome? {
@@ -304,15 +305,16 @@ class SourceUpdateCheck(
         if (only != null && only.source !in present) return Outcome(0, emptySet(), "The source for this link is not installed or not running", unavailable = 1)
         val at = now()
         val linked = store.linkedSources()
+        attempts.retain(linked.keys)
         val unavailable = linked.keys.count { it.source !in present && !it.source.startsWith("computer:") }
         if (only != null && only !in linked) {
             return Outcome(0, emptySet(), "This source link was removed.")
         }
         val due = linked.filter { (key, last) ->
             key.source in present && when {
-                only != null -> key == only && (last == null || at - last.checkedAtEpochMs >= RECHECK_MIN_MS)
-                manual -> last == null || at - last.checkedAtEpochMs >= RECHECK_MIN_MS
-                else -> last == null || at - last.checkedAtEpochMs >= CHECK_INTERVAL_MS
+                only != null -> key == only && attempts.due(key, last?.checkedAtEpochMs, at, RECHECK_MIN_MS)
+                manual -> attempts.due(key, last?.checkedAtEpochMs, at, RECHECK_MIN_MS)
+                else -> attempts.due(key, last?.checkedAtEpochMs, at, CHECK_INTERVAL_MS)
             }
         }
         if (due.isEmpty()) {
@@ -328,6 +330,7 @@ class SourceUpdateCheck(
             try {
                 for (batch in keys.chunked(MAX_IDS_PER_CHECK)) {
                     asked += batch.size
+                    attempts.attempted(batch, now())
                     val answers = sources.check(source, batch.map { it.externalId })
                     for (key in batch) {
                         val last = due[key]

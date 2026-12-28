@@ -119,6 +119,22 @@ class SourceUpdateCheckTest {
     }
 
     @Test
+    fun `failed IO attempts are throttled without inventing or clearing a source answer`() = runBlocking {
+        val key = SourceKey("forum", "1")
+        val store = FakeLinks(mapOf("a" to key))
+        val sources = FakeSources(listOf("forum"), emptyMap(), failing = setOf("forum"))
+        val round = check(store, sources)
+        assertEquals(1, round.round(manual = true)!!.asked)
+        assertNull(store.answers[key])
+        assertEquals(0, round.round(manual = true)!!.asked)
+        clock += SourceUpdateCheck.RECHECK_MIN_MS
+        assertEquals(0, round.round()!!.asked)
+        assertEquals(1, round.round(only = key)!!.asked)
+        assertEquals(2, sources.calls.size)
+        assertNull(store.answers[key])
+    }
+
+    @Test
     fun `a failing source stops only its own part, and a source that is not installed is not asked`() = runBlocking {
         val store = FakeLinks(mapOf("a" to SourceKey("forum", "1"), "b" to SourceKey("feed", "x"), "c" to SourceKey("gone-plugin", "7")))
         val sources = FakeSources(listOf("forum", "feed"), mapOf("feed/x" to UpdateSources.Answer.Version("2.0", null)), failing = setOf("forum"))
