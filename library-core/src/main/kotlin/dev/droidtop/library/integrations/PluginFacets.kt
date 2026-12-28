@@ -1,6 +1,11 @@
 package dev.droidtop.library.integrations
 
 import android.content.Context
+import dev.droidtop.lib.plugins.ui.LoginFacetV1
+import dev.droidtop.pluginhost.FacetBody
+import dev.droidtop.pluginhost.GrantState
+import dev.droidtop.pluginhost.PluginStore
+import dev.droidtop.pluginhost.PluginCrashPolicy
 import dev.droidtop.pluginhost.FacetGuards
 import dev.droidtop.pluginhost.FacetSubject
 import dev.droidtop.pluginhost.FacetViews
@@ -97,6 +102,38 @@ object PluginFacets {
     /** The subject of a game page's `get`: the game by droidtop's id, when [targetArg] carries its identity. */
     fun gameSubject(targetArg: JSONObject): JSONObject? =
         targetArg.optString("id").takeIf { it.isNotBlank() }?.let { JSONObject().put("type", "game").put("gameId", it) }
+
+    /**
+     * Ask an already approved plugin about its actual existing site connection, through the ordinary plugin runner.
+     * No login URL, credential, account label, permission request or action comes from its reply.
+     */
+    suspend fun loginDeclarations(context: Context, record: PluginRecord): List<LoginFacetV1> {
+        fun current(): PluginRecord? = PluginStore.installed(context).firstOrNull {
+            it.manifest.id == record.manifest.id && it.archiveDigest == record.archiveDigest &&
+                it.approvedKeySha256 == record.approvedKeySha256 && it.runnable()
+        }
+        val live = current() ?: return emptyList()
+        if (!shows(context, live, LoginFacetV1.TARGET)) return emptyList()
+        val snapshot = PluginGrants.forContext(context).read(live.manifest.id)
+        if (PluginGrants.stateOf(live, snapshot, "web.session") != GrantState.GRANTED) return emptyList()
+        val policy = PluginCrashPolicy(context.applicationContext)
+        val reply = try {
+            // Merely opening Accounts is not consent to grant the plugin a capability or extension point.
+            policy.handle(live, newCall(POINT, OP_GET, LoginFacetV1.TARGET, getArgs(LoginFacetV1.TARGET), 1_500),
+                timeoutMs = 1_500, crashOnTimeout = false, userInitiated = false)
+        } catch (_: Exception) {
+            return emptyList()
+        } finally {
+            policy.shutdown()
+        }
+        if (!reply.ok || current() == null) return emptyList()
+        val after = PluginGrants.forContext(context).read(live.manifest.id)
+        if (PluginGrants.stateOf(live, after, "web.session") != GrantState.GRANTED) return emptyList()
+        val reading = Facets.read(reply.data, FacetSubject.Plugin)
+        val admitted = FacetGuards.admit(reading.facets, LoginFacetV1.TARGET, guardsFor(live), asked = FacetSubject.Plugin)
+        return FacetGuards.unhidden(admitted, LoginFacetV1.TARGET, PluginGrants.forContext(context).read(live.manifest.id))
+            .mapNotNull { (it.body as? FacetBody.Login)?.declaration }
+    }
 
     /** The args of a `get` for [target], about [subject] when the target has one. */
     fun getArgs(target: String, subject: JSONObject? = null): JSONObject =

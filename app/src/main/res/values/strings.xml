@@ -389,4 +389,25 @@
     <string name="share_credential_manager">Use password manager</string>
     <string name="share_credential_use_password">Use this password</string>
     <string name="share_credential_cancel">Cancel</string>
+    <string name="accounts_credential_title">Accounts &amp; Credentials</string>
+    <string name="accounts_credential_account">Account</string>
+    <string name="accounts_credential_game_stores">Game stores</string>
+    <string name="accounts_credential_plugin_sites">Plugin sites</string>
+    <string name="accounts_credential_unavailable">Sign-in is unavailable in this build</string>
+    <string name="accounts_credential_plugin_account">Plugin account</string>
+    <string name="accounts_credential_no_site">This plugin has no site account.</string>
+    <string name="accounts_credential_signed_in">Signed in</string>
+    <string name="accounts_credential_signed_out">Not signed in</string>
+    <string name="accounts_credential_off">Sign-in is off</string>
+    <string name="accounts_credential_sign_out">Sign out</string>
+    <string name="accounts_credential_forget">Forgets the sign-in OniiDroid kept</string>
+    <string name="accounts_credential_sign_in">Sign in</string>
+    <string name="accounts_credential_switch">Switch account</string>
+    <string name="accounts_credential_signed_in_as">Signed in as %1$s</string>
+    <string name="accounts_credential_sign_out_label">Sign out of %1$s?</string>
+    <string name="accounts_credential_password_boundary">OniiDroid opens the site. The plugin never gets your password.</string>
+    <string name="accounts_credential_permission">Allow sign-in for %1$s in Permissions</string>
+    <string name="accounts_credential_permission_fallback">Sign-in is off for %1$s</string>
+    <string name="accounts_credential_changed">The plugin changed. Open Accounts again.</string>
+    <string name="accounts_credential_network_link">Stores, sites and storage sign-ins</string>
 </resources>

@@ -151,4 +151,18 @@ class WebSessionsTest {
         assertEquals("w-00000000-0000-0000-0000-000000000000", parsed.session)
         assertNull(AcquireDownloadDescriptor.parse("""{"url":"https://files.example/a.zip","fileName":"a.zip","session":"Cookie: x"}"""))
     }
+
+    @Test
+    fun `a broker sign-in returning after clear cannot restore the session`() {
+        lateinit var broker: BrokerEnvironment
+        val (_, environment) = env {
+            assertTrue(call(broker, "web.session", "clear").ok)
+            WebSessionResult(true, WebSessions.Stored("Synthetic UA", mapOf("forum.example" to "fixture=late")), null)
+        }
+        broker = environment
+        val reply = call(broker, "web.session", "sign_in", JSONObject().put("url", "https://forum.example/login/"))
+        assertTrue(reply.ok)
+        assertFalse(reply.data.getBoolean("signedIn"))
+        assertFalse(call(broker, "web.session", "get_status").data.getBoolean("signedIn"))
+    }
 }

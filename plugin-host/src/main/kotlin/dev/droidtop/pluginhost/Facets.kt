@@ -1,5 +1,7 @@
 package dev.droidtop.pluginhost
 
+import dev.droidtop.lib.plugins.ui.LoginFacetParse
+import dev.droidtop.lib.plugins.ui.LoginFacetV1
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,7 +40,7 @@ data class Facet(
         /** The kinds this build reads, each at the versions it reads. Advertised in `host.info().facets`. */
         val KINDS: Map<String, Set<Int>> = listOf(
             "info", "status", "badge", "progress", "meter", "chart", "action", "toggle", "choice", "slider", "input",
-            "list", "collection", "media", "text", "link", "notice", "account", "group", "secret",
+            "list", "collection", "media", "text", "link", "notice", "account", "login", "group", "secret",
             "metadata", "description", "image", "download", "links", "store", "update", "identity",
         ).associateWith { setOf(1) }
 
@@ -151,6 +153,9 @@ sealed interface FacetBody {
     data class Notice(val title: String, val sub: String?, val details: String?, val tone: String, val placement: String, val call: FacetCall?) : FacetBody
 
     data class Account(val site: String, val signedIn: Boolean, val name: String?) : FacetBody
+
+    /** A declaration only. The owning host adapter provides the actual account and actions. */
+    data class Login(val declaration: LoginFacetV1) : FacetBody
 
     /** A value the person reads or copies elsewhere: [call] gives it only when they press Show, and droidtop never keeps it. */
     data class Secret(val label: String, val sub: String?, val call: FacetCall) : FacetBody
@@ -277,12 +282,32 @@ object Facets {
         inForm: Boolean = false,
     ): Facet? {
         if (raw == null) return null
+        // Login declarations have a stricter shared wire schema and cannot be nested or created by templates.
+        if (raw.opt("kind") == LoginFacetV1.KIND) {
+            if (depth != 0 || inForm) return null
+            val fields = raw.keys().asSequence().associateWith { key ->
+                when (val value = raw.opt(key)) {
+                    is JSONObject -> if (key == "subject") value.keys().asSequence().associateWith { value.opt(it) } else value
+                    is JSONArray -> if (key == "targets") List(value.length()) { value.opt(it) } else value
+                    else -> value
+                }
+            }
+            val parsed = LoginFacetV1.parse(fields) as? LoginFacetParse.Accepted ?: run {
+                // Do not echo untrusted login keys, names or values to diagnostics.
+                messages += "A Login facet did not match the supported declaration"
+                return null
+            }
+            val declaration = parsed.facet
+            return Facet(declaration.id, LoginFacetV1.KIND, LoginFacetV1.VERSION.toInt(), FacetSubject.Plugin,
+                listOf(LoginFacetV1.TARGET), Facet.Priority.NORMAL, 0, null, FacetBody.Login(declaration))
+        }
         val json = if (raw.optString("kind") == "use") expand(raw, templates, messages) ?: return null else raw
         val id = json.text("id")?.takeIf { it.length <= PluginViewLimits.facetLength("id") } ?: run {
             messages += "a facet without an id (or with one over ${PluginViewLimits.facetLength("id")} characters) was dropped"
             return null
         }
         val kind = json.optString("kind")
+        if (kind == LoginFacetV1.KIND) return null // A template may not generate an account declaration.
         val v = json.optInt("v", 1)
         val versions = Facet.KINDS[kind]
         if (versions == null || v !in versions) {

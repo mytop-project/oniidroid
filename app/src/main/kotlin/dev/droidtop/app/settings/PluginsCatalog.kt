@@ -1517,80 +1517,57 @@ internal fun AppSettingsCatalogs.engineCoresGroup(context: Context, pluginId: St
 
 /** [pluginDetailPage]'s header and bar, around its [groups]. */
 /** Signs in to [record]'s site from its account row, and tells the plugin it may read the account again. */
-internal suspend fun AppSettingsCatalogs.signInFromRow(ctx: Context, record: dev.droidtop.pluginhost.PluginRecord, switch: Boolean): String {
+internal suspend fun AppSettingsCatalogs.signInFromRow(ctx: Context, record: dev.droidtop.pluginhost.PluginRecord, switch: Boolean, strict: Boolean = false): String {
     val m = record.manifest
     val web = dev.droidtop.pluginhost.PluginWebAccount
     val account = withContext(Dispatchers.IO) { web.of(ctx, record) } ?: return "${m.label} has no site account"
     if (!account.allowed) return "Turn sign-in on in ${m.label}'s Permissions first"
+    // The central Accounts page never turns the permission on: only a grant already given, read again, lets it sign in.
+    if (strict && !withContext(Dispatchers.IO) { web.grantedNow(ctx, record) }) return "Turn sign-in on in ${m.label}'s Permissions first"
     // Sign-in waits for the web view to close: never on the main thread.
-    val kept = withContext(Dispatchers.IO) { if (switch) web.switchAccount(ctx, record) else web.open(ctx, record, dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN) }
+    val kept = withContext(Dispatchers.IO) {
+        if (switch) web.switchAccount(ctx, record, strict) else web.open(ctx, record, dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN, strict)
+    }
     if (!kept) return web.notKept(m.label, dev.droidtop.pluginhost.PluginWebAccount.Need.SIGN_IN)
     dev.droidtop.library.integrations.notifyWebSignedIn(ctx, record)
+    if (strict) dev.droidtop.library.integrations.PluginStores.accountSignedInAsync(ctx, record)
     return "Signed in to ${account.site}"
 }
 
 /**
- * A plugin's site account row (docs/SPEC.md 12a "A plugin's site account"). Signed out, pressing it opens the site's
- * sign-in straight away; signed in, its value is the account and pressing it offers Sign out, and Switch account
- * where the plugin declared a sign-in page.
+ * The installed record that is exactly [record] (same id, archive digest and approved key), or null when the plugin was
+ * removed, updated or re-approved since [record] was read. Every action of the central Accounts page starts here.
+ * Reads the plugin store: off the main thread.
+ */
+internal fun currentPluginRecord(ctx: Context, record: dev.droidtop.pluginhost.PluginRecord): dev.droidtop.pluginhost.PluginRecord? =
+    dev.droidtop.pluginhost.PluginStore.installed(ctx).firstOrNull {
+        it.manifest.id == record.manifest.id && it.archiveDigest == record.archiveDigest && it.approvedKeySha256 == record.approvedKeySha256
+    }
+
+/**
+ * Ends [record]'s local site session for the central Accounts page. Allowed whatever the permission says (an owner can
+ * always forget what is kept), but only for the exact installed record. Never signs in, never changes a grant.
+ */
+internal suspend fun AppSettingsCatalogs.signOutFromCentral(ctx: Context, record: dev.droidtop.pluginhost.PluginRecord): String = withContext(Dispatchers.IO) {
+    val current = currentPluginRecord(ctx, record) ?: return@withContext "${record.manifest.label} changed. Open Accounts again"
+    val forgotten = dev.droidtop.pluginhost.PluginWebAccount.signOut(ctx, current)
+    dev.droidtop.library.integrations.PluginStores.accountSignedOut(ctx, current)
+    if (forgotten) "Signed out of ${current.manifest.label}" else "Already signed out"
+}
+
+/**
+ * A plugin's site account row (docs/SPEC.md 12a "A plugin's site account"). Its value is the account; pressing it opens
+ * the account's page in Accounts (Sign in, Sign out, Switch account), the same page Accounts lists it under.
  */
 internal fun AppSettingsCatalogs.pluginAccountRow(record: dev.droidtop.pluginhost.PluginRecord, account: dev.droidtop.pluginhost.PluginWebAccount.Account): CatalogItem {
     val m = record.manifest
-    val title = "${account.site} account"
-    if (!account.signedIn) {
-        return AsyncActionItem(
-            id = "plugin_${m.id}_web_account",
-            title = title,
-            subtitle = if (account.allowed) "${m.label} never sees your password" else "Sign-in is off in its Permissions",
-            value = account.state,
-            run = { ctx, _ -> signInFromRow(ctx, record, switch = false) },
-        )
-    }
-    return NestedScreenItem(
+    // The account is Settings > Accounts' one detail page; this row only leads there and keeps no state of its own.
+    return AccountsCredentialsCatalog.pluginLink(
         id = "plugin_${m.id}_web_account",
-        title = title,
-        subtitle = "${m.label} never sees your password",
-        valueLabel = { account.state },
-        inline = CatalogScreen(
-            id = "plugin_${m.id}_web_account_screen",
-            title = title,
-            groups = { context ->
-                val now = withContext(Dispatchers.IO) { dev.droidtop.pluginhost.PluginWebAccount.of(context, record) }
-                listOf(
-                    CatalogGroup(
-                        id = "plugin_${m.id}_web_account_actions",
-                        title = null,
-                        items = buildList {
-                            if (now == null || !now.signedIn) {
-                                add(AsyncActionItem(id = "plugin_${m.id}_web_sign_in", title = "Sign in", value = "Not signed in", run = { ctx, _ -> signInFromRow(ctx, record, switch = false) }))
-                            } else {
-                                add(
-                                    AsyncActionItem(
-                                        id = "plugin_${m.id}_web_sign_out",
-                                        title = "Sign out",
-                                        value = now.state,
-                                        confirmTitle = "Sign out of ${now.site}?",
-                                        run = { ctx, _ ->
-                                            if (withContext(Dispatchers.IO) { dev.droidtop.pluginhost.PluginWebAccount.signOut(ctx, record) }) "Signed out of ${now.site}" else "Already signed out"
-                                        },
-                                    ),
-                                )
-                                if (now.canSwitch) {
-                                    add(
-                                        AsyncActionItem(
-                                            id = "plugin_${m.id}_web_switch",
-                                            title = "Switch account",
-                                            subtitle = null,
-                                            run = { ctx, _ -> signInFromRow(ctx, record, switch = true) },
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                    ),
-                )
-            },
-        ),
+        title = AccountsCredentialsProjection.clean(account.site, "Site account"),
+        pluginId = m.id,
+        value = if (account.grant != dev.droidtop.pluginhost.GrantState.GRANTED || !record.runnable()) "Sign-in is off"
+            else if (account.signedIn) "Signed in" else "Not signed in",
     )
 }
 
