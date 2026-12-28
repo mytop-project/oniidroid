@@ -48,6 +48,9 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 
+      - name: Test platform data promotion gate
+        run: python3 build-scripts/test_verify_platform_release.py
+
       - name: Fetch the vendored sources
         # Recursive, minus two dead Droidspaces submodules; see the script.
         run: ./build-scripts/fetch-submodules.sh
