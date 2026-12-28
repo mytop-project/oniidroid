@@ -24,7 +24,10 @@ import dev.droidtop.library.settings.LAUNCHER_PREFS_FILE_NAME
  */
 object PlatformDatabaseSource {
     const val DEFAULT_BASE_URL =
-        "https://raw.githubusercontent.com/mytop-project/droidtop-platforms/main"
+        "https://raw.githubusercontent.com/mytop-project/droidtop-platforms/stable"
+
+    /** The first-party release channel must advertise an index; legacy fallback is only for custom sources. */
+    internal fun permitsLegacyFallback(baseUrl: String): Boolean = baseUrl.trimEnd('/') != DEFAULT_BASE_URL
 
     private const val PREFS_NAME = LAUNCHER_PREFS_FILE_NAME
     const val KEY_BASE_URL = "pref_platform_database_base_url"

@@ -3,10 +3,20 @@ package dev.droidtop.library.consoles
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertEquals
 
 /** Which copy of the platform databases a build reads: the download only when it is not older than the seed. */
 class PlatformDatabaseFreshnessTest {
     private val seed = "2026-10-02T21:29:34Z"
+
+    @Test
+    fun `first party stable data requires its published index`() {
+        val default = PlatformDatabaseSource.DEFAULT_BASE_URL
+        assertEquals("https://raw.githubusercontent.com/mytop-project/droidtop-platforms/stable", default)
+        assertFalse(PlatformDatabaseSource.permitsLegacyFallback(default))
+        assertFalse(PlatformDatabaseSource.permitsLegacyFallback(default + "/"))
+        assertTrue(PlatformDatabaseSource.permitsLegacyFallback("https://example.org/fork"))
+    }
 
     @Test
     fun aDownloadOlderThanTheSeedIsNotUsed() {
