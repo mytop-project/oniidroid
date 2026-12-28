@@ -34,6 +34,7 @@ class CompatibilityModelTest {
         ), "legacy")
         assertEquals(2, rows.size)
         assertEquals("legacy", rows.first().id)
+        assertEquals("Legacy", rows.first().label)
         assertTrue(rows.first().selected)
         assertEquals(evidence, rows.first().recommendation)
     }

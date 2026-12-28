@@ -59,7 +59,7 @@ object CompatibilityProjection {
             val row = selected ?: evidence ?: variants.first()
             CompatibilityRow(
                 id = row.id,
-                label = evidence?.label ?: row.label,
+                label = row.label,
                 availability = when {
                     row.installed -> CompatibilityAvailability.INSTALLED
                     evidence?.deviceRequirementMismatch != null -> CompatibilityAvailability.NOT_ON_DEVICE
