@@ -708,7 +708,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
     private fun placementFor(label: String, gameName: String, version: String?, newest: dev.droidtop.library.LibraryEntry): Result<Pair<Map<String, String>, String>> {
         val folder = dev.droidtop.library.PcRunnerOptions.gameFolderFor(newest) ?: return Result.failure(IllegalStateException("The game's newest version has no folder on this device"))
         val games = folder.parentFile ?: return Result.failure(IllegalStateException("The game's folder has no folder above it"))
-        val name = UpdatePlacement.folderName(gameName, version) ?: return Result.failure(IllegalStateException("$label gave no version to name the new folder by"))
+        val name = UpdatePlacement.folderNameForInstall(gameName, version, folder) ?: return Result.failure(IllegalStateException("$label gave no version that could be placed beside this game"))
         if (java.io.File(games, name).exists()) return Result.failure(IllegalStateException("$name is already in ${games.name}"))
         val engine = dev.droidtop.library.GameEngine.entries.firstOrNull { it.toLibraryEntryKind() == newest.kind }
         val beside = engine?.let { dev.droidtop.library.EnginesDatabase.defFor(app, it)?.saves?.beside }.orEmpty()

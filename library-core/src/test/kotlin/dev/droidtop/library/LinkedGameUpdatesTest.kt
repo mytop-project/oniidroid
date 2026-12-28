@@ -30,4 +30,12 @@ class LinkedGameUpdatesTest {
         assertEquals(setOf(SourceKey("forum", "same")), result.ambiguousKeys)
     }
 
+    @Test fun `cached part version cannot become the whole series scalar badge`() {
+        val game = GameGrouping.group(listOf(
+            GameGrouping.Found("/synthetic/Series/Part_1/v5.0", latestKnown = "5.0"),
+            GameGrouping.Found("/synthetic/Series/Part_2/v1.0", latestKnown = "2.0"),
+        )).single()
+        assertNull(game.availableUpdate)
+        assertTrue(game.segments.flatMap { it.versions }.none { it.updateAvailable })
+    }
 }
