@@ -83,7 +83,10 @@ class DesktopChromeWalkTest {
                 }
             }
         }
-        val start = isDialog() and hasAnyDescendant(hasText("Start", ignoreCase = true))
+        // Quick Menu also has a START keycap. Identify the actual Start sheet by its
+        // title and distinctive real Search row, not that shared controller label.
+        val start = isDialog() and hasAnyDescendant(hasText("Start", ignoreCase = true)) and
+            hasAnyDescendant(hasText("Apps, games and download sources"))
         val startSearch = hasText("Search", ignoreCase = true) and hasAnyAncestor(start)
         val windows = isDialog() and hasAnyDescendant(hasText("Windows", ignoreCase = true))
         val search = hasSetTextAction()
@@ -106,28 +109,35 @@ class DesktopChromeWalkTest {
             }
         }
         fun absent(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).assertCountEquals(0)
+        fun onlyDialog() = compose.onAllNodes(isDialog()).assertCountEquals(1)
         visible(hasText("The desktop is not running"))
         route(KeyEvent.KEYCODE_BUTTON_START)
         visible(start)
         capture("start")
+        onlyDialog()
         route(KeyEvent.KEYCODE_BUTTON_L1)
         visible(windows)
-        absent(start)
         capture("windows")
+        onlyDialog()
+        absent(start)
         route(KeyEvent.KEYCODE_BUTTON_R1)
         visible(search)
+        capture("search")
+        onlyDialog()
         absent(start)
         absent(windows)
         val stale = compose.runOnIdle { checkNotNull(searchDismiss) }
-        capture("search")
         route(KeyEvent.KEYCODE_BUTTON_R2)
         visible(quick)
+        capture("quick")
+        onlyDialog()
         absent(search)
         absent(start)
         absent(windows)
         compose.runOnIdle { stale() }
         visible(quick)
         capture("quick-after-stale-dismiss")
+        onlyDialog()
         // The real Quick Menu's B path dismisses only this generation.
         compose.onNode(quick).performKeyInput { pressKey(Key.ButtonB) }
         compose.waitUntil(15_000) { compose.onAllNodes(quick).fetchSemanticsNodes().isEmpty() }
@@ -136,13 +146,16 @@ class DesktopChromeWalkTest {
         absent(search)
         visible(hasText("The desktop is not running"))
         capture("back-to-desktop")
+        compose.onAllNodes(isDialog()).assertCountEquals(0)
         // The visible taskbar Start button and Start row handoff use the same real owner.
         compose.onNodeWithText("Start").performClick()
         visible(start)
+        onlyDialog()
         compose.onNode(startSearch).assertIsDisplayed().performClick()
         visible(search)
         absent(start)
         absent(windows)
         capture("touch-start-search")
+        onlyDialog()
     }
 }
