@@ -1,11 +1,6 @@
 package dev.droidtop.shell.gamepad
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.stores.StoreGame
 import dev.droidtop.library.stores.StoreLibraries
@@ -26,6 +21,9 @@ import dev.droidtop.pluginhost.PluginTrustState
 import dev.droidtop.pluginhost.UserOriginKeys
 import dev.droidtop.shared.trust.ChainSignature
 import dev.droidtop.testpki.TestPki
+import java.awt.Color
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 import java.io.File
 import java.util.Base64
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -116,15 +114,25 @@ internal object AndroidScreenWalkFixtures {
         requireFixture(context)
         val colors = listOf(0xff254762.toInt(),0xff4c293e.toInt(),0xff214b42.toInt(),0xff623b29.toInt())
         fun art(index:Int,width:Int,height:Int,kind:String):String {
-            val bitmap = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
-            val canvas=Canvas(bitmap); val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-            canvas.drawColor(colors[index%colors.size]); paint.color=0xffe2cb93.toInt()
-            canvas.drawCircle(width*.65f,height*.28f,minOf(width,height)*.14f,paint)
-            paint.color=0xff172c38.toInt()
-            val mountains=Path().apply { moveTo(0f,height*.75f);lineTo(width*.25f,height*.46f);lineTo(width*.48f,height*.73f);lineTo(width*.8f,height*.52f);lineTo(width.toFloat(),height*.74f);lineTo(width.toFloat(),height.toFloat());lineTo(0f,height.toFloat());close() }
-            canvas.drawPath(mountains,paint)
-            val file=File(context.cacheDir,"fixture-$index-$kind.png")
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) };bitmap.recycle()
+            // Use the JVM PNG encoder before the first Compose frame. Invoking Android's native
+            // Bitmap renderer here risks initializing Robolectric JNI outside its normal UI lifecycle.
+            val bitmap = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+            val canvas = bitmap.createGraphics()
+            try {
+                canvas.color = Color(colors[index % colors.size], true)
+                canvas.fillRect(0, 0, width, height)
+                canvas.color = Color(0xffe2cb93.toInt(), true)
+                val radius = (minOf(width, height) * .14).toInt()
+                canvas.fillOval((width * .65).toInt() - radius, (height * .28).toInt() - radius, radius * 2, radius * 2)
+                canvas.color = Color(0xff172c38.toInt(), true)
+                canvas.fillPolygon(
+                    intArrayOf(0, (width * .25).toInt(), (width * .48).toInt(), (width * .8).toInt(), width, width, 0),
+                    intArrayOf((height * .75).toInt(), (height * .46).toInt(), (height * .73).toInt(),
+                        (height * .52).toInt(), (height * .74).toInt(), height, height), 7,
+                )
+            } finally { canvas.dispose() }
+            val file = File(context.cacheDir, "fixture-$index-$kind.png")
+            check(ImageIO.write(bitmap, "png", file))
             return file.absolutePath
         }
         return entries.mapIndexed { index, entry -> entry.copy(artworkUri=art(index,240,360,"cover"),heroUri=art(index,576,324,"hero")) }
