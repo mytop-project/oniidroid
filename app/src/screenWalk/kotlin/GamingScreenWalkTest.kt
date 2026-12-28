@@ -324,8 +324,13 @@ class GamingScreenWalkTest {
             compose.onNode(SemanticsMatcher("Accounts list ${list.id}") { it.id == list.id }).performScrollToNode(fixture)
         }
         compose.onNode(fixture).performClick()
-        compose.waitUntil(15000) { compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText(AndroidScreenWalkFixtures.accountName, substring = true).onFirst().assertIsDisplayed()
+        // The Home/header can also contain the same account name. The detail's own signed-in
+        // chip and action must both be visible, not just a matching name behind the pane.
+        val signedIn = "Signed in as ${AndroidScreenWalkFixtures.accountName}"
+        compose.waitUntil(15000) { compose.onAllNodesWithText(signedIn).fetchSemanticsNodes().isNotEmpty() &&
+            compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(signedIn).assertIsDisplayed()
+        compose.onNodeWithText("Sign out").assertIsDisplayed()
     }
 
     /** Drive the actual Options row and its real CatalogSheet, not a preview of the compatibility model. */
