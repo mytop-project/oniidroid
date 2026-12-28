@@ -112,7 +112,7 @@ class GamingScreenWalkTest {
     private val library = Library(emptyList())
 
     // Exercise the shelves and system carousel, not the common empty-library prompt.
-    private var pc = listOf("Star Orchard", "Night Ferry", "Cloud Harbor", "Slate Garden", "Hollow Tide", "Silver Arch", "Amber Vale", "Quiet Moon").mapIndexed { index, title ->
+    private val pc = listOf("Star Orchard", "Night Ferry", "Cloud Harbor", "Slate Garden", "Hollow Tide", "Silver Arch", "Amber Vale", "Quiet Moon").mapIndexed { index, title ->
         LibraryEntry(id = "folder:sample$index", title = title, kind = LibraryEntryKind.WINE_PROFILE,
             pcInfo = PcInfo(installed = true), lastPlayedEpochMs = System.currentTimeMillis() - (index + 1) * 60_000L)
     }
@@ -132,7 +132,6 @@ class GamingScreenWalkTest {
 
     private fun prepareCompatibilityFixtures() {
         val context = RuntimeEnvironment.getApplication()
-        pc = AndroidScreenWalkFixtures.artwork(context, pc)
         AndroidScreenWalkFixtures.registerStore(context)
         AndroidScreenWalkFixtures.installPlugin(context)
         initialGrants = AndroidScreenWalkFixtures.grants(context)
@@ -191,7 +190,13 @@ class GamingScreenWalkTest {
 
     private fun walk(theme: String) {
         val output = File("build/screen-walk/$theme").apply { mkdirs() }
+        val stages = File(output, "stages.txt")
+        stages.writeText("fixtures starting\n")
+        fun stage(message: String) = stages.appendText("$message\n")
+        // The main navigation walk intentionally uses the real no-art route. Artwork decoding is a
+        // separate native process: a Robolectric JNI abort must not erase navigation evidence.
         prepareCompatibilityFixtures()
+        stage("signed plugin, store and compatibility fixtures ready")
         val pages = inventory()
         val rows = pages.map { page ->
             JSONObject().put("id", page.id).put("section", page.section?.name ?: page.id)
@@ -200,9 +205,11 @@ class GamingScreenWalkTest {
         }
         fun save() = File(output, "inventory.json").writeText(JSONArray(rows).toString(2))
         save()
+        stage("inventory saved")
         check(pages.distinctBy { it.id }.size == pages.size)
         val current = mutableStateOf(pages.first())
         GamingTheme.setAppearance(theme == "light")
+        stage("compose content starting")
         compose.setContent {
             GamingTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -213,7 +220,9 @@ class GamingScreenWalkTest {
                 }
             }
         }
+        stage("compose content set")
         for ((index, page) in pages.withIndex()) {
+            stage("opening ${page.id}")
             println("screen: ${page.id} opening ($theme)")
             compose.runOnIdle { current.value = page }
             compose.waitForIdle()
@@ -247,16 +256,13 @@ class GamingScreenWalkTest {
                 "permissions-review" -> openPermissionReview()
                 "accounts-connected-detail" -> openConnectedAccount()
             }
-            // Give the bounded, local image fixtures a chance to decode before capturing their real renderer.
-            if (page.section == GamingSection.HOME || page.section == GamingSection.PC_GAMES) {
-                Thread.sleep(200)
-                compose.waitForIdle()
-            }
             val file = File(output, rows[index].getString("file"))
+            stage("capturing ${page.id}")
             captureScreenRoboImage(file)
             check(file.length() > 0)
             rows[index].put("shown", true)
             save()
+            stage("captured ${page.id}")
             println("screen: ${page.id} shown ($theme)")
             if (page.id.startsWith("game-compatibility-")) leaveCompatibility(page.id.endsWith("rom"))
             when (page.id) {
