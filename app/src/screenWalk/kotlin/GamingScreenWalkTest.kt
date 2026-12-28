@@ -8,6 +8,7 @@ import android.app.Application
 import android.content.Context
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -40,10 +41,17 @@ import dev.droidtop.shell.gamepad.pc.PcView
 import dev.droidtop.shell.gamepad.query.LibraryQuery
 import dev.droidtop.shell.gamepad.query.LibrarySearchDialog
 import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.rules.ExternalResource
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,7 +84,23 @@ class WalkApplication : Application() {
 @Config(application = WalkApplication::class, sdk = [34])
 @OptIn(ExperimentalRoborazziApi::class)
 class GamingScreenWalkTest {
-    @get:Rule val compose = createComposeRule()
+    // Bound the test's default HTTP transport after Robolectric has started. The fixture has no real provider,
+    // credentials or executable plugin; even an unrelated cache miss cannot reach an external HTTP endpoint.
+    @get:Rule(order = 0) val fixtureIsolation = object : ExternalResource() {
+        private var previous: ProxySelector? = null
+        override fun before() {
+            previous = ProxySelector.getDefault()
+            ProxySelector.setDefault(object : ProxySelector() {
+                override fun select(uri: URI): List<Proxy> = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9)))
+                override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) = Unit
+            })
+        }
+        override fun after() {
+            try { AndroidScreenWalkFixtures.cleanup(RuntimeEnvironment.getApplication()) }
+            finally { ProxySelector.setDefault(previous) }
+        }
+    }
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
     fun dark() = walk("dark")
@@ -88,9 +112,9 @@ class GamingScreenWalkTest {
     private val library = Library(emptyList())
 
     // Exercise the shelves and system carousel, not the common empty-library prompt.
-    private val pc = listOf("Star Orchard", "Night Ferry", "Cloud Harbor").mapIndexed { index, title ->
+    private var pc = listOf("Star Orchard", "Night Ferry", "Cloud Harbor", "Slate Garden", "Hollow Tide", "Silver Arch", "Amber Vale", "Quiet Moon").mapIndexed { index, title ->
         LibraryEntry(id = "folder:sample$index", title = title, kind = LibraryEntryKind.WINE_PROFILE,
-            pcInfo = PcInfo(installed = true), lastPlayedEpochMs = 1700000000000L + index)
+            pcInfo = PcInfo(installed = true), lastPlayedEpochMs = System.currentTimeMillis() - (index + 1) * 60_000L)
     }
     private val retro = listOf(
         LibraryEntry("/roms/snes/Peak.sfc", "Peak", LibraryEntryKind.CONSOLE_ROM, systemId = "snes"),
@@ -102,9 +126,16 @@ class GamingScreenWalkTest {
     // Both online game-info providers read local fixture caches; no real game or remote lookup is needed.
     private lateinit var compatibilityRom: LibraryEntry
     private val fixtureRating = "Fixture rating from synthetic title list"
+    private var pcMenuOpened = 0
+    private var initialGrants = emptyMap<String, dev.droidtop.pluginhost.GrantState>()
+
 
     private fun prepareCompatibilityFixtures() {
         val context = RuntimeEnvironment.getApplication()
+        pc = AndroidScreenWalkFixtures.artwork(context, pc)
+        AndroidScreenWalkFixtures.registerStore(context)
+        AndroidScreenWalkFixtures.installPlugin(context)
+        initialGrants = AndroidScreenWalkFixtures.grants(context)
         val directory = File(context.cacheDir, "gameinfo").apply { mkdirs() }
         val rom = File(directory, "compatibility-fixture.3ds")
         val bytes = ByteArray(0x200)
@@ -151,6 +182,11 @@ class GamingScreenWalkTest {
         add(Page("search"))
         add(Page("game-compatibility-rom"))
         add(Page("game-compatibility-pc"))
+        add(Page("pc-games-all", GamingSection.PC_GAMES))
+        add(Page("quick-menu-plugins"))
+        add(Page("quick-menu-plugin-detail"))
+        add(Page("permissions-review"))
+        add(Page("accounts-connected-detail"))
     }
 
     private fun walk(theme: String) {
@@ -204,14 +240,83 @@ class GamingScreenWalkTest {
                 }
             }
             if (page.id.startsWith("game-compatibility-")) openCompatibility(page.id.endsWith("rom"))
+            when (page.id) {
+                "pc-games-all" -> openAllGames()
+                "quick-menu-plugins" -> openPluginFeature(detail = false)
+                "quick-menu-plugin-detail" -> openPluginFeature(detail = true)
+                "permissions-review" -> openPermissionReview()
+                "accounts-connected-detail" -> openConnectedAccount()
+            }
+            // Give the bounded, local image fixtures a chance to decode before capturing their real renderer.
+            if (page.section == GamingSection.HOME || page.section == GamingSection.PC_GAMES) {
+                Thread.sleep(200)
+                compose.waitForIdle()
+            }
             val file = File(output, rows[index].getString("file"))
             captureScreenRoboImage(file)
             check(file.length() > 0)
             rows[index].put("shown", true)
             save()
             println("screen: ${page.id} shown ($theme)")
-            if (page.id.startsWith("game-compatibility-")) leaveCompatibility()
+            if (page.id.startsWith("game-compatibility-")) leaveCompatibility(page.id.endsWith("rom"))
+            when (page.id) {
+                "quick-menu-plugin-detail" -> {
+                    compose.onNode(isDialog() and hasAnyDescendant(hasText("Version"))).performKeyInput { pressKey(Key.ButtonB) }
+                    compose.waitUntil(15000) { compose.onAllNodesWithText("Manage plugins").fetchSemanticsNodes().isNotEmpty() }
+                    check(AndroidScreenWalkFixtures.grants(RuntimeEnvironment.getApplication()) == initialGrants)
+                }
+                "permissions-review" -> {
+                    check(AndroidScreenWalkFixtures.grants(RuntimeEnvironment.getApplication()) == initialGrants)
+                    compose.onRoot().performKeyInput { pressKey(Key.ButtonB) }
+                    compose.waitUntil(15000) { compose.onAllNodesWithText("Review app and plugin access").fetchSemanticsNodes().isNotEmpty() }
+                }
+                "accounts-connected-detail" -> {
+                    compose.onRoot().performKeyInput { pressKey(Key.ButtonB) }
+                    compose.waitUntil(15000) { compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isEmpty() }
+                }
+            }
         }
+    }
+
+    private fun openAllGames() {
+        val all = hasText("All games", substring = true, ignoreCase = true)
+        compose.waitUntil(15000) { compose.onAllNodes(all).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(all).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Star Orchard").assertIsDisplayed()
+    }
+
+    private fun openPluginFeature(detail: Boolean) {
+        compose.waitUntil(15000) { compose.onAllNodesWithText(AndroidScreenWalkFixtures.pluginLabel).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(AndroidScreenWalkFixtures.pluginLabel).assertIsDisplayed()
+        compose.onNodeWithText("Manage plugins").assertIsDisplayed()
+        if (detail) {
+            compose.onNodeWithText(AndroidScreenWalkFixtures.pluginLabel).performClick()
+            compose.waitUntil(15000) { compose.onAllNodesWithText("Version").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Version").assertIsDisplayed()
+        }
+    }
+
+    private fun openPermissionReview() {
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Permissions").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Permissions").onFirst().performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Review app and plugin access").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Review app and plugin access").performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithText(AndroidScreenWalkFixtures.pluginLabel, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        check(AndroidScreenWalkFixtures.grants(RuntimeEnvironment.getApplication()) == initialGrants)
+    }
+
+    private fun openConnectedAccount() {
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Accounts & Credentials").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Accounts & Credentials").onFirst().performClick()
+        val fixture = hasText(AndroidScreenWalkFixtures.storeLabel)
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Steam").fetchSemanticsNodes().isNotEmpty() }
+        if (compose.onAllNodes(fixture).fetchSemanticsNodes().isEmpty()) {
+            compose.onAllNodes(hasScrollToIndexAction() and hasAnyDescendant(hasText("Steam"))).onFirst().performScrollToNode(fixture)
+        }
+        compose.onNode(fixture).performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(AndroidScreenWalkFixtures.accountName, substring = true).onFirst().assertIsDisplayed()
     }
 
     /** Drive the actual Options row and its real CatalogSheet, not a preview of the compatibility model. */
@@ -237,13 +342,20 @@ class GamingScreenWalkTest {
         }
     }
 
-    private fun leaveCompatibility() {
+    private fun leaveCompatibility(isRom: Boolean) {
         // The catalog owns B. It must close only the sheet and return input to the game page.
-        compose.onNode(isDialog()).performKeyInput { pressKey(Key.ButtonB) }
-        compose.waitUntil(15000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        val compatibilityDialog = isDialog() and hasAnyDescendant(hasText("Compatibility"))
+        compose.onNode(compatibilityDialog).performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15000) { compose.onAllNodes(compatibilityDialog).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Options").assertIsDisplayed()
-        // Use the actual gamepad Options binding after closing, not a second touch click.
-        compose.onRoot().performKeyInput { pressKey(Key.ButtonL2) }
+        // ROM's L2 opens scoped Options. PC detail deliberately delegates L2 to its full PcGameMenu.
+        val previousMenus = pcMenuOpened
+        compose.onNodeWithText("Options").performKeyInput { pressKey(Key.ButtonL2) }
+        if (!isRom) {
+            compose.waitUntil(15000) { pcMenuOpened == previousMenus + 1 }
+            check(pcMenuOpened == previousMenus + 1)
+            compose.onNodeWithText("Options").performClick()
+        }
         compose.waitUntil(15000) { compose.onAllNodesWithText("Compatibility").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Compatibility").assertIsDisplayed()
         compose.onNodeWithText("Compatibility").performKeyInput { pressKey(Key.ButtonB) }
@@ -270,11 +382,20 @@ class GamingScreenWalkTest {
             GamingSection.SETTINGS -> SettingsCatalogView(onBack = {}, placeScreenIds = hidden)
             null -> when (page.id) {
                 "quick-menu" -> QuickMenu(null, {}, { false }, { true }, {}, onSearch = {})
+                "quick-menu-plugins", "quick-menu-plugin-detail" -> Box(Modifier.fillMaxSize()) {
+                    val homeState = remember { PcGamesState().apply { view = PcView.HOME } }
+                    PcGamesSection(entries = pc, kidGamesOnly = false, retro = retro, apps = apps,
+                        library = library, state = homeState, onLaunch = {}, onToggleFavorite = {}, onShowDetail = {},
+                        onFocusedEntryChanged = {}, onHelpRowClaim = {}, onCanGoBackChanged = {},
+                        onRequestRescan = {}, onOpenSection = {})
+                    QuickMenu(null, {}, { false }, { true }, {}, startSection = QuickSection.PLUGINS)
+                }
+                "permissions-review", "accounts-connected-detail" -> SettingsCatalogView(onBack = {}, placeScreenIds = hidden)
                 "search" -> LibrarySearchDialog(LibraryQuery(), 0, 0, {}, {}, settingsRoot = SettingsRoot.screen(hidden))
                 "game-compatibility-rom" -> EntryDetailScreen(compatibilityRom, library, onLaunch = { error("Fixture must not launch") }, onClose = { error("Back must return to the game page") })
                 "game-compatibility-pc" -> PcGamePage(pc.first(), listOf(pc.first()),
                     onPlay = { error("Fixture must not launch") }, onOpenDownloads = {}, onToggleFavorite = {},
-                    onOpenOptions = {}, onClose = { error("Back must return to the game page") }, library = library)
+                    onOpenOptions = { pcMenuOpened++ }, onClose = { error("Back must return to the game page") }, library = library)
                 else -> error(page.id)
             }
             else -> PlaceCatalogView(requireNotNull(section.placeScreenId), {})

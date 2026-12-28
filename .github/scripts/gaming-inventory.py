@@ -26,7 +26,7 @@ for theme in ("dark", "light"):
                 continue
         screen["captures"][theme] = str(file.relative_to(root))
 
-required = {"home", "pc-games", "retro-games", "apps", "search", "quick-menu", "game-compatibility-rom", "game-compatibility-pc"}
+required = {"home", "pc-games", "retro-games", "apps", "search", "quick-menu", "game-compatibility-rom", "game-compatibility-pc", "pc-games-all", "quick-menu-plugins", "quick-menu-plugin-detail", "permissions-review", "accounts-connected-detail"}
 if required - screens.keys() or not any(key.startswith("settings/") for key in screens):
     errors.append("Incomplete Gaming Mode inventory")
 (root / "inventory.json").write_text(json.dumps(list(screens.values()), indent=2) + "\n")
