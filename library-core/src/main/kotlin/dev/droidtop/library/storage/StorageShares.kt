@@ -49,8 +49,32 @@ data class StorageShare(
     val offeredHostKey: String = "",
     /** When a Test last connected, in ms since the epoch; 0 when it never has. Shown while the share can't be reached. */
     val lastConnectedMs: Long = 0,
+    /** Rotated when the destination/account changes. Legacy records have the original key until their first change. */
+    val credentialEpoch: String = "",
+    /** Only a test of this exact target or explicit first SSH-key approval sets this. */
+    val credentialTargetVerified: Boolean = false,
 ) {
-    val passwordKey: String get() = "droidtop_share_${id}_password"
+    val passwordKey: String get() = if (credentialEpoch.isBlank()) "droidtop_share_${id}_password"
+        else "droidtop_share_${id}_${credentialEpoch}_password"
+
+    /** Exact destination and account, not its display name or last observed status. */
+    internal fun credentialTarget(): ShareCredentialTarget = ShareCredentialTarget(
+        kind, url, port, user, domain, shareName, bucket, bucketInHost, allowPlainHttp, requireEncryption, hostKey,
+    )
+
+    internal fun sameCredential(other: StorageShare): Boolean =
+        id == other.id && credentialEpoch == other.credentialEpoch && credentialTarget() == other.credentialTarget()
+
+    internal fun sameRoute(other: StorageShare): Boolean =
+        sameCredential(other) && folder == other.folder && region == other.region && trusted == other.trusted
+
+    /** Existing, independently verified encrypted destination; no automatic offer for arbitrary or plaintext hosts. */
+    fun canUsePasswordManager(): Boolean = credentialTargetVerified && user.isNotBlank() && when (kind) {
+        StorageShares.SFTP -> hostKey.startsWith("SHA256:") && offeredHostKey.isBlank()
+        StorageShares.SMB -> requireEncryption && lastConnectedMs > 0
+        StorageShares.WEBDAV -> !allowPlainHttp && ShareCredentialTarget.isHttps(url) && lastConnectedMs > 0
+        else -> false
+    }
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("kind", kind).put("url", url).put("user", user)
@@ -59,11 +83,14 @@ data class StorageShare(
         .put("bucket", bucket).put("region", region).put("folder", folder).put("bucket_in_host", bucketInHost)
         .put("port", port).put("share_name", shareName).put("domain", domain).put("require_encryption", requireEncryption)
         .put("host_key", hostKey).put("offered_host_key", offeredHostKey).put("last_connected", lastConnectedMs)
+        .put("credential_epoch", credentialEpoch).put("credential_target_verified", credentialTargetVerified)
 
     companion object {
         fun fromJson(o: JSONObject): StorageShare? {
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: return null
             val url = o.optString("url").takeIf { it.isNotBlank() } ?: return null
+            val epoch = o.optString("credential_epoch")
+            if (epoch.isNotBlank() && !epoch.matches(Regex("[0-9a-f]{32}"))) return null
             return StorageShare(
                 id = id,
                 name = o.optString("name").ifBlank { url },
@@ -87,6 +114,8 @@ data class StorageShare(
                 hostKey = o.optString("host_key"),
                 offeredHostKey = o.optString("offered_host_key"),
                 lastConnectedMs = o.optLong("last_connected"),
+                credentialEpoch = epoch,
+                credentialTargetVerified = o.optBoolean("credential_target_verified", false),
             )
         }
     }
@@ -164,6 +193,7 @@ object StorageShares {
     }
 
     /** Adds a WebDAV share; its password goes to the vault. */
+    @Synchronized
     fun addWebDav(
         context: Context,
         name: String,
@@ -176,6 +206,7 @@ object StorageShares {
         addressProblem(url, allowPlainHttp)?.let { return Added.Refused(it) }
         val share = StorageShare(
             id = UUID.randomUUID().toString().replace("-", "").take(12),
+            credentialEpoch = newCredentialEpoch(),
             name = name.trim().ifBlank { url.trim().substringAfter("://").substringBefore('/') },
             kind = WEBDAV,
             url = url.trim(),
@@ -192,6 +223,7 @@ object StorageShares {
      * Adds an S3-compatible share (AWS, Backblaze B2, Wasabi, Cloudflare R2, MinIO, Garage): the service's address, a
      * bucket and the person's own access key, whose secret goes to the vault.
      */
+    @Synchronized
     fun addS3(
         context: Context,
         name: String,
@@ -210,6 +242,7 @@ object StorageShares {
         if (accessKey.isBlank() || secretKey.isBlank()) return Added.Refused("Type the access key and its secret")
         val share = StorageShare(
             id = UUID.randomUUID().toString().replace("-", "").take(12),
+            credentialEpoch = newCredentialEpoch(),
             name = name.trim().ifBlank { bucket.trim() },
             kind = S3,
             url = endpoint.trim(),
@@ -242,6 +275,7 @@ object StorageShares {
     }
 
     /** Adds an SFTP share: an SSH server, the person's own user name and password, and a folder on it. */
+    @Synchronized
     fun addSftp(
         context: Context,
         name: String,
@@ -257,6 +291,7 @@ object StorageShares {
         if (port !in 0..65535) return Added.Refused("A port is a number up to 65535")
         val share = StorageShare(
             id = UUID.randomUUID().toString().replace("-", "").take(12),
+            credentialEpoch = newCredentialEpoch(),
             name = name.trim().ifBlank { host.trim() },
             kind = SFTP,
             url = host.trim(),
@@ -272,6 +307,7 @@ object StorageShares {
     }
 
     /** Adds an SMB share (Windows, Samba, a NAS): the server, the share's name and the person's own sign-in. */
+    @Synchronized
     fun addSmb(
         context: Context,
         name: String,
@@ -290,6 +326,7 @@ object StorageShares {
         if (cleanShare.isEmpty() || cleanShare.any { it == '/' || it == '\\' }) return Added.Refused("Type the share's name, the part after the server")
         val share = StorageShare(
             id = UUID.randomUUID().toString().replace("-", "").take(12),
+            credentialEpoch = newCredentialEpoch(),
             name = name.trim().ifBlank { "$cleanShare on $cleanServer" },
             kind = SMB,
             url = cleanServer,
@@ -310,8 +347,12 @@ object StorageShares {
      * Accepts the SFTP server key [id]'s last Test showed: it becomes the pinned key, and the share is tested again
      * with it. The person's own act, after comparing the fingerprint with the server's.
      */
-    fun acceptHostKey(context: Context, id: String) {
-        update(context, id) { it.copy(hostKey = it.offeredHostKey, offeredHostKey = "", state = NOT_TESTED, stateDetail = null, testedAtMs = 0) }
+    @Synchronized
+    fun acceptHostKey(context: Context, expected: StorageShare): Boolean {
+        val current = get(context, expected.id) ?: return false
+        if (!current.sameCredential(expected) || current.offeredHostKey.isBlank() || current.offeredHostKey != expected.offeredHostKey) return false
+        update(context, expected.id) { it.copy(hostKey = it.offeredHostKey, offeredHostKey = "", state = NOT_TESTED, stateDetail = null, testedAtMs = 0) }
+        return true
     }
 
     /** Why [bucket] can't be an S3 bucket's name, or null when it can (S3's naming rules, loosely). Pure. */
@@ -325,42 +366,84 @@ object StorageShares {
         }
     }
 
-    /** Changes [id] with [change]; a change to where it is or how it signs in clears its state, so it is tested again. */
-    fun update(context: Context, id: String, change: (StorageShare) -> StorageShare) {
-        write(context, read(context).map { old ->
-            if (old.id != id) return@map old
-            val new = change(old).copy(id = old.id)
-            val reached = new.url != old.url || new.user != old.user || new.allowPlainHttp != old.allowPlainHttp ||
-                new.bucket != old.bucket || new.region != old.region || new.folder != old.folder || new.bucketInHost != old.bucketInHost ||
-                new.port != old.port || new.shareName != old.shareName || new.domain != old.domain ||
-                new.requireEncryption != old.requireEncryption || new.hostKey != old.hostKey
-            if (reached) new.copy(state = NOT_TESTED, stateDetail = null, testedAtMs = 0) else new
-        })
+    private fun newCredentialEpoch(): String = UUID.randomUUID().toString().replace("-", "")
+
+    /** A newly chosen destination gets a fresh vault slot; old credentials cannot follow an edited address/account. */
+    internal fun rebind(old: StorageShare, requested: StorageShare, epoch: () -> String): StorageShare {
+        var new = requested.copy(id = old.id, credentialEpoch = old.credentialEpoch)
+        // An SSH fingerprint belongs to that endpoint, not the share id.
+        if (old.kind == SFTP && (new.kind != old.kind || new.url != old.url || new.port != old.port)) {
+            new = new.copy(hostKey = "", offeredHostKey = "")
+        }
+        val targetChanged = new.credentialTarget() != old.credentialTarget()
+        // The first host-key approval binds the previously entered credential to the explicitly checked same endpoint.
+        val firstPin = old.kind == SFTP && old.hostKey.isBlank() && old.offeredHostKey.isNotBlank() &&
+            new.hostKey == old.offeredHostKey && new.credentialTarget().copy(hostKey = "") == old.credentialTarget()
+        if (targetChanged && !firstPin) new = new.copy(credentialEpoch = epoch(), lastConnectedMs = 0, credentialTargetVerified = false)
+        if (firstPin) new = new.copy(credentialTargetVerified = true)
+        val reached = targetChanged || new.folder != old.folder || new.region != old.region
+        return if (reached) new.copy(state = NOT_TESTED, stateDetail = null, testedAtMs = 0) else new
     }
 
-    /** A new password for [id]: kept in the vault, and the share is tested again. */
-    fun setPassword(context: Context, id: String, password: String) {
-        val share = get(context, id) ?: return
-        CredentialStore.put(context, share.passwordKey, password)
-        update(context, id) { it.copy(state = NOT_TESTED, stateDetail = null, testedAtMs = 0) }
+    /** Changes [id] with [change]; new credential authority is established before any old slot is forgotten. */
+    @Synchronized
+    fun update(context: Context, id: String, change: (StorageShare) -> StorageShare) {
+        var retiredKey: String? = null
+        val updated = read(context).map { old ->
+            if (old.id != id) return@map old
+            rebind(old, change(old), ::newCredentialEpoch).also {
+                if (old.passwordKey != it.passwordKey) retiredKey = old.passwordKey
+            }
+        }
+        write(context, updated)
+        retiredKey?.let { CredentialStore.put(context, it, "") }
+    }
+
+    /** Set only for the exact share the user saw; a delayed field editor cannot update a replacement host. */
+    @Synchronized
+    fun setPassword(context: Context, expected: StorageShare, password: String): Boolean {
+        val current = get(context, expected.id) ?: return false
+        if (!current.sameCredential(expected)) return false
+        CredentialStore.put(context, current.passwordKey, password)
+        update(context, current.id) { it.copy(state = NOT_TESTED, stateDetail = null, testedAtMs = 0) }
+        return true
+    }
+
+    /** Recheck the immutable editor target before asking the system password manager. */
+    @Synchronized
+    fun canUsePasswordManager(context: Context, expected: StorageShare): Boolean =
+        get(context, expected.id)?.let { it.sameCredential(expected) && it.canUsePasswordManager() } == true
+
+    /** Recheck after the password manager returns. No credential from an obsolete target can be committed. */
+    @Synchronized
+    fun setPasswordFromManager(context: Context, expected: StorageShare, password: String): Boolean {
+        val current = get(context, expected.id) ?: return false
+        return current.sameCredential(expected) && current.canUsePasswordManager() && password.isNotEmpty() &&
+            setPassword(context, expected, password)
     }
 
     /** Whether [id] has a password or secret key kept in the vault. Reads the vault: off the main thread. */
+    @Synchronized
     fun hasPassword(context: Context, id: String): Boolean {
         val share = get(context, id) ?: return false
         return CredentialStore.get(context, share.passwordKey).isNotEmpty()
     }
 
     /** Takes [id] off the list and forgets its password. Nothing on the share is touched. */
+    @Synchronized
     fun remove(context: Context, id: String) {
         val share = get(context, id) ?: return
-        CredentialStore.put(context, share.passwordKey, "")
         write(context, read(context).filterNot { it.id == id })
+        CredentialStore.put(context, share.passwordKey, "")
     }
 
-    /** What droidtop's native library is given to reach [share], with its password from the vault. Never logged. */
-    fun nativeArgs(context: Context, share: StorageShare): JSONObject =
-        nativeArgsFor(share, CredentialStore.get(context, share.passwordKey))
+    /** Read the current route and key under one lock. An obsolete snapshot must not send credentials or files. */
+    @Synchronized
+    fun nativeArgs(context: Context, share: StorageShare): JSONObject? {
+        val current = get(context, share.id) ?: return null
+        if (!current.sameRoute(share)) return null
+        return nativeArgsFor(current, CredentialStore.get(context, current.passwordKey))
+    }
 
     /** [nativeArgs] with the password or secret given. Pure. */
     fun nativeArgsFor(share: StorageShare, secret: String): JSONObject = when (share.kind) {
@@ -404,24 +487,31 @@ object StorageShares {
      * line to show. Network work: never on the main thread.
      */
     fun test(context: Context, share: StorageShare): String {
+        val args = nativeArgs(context, share) ?: return "The share changed. Open it again and test the current address"
         // With no network at all, say so at once rather than wait out the share's timeout.
         if (DownloadPolicy.networkNow(context) == NetworkClass.OFFLINE) {
-            update(context, share.id) { it.copy(state = NO_NETWORK, stateDetail = null, testedAtMs = System.currentTimeMillis()) }
+            update(context, share.id) { if (it.sameRoute(share)) it.copy(state = NO_NETWORK, stateDetail = null, testedAtMs = System.currentTimeMillis()) else it }
             return "No network: connect this device, then press Test"
         }
-        val reply = AgentNative.call("remote_test", JSONObject().put("share", nativeArgs(context, share)))
+        val reply = AgentNative.call("remote_test", JSONObject().put("share", args))
         val (state, detail) = outcome(reply)
         val offered = offeredKey(reply)
         val now = System.currentTimeMillis()
+        var currentAtResult = false
         update(context, share.id) {
+            if (!it.sameRoute(share)) return@update it
+            currentAtResult = true
             it.copy(
                 state = state,
                 stateDetail = detail,
                 testedAtMs = now,
                 offeredHostKey = offered.orEmpty(),
                 lastConnectedMs = if (state == CONNECTED) now else it.lastConnectedMs,
+                credentialTargetVerified = if (state == HOST_KEY_CHANGED || state == HOST_KEY_UNKNOWN || state == NOT_ENCRYPTED) false
+                    else it.credentialTargetVerified || state == CONNECTED,
             )
         }
+        if (!currentAtResult) return "The share changed during the test. Test the current address"
         return when (state) {
             CONNECTED -> "Connected to ${share.name}"
             HOST_KEY_UNKNOWN -> "Check the server's key before accepting it: $offered"

@@ -172,4 +172,69 @@ class StorageSharesTest {
         assertEquals(StorageShares.WEBDAV, parsed[0].kind)
         assertTrue(parsed[0].name.isNotBlank())
     }
+
+    @Test fun changedRecipientGetsNewCredentialSlotAndLosesVerification() {
+        val old = StorageShare(
+            id = "fixture", name = "Fixture", kind = StorageShares.WEBDAV, url = "https://a.example.invalid/dav",
+            user = "alice", allowPlainHttp = false, trusted = false, lastConnectedMs = 42, credentialTargetVerified = true,
+        )
+        val changes = listOf(old.copy(url = "https://b.example.invalid/dav"), old.copy(user = "bob"),
+            old.copy(allowPlainHttp = true), old.copy(kind = StorageShares.SMB))
+        for (changed in changes) {
+            val result = StorageShares.rebind(old, changed) { "12345678901234567890123456789012" }
+            assertFalse(result.sameCredential(old))
+            assertFalse(result.canUsePasswordManager())
+            assertFalse(old.passwordKey == result.passwordKey)
+            assertEquals(0L, result.lastConnectedMs)
+        }
+        val renamed = StorageShares.rebind(old, old.copy(name = "New label")) { error("no new slot") }
+        assertTrue(renamed.sameCredential(old))
+        assertTrue(renamed.canUsePasswordManager())
+        val afterSwitch = StorageShares.rebind(old, old.copy(url = "https://b.example.invalid/dav")) { "first" }
+        val returned = StorageShares.rebind(afterSwitch, afterSwitch.copy(url = old.url)) { "second" }
+        assertFalse(returned.sameCredential(old))
+        assertFalse(returned.passwordKey == old.passwordKey)
+    }
+
+    @Test fun oldOrPlainOrUnverifiedTargetsDoNotOfferPasswordManager() {
+        val base = StorageShare(id = "d", name = "Share", kind = StorageShares.WEBDAV,
+            url = "https://a.example.invalid/dav", user = "alice", allowPlainHttp = false, trusted = false,
+            lastConnectedMs = 42, credentialTargetVerified = true)
+        assertTrue(base.canUsePasswordManager())
+        assertFalse(base.copy(credentialTargetVerified = false).canUsePasswordManager())
+        assertFalse(base.copy(url = "http://a.example.invalid/dav", allowPlainHttp = true).canUsePasswordManager())
+        assertFalse(base.copy(kind = StorageShares.S3).canUsePasswordManager())
+        assertFalse(base.copy(user = "").canUsePasswordManager())
+        assertFalse(base.copy(url = "https://a.example.invalid@other.example.invalid").canUsePasswordManager())
+        assertFalse(base.copy(kind = StorageShares.SMB, requireEncryption = false).canUsePasswordManager())
+        assertTrue(base.copy(kind = StorageShares.SMB, requireEncryption = true).canUsePasswordManager())
+    }
+
+    @Test fun newSshEndpointLosesBothPinnedKeyAndPassword() {
+        val pinned = StorageShare(id = "s", name = "SSH", kind = StorageShares.SFTP, url = "a.example.invalid",
+            user = "alice", allowPlainHttp = false, trusted = false, port = 22, hostKey = "SHA256:old",
+            credentialTargetVerified = true)
+        val changed = StorageShares.rebind(pinned, pinned.copy(port = 2222)) { "new" }
+        assertEquals("", changed.hostKey)
+        assertFalse(changed.canUsePasswordManager())
+        assertFalse(changed.passwordKey == pinned.passwordKey)
+        val initial = pinned.copy(hostKey = "", offeredHostKey = "SHA256:offered", credentialTargetVerified = false)
+        val accepted = StorageShares.rebind(initial, initial.copy(hostKey = initial.offeredHostKey, offeredHostKey = "")) { error("first verified pin remains same target") }
+        assertTrue(accepted.canUsePasswordManager())
+        assertEquals(initial.passwordKey, accepted.passwordKey)
+        val replaced = StorageShares.rebind(pinned, pinned.copy(hostKey = "SHA256:replacement")) { "new" }
+        assertFalse(replaced.canUsePasswordManager())
+        assertFalse(pinned.passwordKey == replaced.passwordKey)
+    }
+
+    @Test fun malformedEpochCannotFallBackToLegacyPasswordSlotAndStaleRouteIsRefused() {
+        val old = StorageShare(id = "fixture", name = "Local", kind = StorageShares.SFTP,
+            url = "a.example.invalid", user = "alice", allowPlainHttp = false, trusted = false,
+            credentialEpoch = "0123456789abcdef0123456789abcdef", hostKey = "SHA256:pinned")
+        assertNull(StorageShare.fromJson(old.toJson().put("credential_epoch", "invalid")))
+        assertEquals(old, StorageShare.fromJson(old.toJson()))
+        assertFalse(old.sameRoute(old.copy(folder = "elsewhere")))
+        assertFalse(old.sameRoute(old.copy(trusted = true)))
+        assertTrue(old.sameRoute(old.copy(state = StorageShares.CONNECTED, testedAtMs = 22)))
+    }
 }
