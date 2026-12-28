@@ -44,6 +44,23 @@ class PcFolderScanTest {
         PcFolderScan.gamesUnder(temp.root, defs).map { it.toRelativeString(temp.root).replace(File.separatorChar, '/') }
 
     @Test
+    fun `a series readme does not collapse its independently playable parts`() {
+        file("Series/README.txt")
+        game("Series/Part_1", "EpisodeOne.exe")
+        game("Series/Part_2/1.1", "EpisodeTwo.exe")
+        assertEquals(listOf("Series/Part_1", "Series/Part_2/1.1"), found())
+    }
+
+    @Test
+    fun `a game with payload and nonplayable part folders remains one game`() {
+        file("Single Game/README.txt")
+        game("Single Game/Binaries/Win64", "Main.exe")
+        file("Single Game/Part1/notes.txt")
+        file("Single Game/Part2/notes.txt")
+        assertEquals(listOf("Single Game"), found())
+    }
+
+    @Test
     fun `a container folder contributes the games below it and never itself`() {
         game("EA/SimCity")
         dir("EA/.gamenative")

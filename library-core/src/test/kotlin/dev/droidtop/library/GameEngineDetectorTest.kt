@@ -45,6 +45,15 @@ class GameEngineDetectorTest {
     }
 
     @Test
+    fun `an explicitly named engine part keeps its identity beside a series readme`() {
+        touch("Series", "README.txt")
+        touch("Series", "Part_1", "renpy", ".keep")
+        touch("Series", "Part_1", "game", "script.rpyc")
+        touch("Series", "Part_1", "EpisodeOne.exe")
+        assertEquals(listOf("Part_1"), GameEngineDetector.scan(tmp.root, emptyMap(), defs).map { it.displayFolder.name })
+    }
+
+    @Test
     fun `a loose executable beside a game folder is not a game or a version of one`() {
         // The rig's `adult/godot`: two Godot games and a 2 GB Linux export
         // left loose beside them. A version of a game is a FOLDER

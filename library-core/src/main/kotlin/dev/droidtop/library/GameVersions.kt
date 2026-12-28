@@ -402,7 +402,7 @@ object GameGrouping {
             val into = if (segment == null) {
                 direct
             } else {
-                segments.getOrPut(GameNaming.nameKey(segment.label)) { SegmentBuilder(segment) }.versions
+                segments.getOrPut(GameNaming.segmentKey(segment)) { SegmentBuilder(segment) }.versions
             }
             into.merge(derived.version.ifBlank { folder.filesVersion?.trim().orEmpty() }, copy)
         }

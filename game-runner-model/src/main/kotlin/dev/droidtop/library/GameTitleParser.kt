@@ -20,7 +20,7 @@ object PartMarkers {
     private const val LEAF_WORDS = "chap(?:ter)?|chp|part|week|act|episode|ep|season|vol(?:ume)?|day|disc|disk|book|bk|pt"
 
     /** A leaf's part word, with the dot and spaces after it. */
-    val LEAF_PREFIX = Regex("""^($LEAF_WORDS)\.?\s*""", RegexOption.IGNORE_CASE)
+    val LEAF_PREFIX = Regex("""^($LEAF_WORDS)[\s._-]*""", RegexOption.IGNORE_CASE)
 
     /**
      * The part words where they END a name that has a title in front of it
@@ -30,8 +30,9 @@ object PartMarkers {
      * unambiguous.
      */
     val TRAILING = Regex(
-        """[-_ .]?(chap(?:ter)?|chp|part|week|act|episode|ep|season|vol(?:ume)?|day|disc|disk)\.?\s*(\d+)$""",
-        RegexOption.IGNORE_CASE,
+        // A separated marker or a genuine camel-case boundary. The old optional
+        // separator treated ordinary words like Counterpart and Summerday as parts.
+        """(?:[-_ .]+|(?<=[a-z0-9])(?=[A-Z]))(?i:(chap(?:ter)?|chp|part|week|act|episode|ep|season|vol(?:ume)?|day|disc|disk))[\s._-]*(\d+)$""",
     )
 
     // A roman numeral is only read when it is written in capitals, so a
@@ -39,8 +40,8 @@ object PartMarkers {
     // taken for a number. Both forms need a part word in front of them.
     // The number must END the name (bar separators): `Day One Something`
     // is a title, `Act II` is a part.
-    private val ROMAN = Regex("""^((?i:$LEAF_WORDS)\.?\s*)([IVX]{1,4})\b(?=[\s\-_+.]*$)""")
-    private val WORD_NUMBER = Regex("""^((?i:$LEAF_WORDS)\.?\s*)((?i:one|two|three|four|five|six|seven|eight|nine|ten))\b(?=[\s\-_+.]*$)""")
+    private val ROMAN = Regex("""^((?i:$LEAF_WORDS)[\s._-]*)([IVX]{1,4})\b(?=[\s\-_+.]*$)""")
+    private val WORD_NUMBER = Regex("""^((?i:$LEAF_WORDS)[\s._-]*)((?i:one|two|three|four|five|six|seven|eight|nine|ten))\b(?=[\s\-_+.]*$)""")
     private val ROMAN_VALUES = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV")
     private val NUMBER_WORDS = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
@@ -175,7 +176,7 @@ object GameTitleParser {
      * fix reached only folders that changed on disk (rig, build 1715: a run-together name stayed unsplit after
      * the run-together rule landed, mytop-project/tracker#282).
      */
-    const val RULES_VERSION = 4L
+    const val RULES_VERSION = 5L
 
     private val BRACKET = Regex("""[\[({]([^\[\]{}()]*)[\])}]""")
     private val SHORT_NUMBER = Regex("""\d{1,3}""")

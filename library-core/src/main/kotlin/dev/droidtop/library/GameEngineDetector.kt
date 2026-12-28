@@ -943,6 +943,8 @@ object GameEngineDetector {
     private fun wrapper(folder: File, below: List<Walked>): DetectedGame? {
         val inner = below.singleOrNull()?.takeIf { it.precise }?.game ?: return null
         if (inner.displayFolder.parentFile != folder) return null
+        // A named part retains its identity even when it is the only installed part.
+        if (GameNaming.partFolderOrder(inner.displayFolder.name) != null) return null
         // Not an inner wrapper result in its own right: one rename only.
         if (inner.displayFolder != inner.gameRoot) return null
         val namedAfterThisFolder = TitleKeys.compact(inner.displayFolder.name).startsWith(TitleKeys.compact(folder.name))

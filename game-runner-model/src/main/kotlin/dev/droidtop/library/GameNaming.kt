@@ -61,7 +61,8 @@ object GameNaming {
     )
 
     /** A leaf that is a dotted version and nothing else: `10.0-sancho`. */
-    private val BARE_VERSION_LEAF = Regex("""^\d+\.\d""")
+    private val BARE_VERSION_LEAF = Regex("""^(?:(?i:v|ver(?:sion)?)[\s._-]*)?\d+[._]\d""")
+    private val BARE_VERSION_PREFIX = Regex("""^(?i:v|ver(?:sion)?)[\s._-]*""")
 
     /** What must follow the part word for the leaf to be a part marker: a number. */
     private val NUMBER_AFTER_PART_WORD = Regex("""^\W*\d""")
@@ -141,6 +142,24 @@ object GameNaming {
      */
     fun isStructuralFolderName(name: String): Boolean = leafKind(name).let { it == LeafKind.PART || it == LeafKind.BARE_VERSION }
 
+    /** A part's ordered position, not a version or an engine's payload folder. */
+    fun partFolderOrder(name: String): Int? = if (leafKind(name) == LeafKind.PART) segmentOf(name).order else null
+
+    /** Different spellings of the same marker/number identify the same segment, not another part. */
+    fun segmentKey(segment: Segment): String {
+        val marker = GENERIC_PART_PREFIX.find(segment.label)?.groupValues?.get(1)?.lowercase()
+        val family = when (marker) {
+            "chap", "chp", "chapter" -> "chapter"
+            "pt", "part" -> "part"
+            "ep", "episode" -> "episode"
+            "vol", "volume" -> "volume"
+            "bk", "book" -> "book"
+            "disc", "disk" -> "disc"
+            else -> marker
+        }
+        return if (family != null && segment.order != null) "$family${segment.order}" else nameKey(segment.label)
+    }
+
     private fun leafKind(raw: String): LeafKind {
         val name = PartMarkers.withArabic(GameTitleParser.stripNoise(raw))
         if (EngineFolderNames.matches(name)) return LeafKind.ENGINE_FOLDER
@@ -173,7 +192,10 @@ object GameNaming {
         var index = pathParts.size - 2
         var levels = 0
         var segment: Segment? = null
-        while (index >= 0 && levels < maxLevels) {
+        // A version and an engine build folder may both sit between a titled
+        // parent and one of its parts. Extend the short title lookback only
+        // after an explicit part marker, with a second hard bound.
+        while (index >= 0 && (levels < maxLevels || (segment != null && levels < maxLevels + 2))) {
             val name = pathParts[index]
             if (name.isNotEmpty()) {
                 when (leafKind(name)) {
@@ -202,7 +224,7 @@ object GameNaming {
      */
     private fun extractVersionOnly(raw: String): Triple<String, List<String>, String?> {
         val leaf = PartMarkers.withArabic(raw)
-        val stripped = GENERIC_PART_PREFIX.replaceFirst(leaf, "")
+        val stripped = BARE_VERSION_PREFIX.replaceFirst(GENERIC_PART_PREFIX.replaceFirst(leaf, ""), "")
         val match = VERSION_IN_LEAF.find(stripped)
             ?: return classifyVariantTokens(stripped).let { (mods, language) ->
                 Triple(stripped.trim().ifEmpty { leaf }, mods, language)
@@ -250,7 +272,7 @@ object GameNaming {
         val derived = deriveUntrimmed(path).let { it.copy(name = it.name.replace(SPACE_RUN, " ").trim()) }
         val trimmed = GameTitleParser.trimTrailing(derived.name)
         if (trimmed.tokens.isEmpty()) return derived
-        return derived.copy(name = trimmed.name, platform = trimmed.platform, tags = trimmed.tokens)
+        return trailingSegment(derived.copy(name = trimmed.name, platform = trimmed.platform, tags = trimmed.tokens))
     }
 
     private val SPACE_RUN = Regex("""\s{2,}""")
