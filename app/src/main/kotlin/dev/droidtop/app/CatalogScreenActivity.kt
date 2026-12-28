@@ -48,6 +48,8 @@ class CatalogScreenActivity : AppCompatActivity() {
             intent?.getStringExtra(CatalogScreenLink.EXTRA_DEEP_LINK)
                 ?.startsWith(dev.droidtop.library.integrations.AcquireContentSources.PERMISSIONS_LINK) == true
         if ((screenId == dev.droidtop.shell.gamepad.SettingsRoot.SCREEN_ID ||
+            screenId == dev.droidtop.app.settings.DroidtopWideSettings.SCREEN_GLOBAL ||
+            screenId == dev.droidtop.app.settings.DroidtopWideSettings.SCREEN_STANDARD ||
             screenId == dev.droidtop.library.settings.GamingSettingsCatalog.PERMISSIONS_SCREEN_ID ||
             legacyPermissionLink || screenId == "launcher_places")
             && UiModePrefs.get(this).hidesSettings) {
