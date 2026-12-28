@@ -3,6 +3,7 @@ package dev.droidtop.library.integrations
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.pluginhost.PluginJobsCenter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -37,6 +38,10 @@ class PluginJobsScreenTest {
     fun `nothing running remains truthful and History is a destination even when empty`() {
         val groups = PluginJobsScreen.groupsFor(emptyList(), nowMs = 0L)
         assertEquals(listOf("plugin_jobs_none", "plugin_jobs_older"), groups.flatMap { it.items }.map { it.id })
+        val guidance = groups.first().items.single() as TextBlockItem
+        assertEquals("Downloads and jobs appear here.", guidance.text)
+        assertEquals("", guidance.title)
+        assertTrue(groups.last().items.single() is NestedScreenItem)
     }
 
     @Test

@@ -14,6 +14,7 @@ import dev.droidtop.library.settings.DownloadsDashboard
 import dev.droidtop.library.settings.DownloadsHeader
 import dev.droidtop.library.settings.DownloadSummaryCount
 import dev.droidtop.library.settings.StatusMark
+import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.groups
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogScreen
@@ -440,7 +441,7 @@ object PluginJobsScreen {
             if (groups.isEmpty()) {
                 add(CatalogGroup(
                     id = "plugin_jobs_list", title = null,
-                    items = listOf(ActionItem(id = "plugin_jobs_none", title = "No active transfers", subtitle = "Downloads and jobs appear here.")),
+                    items = listOf(TextBlockItem(id = "plugin_jobs_none", text = "Downloads and jobs appear here.")),
                 ))
             }
             addAll(groups)
