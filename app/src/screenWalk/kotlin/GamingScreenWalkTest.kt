@@ -15,12 +15,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.droidtop.app.settings.AppSettingsCatalogs
 import dev.droidtop.library.Library
+import dev.droidtop.library.GameNaming
+import dev.droidtop.library.gameinfo.GameInfoPrefs
+import dev.droidtop.library.gameinfo.EmulatorCompat
+import dev.droidtop.library.gameinfo.HltbMatch
 import dev.droidtop.library.LibraryEntry
 import dev.droidtop.library.LibraryEntryKind
 import dev.droidtop.library.PcInfo
@@ -29,6 +34,7 @@ import dev.droidtop.library.settings.UiMode
 import dev.droidtop.library.settings.Words
 import dev.droidtop.library.settings.Modes
 import dev.droidtop.shell.gamepad.pc.PcGamesSection
+import dev.droidtop.shell.gamepad.pc.PcGamePage
 import dev.droidtop.shell.gamepad.pc.PcGamesState
 import dev.droidtop.shell.gamepad.pc.PcView
 import dev.droidtop.shell.gamepad.query.LibraryQuery
@@ -92,6 +98,32 @@ class GamingScreenWalkTest {
     )
     private val apps = listOf(LibraryEntry("org.example.reader", "Reader", LibraryEntryKind.NATIVE_ANDROID_APP))
 
+    // A deliberately non-playable cartridge header, with a made-up identity and a cached title rating.
+    // Both online game-info providers read local fixture caches; no real game or remote lookup is needed.
+    private lateinit var compatibilityRom: LibraryEntry
+    private val fixtureRating = "Fixture rating from synthetic title list"
+
+    private fun prepareCompatibilityFixtures() {
+        val context = RuntimeEnvironment.getApplication()
+        val directory = File(context.cacheDir, "gameinfo").apply { mkdirs() }
+        val rom = File(directory, "compatibility-fixture.3ds")
+        val bytes = ByteArray(0x200)
+        "NCSD".toByteArray().copyInto(bytes, 0x100)
+        val id = 0x1234567890ABCDEFL
+        for (i in 0..7) bytes[0x108 + i] = (id ushr (8 * i)).toByte()
+        rom.writeBytes(bytes)
+        check(EmulatorCompat.nintendo3dsTitleId(rom) == "1234567890ABCDEF")
+        File(directory, "compat-azahar.tsv").writeText("1234567890ABCDEF\t$fixtureRating")
+        compatibilityRom = LibraryEntry(rom.absolutePath, "Fixture cartridge", LibraryEntryKind.CONSOLE_ROM, systemId = "n3ds")
+        val hltb = File(directory, "hltb").apply { mkdirs() }
+        for (entry in listOf(compatibilityRom, pc.first())) {
+            val title = entry.gameName ?: GameNaming.displayName(entry.title)
+            val wanted = HltbMatch.normalize(title).take(80)
+            File(hltb, "$wanted.json").writeText(JSONObject().put("at", System.currentTimeMillis()).put("state", "missing").toString())
+        }
+        GameInfoPrefs.setLookups(context, true)
+    }
+
     private data class Page(val id: String, val section: GamingSection? = null, val category: SettingsCategory? = null)
 
     private fun inventory(): List<Page> = buildList {
@@ -117,10 +149,13 @@ class GamingScreenWalkTest {
         }
         add(Page("quick-menu"))
         add(Page("search"))
+        add(Page("game-compatibility-rom"))
+        add(Page("game-compatibility-pc"))
     }
 
     private fun walk(theme: String) {
         val output = File("build/screen-walk/$theme").apply { mkdirs() }
+        prepareCompatibilityFixtures()
         val pages = inventory()
         val rows = pages.map { page ->
             JSONObject().put("id", page.id).put("section", page.section?.name ?: page.id)
@@ -168,13 +203,52 @@ class GamingScreenWalkTest {
                     compose.onAllNodesWithText("Loading", substring = true).fetchSemanticsNodes().isEmpty()
                 }
             }
+            if (page.id.startsWith("game-compatibility-")) openCompatibility(page.id.endsWith("rom"))
             val file = File(output, rows[index].getString("file"))
             captureScreenRoboImage(file)
             check(file.length() > 0)
             rows[index].put("shown", true)
             save()
             println("screen: ${page.id} shown ($theme)")
+            if (page.id.startsWith("game-compatibility-")) leaveCompatibility()
         }
+    }
+
+    /** Drive the actual Options row and its real CatalogSheet, not a preview of the compatibility model. */
+    private fun openCompatibility(isRom: Boolean) {
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Options").fetchSemanticsNodes().isNotEmpty() }
+        // The rating is cached, but no automatic title lookup is shown on the game detail page.
+        compose.onAllNodesWithText(fixtureRating, substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Options").performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Compatibility").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Compatibility").performClick()
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Players and runners", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(fixtureRating, substring = true).assertCountEquals(0)
+        if (isRom) {
+            val check = hasText("Check game compatibility")
+            if (compose.onAllNodes(check).fetchSemanticsNodes().isEmpty()) {
+                compose.onAllNodes(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).onFirst().performScrollToNode(check)
+            }
+            compose.onNode(check).performClick()
+            compose.waitUntil(15000) { compose.onAllNodesWithText(fixtureRating, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(fixtureRating, substring = true).performScrollTo().assertIsDisplayed()
+        } else {
+            compose.onAllNodesWithText("Check game compatibility").assertCountEquals(0)
+        }
+    }
+
+    private fun leaveCompatibility() {
+        // The catalog owns B. It must close only the sheet and return input to the game page.
+        compose.onNode(isDialog()).performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Options").assertIsDisplayed()
+        // Use the actual gamepad Options binding after closing, not a second touch click.
+        compose.onRoot().performKeyInput { pressKey(Key.ButtonL2) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Compatibility").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Compatibility").assertIsDisplayed()
+        compose.onNodeWithText("Compatibility").performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Compatibility").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Options").assertIsDisplayed()
     }
 
     @Composable
@@ -197,6 +271,10 @@ class GamingScreenWalkTest {
             null -> when (page.id) {
                 "quick-menu" -> QuickMenu(null, {}, { false }, { true }, {}, onSearch = {})
                 "search" -> LibrarySearchDialog(LibraryQuery(), 0, 0, {}, {}, settingsRoot = SettingsRoot.screen(hidden))
+                "game-compatibility-rom" -> EntryDetailScreen(compatibilityRom, library, onLaunch = { error("Fixture must not launch") }, onClose = { error("Back must return to the game page") })
+                "game-compatibility-pc" -> PcGamePage(pc.first(), listOf(pc.first()),
+                    onPlay = { error("Fixture must not launch") }, onOpenDownloads = {}, onToggleFavorite = {},
+                    onOpenOptions = {}, onClose = { error("Back must return to the game page") }, library = library)
                 else -> error(page.id)
             }
             else -> PlaceCatalogView(requireNotNull(section.placeScreenId), {})
