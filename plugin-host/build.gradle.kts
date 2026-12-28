@@ -109,6 +109,7 @@ dependencies {
     // both together, never independently.
     implementation("io.flutter:flutter_embedding_release:1.0.0-af7e796e161ae0bb1ff0758c71a7105418bd9ded")
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     // Throwaway certificates for the signature tests (docs/SPEC.md 12a); test-only, never shipped.
     testImplementation(project(":test-pki"))
     // FakeEnv, TestPlugins and the conformance cases (docs/plugin-api.md 3 I2).

@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -655,13 +656,18 @@ object PluginJobsCenter {
         // the latest report always shown in the end and a new checkpoint kept at once, so a pause resumes from it.
         val throttle = ProgressThrottle(PROGRESS_INTERVAL_MS) { System.currentTimeMillis() }
         val trailing = java.util.concurrent.atomic.AtomicBoolean(false)
+        lateinit var run: Job
+        // The same row survives Pause and Resume, but callbacks belong to
+        // one attempt. A delayed report cannot overwrite the next attempt.
+        fun currentRun() = nativeJobs[jobId] === run && run.isActive
         fun publish(report: ProgressThrottle.Report) {
-            // Progress that arrives after a pause belongs to the run being stopped, and a finished job keeps its end.
-            val now = find(jobId) ?: return
-            if (now.paused || now.done) return
-            update(jobId) { it.copy(percent = report.percent, statusLine = report.status, resumePayload = report.checkpoint ?: it.resumePayload) }
+            if (!currentRun()) return
+            update(jobId) {
+                if (!currentRun() || it.paused || it.done) it
+                else it.copy(percent = report.percent, statusLine = report.status, resumePayload = report.checkpoint ?: it.resumePayload)
+            }
         }
-        nativeJobs[jobId] = nativeScope.launch(nativeDispatcher + JobHandle(jobId)) {
+        run = nativeScope.launch(nativeDispatcher + JobHandle(jobId), start = CoroutineStart.LAZY) {
             // A paused run may still be reaching its next boundary; never two at once.
             previous?.join()
             try {
@@ -669,15 +675,19 @@ object PluginJobsCenter {
                 val summary = coroutineScope {
                     val work = async {
                         runner(spec.args, checkpoint) { percent, status, newCheckpoint ->
-                            heard(jobId)
-                            val report = ProgressThrottle.Report(percent, status, newCheckpoint)
-                            if (throttle.offer(report)) {
-                                publish(report)
-                            } else if (trailing.compareAndSet(false, true)) {
-                                nativeScope.launch(nativeDispatcher) {
-                                    delay(throttle.waitMs())
-                                    trailing.set(false)
-                                    throttle.takePending()?.let(::publish)
+                            if (currentRun()) {
+                                heard(jobId)
+                                val report = ProgressThrottle.Report(percent, status, newCheckpoint)
+                                if (throttle.offer(report)) {
+                                    publish(report)
+                                } else if (trailing.compareAndSet(false, true)) {
+                                    // This is a child of the current attempt,
+                                    // not a timer that can survive Pause.
+                                    launch {
+                                        delay(throttle.waitMs())
+                                        trailing.set(false)
+                                        throttle.takePending()?.let(::publish)
+                                    }
                                 }
                             }
                         }
@@ -703,13 +713,17 @@ object PluginJobsCenter {
                         watch.cancel()
                     }
                 }
-                finishNative(jobId, PluginResult.success(mapOf("summary" to summary)))
+                if (currentRun()) finishNative(jobId, PluginResult.success(mapOf("summary" to summary)))
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                finishNative(jobId, PluginResult.failure(t.message ?: "job failed"))
+                if (currentRun()) finishNative(jobId, PluginResult.failure(t.message ?: "job failed"))
             }
         }
+        // Install the attempt before it can report or finish, even on an
+        // immediate dispatcher. Resume waits for its predecessor to stop.
+        nativeJobs[jobId] = run
+        run.start()
     }
 
     /** How many Retries in a row [followed] walks; a page is never left that many runs behind. */
