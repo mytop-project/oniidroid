@@ -18,7 +18,7 @@ name: lsfg-vk layer
 
 on:
   push:
-    branches-ignore: [develop]
+    branches: [unstable, testing, stable]
     paths:
       - '.github/workflows/lsfg-vk-layer.yml'
       - 'build-scripts/lsfg-dxbc/**'
@@ -34,7 +34,7 @@ env:
 
 jobs:
   build:
-    if: github.ref != 'refs/heads/develop'
+    if: github.server_url == 'https://github.com' && (github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable')
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

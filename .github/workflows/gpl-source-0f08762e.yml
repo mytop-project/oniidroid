@@ -39,6 +39,7 @@ env:
 
 jobs:
   attach:
+    if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/stable'
     runs-on: ubuntu-24.04
     steps:
       - name: Already attached?
