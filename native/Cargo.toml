@@ -19,7 +19,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Identity, pairing, the channel, the protocol and the sync rules: mytop-project/mytop-sync.
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.4.0" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
 # The person's own shares (mytop-project/tracker#573): mytop-project/mytop-net's share client. WebDAV, S3, SFTP and SMB (libsmb2,
 # built from mytop-net's vendor/libsmb2 for both Android ABIs). SFTP's russh needs ed25519-dalek 3, which the mesh test's
 # droidtop-agent allows since it took windowcast's IronRDP on sspi 0.23.1 (fc52738).
@@ -32,12 +32,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
-# The mesh test runs the real agent as one of its computers: droidtop-agent's service, at a release.
-# The agent with the app-sending service, on the coherent mytop-sync 0.4.0 family (mytop-games 0.5.0, mytop-saves 0.4.0,
-# mytop-plugins 0.5.0), so the handheld and the desktop link one copy of each shared crate (mytop-project/tracker#573,
-# #1012). droidtop-agent develop 8b4b307.
-droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "8b4b30712986393eeeaaca2c618e37ba9f1a79f6" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", tag = "v0.4.0" }
+# The mesh test runs the real desktop agent as one of its computers. Test with one exact coherent
+# sync 0.5 family (games 0.6, saves 0.5, plugins 0.6). Use exact qualified source until released.
+# Older Pythia agents need the negotiated managed-exact-save capability before a managed offer.
+droidtop-agent-service = { git = "https://github.com/mytop-project/droidtop-agent", rev = "f5e840d7d8c13e6dbdc6339fe6a026d67434db8d" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
 
 [profile.release]
 # As droidtop-agent built it.

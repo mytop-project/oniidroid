@@ -24232,8 +24232,8 @@ streamed by windowcast's host, which the agent embeds (Stream from
   so droidtop's CI has a Rust toolchain; `native/Cargo.lock` holds the exact
   library versions. It replaced fetching droidtop-agent's prebuilt release
   against `net-core/agent-lib.pin` (last build-130). Its tests, including the
-  mesh test that runs droidtop-agent's real service (a dev-dependency at a
-  droidtop-agent release tag), run in `android-checks.yml`. `AgentNative` in
+  mesh test that runs droidtop-agent's real service (a dev-dependency pinned to the exact
+  qualified shared source family), run in `android-checks.yml`. `AgentNative` in
   `:net-core` is the one JNI entry point: an operation and its arguments as
   JSON, a JSON reply, blocking, called on `Dispatchers.IO` only.
 - **The device key** (`DeviceIdentity`, `:net-core`) is an Ed25519 key made on
@@ -24308,7 +24308,19 @@ streamed by windowcast's host, which the agent embeds (Stream from
   mutual TLS, so a computer whose droidtop-agent is older than build-67
   cannot be reached until it updates; its pairing stays.
 - **Pairing a handheld** is the same Devices screen: one handheld invites, the other joins with its address and code.
-  Handhelds share no library or saves yet; they are paired for the plugins that keep them in step (below).
+  Handhelds currently share no library or production save offers; they are paired for the plugins that keep them in step (below).
+  **Managed paired saves** (paired-copy direction relayed 2026-12-27: "one-file transfer semantics, no sibling/descriptors",
+  "stopped-game/launch lease not UI-only state", "missing/unavailable SD refuse"): `native/src/api/handheld_saves.rs`
+  and the shared `sync-core` managed-exact-save protocol have a source-tested native admission path for one literal
+  `<base>` file. A local approval binds the authenticated peer, exact installed game key/version/copy receipt, existing
+  no-follow root and parent identities, bounded bytes, and existing separate backup directory. The transfer and launch
+  must consume mutually exclusive receipts from the actual runtime, not a screen's running flag. Every request must
+  match the grant and the negotiated capability; no legacy fallback, sibling search, glob, path replacement, or creation
+  of a missing storage root. An absent literal file may be installed only in its already approved existing parent;
+  deletion is not implicit. The shared protocol verifies contents and can keep a completed conflict copy on an explicit archive request before replacement.
+  This native endpoint is not offered in production until the actual managed Android launch backend provides that
+  stopped/launch authority and the paired client supports the exact-file capability. The existing external emulator intents
+  do not provide an authoritative stop receipt. No production save grant is created from UI state or a peer request.
 - **Moving a plugin's data to an equivalent plugin** (docs/plugin-api.md 3 H3, mytop-project/tracker#793). A data kind is a
   context whose copy carries files, published whole and made current in one rename (#794's syncable data). droidtop
   moves a whole copy from one plugin to another that declares the same kind and version, and only reads the source.

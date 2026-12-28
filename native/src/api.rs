@@ -35,6 +35,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod apps;
+mod handheld_saves;
 
 pub fn error(message: &str) -> String {
     json!({ "error": message }).to_string()
@@ -1081,23 +1082,34 @@ fn announce(args: &Value) -> Outcome {
     Ok(v)
 }
 
-/// A handheld serving the handhelds paired with it: what it answers.
-/// Announcements now; save sync between handhelds follows
-/// (mytop-project/tracker#546).
+/// A single authenticated handheld session. Its possible save grant owns
+/// the stopped-game transfer lease; it is never shared across connections.
 struct HandheldHost {
     name: String,
     values: Announcements,
     /// Where what each peer announced is kept, by peer id: `{values, ms}`.
     state: PathBuf,
-    writing: Mutex<()>,
+    writing: Arc<Mutex<()>>,
+    peer: Option<PeerId>,
+    save: Option<handheld_saves::SaveSession>,
+}
+
+impl HandheldHost {
+    fn for_peer(&self, peer: PeerId, save: Option<handheld_saves::SaveSession>) -> Self {
+        Self { name: self.name.clone(), values: self.values.clone(), state: self.state.clone(),
+               writing: self.writing.clone(), peer: Some(peer), save }
+    }
 }
 
 impl droidtop_agent_core::server::Host for HandheldHost {
     fn name(&self) -> String {
         self.name.clone()
     }
-    fn offers(&self, _peer: &PeerId) -> droidtop_agent_core::proto::Offer {
-        droidtop_agent_core::proto::Offer::NONE
+    fn offers(&self, peer: &PeerId) -> droidtop_agent_core::proto::Offer {
+        droidtop_agent_core::proto::Offer {
+            library: false,
+            saves: self.peer.as_ref() == Some(peer) && self.save.as_ref().is_some_and(|s| s.offers(peer)),
+        }
     }
     fn syncs_contexts(&self, _peer: &PeerId) -> bool {
         false
@@ -1105,8 +1117,13 @@ impl droidtop_agent_core::server::Host for HandheldHost {
     fn saves(&self, _game: &GameRef) -> Option<(droidtop_agent_core::saves::SaveSpec, Roots)> {
         None
     }
+    fn managed_save(&self, peer: &PeerId, game: &GameRef) -> Option<droidtop_agent_core::Result<&droidtop_agent_core::managed_save::ManagedSaveFile>> {
+        // Managed requests must never fall through to the legacy save path,
+        // even when this authenticated peer has no current save grant.
+        Some(self.save.as_ref().ok_or_else(|| Error::Protocol("no exact handheld save admission".into())).and_then(|s| s.managed(peer, game)))
+    }
     fn archive_dir(&self, _game: &GameRef) -> PathBuf {
-        std::env::temp_dir()
+        unreachable!("handheld managed saves never use a legacy archive path")
     }
     fn library_pull(&self, _peer: &PeerId, _since: u64) -> droidtop_agent_core::Result<(Vec<Change>, u64)> {
         Err(Error::Protocol("a handheld does not share its library with other handhelds yet".into()))
@@ -1173,7 +1190,7 @@ fn serve_start(args: &Value) -> Outcome {
             let _ = discovery::answer_agent_queries(&sock, &key, &name, port, |p| peers.contains(p), &stop);
         });
     }
-    let host = Arc::new(HandheldHost { name, values, state, writing: Mutex::new(()) });
+    let host = Arc::new(HandheldHost { name, values, state, writing: Arc::new(Mutex::new(())), peer: None, save: None });
     let seed = key.seed();
     let listening = {
         let stop = stop.clone();
@@ -1193,7 +1210,10 @@ fn serve_start(args: &Value) -> Outcome {
                             }
                             let Ok(key) = DeviceKey::from_seed(&seed) else { return };
                             if let Ok(mut ch) = Channel::accept(stream, &key, |p| peers.contains(p)) {
-                                let _ = droidtop_agent_core::server::serve(&mut ch, &*host);
+                                // No ordinary listener invents a stopped-game
+                                // receipt or grants access from a UI flag.
+                                let session = host.for_peer(ch.peer(), None);
+                                let _ = droidtop_agent_core::server::serve(&mut ch, &session);
                             }
                         });
                     }
