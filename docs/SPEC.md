@@ -25536,6 +25536,11 @@ no prompt. Slice 1 works on every Wine build, before the game starts, as Steam's
   its silent switches (VC++ 2012+ `/install /quiet /norestart`, 2010 `/q /norestart`, 2005/2008 `/q`, PhysX `/quiet`,
   OpenAL `/s`), records the outcome (0, 3010, 1641 and 1638 are success) and starts the game. Decline is asked again
   next launch.
+Current prerequisite admission: a game-supplied prerequisite that cannot be verified is reported before the game starts;
+the person may continue without installing it or cancel the launch. An earlier licence acceptance is kept as licence
+history, not execution approval. No unverified prerequisite is installed or recorded as installed by this flow. A trusted
+installer verification mechanism is required before automatic prerequisite installation resumes.
+
 Not yet: the vendors' licence texts (slice 1 shows each licence's vendor, product and published address; the text, and
 so its hash, change when the texts are shipped, which asks again by design), MSI packages, the Wine-side interception
 of installers a game starts while running (proton-wine-tux), the list of accepted licences in Settings, and the fallback
