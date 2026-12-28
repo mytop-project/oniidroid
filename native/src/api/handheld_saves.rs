@@ -11,7 +11,9 @@ use droidtop_agent_core::proto::GameRef;
 use droidtop_agent_core::saves;
 use droidtop_agent_core::{Error, Result};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const MAX_SAVE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -135,7 +137,7 @@ impl LaunchGate {
             return None;
         }
         *state = State::Transferring(approval.game.clone());
-        Some(SaveSession { gate: self.clone(), approval, scope })
+        Some(SaveSession { gate: self.clone(), approval, scope, transport_stop: None })
     }
 }
 
@@ -181,10 +183,14 @@ pub(super) struct SaveSession {
     gate: LaunchGate,
     approval: SaveApproval,
     scope: ManagedSaveFile,
+    transport_stop: Option<Arc<AtomicBool>>,
 }
 
 impl SaveSession {
     fn active(&self) -> bool {
+        if self.transport_stop.as_ref().is_some_and(|stop| stop.load(Ordering::Acquire)) {
+            return false;
+        }
         self.gate.0.lock().ok().is_some_and(|state| *state == State::Transferring(self.approval.game.clone()))
             && self.scope.current().is_ok()
     }
@@ -198,6 +204,62 @@ impl SaveSession {
             return Err(Error::Protocol("no current exact save approval for this peer and game".into()));
         }
         Ok(&self.scope)
+    }
+}
+
+/// One pending, already admitted, exclusive save lease. The listener only
+/// claims it after actual peer authentication. No JSON operation registers it:
+/// the managed backend must supply the lease; ordinary startup is empty.
+#[derive(Clone, Default)]
+pub(super) struct ManagedOffers(Arc<Mutex<Option<PendingOffer>>>);
+struct PendingOffer {
+    expiry: Instant,
+    session: SaveSession,
+}
+
+impl ManagedOffers {
+    pub(super) fn stage(&self, session: SaveSession, lifetime: Duration) -> bool {
+        if lifetime.is_zero() || lifetime > Duration::from_secs(120) || !session.active() {
+            return false;
+        }
+        let Some(expiry) = Instant::now().checked_add(lifetime) else {
+            return false;
+        };
+        self.expire();
+        let Ok(mut pending) = self.0.lock() else {
+            return false;
+        };
+        if pending.is_some() {
+            return false;
+        }
+        *pending = Some(PendingOffer { expiry, session });
+        true
+    }
+
+    pub(super) fn expire(&self) {
+        if let Ok(mut pending) = self.0.lock() {
+            if pending.as_ref().is_some_and(|offer| offer.expiry <= Instant::now() || !offer.session.active()) {
+                *pending = None;
+            }
+        }
+    }
+
+    pub(super) fn claim(&self, peer: &PeerId, stop: Arc<AtomicBool>) -> Option<SaveSession> {
+        self.expire();
+        let mut pending = self.0.lock().ok()?;
+        let offer = pending.as_ref()?;
+        if stop.load(Ordering::Acquire) || offer.expiry <= Instant::now() || !offer.session.offers(peer) {
+            return None;
+        }
+        let mut session = pending.take()?.session;
+        session.transport_stop = Some(stop);
+        Some(session)
+    }
+
+    pub(super) fn clear(&self) {
+        if let Ok(mut pending) = self.0.lock() {
+            *pending = None;
+        }
     }
 }
 
@@ -409,5 +471,131 @@ mod tests {
             fixture.archive.clone()
         )
         .is_none());
+    }
+
+    fn real_listener(fixture: &Fixture, server: &DeviceKey, peers: &[PeerId], offers: ManagedOffers) -> (crate::api::Serving, u16) {
+        let args = serde_json::json!({
+            "seed": droidtop_agent_core::hex::encode(&server.seed()),
+            "name": "Synthetic listener",
+            "port": 0,
+            "peers": peers.iter().map(PeerId::to_hex).collect::<Vec<_>>(),
+            "state": fixture.dir.join("real-listener.json"),
+        });
+        crate::api::start_handheld_listener(&args, offers, false).ok().expect("loopback listener starts")
+    }
+
+    fn connect_listener(port: u16, client: &DeviceKey, server: &DeviceKey) -> Channel<TcpStream> {
+        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        stream.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
+        let mut ch = Channel::connect(stream, client, &server.peer_id()).unwrap();
+        assert!(matches!(
+            ask(
+                &mut ch,
+                Request::Hello {
+                    name: "Synthetic client".into(),
+                    version: droidtop_agent_core::PROTOCOL_VERSION,
+                    features: droidtop_agent_core::FEATURES.iter().map(|f| f.to_string()).collect(),
+                    disco: None,
+                }
+            ),
+            Response::Hello { .. }
+        ));
+        ch
+    }
+
+    #[test]
+    fn actual_listener_claims_once_for_the_exact_authenticated_peer() {
+        let fixture = Fixture::new();
+        let server = DeviceKey::generate();
+        let client = DeviceKey::generate();
+        let wrong = DeviceKey::generate();
+        let peer = client.peer_id();
+        let offers = ManagedOffers::default();
+        let gate = LaunchGate::new();
+        assert!(gate.admit_stopped(fixture.receipt.clone()));
+        assert!(offers.stage(gate.begin_transfer(fixture.approval(peer), peer).unwrap(), Duration::from_secs(10)));
+        let (serving, port) = real_listener(&fixture, &server, &[peer, wrong.peer_id()], offers);
+        let mut other = connect_listener(port, &wrong, &server);
+        assert!(matches!(ask(&mut other, Request::SaveSpec { game: fixture.game.clone() }), Response::Error { .. }));
+        let _ = other.send_json(&Request::Bye);
+        drop(other);
+        let mut ch = connect_listener(port, &client, &server);
+        assert!(matches!(ask(&mut ch, Request::SaveSpec { game: fixture.game.clone() }), Response::SaveSpec { spec: Some(_) }));
+        let incoming = fixture.dir.join("incoming-real");
+        fs::write(&incoming, b"real listener copy").unwrap();
+        let entry = entry_for("<base>/slot.sav", &incoming).unwrap();
+        ch.send_json(&Request::FilePut { game: fixture.game.clone(), file: entry.clone() }).unwrap();
+        send_contents(&mut ch, &incoming, entry.size).unwrap();
+        assert!(matches!(ch.recv_json::<Response>().unwrap(), Response::Ok));
+        ch.send_json(&Request::Bye).unwrap();
+        drop(ch);
+        let mut replay = connect_listener(port, &client, &server);
+        assert!(matches!(ask(&mut replay, Request::SaveSpec { game: fixture.game.clone() }), Response::Error { .. }));
+        let _ = replay.send_json(&Request::Bye);
+        drop(replay);
+        serving.stop();
+        assert_eq!(fs::read(&fixture.file).unwrap(), b"real listener copy");
+        assert_eq!(fs::read(fixture.root.join("sibling.sav")).unwrap(), b"not shared");
+    }
+
+    #[test]
+    fn actual_listener_stop_interrupts_partial_write_and_releases_exclusive_lease() {
+        let fixture = Fixture::new();
+        let server = DeviceKey::generate();
+        let client = DeviceKey::generate();
+        let peer = client.peer_id();
+        let gate = LaunchGate::new();
+        assert!(gate.admit_stopped(fixture.receipt.clone()));
+        let offers = ManagedOffers::default();
+        assert!(offers.stage(gate.begin_transfer(fixture.approval(peer), peer).unwrap(), Duration::from_secs(10)));
+        let (serving, port) = real_listener(&fixture, &server, &[peer], offers);
+        let mut ch = connect_listener(port, &client, &server);
+        let incoming = fixture.dir.join("incoming-partial");
+        fs::write(&incoming, vec![1u8; 4096]).unwrap();
+        let entry = entry_for("<base>/slot.sav", &incoming).unwrap();
+        ch.send_json(&Request::FilePut { game: fixture.game.clone(), file: entry }).unwrap();
+        ch.send(&vec![1u8; 2048]).unwrap();
+        let partial = fixture.root.join(".slot.sav.dtpart");
+        for _ in 0..100 {
+            if partial.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(partial.exists());
+        serving.stop();
+        assert!(ch.recv_json::<Response>().is_err());
+        drop(ch);
+        let mut released = false;
+        for _ in 0..100 {
+            if gate.begin_launch(&fixture.receipt).is_some() {
+                released = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(released);
+        assert!(!partial.exists());
+        assert_eq!(fs::read(&fixture.file).unwrap(), b"handheld original");
+        assert_eq!(fs::read(fixture.root.join("sibling.sav")).unwrap(), b"not shared");
+    }
+
+    #[test]
+    fn pending_offer_expiry_releases_gate_and_leaves_listener_announcement_only() {
+        let fixture = Fixture::new();
+        let server = DeviceKey::generate();
+        let client = DeviceKey::generate();
+        let peer = client.peer_id();
+        let gate = LaunchGate::new();
+        assert!(gate.admit_stopped(fixture.receipt.clone()));
+        let offers = ManagedOffers::default();
+        assert!(offers.stage(gate.begin_transfer(fixture.approval(peer), peer).unwrap(), Duration::from_millis(10)));
+        let (serving, port) = real_listener(&fixture, &server, &[peer], offers);
+        thread::sleep(Duration::from_millis(300));
+        let mut ch = connect_listener(port, &client, &server);
+        assert!(matches!(ask(&mut ch, Request::SaveSpec { game: fixture.game.clone() }), Response::Error { .. }));
+        assert!(gate.begin_launch(&fixture.receipt).is_some());
+        serving.stop();
     }
 }

@@ -7,9 +7,10 @@
 
 use droidtop_agent_core::sync::LockExt;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::collections::BTreeMap;
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -1155,6 +1156,29 @@ impl droidtop_agent_core::server::Host for HandheldHost {
 struct Serving {
     stop: Arc<AtomicBool>,
     listening: thread::JoinHandle<()>,
+    offers: handheld_saves::ManagedOffers,
+    connections: Arc<Mutex<BTreeMap<u64, TcpStream>>>,
+}
+
+impl Serving {
+    fn stop(self) {
+        self.stop.store(true, Ordering::Release);
+        self.offers.clear();
+        // Interrupt live authenticated connections as well as the accept loop.
+        // A stalled or revoked managed connection cannot keep reading data.
+        for connection in self.connections.locked().values() {
+            let _ = connection.shutdown(Shutdown::Both);
+        }
+        let _ = self.listening.join();
+    }
+}
+
+struct ConnectionGuard {
+    id: u64,
+    connections: Arc<Mutex<BTreeMap<u64, TcpStream>>>,
+}
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) { self.connections.locked().remove(&self.id); }
 }
 
 static SERVING: Mutex<Option<Serving>> = Mutex::new(None);
@@ -1167,6 +1191,12 @@ static SERVING: Mutex<Option<Serving>> = Mutex::new(None);
 /// only thing in this library that runs on its own, and only while droidtop
 /// asks for it.
 fn serve_start(args: &Value) -> Outcome {
+    let (serving, port) = start_handheld_listener(args, handheld_saves::ManagedOffers::default(), true)?;
+    *SERVING.locked() = Some(serving);
+    Ok(json!({ "port": port }))
+}
+
+fn start_handheld_listener(args: &Value, offers: handheld_saves::ManagedOffers, reconfigure: bool) -> std::result::Result<(Serving, u16), Failure> {
     let key = key_of(args)?;
     let name = args["name"].as_str().unwrap_or("droidtop").to_string();
     let peers: Vec<PeerId> = args["peers"]
@@ -1177,14 +1207,16 @@ fn serve_start(args: &Value) -> Outcome {
     check_announcements(&values).map_err(Failure::Error)?;
     let state = path_arg(args, "state")?;
     let port = args["port"].as_u64().map(|p| p as u16).unwrap_or(PORT);
-    serve_stop()?;
-    let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| Failure::Error(format!("could not serve on port {port} ({e})")))?;
+    if reconfigure { serve_stop()?; }
+    // The same listener transport is exercised with a loopback-only fixture.
+    let bind = if reconfigure { "0.0.0.0" } else { "127.0.0.1" };
+    let listener = TcpListener::bind((bind, port)).map_err(|e| Failure::Error(format!("could not serve on port {port} ({e})")))?;
     let port = listener.local_addr().map_err(|e| Failure::Error(e.to_string()))?.port();
     listener.set_nonblocking(true).map_err(|e| Failure::Error(e.to_string()))?;
     let stop = Arc::new(AtomicBool::new(false));
     let peers = Arc::new(peers);
     // Found by the LAN query like a computer, when the port is free.
-    if let Ok(sock) = UdpSocket::bind(("0.0.0.0", PORT)) {
+    if let Some(sock) = reconfigure.then(|| UdpSocket::bind(("0.0.0.0", PORT)).ok()).flatten() {
         let (stop, peers, key, name) = (stop.clone(), peers.clone(), DeviceKey::from_seed(&key.seed())?, name.clone());
         thread::spawn(move || {
             let _ = discovery::answer_agent_queries(&sock, &key, &name, port, |p| peers.contains(p), &stop);
@@ -1192,14 +1224,28 @@ fn serve_start(args: &Value) -> Outcome {
     }
     let host = Arc::new(HandheldHost { name, values, state, writing: Arc::new(Mutex::new(())), peer: None, save: None });
     let seed = key.seed();
+    let connections = Arc::new(Mutex::new(BTreeMap::<u64, TcpStream>::new()));
     let listening = {
         let stop = stop.clone();
+        let offers = offers.clone();
+        let connections = connections.clone();
+        let next = AtomicU64::new(1);
         thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
+            while !stop.load(Ordering::Acquire) {
+                offers.expire();
                 match listener.accept() {
                     Ok((stream, _)) => {
-                        let (host, peers) = (host.clone(), peers.clone());
+                        let Ok(clone) = stream.try_clone() else { continue; };
+                        let id = next.fetch_add(1, Ordering::Relaxed);
+                        {
+                            let mut active = connections.locked();
+                            if stop.load(Ordering::Acquire) { let _ = clone.shutdown(Shutdown::Both); continue; }
+                            active.insert(id, clone);
+                        }
+                        let guard = ConnectionGuard { id, connections: connections.clone() };
+                        let (host, peers, offers, stop) = (host.clone(), peers.clone(), offers.clone(), stop.clone());
                         thread::spawn(move || {
+                            let _guard = guard;
                             // Without its timeouts a stalled peer would hold this thread for ever: drop the connection.
                             let timed = stream
                                 .set_nonblocking(false)
@@ -1210,9 +1256,11 @@ fn serve_start(args: &Value) -> Outcome {
                             }
                             let Ok(key) = DeviceKey::from_seed(&seed) else { return };
                             if let Ok(mut ch) = Channel::accept(stream, &key, |p| peers.contains(p)) {
-                                // No ordinary listener invents a stopped-game
-                                // receipt or grants access from a UI flag.
-                                let session = host.for_peer(ch.peer(), None);
+                                // Only a staged exact lease may be consumed,
+                                // after the peer has actually authenticated.
+                                let peer = ch.peer();
+                                let lease = offers.claim(&peer, stop.clone());
+                                let session = host.for_peer(peer, lease);
                                 let _ = droidtop_agent_core::server::serve(&mut ch, &session);
                             }
                         });
@@ -1222,17 +1270,12 @@ fn serve_start(args: &Value) -> Outcome {
             }
         })
     };
-    *SERVING.locked() = Some(Serving { stop, listening });
-    Ok(json!({ "port": port }))
+    Ok((Serving { stop, listening, offers, connections }, port))
 }
 
 fn serve_stop() -> Outcome {
     let serving = SERVING.locked().take();
-    if let Some(serving) = serving {
-        serving.stop.store(true, Ordering::Relaxed);
-        // The port is free again once the listener is gone.
-        let _ = serving.listening.join();
-    }
+    if let Some(serving) = serving { serving.stop(); }
     Ok(json!({}))
 }
 

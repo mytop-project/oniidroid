@@ -24331,9 +24331,14 @@ streamed by windowcast's host, which the agent embeds (Stream from
   match the grant and the negotiated capability; no legacy fallback, sibling search, glob, path replacement, or creation
   of a missing storage root. An absent literal file may be installed only in its already approved existing parent;
   deletion is not implicit. The shared protocol verifies contents and can keep a completed conflict copy on an explicit archive request before replacement.
-  This native endpoint is not offered in production until the actual managed Android launch backend provides that
-  stopped/launch authority and the paired client supports the exact-file capability. The existing external emulator intents
-  do not provide an authoritative stop receipt. No production save grant is created from UI state or a peer request.
+  The actual handheld listener claims at most one already admitted native lease only after the exact peer authenticates;
+  unused admission expires within its bounded lifetime (at most two minutes), and the connection consumes the offer once.
+  Listener stop clears pending offers, shuts active sockets and prevents new managed requests; an interrupted incomplete
+  file is removed without replacing the original. The normal listener begins with no grant. This native endpoint is not
+  offered in production until the actual managed Android launch backend provides that stopped/launch authority and the
+  paired client supports the exact-file capability. The existing external emulator intents do not provide an authoritative
+  stop receipt. No production save grant is created from UI state or a peer request; socket cancellation does not undo
+  an already completed atomic file replacement.
 - **Moving a plugin's data to an equivalent plugin** (docs/plugin-api.md 3 H3, mytop-project/tracker#793). A data kind is a
   context whose copy carries files, published whole and made current in one rename (#794's syncable data). droidtop
   moves a whole copy from one plugin to another that declares the same kind and version, and only reads the source.
