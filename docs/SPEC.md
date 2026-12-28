@@ -28342,14 +28342,23 @@ the secondary path for sources that publish no key.
   against droidtop's registered OAuth app. Its client id is a public identifier
   compiled in (`GitHubOAuth.CLIENT_ID`); the device flow needs no client secret
   and droidtop holds none. The screen asks GitHub for a device code and shows
-  the short user code and `github.com/login/device`, with a countdown (the code is
-  typed on any device); B, or leaving the screen (`CatalogScreen.onLeave`),
+  the short user code and `github.com/login/device`, with a countdown. After the
+  person starts sign-in, open the exact verification page in their external
+  Android browser (not an OniiDroid WebView or a plugin link). GitHub's browser
+  can use the person's password manager or a registered passkey where supported
+  ([GitHub device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps),
+  [GitHub passkey sign-in](https://docs.github.com/en/authentication/authenticating-with-a-passkey/signing-in-with-a-passkey)).
+  The code stays on the sign-in row to enter explicitly, on this or another
+  device; no code or token is appended to the browser URL. If no browser can
+  open it, use the displayed address and code on another device. B, or leaving
+  the screen (`CatalogScreen.onLeave`),
   cancels. Polling runs off the main thread, waits the interval GitHub states,
   lengthens it on `slow_down` (to the value GitHub sends, otherwise by five
   seconds), and ends as: signed in, denied, expired, cancelled, offline (three
   failed or 5xx polls in a row; one dropped poll is ridden out), or failed with
-  GitHub's reason. The verification address must be on github.com or the flow
-  is refused. State handling lives in `GitHubDeviceFlow`, one store seam
+  GitHub's reason. The verification address must be exactly the documented
+  `https://github.com/login/device`, including no user information, alternate
+  path or query/fragment, or the flow is refused. State handling lives in `GitHubDeviceFlow`, one store seam
   (`GitHubCredentialStore`, Keystore-backed on the device) and one
   orchestrator (`GitHubAccount`) that both ways in use, so a token is checked,
   labelled with its login and stored the same way however it arrived.

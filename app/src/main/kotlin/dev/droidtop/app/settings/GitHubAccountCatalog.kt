@@ -1,6 +1,9 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import dev.droidtop.app.ExternalBrowser
 import dev.droidtop.library.integrations.PluginRepoDetection
 import dev.droidtop.library.integrations.PluginRepoUpdates
 import dev.droidtop.library.settings.ActionItem
@@ -89,6 +92,15 @@ object GitHubAccountCatalog {
                 onCode = { code ->
                     Session.code = code
                     onStatus(prompt(code, code.expiresInSeconds))
+                    // This flow starts only from the person's sign-in action. The external browser
+                    // owns GitHub authentication, including any available passkey/password-manager UI.
+                    // The URL contains neither the short user code nor the secret device code/token.
+                    val address = GitHubOAuth.browserVerificationAddress(code.verificationUri)
+                    if (address != null) Handler(Looper.getMainLooper()).post {
+                        if (Session.active && !Session.cancelled && Session.code === code) {
+                            ExternalBrowser.open(context, address)
+                        }
+                    }
                 },
                 onWaiting = { left -> Session.code?.let { onStatus(prompt(it, left)) } },
             )
@@ -154,6 +166,7 @@ object GitHubAccountCatalog {
                             AsyncActionItem(
                                 id = "github_signin_public",
                                 title = "Sign in with GitHub",
+                                subtitle = "Opens your browser. Return here for the code.",
                                 run = { ctx, onStatus -> signIn(ctx, GitHubOAuth.SCOPE_PUBLIC, onStatus) },
                             ),
                         )
@@ -283,6 +296,7 @@ object GitHubAccountCatalog {
                         if (!pendingNeedsPrivate) null else AsyncActionItem(
                             id = "repos_add_private",
                             title = "Allow private repositories",
+                            subtitle = "Approve in your browser.",
                             run = { ctx, onStatus ->
                                 val message = signIn(ctx, GitHubOAuth.SCOPE_PRIVATE_REPOS, onStatus)
                                 if (GitHubTokenStore.credential(ctx)?.scope == GitHubOAuth.SCOPE_PRIVATE_REPOS) {

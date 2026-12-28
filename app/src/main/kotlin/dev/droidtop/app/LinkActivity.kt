@@ -1,9 +1,7 @@
 package dev.droidtop.app
 
-import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -115,19 +113,8 @@ class LinkActivity : ComponentActivity() {
      * else Android's chooser without droidtop in it.
      */
     private fun toBrowser(link: String) {
-        val view = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")).addCategory(Intent.CATEGORY_BROWSABLE)
-        val default = packageManager.resolveActivity(probe, 0)?.activityInfo
-        val started = if (default != null && default.packageName != packageName && default.packageName != "android") {
-            runCatching { startActivity(Intent(view).setComponent(ComponentName(default.packageName, default.name))) }.isSuccess
-        } else {
-            false
+        if (!ExternalBrowser.open(this, link)) {
+            dev.droidtop.library.settings.Notices.flash("No browser is installed to open $link", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = this)
         }
-        if (started) return
-        val chooser = Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= 24) {
-            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, LinkActivity::class.java)))
-        }
-        runCatching { startActivity(chooser) }.onFailure { dev.droidtop.library.settings.Notices.flash("No browser is installed to open $link", tone = dev.droidtop.library.settings.NoticeTone.Caution, context = this) }
     }
 }
