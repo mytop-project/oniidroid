@@ -127,7 +127,7 @@ internal fun StartMenu(
                 title = "Search",
                 subtitle = "Apps, games and download sources",
                 onSelect = {
-                    dismiss()
+                    // The desktop chrome owner replaces this sheet with Search.
                     search("")
                 },
             ),
@@ -325,7 +325,6 @@ internal fun StartMenu(
             // A hardware keyboard typing while the menu is open is the search's: the menu has the focus, and
             // the container gets its keys back when it closes.
             onTyped = { text ->
-                dismiss()
                 search(text)
             },
         )

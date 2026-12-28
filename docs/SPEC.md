@@ -628,6 +628,11 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   (rig 2026-10-15). `DesktopShell` collects them. A screen droidtop opens from Desktop (the Switch mode
   sheet, a plugin's permission sheet, a settings page of its own) takes the Gaming theme as Desktop's chrome
   does (`rememberGamingThemed`: last mode Gaming or Desktop).
+- **Desktop has one chrome owner.** Start, Quick Menu, Windows, Search and a game page replace one another
+  rather than stacking independent Dialogs. A callback from an earlier instance cannot dismiss or replace the
+  current one, even when the same route is reopened. Start search replaces Start, as before; a game page
+  replaces its originating menu. Nested controls and guest input ownership are unchanged (one-window rule,
+  tracker#371; Desktop UI consistency audit, 2026-12-28).
 - **Each is a sheet that is a window of its own** (a Dialog), so the one input pipeline (6e) runs in it.
   `HostedListSheet` (`:shell-gamepad`, `hosted/`) is `MenuPanel` over a lazy list of `MenuRow`s with
   Gaming's sliding focus ring: Up and Down stop at the ends and keep the row on screen, Left and Right jump to the
