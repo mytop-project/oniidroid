@@ -45,10 +45,22 @@ class ArtifactTests(unittest.TestCase):
                 extract_artifact(archive, root / "bad")
 
     def test_original_signer_exactly_one(self):
-        line = "Signer #1 certificate SHA-256 digest: " + SIGNER
-        verify_signer(line)
-        for bad in ("", line.replace(SIGNER, "b"*64), line+"\nSigner #2 certificate SHA-256 digest: "+SIGNER):
-            with self.assertRaises(ValueError):
+        # Exact output prefixes observed on official SDK 35 and 37.
+        header = "Verifies\nVerified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\n"
+        legacy = "Signer #1 certificate SHA-256 digest: " + SIGNER
+        scheme = "V2 Signer: certificate SHA-256 digest: " + SIGNER
+        for line in (legacy, scheme, scheme.replace(SIGNER, SIGNER.upper())):
+            verify_signer(header + line)
+        for bad in ("", legacy, header + legacy.replace(SIGNER, "b"*64),
+                    header + scheme.replace(SIGNER, "bad"), header + scheme + "\n" + legacy,
+                    header + legacy + "\nSigner #2 certificate SHA-256 digest: " + SIGNER,
+                    header + scheme + "\nV3 Signer: certificate SHA-256 digest: " + SIGNER,
+                    header.replace("signers: 1", "signers: 2") + scheme,
+                    header.replace("Scheme v2): true", "Scheme v2): false") + scheme,
+                    header + "Verified using v3 scheme (APK Signature Scheme v3): true\n" + scheme,
+                    header + scheme.replace("V2 Signer:", "Unknown Signer:"),
+                    header + scheme + "\nV2 Signer: certificate SHA-256 digest: malformed"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
                 verify_signer(bad)
     def test_metadata_commit_and_origin(self):
         info = {"formatVersion":1, "applicationId":PACKAGE, "commit":SHA, "versionCode":VERSION,
