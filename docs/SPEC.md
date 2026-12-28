@@ -19051,14 +19051,16 @@ own page also asks two kinds of public source about the game, once when the page
   by its name. PlayStation discs (ISO, CUE/BIN, CHD) by serial, from the boot file name in SYSTEM.CNF, against
   DuckStation's `gamedb.yaml` (`compatibility: rating:`, the `codes:` of a game as extra serials); Nintendo 3DS
   cartridge dumps (.3ds, .cci) by the partition 0 title id of the NCSD header against Azahar's
-  `compatibility_list.json` (0 Perfect to 5 Does not boot; 99, not tested, is no row). The row "Emulator compatibility"
-  is that emulator's word with whose it is, "other people's results on other hardware, not a verdict", and never
-  hides, orders or blocks anything. A list is downloaded the first time a game of its system opens its page and kept
-  for thirty days as only the rows needed (DuckStation's file is about 5 MB). Other emulators publish no list droidtop
-  can read by identity (Dolphin and PCSX2 keep wiki pages); a list is added with its identity rule, not by name.
-Both are on the PC game page's Overview as rows (`GameInfoRow` to `PageFact`) and, for a console game, lines and chips
-on its detail screen. A missing fact is not a row; a failure is one, except being offline, which is ordinary on a
-handheld and draws nothing. One switch, "Play times and compatibility" under Settings > Accounts and sources
+  `compatibility_list.json` (0 Perfect to 5 Does not boot; 99, not tested, is not a rating). The title result in
+  Options > Compatibility is that emulator's word, from other people's results on other hardware, and never
+  hides, orders or blocks anything. Check game compatibility explicitly reads the cached list or downloads it when
+  needed; only the required rows are kept for thirty days (DuckStation's file is about 5 MB). Other emulators publish
+  no list OniiDroid can read by identity (Dolphin and PCSX2 keep wiki pages); a list is added with its identity rule,
+  not by name. The menu shows missing and failed checks as such, not as a rating.
+Play time stays on the game page's Overview/Activity. Compatibility on ROM and PC/engine pages shows the actual
+local player/runner choices, selected choice, setup and device availability. Platform recommendations name their
+source and are separate from individual-title evidence; the default runtime is not a promise of compatibility.
+Choosing and setting up a runner still uses How it runs. One switch, "Play times and compatibility" under Settings > Accounts and sources
 (`GameInfoPrefs`, on by default), turns both off: no request is then made. RetroAchievements has no such switch: not
 signing in is its off.
 
@@ -19778,10 +19780,10 @@ elsewhere) draws it as it is. On a console game's page:
 - **Edit metadata** opens beside its button with **Scrape** first (the console scrape for this one ROM,
   `scrapeSystemArtwork`; its line is the row's while it runs and what it said is a flash; the separate Scrape chip
   is gone), then **Title, description and more**, the full editor (`GameMetadataEditor`).
-- **Options** has the ones this game has of Saves, Sign in for achievements, Choose match, View media (more than one
+- **Options** has Compatibility and the ones this game has of Saves, Sign in for achievements, Choose match, View media (more than one
   scraped image, video or screenshot) and Collections. A console game has no other menu of its own, so L2 and
   Select open Options. Favourite is the star and Y.
-- **The tabs**: Overview the description, how long to beat and the emulator's compatibility list; Versions a
+- **The tabs**: Overview the description and how long to beat; compatibility is in Options. Versions a
   Switch game's update and DLC (A opens its emulator and names the files to pick, `SwitchContentHandoff`);
   Activity Last played, Play time, Times played and the achievements; Extras the manual, the video, the person's
   own `open_with` hooks (one row per hook and file) and where the facts came from; Details the kind, the system,
