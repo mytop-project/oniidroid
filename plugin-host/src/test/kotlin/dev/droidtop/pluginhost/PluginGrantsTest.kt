@@ -191,6 +191,81 @@ class PluginGrantsTest {
     }
 
     @Test
+    fun `wider declared permission scope asks and a denied scope stays denied`() {
+        fun scoped(domains: List<String>, apps: List<String>, paths: List<String>) = plugin(
+            2, "acme.tool",
+            obj("id" to "net.domains", "domains" to JSONArray(domains)),
+            obj("id" to "windows.control", "apps" to JSONArray(apps)),
+            obj("id" to "files.shared.read", "paths" to JSONArray(paths)),
+        )
+        val old = scoped(listOf("api.example.com"), listOf("app.one"), listOf("Games/One", "Games/Two"))
+        grants.initialiseOnApproval(old, setOf("net.domains", "files.shared.read"))
+        val new = scoped(listOf("api.example.com", "other.example.com"), listOf("app.one", "app.two"), listOf("/Games/One/"))
+        val diff = grants.applyUpdate(old, new)
+        assertEquals(setOf("net.domains", "windows.control"), diff.permissions.toSet())
+        val snap = grants.read("acme.tool")
+        assertEquals(GrantState.ASK, PluginGrants.stateOf(new, snap, "net.domains"))
+        assertEquals(GrantState.DENIED, PluginGrants.stateOf(new, snap, "windows.control"))
+        assertEquals(GrantState.GRANTED, PluginGrants.stateOf(new, snap, "files.shared.read"))
+        assertEquals(setOf("net.domains"), snap.fresh)
+    }
+
+    @Test
+    fun `wider exported operations ask even without a new API ID`() {
+        fun exporting(vararg ops: String) = plugin(2, "acme.tool") {
+            it.put("exports", arr(obj("api" to "acme.tool.status", "version" to "1.0",
+                "ops" to JSONArray(ops.map { op -> obj("op" to op, "permission" to "acme.tool.read") }))))
+        }
+        val old = exporting("status")
+        grants.initialiseOnApproval(old, setOf("export:acme.tool.status"))
+        val new = exporting("status", "change")
+        assertEquals(listOf("acme.tool.status"), grants.applyUpdate(old, new).exports)
+        val snap = grants.read("acme.tool")
+        assertEquals(GrantState.ASK, PluginGrants.exportState(snap, "acme.tool.status"))
+        assertEquals(setOf("export:acme.tool.status"), snap.fresh)
+    }
+
+    @Test
+    fun `ambiguous reordered exported ops never retain approval`() {
+        val old = ExportedApi("acme.tool.status", ops = listOf(ExportedOp("status", "acme.tool.read"), ExportedOp("status", "acme.tool.write")))
+        val new = old.copy(ops = old.ops.reversed())
+        assertFalse(PermissionScopes.sameOrNarrower(old, new))
+    }
+
+    @Test
+    fun `update publication sees restricted grants and failure does not restore allow`() {
+        val old = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com"))))
+        val new = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com", "more.example.com"))))
+        grants.initialiseOnApproval(old, setOf("net.domains"))
+        var publicationAttempted = false
+        val failure = runCatching {
+            grants.commitUpdate(old, new, current = { old }, publish = {
+                publicationAttempted = true
+                assertEquals(GrantState.ASK, PluginGrants.stateOf(new, grants.read("acme.tool"), "net.domains"))
+                throw java.io.IOException("synthetic record write failure")
+            })
+        }
+        assertTrue(publicationAttempted)
+        assertTrue(failure.exceptionOrNull() is java.io.IOException)
+        assertEquals(GrantState.ASK, PluginGrants.stateOf(new, grants.read("acme.tool"), "net.domains"))
+        // Reconciliation never compares a stale review's old manifest or runs its callback.
+        val stale = runCatching { grants.commitUpdate(old, new, current = { new }, publish = { error("stale update must not publish") }) }
+        assertTrue(stale.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
+    fun `an unavailable grants store cannot publish the new runnable record`() {
+        val blocked = File(dir, "not-a-directory").apply { writeText("fixture") }
+        val unwritable = PluginGrants(blocked)
+        val old = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com"))))
+        val new = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com", "more.example.com"))))
+        var published = false
+        val failure = runCatching { unwritable.commitUpdate(old, new, current = { old }, publish = { published = true }) }
+        assertTrue(failure.exceptionOrNull() is java.io.IOException)
+        assertFalse(published)
+    }
+
+    @Test
     fun `an update that only adds facet targets keeps the source's grant and asks nothing (tracker 746)`() {
         // Repacks 0.6.0 to 0.7.0: the same points, ui.facets gaining search.filter and item.page.
         fun repacks(vararg targets: String) = plugin(2, "gamegrab.repacks") {

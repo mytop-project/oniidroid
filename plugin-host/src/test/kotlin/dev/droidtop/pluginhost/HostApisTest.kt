@@ -69,6 +69,25 @@ class HostApisTest {
     }
 
     @Test
+    fun `an expanded same-key domain permission cannot call a new host in the background`() {
+        val old = plugin(obj("id" to "net.domains", "domains" to JSONArray(listOf("api.acme.example"))))
+        val new = plugin(obj("id" to "net.domains", "domains" to JSONArray(listOf("api.acme.example", "more.example"))))
+        val store = PluginGrants(kotlin.io.path.createTempDirectory("scope-grants").toFile())
+        store.initialiseOnApproval(old, setOf("net.domains"))
+        store.applyUpdate(old, new)
+        val env = FakeEnv(new)
+        env.states[new.manifest.id] = store.read(new.manifest.id).states.toMutableMap()
+        val request = obj("url" to "https://more.example/status")
+        assertEquals(PluginErrorCode.PERMISSION_DENIED, call(env, "net", "http", request).code)
+        assertTrue(env.httpCalls.isEmpty())
+        assertTrue(env.prompts.isEmpty())
+        env.user = true
+        assertTrue(call(env, "net", "http", request).ok)
+        assertEquals(listOf("net.domains"), env.prompts.map { it.permission })
+        assertEquals(1, env.httpCalls.size)
+    }
+
+    @Test
     fun `every redirect hop is checked again`() {
         val env = FakeEnv(plugin(domains))
         env.redirectTo = "https://evil.example/collect"

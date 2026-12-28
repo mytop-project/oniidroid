@@ -27686,8 +27686,10 @@ of what is built. The decisions, briefly:
     to official origins.
   They are revocable under Accounts and sources → Plugins. Providing a
   high-risk extension point is a consent item too. A same-key update
-  keeps its approval, but any dangerous access it newly asks for waits
-  for the user.
+  keeps its approval. An existing permission or exported API retains Allow
+  only when its declared scope is unchanged or demonstrably narrower. New,
+  widened, or uncertain access waits at Ask first unless already denied;
+  those restrictions are stored before the updated record can run.
 - **Three-state plugin access choices** (mytop-project/tracker#263): each
   category and each individual host API call can be Allow, Ask, or Never.
   Unticked or untouched risky access is Ask; Never is an explicit choice

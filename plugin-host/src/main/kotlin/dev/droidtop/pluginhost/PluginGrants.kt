@@ -23,7 +23,7 @@ enum class GrantState {
 /**
  * What an update added, every item of it (docs/plugin-api.md 4.3, "Updates"):
  * permissions, extension points and exports the new version declares and
- * the old one did not. The user is asked about these and only these, on
+ * the old one did not, including a permission or export whose scope widened. The user is asked about these and only these, on
  * the same list as at approval. [permissions] never holds a `provide:` id:
  * those are [points], one mechanism each.
  */
@@ -36,19 +36,30 @@ data class PermissionDiff(
 
     companion object {
         fun between(old: PluginManifest, new: PluginManifest): PermissionDiff {
-            val oldPermissions = old.v2.permissions.map { it.id }.toSet()
+            val oldPermissions = old.v2.permissions.groupBy { it.id }
             val oldPoints = old.v2.provides.map { it.point }.toSet()
-            val oldExports = old.v2.exports.map { it.grantKey }.toSet()
+            val oldExports = old.v2.exports.groupBy { it.grantKey }
+            val newExports = new.v2.exports.groupBy { it.grantKey }
             return PermissionDiff(
                 permissions = new.v2.permissions
-                    .filter { it.id !in oldPermissions && !it.id.startsWith(PluginPermissions.PROVIDE_PREFIX) }
+                    .filter { candidate ->
+                        !candidate.id.startsWith(PluginPermissions.PROVIDE_PREFIX) &&
+                            oldPermissions[candidate.id]?.singleOrNull()?.let { previous ->
+                                PermissionScopes.sameOrNarrower(previous, candidate)
+                            } != true
+                    }
                     .map { it.id }
                     .distinct(),
                 points = new.v2.provides
                     .filter { it.point !in oldPoints && ExtensionPoints.find(it.point) != null }
                     .map { it.point }
                     .distinct(),
-                exports = new.v2.exports.map { it.grantKey }.filter { it !in oldExports }.distinct(),
+                exports = new.v2.exports.filter { candidate ->
+                    newExports[candidate.grantKey]?.singleOrNull() == null ||
+                        oldExports[candidate.grantKey]?.singleOrNull()?.let { previous ->
+                            PermissionScopes.sameOrNarrower(previous, candidate)
+                        } != true
+                }.map { it.grantKey }.distinct(),
             )
         }
     }
@@ -258,7 +269,31 @@ class PluginGrants(private val dir: File) {
             addAll(diff.points.map { PluginPermissions.PROVIDE_PREFIX + it })
             addAll(diff.exports.map { EXPORT_PREFIX + it })
         }
+        // A carried Allow is scoped to the declaration the person saw. A wider or
+        // uncertain declaration must ask before use, even when its ID did not change.
+        // An explicit denial stays denied rather than becoming a new permission prompt.
+        fresh.forEach { item ->
+            if (states[item] != GrantState.DENIED) states[item] = GrantState.ASK
+        }
         writeLocked(id, Snapshot(states = states, fresh = (snap.fresh + fresh).filter { states[it] == GrantState.ASK }.toSet()))
+        diff
+    }
+
+    /**
+     * For a carried update, write the restrictive grant transition before the new
+     * record can be read as runnable. Serialize grant writes and competing carried
+     * updates; refuse a stale installed record rather than comparing the wrong
+     * manifest. If publication fails, do not restore the now-narrower grant file.
+     */
+    internal fun commitUpdate(
+        old: PluginRecord,
+        new: PluginRecord,
+        current: () -> PluginRecord?,
+        publish: () -> Unit,
+    ): PermissionDiff = synchronized(LOCK) {
+        check(old.manifest.id == new.manifest.id && current() == old) { "Installed plugin changed during update" }
+        val diff = applyUpdate(old, new)
+        publish()
         diff
     }
 
