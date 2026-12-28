@@ -1,0 +1,147 @@
+package dev.droidtop.shell.gamepad
+
+import android.view.KeyEvent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dev.droidtop.library.Library
+import dev.droidtop.shell.desktop.DesktopPadRoutes
+import dev.droidtop.shell.desktop.DesktopPcActions
+import dev.droidtop.shell.desktop.DesktopShell
+import dev.droidtop.shell.gamepad.hosted.QuickMenuStandalone
+import dev.droidtop.shell.gamepad.pc.PcLaunchOfferSheet
+import dev.droidtop.shell.gamepad.pc.rememberPcLaunch
+import dev.droidtop.shell.gamepad.query.LauncherSearchScreen
+import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Same DesktopShell and real injected renderers as MainActivity, with no guest session or game data. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = WalkApplication::class, sdk = [34], qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
+@OptIn(ExperimentalRoborazziApi::class, ExperimentalTestApi::class)
+class DesktopChromeWalkTest {
+    @get:Rule(order = 0) val networkIsolation = object : ExternalResource() {
+        private var previous: ProxySelector? = null
+        override fun before() {
+            previous = ProxySelector.getDefault()
+            ProxySelector.setDefault(object : ProxySelector() {
+                override fun select(uri: URI): List<Proxy> = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9)))
+                override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) = Unit
+            })
+        }
+        override fun after() { ProxySelector.setDefault(previous) }
+    }
+    @get:Rule(order = 1) val compose = createComposeRule()
+
+    @Test fun padReplacesChromeAndOldSearchDismissCannotCloseQuickMenu() {
+        val library = Library(emptyList())
+        // Capture an actual search instance's supplied dismissal, not a reconstructed callback.
+        var searchDismiss: (() -> Unit)? = null
+        compose.setContent {
+            Surface(Modifier.fillMaxSize()) {
+                OverlayLayerHost(Modifier.fillMaxSize()) {
+                DesktopShell(
+                    library = library,
+                    hostBridge = null,
+                    primaryOutput = null,
+                    quickMenu = { openStart, dismiss ->
+                        QuickMenuStandalone(onOpenStartMenu = openStart, onDismiss = dismiss, startSection = QuickSection.APPS)
+                    },
+                    gamePage = { desktopLibrary, id, launch, downloads, close ->
+                        GamePageStandalone(desktopLibrary, id, launch, downloads, close)
+                    },
+                    rememberPcActions = { launch, downloads ->
+                        val actions = rememberPcLaunch(launch, downloads)
+                        DesktopPcActions(actions.launch) { PcLaunchOfferSheet(actions) }
+                    },
+                    search = { text, games, findApps, appResultsKey, open, settings, dismiss ->
+                        SideEffect { searchDismiss = dismiss }
+                        LauncherSearchScreen(text, games, findApps, open, dismiss, settingsRoot = settings, appResultsKey = appResultsKey)
+                    },
+                    onStartSession = { error("Test must not start a desktop session") },
+                    onOpenSetup = { error("Test must not open desktop setup") },
+                )
+                }
+            }
+        }
+        val start = hasText("Apps, games and download sources")
+        val windows = isDialog() and hasAnyDescendant(hasText("Windows"))
+        val search = hasSetTextAction()
+        val quick = isDialog() and hasAnyDescendant(hasText("Running apps"))
+        val output = File("build/screen-walk/desktop-smoke").apply { mkdirs() }
+        fun visible(matcher: SemanticsMatcher) {
+            compose.waitUntil(15_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodes(matcher).onFirst().assertIsDisplayed()
+        }
+        fun capture(name: String) {
+            val file = File(output, "$name.png")
+            captureScreenRoboImage(file)
+            check(file.length() > 0)
+            println("Desktop chrome: $name")
+        }
+        fun route(code: Int) {
+            compose.runOnIdle {
+                check(DesktopPadRoutes.claim(KeyEvent(KeyEvent.ACTION_DOWN, code), sessionLive = false))
+                check(DesktopPadRoutes.claim(KeyEvent(KeyEvent.ACTION_UP, code), sessionLive = false))
+            }
+        }
+        fun absent(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).assertCountEquals(0)
+        visible(hasText("The desktop is not running"))
+        route(KeyEvent.KEYCODE_BUTTON_START)
+        visible(start)
+        capture("start")
+        route(KeyEvent.KEYCODE_BUTTON_L1)
+        visible(windows)
+        absent(start)
+        capture("windows")
+        route(KeyEvent.KEYCODE_BUTTON_R1)
+        visible(search)
+        absent(start)
+        absent(windows)
+        val stale = compose.runOnIdle { checkNotNull(searchDismiss) }
+        capture("search")
+        route(KeyEvent.KEYCODE_BUTTON_R2)
+        visible(quick)
+        absent(search)
+        absent(start)
+        absent(windows)
+        compose.runOnIdle { stale() }
+        visible(quick)
+        capture("quick-after-stale-dismiss")
+        // The real Quick Menu's B path dismisses only this generation.
+        compose.onNode(quick).performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15_000) { compose.onAllNodes(quick).fetchSemanticsNodes().isEmpty() }
+        absent(start)
+        absent(windows)
+        absent(search)
+        visible(hasText("The desktop is not running"))
+        capture("back-to-desktop")
+        // The visible taskbar Start button and Start row handoff use the same real owner.
+        compose.onNodeWithText("Start").performClick()
+        visible(start)
+        compose.onNode(start).performClick()
+        visible(search)
+        absent(start)
+        absent(windows)
+        capture("touch-start-search")
+    }
+}
