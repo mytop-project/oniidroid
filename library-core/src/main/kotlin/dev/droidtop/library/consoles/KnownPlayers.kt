@@ -2,6 +2,7 @@ package dev.droidtop.library.consoles
 
 import android.content.Context
 import org.json.JSONObject
+import dev.droidtop.library.PlatformRecommendation
 
 /**
  * Real standalone-emulator [Player.AmStart] presets, one per (system, real
@@ -38,6 +39,7 @@ data class KnownPlayerPreset(
     val setup: EmulatorSetupSpec? = null,
     /** The row's optional `saves` object: where the emulator keeps a game's saves (docs/SPEC.md 7o "Saves"). */
     val saves: dev.droidtop.library.saves.EmulatorSaves? = null,
+    val recommendation: PlatformRecommendation? = null,
 )
 
 object KnownPlayers {
@@ -99,6 +101,16 @@ object KnownPlayers {
                 ),
                 setup = EmulatorSetup.parse(p.optJSONObject("setup"), pkg),
                 saves = dev.droidtop.library.saves.EmulatorSaves.parse(p.optJSONObject("saves"), pkg),
+                recommendation = p.optJSONObject("compatibility")?.let { evidence ->
+                    PlatformRecommendation.checked(
+                        evidence.opt("v") as? Int,
+                        evidence.opt("scope") as? String,
+                        evidence.opt("recommended") as? Boolean,
+                        evidence.opt("reason") as? String,
+                        evidence.opt("source") as? String,
+                    )
+                },
+
             )
         }
     }
