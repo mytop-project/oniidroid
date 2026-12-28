@@ -245,7 +245,7 @@ object StorageSharesCatalog {
                                 TextInputItem(
                                     id = "${id}_password",
                                     title = if (now.kind == StorageShares.S3) "Secret key" else "Password",
-                                    subtitle = "Kept locked on this device, never in a backup. Changing the server or account forgets the old credential",
+                                    subtitle = "Locked on this device. Changing the server or account forgets the password",
                                     value = "",
                                     secret = true,
                                     // Typed in place, the field never shows what is kept, so a blank one writes nothing; removing it

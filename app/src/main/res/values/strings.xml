@@ -377,4 +377,16 @@
     <string name="updates_state_working">In progress</string>
     <string name="desktop_secondary_output_failed">Couldn’t extend the desktop to this display.</string>
     <string name="desktop_fixed_alpine_output">Alpine 3.23 uses one fixed desktop output. Resizing and extra displays aren’t available.</string>
+    <string name="share_credential_checking">Checking the saved share</string>
+    <string name="share_credential_select_entry">Choose the password for this server and account. Your password manager may show other entries saved for OniiDroid.</string>
+    <string name="share_credential_verify_first">Test the share securely and verify its server first.</string>
+    <string name="share_credential_changed">The share changed. Open it again.</string>
+    <string name="share_credential_enable_manager">Choose a password manager in Android Settings, or type the password.</string>
+    <string name="share_credential_enter_password">Enter the password first.</string>
+    <string name="share_credential_not_saved">The share changed. Open it again. Nothing was saved.</string>
+    <string name="share_credential_title">Password for a network share</string>
+    <string name="share_credential_password">Password</string>
+    <string name="share_credential_manager">Use password manager</string>
+    <string name="share_credential_use_password">Use this password</string>
+    <string name="share_credential_cancel">Cancel</string>
 </resources>
