@@ -31,12 +31,14 @@ class WineRuntimeAuthorityTest {
         try {
             val authority = WineRuntimeAuthority()
             val launch = authority.begin(game)!!
-            authority.spawned(launch, process.pid().toInt(), saves) { !process.isAlive }
+            // Android test compilation lacks Java 9 Process.pid, but the host JVM supplies it.
+            val pid = (java.lang.Process::class.java.getMethod("pid").invoke(process) as Number).toInt()
+            authority.spawned(launch, pid, saves) { !process.isAlive }
             assertNull(authority.finish(launch, true) { true })
             assertTrue(process.isAlive)
             process.destroyForcibly().waitFor()
             val next = authority.begin(game)!!
-            authority.spawned(next, process.pid().toInt(), saves) { !process.isAlive }
+            authority.spawned(next, pid, saves) { !process.isAlive }
             assertNotNull(authority.finish(next, true) { true })
         } finally {
             if (process.isAlive) process.destroyForcibly().waitFor()
