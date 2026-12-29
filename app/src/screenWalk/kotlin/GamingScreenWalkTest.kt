@@ -159,6 +159,12 @@ class GamingScreenWalkTest {
         compose.onNode(runnerButton).assertIsDisplayed().performKeyInput { pressKey(Key.ButtonA) }
         val runnerChoice = hasText("Treat this folder as", substring = true)
         compose.waitUntil(15000) { compose.onAllNodes(runnerChoice).fetchSemanticsNodes().isNotEmpty() }
+        // The bundled database has six different RPG Maker identities; a generic repeated
+        // name in the choice screen is not enough to identify which engine will be pinned.
+        for (label in listOf("RPG Maker MV", "RPG Maker MZ", "RPG Maker VX Ace", "RPG Maker VX", "RPG Maker XP", "RPG Maker 2000 / 2003")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
+        compose.onAllNodesWithText("RPG Maker").assertCountEquals(0)
         captureScreenRoboImage(File(output, "runner-picker.png"))
 
         // A live library refresh drops the game with the picker open. Both the page and

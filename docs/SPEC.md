@@ -19617,6 +19617,8 @@ Deck's library tabs are the better shape.
 
 ### The game page
 
+**Runner picker names.** The picker and the selected engine row name the registered engine version specifically (MV, MZ, VX Ace, VX, XP or the shared 2000 / 2003 RPG Maker engine). The library badge keeps its family label. IDs and override behavior do not change.
+
 **Runner picker ownership.** "Choose a runner" opens the picker for that game only. If a library refresh removes that game, its page and menu close; the selected remaining game's ordinary Options opens on the usual menu. Changing copies or leaving the menu also discards the previous starting surface. The library and game cursor stay under the same shared Gaming shell.
 
 **The button is worked out again on coming back (owner, 2026-11-21: "Better
