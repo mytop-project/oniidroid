@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +73,6 @@ import dev.droidtop.library.stores.StoreLibraries
 import dev.droidtop.library.stores.StoreLibrary
 import dev.droidtop.library.stores.StoreSignIn
 import dev.droidtop.library.userFacingErrorMessage
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,7 +100,8 @@ class StoreSignInActivity : AppCompatActivity() {
     private var status by mutableStateOf<String?>(null)
     private var failed by mutableStateOf(false)
     private var webView: WebView? = null
-    private val captured = AtomicBoolean(false)
+    private val attempts = SignInAttempts<StoreSignIn.WebPage>()
+    private var shown by mutableStateOf<SignInAttempt<StoreSignIn.WebPage>?>(null)
     private var account: StoreAccountSignIn? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,6 +123,7 @@ class StoreSignInActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        attempts.retire()
         if (account != null) getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel()
         account?.close()
         account = null
@@ -147,6 +149,7 @@ class StoreSignInActivity : AppCompatActivity() {
     }
 
     private fun showWebSignIn(store: StoreLibrary, signIn: StoreSignIn.WebPage) {
+        shown = attempts.begin(store.id, signIn)
         setContent {
             DroidtopTheme(gamingThemed = dev.droidtop.app.ui.rememberGamingThemed()) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -167,26 +170,27 @@ class StoreSignInActivity : AppCompatActivity() {
                                 color = if (failed) LocalNoticePalette.current.ink(NoticeTone.Caution) else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (failed) TextButton(onClick = { retry(signIn) }) { Text(stringResource(R.string.store_sign_in_try_again)) }
+                        if (failed) TextButton(onClick = { retry(store) }) { Text(stringResource(R.string.store_sign_in_try_again)) }
                         TextButton(onClick = { finish() }) { Text(stringResource(R.string.store_sign_in_close)) }
                     }
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { context -> signInWebView(context, store, signIn) },
-                        onRelease = { view ->
-                            view.stopLoading()
-                            view.webViewClient = WebViewClient()
-                            view.destroy()
-                        },
-                    )
+                    shown?.let { attempt ->
+                        key(attempt.id) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { context -> signInWebView(context, store, attempt) },
+                                onRelease = { view -> releaseWebView(view) },
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun signInWebView(context: Context, store: StoreLibrary, signIn: StoreSignIn.WebPage): WebView =
+    private fun signInWebView(context: Context, store: StoreLibrary, attempt: SignInAttempt<StoreSignIn.WebPage>): WebView =
         WebView(context).apply {
+            val signIn = attempt.page
             // WebView exposes website fields to the selected Android Autofill service, not to the store adapter.
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             // The sign-in's fields type on the companion when it has the keyboard (docs/SPEC.md 4c).
@@ -204,9 +208,17 @@ class StoreSignInActivity : AppCompatActivity() {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
             webViewClient = object : WebViewClient() {
+                // True once retry or close has replaced this page: its view stays inert and out of Autofill.
+                private fun stale(view: WebView?): Boolean {
+                    if (attempts.isCurrent(attempt)) return false
+                    view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    if (stale(view)) return true
                     if (request?.isForMainFrame == true) view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                    return request?.url?.toString()?.let { codeFromAddress(store, signIn, it) } == true
+                    return request?.url?.toString()?.let { codeFromAddress(attempt, store, it) } == true
                 }
 
                 // A same-site redirect can skip shouldOverrideUrlLoading on a
@@ -214,12 +226,14 @@ class StoreSignInActivity : AppCompatActivity() {
                 // sign-in found this), so the address is read here too.
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
+                    if (stale(view)) return
                     view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                    if (url != null && codeFromAddress(store, signIn, url)) view?.stopLoading()
+                    if (url != null && codeFromAddress(attempt, store, url)) view?.stopLoading()
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                     super.doUpdateVisitedHistory(view, url, isReload)
+                    if (stale(view)) return
                     if (url == null || signIn.isReturnPage(url) || !SignInCredentialOrigin.sameOrigin(signIn.url, url)) {
                         view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                     }
@@ -227,8 +241,8 @@ class StoreSignInActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (url == null || view == null || captured.get()) return
-                    if (codeFromAddress(store, signIn, url)) return
+                    if (url == null || view == null || stale(view) || !attempts.accepts(attempt)) return
+                    if (codeFromAddress(attempt, store, url)) return
                     // Only the exact configured HTTPS origin and not a token-return page. Redirects remain usable,
                     // but do not opt another origin into this app's credential surface.
                     view.importantForAutofill = if (url == view.url && !signIn.isReturnPage(url) &&
@@ -236,13 +250,13 @@ class StoreSignInActivity : AppCompatActivity() {
                     else View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                     signIn.codeInScript?.let { script ->
                         // The store keeps its session in the page's storage (Ubisoft): the script's answer is the sign-in.
-                        if (signIn.isReturnPage(url)) view.evaluateJavascript(script) { result -> scriptString(result)?.let { finishWith(store, it) } }
+                        if (signIn.isReturnPage(url)) view.evaluateJavascript(script) { result -> scriptString(result)?.let { finishWith(attempt, store, it) } }
                         return
                     }
                     signIn.codeInCookie?.let { name ->
                         // The store's session itself is the sign-in (Humble): its cookie, once the return page is reached.
                         if (signIn.isReturnPage(url)) {
-                            StoreSignIn.WebPage.cookieValue(CookieManager.getInstance().getCookie(signIn.cookieUrl ?: url), name)?.let { finishWith(store, it) }
+                            StoreSignIn.WebPage.cookieValue(CookieManager.getInstance().getCookie(signIn.cookieUrl ?: url), name)?.let { finishWith(attempt, store, it) }
                         }
                         return
                     }
@@ -251,29 +265,33 @@ class StoreSignInActivity : AppCompatActivity() {
                     // The store wrote the code into the page as JSON.
                     view.evaluateJavascript(
                         "(function(){try{var j=JSON.parse(document.body&&document.body.innerText||'{}');return j['$field']||null;}catch(e){return null;}})();",
-                    ) { result -> unquote(result)?.let { code -> finishWith(store, code) } }
+                    ) { result -> unquote(result)?.let { code -> finishWith(attempt, store, code) } }
                 }
             }
-            loadUrl(signIn.url)
             webView = this
+            loadUrl(signIn.url)
         }
 
-    /** Takes the code off [url] when it is the store's return page; true when it did. */
-    private fun codeFromAddress(store: StoreLibrary, signIn: StoreSignIn.WebPage, url: String): Boolean {
-        if (!signIn.isReturnPage(url)) return false
-        val code = signIn.codeInUrl(url) ?: return false
-        finishWith(store, code)
+    /** Takes the code off [url] when it is the current attempt's return page; true when it did. */
+    private fun codeFromAddress(attempt: SignInAttempt<StoreSignIn.WebPage>, store: StoreLibrary, url: String): Boolean {
+        val code = attempts.readCode(attempt) { page ->
+            if (page.isReturnPage(url)) page.codeInUrl(url) else null
+        } ?: return false
+        finishWith(attempt, store, code)
         return true
     }
 
-    private fun finishWith(store: StoreLibrary, code: String) {
-        if (!captured.compareAndSet(false, true)) return
+    private fun finishWith(attempt: SignInAttempt<StoreSignIn.WebPage>, store: StoreLibrary, code: String) {
+        // One claim per attempt: stale pages, duplicate callbacks and late script answers find it taken or retired.
+        if (isFinishing || !attempts.claim(attempt)) return
+        webView?.let { silenceAutofill(it) }
         failed = false
         status = "Signing in"
         lifecycleScope.launch {
             // The token exchange writes the store's sign-in file: never on the main thread.
             withContext(Dispatchers.IO) { store.completeSignIn(applicationContext, code) }.fold(
                 onSuccess = {
+                    if (!attempts.succeed(attempt)) return@fold
                     StoreChanges.announce(this@StoreSignInActivity)
                     // The store's own mark is cached on sign-in (mytop-project/tracker#503).
                     dev.droidtop.library.stores.StoreMarks.ensureLater(applicationContext, store)
@@ -281,6 +299,7 @@ class StoreSignInActivity : AppCompatActivity() {
                 },
                 onFailure = { exc ->
                     Log.w(TAG, "Signing in to ${store.label} failed", exc)
+                    if (!attempts.fail(attempt)) return@fold
                     failed = true
                     status = userFacingErrorMessage(exc)
                 },
@@ -288,14 +307,46 @@ class StoreSignInActivity : AppCompatActivity() {
         }
     }
 
-    /** Starts the store's sign-in again after a failure: a fresh page and fresh one-time state. */
-    private fun retry(old: StoreSignIn.WebPage) {
-        val store = StoreLibraries.byId(intent.getStringExtra(EXTRA_STORE)) ?: return finish()
-        val fresh = store.signIn(this) as? StoreSignIn.WebPage ?: old
-        captured.set(false)
+    /**
+     * Starts the same store's sign-in again, only after a failure: a fresh page, fresh one-time state and a new
+     * WebView. The old page's callbacks retire with its attempt; when the store has no fresh web sign-in to give,
+     * the old one-time state is not reused and the sign-in stays failed.
+     */
+    private fun retry(store: StoreLibrary) {
+        if (isFinishing) return
+        // A failed store connection stays failed if it cannot issue a fresh web attempt.
+        // Keep the provider's original error visible instead of reusing one-time state.
+        val next = attempts.retry(store.id) { store.signIn(this) as? StoreSignIn.WebPage } ?: return
+        webView?.let { silenceAutofill(it) }
         failed = false
         status = null
-        webView?.loadUrl(fresh.url)
+        shown = next
+    }
+
+    /** Keeps a replaced or released page's fields out of the selected Autofill service. */
+    private fun silenceAutofill(view: View) {
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel()
+    }
+
+    /** Releases one page's WebView: the view it is given, never a newer attempt's. */
+    private fun releaseWebView(view: WebView) {
+        // A retiring old view must not cancel a newer page's Autofill session.
+        if (webView === view) {
+            silenceAutofill(view)
+            webView = null
+        } else {
+            view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
+        view.stopLoading()
+        view.webViewClient = WebViewClient()
+        view.destroy()
+    }
+
+    override fun finish() {
+        attempts.retire()
+        webView?.let { silenceAutofill(it) }
+        super.finish()
     }
 
     // B on a pad, and Back: a web sign-in steps back through the store's
