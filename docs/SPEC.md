@@ -19871,6 +19871,7 @@ structure, top to bottom, drawn only from theme tokens:
   back. The rows keep clear of the pinned strip (`keepInView(under = ...)`).
   This replaces the rule that the hero and band collapsed while the cursor
   was in the rows: one mechanism, the scroll.
+  For the art-led PC game page approved on 2026-12-26 (owner: "Looks decently good! New structure should make theming easier. Let's also rework the game page"), the hero and primary action are shown together on entry and when returning to Actions. The selected action is the scroll target, not the entire panel of non-interactive source, version, size and runtime facts. The facts remain available below the controls; a refresh must not pull the artwork out of view merely to fit them. Retro keeps its existing layout.
 - **The action band** (`PageActionBand`): ONE large primary action
   (`ShellChip(large)`, the same `PcPlayState` verb and detail the card's A
   hint and the menu's first row use, so the three cannot disagree), the
