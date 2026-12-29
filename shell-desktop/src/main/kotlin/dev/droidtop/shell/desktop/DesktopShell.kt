@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -180,24 +181,21 @@ fun DesktopShell(
      */
     onPrimarySized: suspend (width: Int, height: Int, scale: Double) -> Boolean = { _, _, _ -> false },
 ) {
-    var startMenuOpen by remember { mutableStateOf(false) }
+    // The one owner of which chrome is showing (Start, Quick Menu, windows sheet, search, game page): one current
+    // destination, and every open is a new generation so an older instance's dismiss cannot close a newer one.
     // The Quick Menu is the tray's, and the windows sheet the taskbar's window list, each a sheet a pad
     // drives (docs/SPEC.md 2b "Desktop chrome with a pad", mytop-project/tracker#350).
-    var quickMenuOpen by remember { mutableStateOf(false) }
-    var windowsOpen by remember { mutableStateOf(false) }
-    var searchOpen by remember { mutableStateOf(false) }
-    var searchText by remember { mutableStateOf("") }
+    var chrome by remember { mutableStateOf(DesktopChromeState()) }
+    val openChrome: (DesktopDestination) -> Unit = { chrome = chrome.open(it) }
+    val startMenuOpen = chrome.destination == DesktopDestination.Start
     // The pad's buttons that belong to droidtop's chrome rather than to the desktop arrive from the activity.
     LaunchedEffect(Unit) {
         DesktopPadRoutes.requests.collect { route ->
             when (route) {
-                DesktopPadRoutes.Route.START_MENU -> startMenuOpen = true
-                DesktopPadRoutes.Route.QUICK_MENU -> quickMenuOpen = true
-                DesktopPadRoutes.Route.WINDOWS -> windowsOpen = true
-                DesktopPadRoutes.Route.SEARCH -> {
-                    searchText = ""
-                    searchOpen = true
-                }
+                DesktopPadRoutes.Route.START_MENU -> chrome = chrome.open(DesktopDestination.Start)
+                DesktopPadRoutes.Route.QUICK_MENU -> chrome = chrome.open(DesktopDestination.Quick)
+                DesktopPadRoutes.Route.WINDOWS -> chrome = chrome.open(DesktopDestination.Windows)
+                DesktopPadRoutes.Route.SEARCH -> chrome = chrome.open(DesktopDestination.Search(""))
             }
         }
     }
@@ -221,7 +219,6 @@ fun DesktopShell(
     // the install) and has Gaming's page and menu, opened from the Start menu row's menu
     // (mytop-project/tracker#349). Both live here, not in the Start menu, which closes as they open.
     val context = LocalContext.current
-    var pageId by remember { mutableStateOf<String?>(null) }
     val openDownloads: () -> Unit = { context.startActivity(Place.openIntent(context, Place.DOWNLOADS)) }
     val launchById: (String) -> Unit = { id ->
         // In the library's scope: closing the menu, which the same tap does, must not cancel it.
@@ -246,7 +243,9 @@ fun DesktopShell(
     val loadApps by rememberUpdatedState(loadLinuxApps)
     val launchLinuxApp by rememberUpdatedState(onLaunchLinuxApp)
     val sessionLive = loadLinuxApps != null
-    LaunchedEffect(sessionLive, startMenuOpen) {
+    // Each Start open, including a reopen of Start itself, is a new generation and reads the apps again.
+    val startMenuGeneration = if (startMenuOpen) chrome.generation else -1L
+    LaunchedEffect(sessionLive, startMenuGeneration) {
         val load = loadApps
         if (load == null) {
             linuxApps = emptyList()
@@ -309,7 +308,7 @@ fun DesktopShell(
     }
     // The desktop's launcher key (Super+D in sway) opens this Start menu, the desktop's one launcher (#683).
     LaunchedEffect(Unit) {
-        DesktopLaunchRequests.startMenuRequests.collect { startMenuOpen = true }
+        DesktopLaunchRequests.startMenuRequests.collect { chrome = chrome.open(DesktopDestination.Start) }
     }
 
     // Desktop's chrome wears the Gaming theme (mytop-project/tracker#555 D4): the bar, its sheets and the Quick Menu
@@ -351,8 +350,8 @@ fun DesktopShell(
             onOpenPin = openPin,
             onUnpin = { pins.toggle(it) },
             windows = windows,
-            onOpenStartMenu = { startMenuOpen = true },
-            onOpenQuickMenu = { quickMenuOpen = true },
+            onOpenStartMenu = { openChrome(DesktopDestination.Start) },
+            onOpenQuickMenu = { openChrome(DesktopDestination.Quick) },
             screens = screens,
         )
 
@@ -373,68 +372,60 @@ fun DesktopShell(
             LaunchFailureNotice(message = message, onDismiss = onDismissLaunchFailure)
         }
 
-        if (startMenuOpen) {
-            StartMenu(
-                library = library,
-                sessionLive = sessionLive,
-                linuxApps = linuxApps,
-                linuxAppsError = linuxAppsError,
-                pins = pins,
-                onLaunchLinuxApp = onLaunchLinuxApp,
-                onPlay = playEntry,
-                onOpenPage = { entry -> pageId = entry.id },
-                onOpenTerminal = onOpenTerminal,
-                onSearch = { text ->
-                    searchText = text
-                    searchOpen = true
-                },
-                onDismiss = { startMenuOpen = false },
-                onRestartDesktop = onRestartSession,
-                onStopDesktop = onStopSession,
-                onLockScreen = onLockScreen,
-            )
-        }
-        if (searchOpen) {
-            DesktopSearch(
-                search = search,
-                library = library,
-                linuxApps = linuxApps,
-                initialText = searchText,
-                onLaunchLinuxApp = onLaunchLinuxApp,
-                onOpen = { entry ->
-                    if (hasGamePage(entry)) {
-                        searchOpen = false
-                        startMenuOpen = false
-                        pageId = entry.id
-                    } else {
-                        playEntry(entry)
-                    }
-                },
-                onDismiss = { searchOpen = false },
-            )
-        }
-        if (quickMenuOpen) {
-            quickMenu(
-                {
-                    quickMenuOpen = false
-                    startMenuOpen = true
-                },
-                { quickMenuOpen = false },
-            )
-        }
-        if (windowsOpen) {
-            WindowsSheet(
-                hostBridge = hostBridge,
-                toplevels = toplevels,
-                androidApps = androidApps,
-                windows = windows,
-                screens = screens,
-                onDismiss = { windowsOpen = false },
-            )
-        }
-
-        pageId?.let { id ->
-            gamePage(library, id, launchEntry, openDownloads) { pageId = null }
+        // One destination renders; its dismiss closes exactly the generation it was opened as.
+        val shown = chrome.destination
+        val shownGeneration = chrome.generation
+        val dismissShown: () -> Unit = { chrome = chrome.dismiss(shownGeneration) }
+        key(shownGeneration) {
+            when (shown) {
+                DesktopDestination.None -> Unit
+                DesktopDestination.Start -> StartMenu(
+                    library = library,
+                    sessionLive = sessionLive,
+                    linuxApps = linuxApps,
+                    linuxAppsError = linuxAppsError,
+                    pins = pins,
+                    onLaunchLinuxApp = onLaunchLinuxApp,
+                    onPlay = playEntry,
+                    onOpenPage = { entry -> chrome = chrome.handoff(shownGeneration, DesktopDestination.GamePage(entry.id)) },
+                    onOpenTerminal = onOpenTerminal,
+                    onSearch = { text -> chrome = chrome.handoff(shownGeneration, DesktopDestination.Search(text)) },
+                    onDismiss = dismissShown,
+                    onRestartDesktop = onRestartSession,
+                    onStopDesktop = onStopSession,
+                    onLockScreen = onLockScreen,
+                )
+                is DesktopDestination.Search -> DesktopSearch(
+                    search = search,
+                    library = library,
+                    linuxApps = linuxApps,
+                    initialText = shown.initialText,
+                    onLaunchLinuxApp = onLaunchLinuxApp,
+                    onOpen = { entry ->
+                        if (chrome.isCurrent(shownGeneration)) {
+                            if (hasGamePage(entry)) {
+                                chrome = chrome.handoff(shownGeneration, DesktopDestination.GamePage(entry.id))
+                            } else {
+                                playEntry(entry)
+                            }
+                        }
+                    },
+                    onDismiss = dismissShown,
+                )
+                DesktopDestination.Quick -> quickMenu(
+                    { chrome = chrome.handoff(shownGeneration, DesktopDestination.Start) },
+                    dismissShown,
+                )
+                DesktopDestination.Windows -> WindowsSheet(
+                    hostBridge = hostBridge,
+                    toplevels = toplevels,
+                    androidApps = androidApps,
+                    windows = windows,
+                    screens = screens,
+                    onDismiss = dismissShown,
+                )
+                is DesktopDestination.GamePage -> gamePage(library, shown.id, launchEntry, openDownloads, dismissShown)
+            }
         }
         pcLaunch.offer()
     }

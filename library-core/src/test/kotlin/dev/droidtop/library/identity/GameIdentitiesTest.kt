@@ -41,6 +41,22 @@ class GameIdentitiesTest {
     private val here = GameIdentities.THIS_DEVICE
 
     @Test
+    fun `preview reads only existing active aliases without minting or attaching anything`() = runBlocking {
+        val uid = identities.register(here, "/synthetic/Part_1", null, listOf(Claim(ClaimNamespaces.ALIAS, "old-alias")), "manual")
+        store.claims += uid to StoredClaim(Claim(ClaimNamespaces.ALIAS, "retired"), "manual", 1, "old-alias")
+        val games = store.games.toMap()
+        val locators = store.locators.toMap()
+        val claims = store.claims.toList()
+        val result = identities.existingInstallIdentity(here, "/synthetic/Part_1")
+        assertEquals(uid, result?.gameUid)
+        assertEquals(listOf("old-alias"), result?.approvedAliases)
+        assertNull(identities.existingInstallIdentity(here, "/synthetic/Part_2"))
+        assertEquals(games, store.games)
+        assertEquals(locators, store.locators)
+        assertEquals(claims, store.claims)
+    }
+
+    @Test
     fun `a path seen again keeps its uid, and a new path is a new game`() = runBlocking {
         val a = identities.register(here, "/roms/snes/Game.sfc", "CONSOLE_ROM", emptyList(), "library")
         assertEquals(a, identities.register(here, "/roms/snes/Game.sfc", "CONSOLE_ROM", emptyList(), "library"))

@@ -106,7 +106,13 @@ object ComputerGames {
             .put("folder_name", name)
             .put("progress", progress.absolutePath)
             .apply {
-                if (getting) put("parent", folder.parentFile?.absolutePath) else put("source", folder.absolutePath).put("version", args[ARG_VERSION])
+                if (getting) {
+                    val version = args[ARG_VERSION]?.takeIf { it.isNotBlank() }
+                        ?: error("This copy has no selected version. Refresh the computer's library.")
+                    put("parent", folder.parentFile?.absolutePath).put("expected_version", version)
+                } else {
+                    put("source", folder.absolutePath).put("version", args[ARG_VERSION])
+                }
             }
         report(-1, if (getting) "Asking ${computer.name}" else "Sending to ${computer.name}", null)
         val work = async(Dispatchers.IO) { Computers.call(context, computer, if (getting) "game_pull" else "game_push", call) }

@@ -1094,6 +1094,11 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" />
 
+        <activity
+            android:name=".StorageShareCredentialActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- A game file reaches an emulator as a content:// URI, never file:// (docs/SPEC.md 7f); root-path covers
              an SD card as well as primary storage. -->
         <provider

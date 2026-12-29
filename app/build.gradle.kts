@@ -425,6 +425,9 @@ if (providers.gradleProperty("gamingScreenWalk").isPresent) {
         testImplementation(platform(libs.androidx.compose.bom))
         testImplementation(libs.androidx.compose.ui.test.junit4)
         testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
+        testImplementation(project(":test-pki"))
+        testImplementation(libs.commons.compress)
+        testImplementation(libs.xz)
     }
     tasks.withType<Test>().configureEach {
         systemProperty("roborazzi.test.record", "true")

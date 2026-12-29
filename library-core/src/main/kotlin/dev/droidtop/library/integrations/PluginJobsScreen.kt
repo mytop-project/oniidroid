@@ -5,13 +5,16 @@ import dev.droidtop.lib.ui.format.ValueFormat
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
+import dev.droidtop.library.settings.CatalogLayout
 import dev.droidtop.library.settings.CatalogIcon
 import dev.droidtop.library.settings.CatalogPage
 import dev.droidtop.library.settings.PageHeader
 import dev.droidtop.library.settings.DownloadPhase
 import dev.droidtop.library.settings.DownloadsDashboard
 import dev.droidtop.library.settings.DownloadsHeader
+import dev.droidtop.library.settings.DownloadSummaryCount
 import dev.droidtop.library.settings.StatusMark
+import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.library.settings.groups
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogScreen
@@ -68,6 +71,7 @@ object PluginJobsScreen {
         return CatalogScreen(
             id = ID,
             title = Place.DOWNLOADS.title,
+            layout = CatalogLayout.DOWNLOADS_DASHBOARD,
             showRowSummaries = true,
             groups = { context ->
                 val snapshot = PluginJobsCenter.entries().value
@@ -89,9 +93,14 @@ object PluginJobsScreen {
                         title = Place.DOWNLOADS.title,
                         byline = summary(dashboard),
                         icon = CatalogIcon.DOWNLOADS,
-                        downloads = DownloadsHeader(bytes, label),
+                        downloads = DownloadsHeader(bytes, label, counts = listOf(
+                            DownloadSummaryCount(DownloadPhase.ACTIVE, "In progress", dashboard.inPhase(DownloadPhase.ACTIVE).size),
+                            DownloadSummaryCount(DownloadPhase.WAITING, "Waiting", dashboard.inPhase(DownloadPhase.WAITING).size),
+                            DownloadSummaryCount(DownloadPhase.PAUSED, "Paused", dashboard.inPhase(DownloadPhase.PAUSED).size),
+                            DownloadSummaryCount(DownloadPhase.NEEDS_ATTENTION, "Attention", dashboard.inPhase(DownloadPhase.NEEDS_ATTENTION).size),
+                        )),
                     ),
-                    groups = listOf(updatesGroup()) + groupsFor(snapshot, now, art = art) +
+                    groups = groupsFor(snapshot, now, art = art) + updatesGroup() +
                         CatalogGroup(
                             id = "plugin_jobs_navigation",
                             title = "Manage",
@@ -398,17 +407,12 @@ object PluginJobsScreen {
             downloadEntry(entry.jobId, entry.state, reportNeedsAttention(entry), entry, transfer(entry), entry.numbers)
         })
 
-    private fun summary(dashboard: DownloadsDashboard<PluginJobsCenter.Entry>): String {
-        val active = dashboard.inPhase(DownloadPhase.ACTIVE).size
-        val transfers = dashboard.activeTransferCount
-        return listOfNotNull(
-            transfers.takeIf { it > 0 }?.let { if (it == 1) "1 transfer active" else "$it transfers active" },
-            (active - transfers).takeIf { it > 0 }?.let { "$it working" },
-            dashboard.inPhase(DownloadPhase.WAITING).size.takeIf { it > 0 }?.let { "$it waiting" },
-            dashboard.inPhase(DownloadPhase.PAUSED).size.takeIf { it > 0 }?.let { "$it paused" },
-            dashboard.inPhase(DownloadPhase.NEEDS_ATTENTION).size.takeIf { it > 0 }?.let { if (it == 1) "1 needs attention" else "$it need attention" },
-        ).joinToString(" · ").ifEmpty { "Nothing running" }
-    }
+    private fun summary(dashboard: DownloadsDashboard<PluginJobsCenter.Entry>): String =
+        when (val count = dashboard.activeTransferCount) {
+            0 -> "No active transfers"
+            1 -> "1 active transfer"
+            else -> "$count active transfers"
+        }
 
     /** One live row per real job; successful recent transfers only as a small preview, with complete history one level down. */
     internal fun groupsFor(
@@ -420,7 +424,7 @@ object PluginJobsScreen {
         JobPace.forget(snapshot.mapTo(HashSet()) { it.jobId })
         val dashboard = dashboard(snapshot)
         val groups = dashboard.groups(
-            category = "downloads",
+            category = null,
             title = { phase, count -> when (phase) {
                 DownloadPhase.ACTIVE -> "In progress ($count)"
                 DownloadPhase.WAITING -> "Waiting ($count)"
@@ -437,7 +441,7 @@ object PluginJobsScreen {
             if (groups.isEmpty()) {
                 add(CatalogGroup(
                     id = "plugin_jobs_list", title = null,
-                    items = listOf(ActionItem(id = "plugin_jobs_none", title = "Nothing running", subtitle = "Downloads and jobs appear here.")),
+                    items = listOf(TextBlockItem(id = "plugin_jobs_none", text = "Downloads and jobs appear here.")),
                 ))
             }
             addAll(groups)
@@ -665,12 +669,13 @@ object PluginJobsScreen {
 
     private fun overviewStatus(entry: PluginJobsCenter.Entry, nowMs: Long, overview: Boolean): String? {
         standingLine(entry)?.let { return it }
-        if (!overview || !transfer(entry) || entry.state != JobState.RUNNING) return null
+        if (!overview) return null
+        if (!transfer(entry) || entry.state != JobState.RUNNING) return progressLine(entry, null).replace("\n", " · ")
         val numbers = entry.numbers
         if (entry.shownPercent == 100 || (numbers != null && numbers.bytesTotal > 0 && numbers.bytesDone >= numbers.bytesTotal)) {
             return entry.statusLine.takeIf { it.isNotBlank() }
         }
-        return JobPace.line(entry, nowMs)
+        return JobPace.line(entry, nowMs) ?: progressLine(entry, null)
     }
 
     /**

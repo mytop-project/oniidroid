@@ -9,6 +9,8 @@ import dev.droidtop.app.update.UpdateChecks
 import dev.droidtop.app.update.UpdateKinds
 import dev.droidtop.app.update.UpdateNow
 import dev.droidtop.library.GameUpdates
+import dev.droidtop.library.linkedSourceUpdates
+import dev.droidtop.library.storeUpdateEntry
 import dev.droidtop.library.SourceKey
 import dev.droidtop.library.LibraryGrouping
 import dev.droidtop.library.LibraryKinds
@@ -376,8 +378,28 @@ object UpdatesPage {
     internal fun rowOf(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): CatalogItem {
         update.own?.let { return it }
         val (state, job) = stateOf(update, jobs)
+        return rowOf(update, state, job)
+    }
+
+    /**
+     * One offer's dashboard entry from a single read of its state and job: the phase, the row and whether it can join a
+     * batch all come from the same snapshot, so a press or run that changes meanwhile cannot split them.
+     */
+    internal fun dashboardEntry(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): UpdateDashboardEntry<CatalogItem> {
+        val (state, job) = stateOf(update, jobs)
+        return UpdateDashboardEntry(
+            id = update.id, phase = phaseOf(update, state), value = rowOf(update, state, job),
+            batchReady = batchReady(update, state),
+        )
+    }
+
+    private fun rowOf(update: Update, state: State, job: PluginJobsCenter.Entry?): CatalogItem {
+        update.own?.let { return it }
         val versionLine = line(update.step, update.sizeBytes.takeUnless { state == State.DOWNLOADING }, update.from)
-        val selfPass = UpdateNow.pass.value.takeIf { update.kind == Kind.DROIDTOP && it.running }
+        // Droidtop's own pass only describes a state that is already real work, never an offered or failed snapshot.
+        val selfPass = UpdateNow.pass.value.takeIf {
+            update.kind == Kind.DROIDTOP && it.running && state != State.AVAILABLE && state != State.FAILED
+        }
         val jobLine = when {
             state == State.FAILED -> attemptIssues[update.id]?.takeIf { it.offerKey == update.offerKey }?.detail
                 ?: job?.let { PluginJobsScreen.oneLine(it) }
@@ -420,7 +442,8 @@ object UpdatesPage {
         val (updates, unread) = collect(context)
         val entries = PluginJobsCenter.entries().value
         val jobs = DownloadJobs.updateJobs(entries)
-        UpdatesWaiting.publish(pendingCount(updates, jobs))
+        val updateEntries = updates.map { dashboardEntry(it, jobs) }
+        UpdatesWaiting.publish(updateEntries.count { it.phase != UpdatePhase.IN_PROGRESS })
         val failure = AppSelfUpdate.lastFailure(context)
         val checked = UpdateChecks.lastCheck(context)
         val lastLine = checked?.let { words(R.string.updates_last_checked, ValueFormat.ago(System.currentTimeMillis(), it)) }
@@ -432,14 +455,6 @@ object UpdatesPage {
         val failedReads = readFailedAt.keys.filter { it !in reading }
         val heldBack = heldBackRows(context, updates.map { it.id }.toSet())
 
-        val updateEntries = updates.map { update ->
-            val (state, _) = stateOf(update, jobs)
-            UpdateDashboardEntry(
-                id = update.id, phase = phaseOf(update, state), value = rowOf(update, jobs),
-                batchReady = batchReady(update, state),
-            )
-        }
-        val ready = updates.filter { batchReady(it, stateOf(it, jobs).first) }
         fun itemEntry(item: CatalogItem, phase: UpdatePhase) = UpdateDashboardEntry(item.id, phase, item)
         val otherEntries = buildList {
             // The installer's own row is never repeated in the check summary.
@@ -498,6 +513,8 @@ object UpdatesPage {
             }
         }
         val dashboard = UpdateDashboard(updateEntries + otherEntries)
+        val readyIds = dashboard.batch.map { it.id }.toSet()
+        val ready = updates.filter { it.id in readyIds }
         val shownGroups = dashboard.groups(words(R.string.updates_page_title), ::phaseTitle) { it }
         val emptyOffers = if (dashboard.inPhase(UpdatePhase.AVAILABLE).isEmpty() &&
             dashboard.inPhase(UpdatePhase.NEEDS_ATTENTION).isEmpty() &&
@@ -868,77 +885,69 @@ object UpdatesPage {
         val groups = LibraryGrouping.group(published)
         val linkedOffers = library.gameUpdateLinks(groups.flatMap { it.entriesByPath.keys }.distinct())
         val sources = library.updateSources().associateBy { it.key }
-        return groups
-            .mapNotNull { group ->
+        return buildList {
+            for (group in groups) {
                 val shown = group.displayEntry
-                if (shown.hidden) return@mapNotNull null
-                // A real native store offer is authoritative for its own installed copy, not a folder source's
-                // version label on the same grouped card. Never send a linked-source version to a store job.
-                val store = group.entriesByPath.values.firstOrNull { entry ->
-                    val info = entry.pcInfo
-                    !entry.hidden && info != null && info.installPath != null && info.storeId != null && GameUpdates.forStore(info) != null
-                }
-                val storeOffer = GameUpdates.forStore(store?.pcInfo)
-                if (store != null && storeOffer != null) Triple(store, storeOffer, group)
-                else group.game.availableUpdate?.let { Triple(shown, it, group) }
-            }
-            // One row per game: a game with a linked copy is one group, but its entry can appear in two (#745, #837).
-            .distinctBy { it.first.id }
-            .sortedBy { it.first.title.lowercase() }
-            .map { (entry, version, group) ->
-                val pc = entry.pcInfo
-                // What is here: the store's installed build, else the newest version folder of the game.
-                val installedVersion = pc?.installedVersion ?: group.game.defaultVersion?.version
-                val id = "updates_game_${entry.id}"
+                if (shown.hidden) continue
+
+                // A native store offer stays on its actual installed store copy. A linked part has its own row and authority.
+                val store = group.storeUpdateEntry()
+                val pc = store?.pcInfo
+                val version = GameUpdates.forStore(pc)
                 val path = pc?.installPath
-                if (pc != null && pc.installed && path != null && pc.storeId != null && GameUpdates.forStore(pc) == version) {
-                    val key = pc.storeId ?: entry.id
-                    Update(
+                if (store != null && pc != null && version != null && path != null) {
+                    val id = "updates_game_${store.id}"
+                    val key = pc.storeId ?: store.id
+                    add(Update(
                         kind = Kind.GAMES,
                         id = id,
-                        title = entry.title,
-                        step = GameUpdates.step(installedVersion, version),
-                        // The installed game's size is not the update's download size.
+                        title = store.title,
+                        step = GameUpdates.step(pc.installedVersion, version),
                         from = words(R.string.updates_game_store),
-                        iconFile = entry.artworkUri?.toString(),
+                        iconFile = store.artworkUri?.toString(),
                         offerKey = version,
                         install = pressing(id, null, version) { ctx, _ ->
-                            val started = StoreAutoUpdates.startUpdate(ctx, key, entry.title, path, pc.sizeBytes)
+                            val started = StoreAutoUpdates.startUpdate(ctx, key, store.title, path, pc.sizeBytes)
                             Attempt(
-                                if (started) words(R.string.updates_game_started, entry.title)
-                                else words(R.string.updates_game_unavailable, entry.title),
+                                if (started) words(R.string.updates_game_started, store.title)
+                                else words(R.string.updates_game_unavailable, store.title),
                                 started,
                             )
                         },
-                        // The store's own job is the update: the row follows it to its end, its automatic ones included.
                         job = { StoreInstallJob.lastFor(key) },
-                    )
-                } else {
-                    val link = GameUpdates.sourceLinkFor(
-                        version, group.entriesByPath.keys.flatMap { linkedOffers[it].orEmpty() }, sources.keys,
-                    )
-                    val source = link?.let { sources[it.source] }
-                    val unordered = GameUpdates.relation(version, installedVersion) == GameUpdates.Relation.UNORDERED
-                    Update(
+                    ))
+                }
+
+                for (offer in group.linkedSourceUpdates(linkedOffers).offers) {
+                    val entry = group.entriesByPath[offer.targetEntryId] ?: continue
+                    val source = sources[offer.sourceKey.source]
+                    val title = offer.segmentLabel?.let { "${shown.title} · $it" } ?: shown.title
+                    // Entry and exact record form the stable row identity, even for different records at the same source.
+                    val key = offer.sourceKey
+                    val id = "updates_source_${entry.id.length}:${entry.id}${key.source.length}:${key.source}${key.externalId}"
+                    val step = GameUpdates.step(offer.installedVersion, offer.offeredVersion)
+                    add(Update(
                         kind = Kind.GAMES,
                         id = id,
-                        title = entry.title,
-                        step = GameUpdates.step(installedVersion, version),
+                        title = title,
+                        step = step,
                         own = sourceUpdateRow(
                             { ctx -> LibraryCore.library(ctx) },
                             entry.id,
-                            entry.title,
-                            GameUpdates.step(installedVersion, version),
-                            offeredVersion = version,
-                            sourceKey = link?.key,
-                            sourceLabel = source?.label ?: link?.source,
+                            title,
+                            step,
+                            offeredVersion = offer.offeredVersion,
+                            sourceKey = key,
+                            sourceLabel = source?.label ?: key.source,
                             sourceAvailable = source != null,
-                            unordered = unordered,
+                            unordered = GameUpdates.relation(offer.offeredVersion, offer.installedVersion) == GameUpdates.Relation.UNORDERED,
                             iconFile = entry.artworkUri?.toString(),
+                            rowId = id,
                         ),
-                    )
+                    ))
                 }
             }
+        }.distinctBy { it.id }.sortedWith(compareBy({ it.title.lowercase() }, { it.id }))
     }
 
     /**
@@ -958,6 +967,7 @@ object UpdatesPage {
         sourceAvailable: Boolean,
         unordered: Boolean = false,
         iconFile: String? = null,
+        rowId: String = "updates_game_$entryId",
     ): CatalogItem {
         val from = sourceLabel ?: words(R.string.updates_game_source)
         val versions = step.split(" → ", limit = 2)
@@ -971,7 +981,7 @@ object UpdatesPage {
             else -> null // The action already explains that the user must pick a download.
         }
         return NestedScreenItem(
-            id = "updates_game_$entryId",
+            id = rowId,
             title = title,
             subtitle = listOfNotNull(description, reason).joinToString("\n"),
             valueLabel = { words(if (sourceAvailable && sourceKey != null) R.string.updates_review_downloads else R.string.updates_review_source) },

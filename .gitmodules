@@ -105,9 +105,10 @@
 	branch = droidtop
 	shallow = true
 	update = none
+# Murine is a sibling on canonical Forgejo and its GitHub mirror. Publish its commit before the app pin.
 [submodule "shell-default"]
 	path = shell-default
-	url = https://github.com/mytop-project/murine-launcher
+	url = ../murine-launcher.git
 	branch = droidtop
 [submodule "vendor/mytop-containers"]
 	path = vendor/mytop-containers
@@ -128,7 +129,7 @@
 	url = https://github.com/mytop-project/mytop-archives.git
 [submodule "vendor/mytop-downloads"]
 	path = vendor/mytop-downloads
-	url = https://github.com/mytop-project/mytop-downloads.git
+	url = ../mytop-downloads.git
 [submodule "vendor/mytop-library"]
 	path = vendor/mytop-library
 	url = https://github.com/mytop-project/mytop-library
@@ -137,4 +138,4 @@
 	url = https://github.com/mytop-project/mytop-trust.git
 [submodule "vendor/mytop-android"]
 	path = vendor/mytop-android
-	url = https://github.com/mytop-project/mytop-android
+	url = ../mytop-android.git

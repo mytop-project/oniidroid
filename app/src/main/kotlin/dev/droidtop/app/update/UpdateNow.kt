@@ -141,17 +141,19 @@ object UpdateNow {
         val application = context.applicationContext
         val installed = AppSelfUpdate.installedVersionCode(application)
         onStatus("Checking for a newer build...")
-        AppSelfUpdate.noteAttempt(application)
+        val checked = AppSelfUpdate.beginCheck(application)
         // Whatever an earlier build left behind goes before anything is fetched: the installed build's
         // own APK and any older partial download, so a stale one is never resumed (tracker#445).
         UpdateFiles.clean(application, installed, target = null)
         val info = try {
-            AppSelfUpdate.fetch(application)
+            AppSelfUpdate.fetch(application, checked)
         } catch (error: Exception) {
-            AppSelfUpdate.recordFailure(application, error)
-            return log("Update check failed: " + (error.message ?: error.javaClass.simpleName))
+            val reason = if (AppSelfUpdate.recordFailure(application, checked, error)) {
+                error.message ?: error.javaClass.simpleName
+            } else AppSelfUpdate.SELECTION_CHANGED
+            return log("Update check failed: " + reason)
         }
-        AppSelfUpdate.recordSeen(application, info)
+        if (!AppSelfUpdate.recordSeen(application, checked, info)) return log(AppSelfUpdate.SELECTION_CHANGED)
         if (verdict(installed, info.versionCode) == Verdict.ALREADY_CURRENT) {
             return log(
                 "already current: installed build " + installed + ", published build " + info.versionCode +
@@ -159,6 +161,8 @@ object UpdateNow {
             )
         }
         log("newer build published: " + info.versionName + " (build " + info.versionCode + "), installed " + installed)
+        // A check from a previous selection may not start a new transfer.
+        if (!AppSelfUpdate.selectionIsCurrent(application, checked)) return log(AppSelfUpdate.SELECTION_CHANGED)
         // A newer build than one already half fetched supersedes it.
         UpdateFiles.clean(application, installed, target = info.versionCode)
         // The relaunch after the install is decided by what the person is doing now (UpdateRelaunch).

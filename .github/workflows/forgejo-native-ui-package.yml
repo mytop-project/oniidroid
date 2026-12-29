@@ -1,4 +1,6 @@
-name: Forgejo - actual Android debug package qualification
+name: Forgejo - archived Android debug package (dd346b35)
+# This reproduces the immutable historical input/receipt on the dedicated runner.
+# For current branch or explicit source SHA checks, use Android checks on an eligible runner.
 on:
   workflow_dispatch:
 

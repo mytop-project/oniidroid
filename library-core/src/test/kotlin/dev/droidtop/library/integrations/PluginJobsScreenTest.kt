@@ -3,6 +3,7 @@ package dev.droidtop.library.integrations
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.JobLook
 import dev.droidtop.library.settings.NestedScreenItem
+import dev.droidtop.library.settings.TextBlockItem
 import dev.droidtop.pluginhost.PluginJobsCenter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -37,6 +38,10 @@ class PluginJobsScreenTest {
     fun `nothing running remains truthful and History is a destination even when empty`() {
         val groups = PluginJobsScreen.groupsFor(emptyList(), nowMs = 0L)
         assertEquals(listOf("plugin_jobs_none", "plugin_jobs_older"), groups.flatMap { it.items }.map { it.id })
+        val guidance = groups.first().items.single() as TextBlockItem
+        assertEquals("Downloads and jobs appear here.", guidance.text)
+        assertEquals("", guidance.title)
+        assertTrue(groups.last().items.single() is NestedScreenItem)
     }
 
     @Test
@@ -72,6 +77,22 @@ class PluginJobsScreenTest {
         assertEquals(listOf("plugin_job_f"), groups.first { it.title == "Recently completed" }.items.map { it.id })
         assertTrue(PluginJobsScreen.groupsFor(snapshot, 0L, recent = false).none { it.title == "Recently completed" })
         assertEquals(dev.droidtop.library.settings.StatusMark.ATTENTION, PluginJobsScreen.jobRow(partial, 0L).statusMark)
+    }
+
+    @Test
+    fun `full Downloads landing exposes attention and recent without settings categories`() {
+        val kind = "test_ui_attention_landing"
+        PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
+        val attention = (1..3).map { job("attention_$it", 100, done = true).copy(
+            result = dev.droidtop.pluginhost.PluginResult.failure("Fixture unavailable")) }
+        val recent = job("recent", 100, done = true).copy(nativeKind = kind, finishedAtMs = 2L)
+        val groups = PluginJobsScreen.groupsFor(attention + recent, nowMs = 0L)
+        assertEquals(listOf("Needs attention (3)", "Recently completed", null), groups.map { it.title })
+        assertTrue(groups.all { it.category == null })
+        assertEquals(3, groups.first().items.size)
+        assertEquals(1, groups.count { it.id == "plugin_jobs_history_link" })
+        assertEquals(dev.droidtop.library.settings.CatalogLayout.DOWNLOADS_DASHBOARD,
+            PluginJobsScreen.screen(lead = { emptyList() }, trail = { emptyList() }).layout)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.droidtop.app.settings
 
 import android.content.Context
+import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
@@ -26,9 +27,14 @@ object StorageSharesCatalog {
     @Volatile private var pendingName = ""
     @Volatile private var pendingUrl = ""
     @Volatile private var pendingUser = ""
-    @Volatile private var pendingPassword = ""
+    private val pendingPassword = DraftShareSecret()
     @Volatile private var pendingPlainHttp = false
     @Volatile private var pendingTrusted = false
+
+    private fun davTarget() = listOf(pendingUrl, pendingUser, pendingPlainHttp)
+    private fun sftpTarget() = listOf(sftpHost, sftpPort, sftpUser)
+    private fun smbTarget() = listOf(smbServer, smbShare, smbUser, smbDomain, smbEncrypt)
+    private fun s3Target() = listOf(s3Endpoint, s3Bucket, s3AccessKey, s3BucketInHost, s3PlainHttp)
 
     private const val TRUSTED = "trusted"
     private const val LOCKED = "locked"
@@ -119,8 +125,8 @@ object StorageSharesCatalog {
                     },
                     run = { c, _ ->
                         withContext(Dispatchers.IO) {
-                            StorageShares.acceptHostKey(c, now.id)
-                            StorageShares.get(c, now.id)?.let { StorageShares.test(c, it) } ?: "Accepted"
+                            if (!StorageShares.acceptHostKey(c, now)) "The server key or address changed. Test it again"
+                            else StorageShares.get(c, now.id)?.let { StorageShares.test(c, it) } ?: "Accepted"
                         }
                     },
                 ),
@@ -239,20 +245,26 @@ object StorageSharesCatalog {
                                 TextInputItem(
                                     id = "${id}_password",
                                     title = if (now.kind == StorageShares.S3) "Secret key" else "Password",
-                                    subtitle = "Kept locked on this device, never in a backup",
+                                    subtitle = "Locked on this device. Changing the server or account forgets the password",
                                     value = "",
                                     secret = true,
                                     // Typed in place, the field never shows what is kept, so a blank one writes nothing; removing it
                                     // is the row below (owner, 2026-11-19, mytop-project/tracker#954 item 12).
-                                    onChange = { c, v -> if (v.isNotEmpty()) withContext(Dispatchers.IO) { StorageShares.setPassword(c, now.id, v) } },
+                                    onChange = { c, v -> if (v.isNotEmpty()) withContext(Dispatchers.IO) { StorageShares.setPassword(c, now, v) } },
+                                ),
+                                if (!now.canUsePasswordManager()) null else ActionItem(
+                                    id = "${id}_password_manager",
+                                    title = "Use password manager",
+                                    subtitle = "Choose a saved password for this verified server and account",
+                                    run = { c -> c.startActivity(dev.droidtop.app.StorageShareCredentialActivity.intent(c, now.id)) },
                                 ),
                                 if (!hasPassword) null else AsyncActionItem(
                                     id = "${id}_password_remove",
                                     title = if (now.kind == StorageShares.S3) "Remove the secret key" else "Remove the password",
                                     confirmTitle = "Remove the ${if (now.kind == StorageShares.S3) "secret key" else "password"} for ${now.name}?",
                                     run = { c, _ ->
-                                        withContext(Dispatchers.IO) { StorageShares.setPassword(c, now.id, "") }
-                                        "Removed"
+                                        if (withContext(Dispatchers.IO) { StorageShares.setPassword(c, now, "") }) "Removed"
+                                        else "The share changed. Open it again"
                                     },
                                 ),
                                 if (now.isServerKind()) null else ToggleItem(
@@ -316,14 +328,14 @@ object StorageSharesCatalog {
     @Volatile private var sftpHost = ""
     @Volatile private var sftpPort = ""
     @Volatile private var sftpUser = ""
-    @Volatile private var sftpPassword = ""
+    private val sftpPassword = DraftShareSecret()
     @Volatile private var sftpFolder = ""
     @Volatile private var sftpTrusted = false
     @Volatile private var smbName = ""
     @Volatile private var smbServer = ""
     @Volatile private var smbShare = ""
     @Volatile private var smbUser = ""
-    @Volatile private var smbPassword = ""
+    private val smbPassword = DraftShareSecret()
     @Volatile private var smbDomain = ""
     @Volatile private var smbFolder = ""
     @Volatile private var smbEncrypt = false
@@ -343,6 +355,7 @@ object StorageSharesCatalog {
             id = "accounts_storage_add_sftp_screen",
             title = "Add SFTP share",
             groups = {
+                val enteredTarget = sftpTarget()
                 listOf(
                     CatalogGroup(
                         id = "accounts_storage_add_sftp_group",
@@ -353,17 +366,17 @@ object StorageSharesCatalog {
                                 title = "Server",
                                 subtitle = "e.g. nas.local",
                                 value = sftpHost,
-                                onChange = { _, v -> sftpHost = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (sftpHost != next) sftpPassword.clear(); sftpHost = next },
                             ),
-                            TextInputItem(id = "accounts_storage_add_sftp_port", title = "Port", subtitle = PORT_LINE, value = sftpPort, onChange = { _, v -> sftpPort = v.trim() }),
-                            TextInputItem(id = "accounts_storage_add_sftp_user", title = "User name", value = sftpUser, onChange = { _, v -> sftpUser = v.trim() }),
+                            TextInputItem(id = "accounts_storage_add_sftp_port", title = "Port", subtitle = PORT_LINE, value = sftpPort, onChange = { _, v -> val next = v.trim(); if (sftpPort != next) sftpPassword.clear(); sftpPort = next }),
+                            TextInputItem(id = "accounts_storage_add_sftp_user", title = "User name", value = sftpUser, onChange = { _, v -> val next = v.trim(); if (sftpUser != next) sftpPassword.clear(); sftpUser = next }),
                             TextInputItem(
                                 id = "accounts_storage_add_sftp_password",
                                 title = "Password",
                                 subtitle = "Kept locked on this device",
                                 value = "",
                                 secret = true,
-                                onChange = { _, v -> sftpPassword = v },
+                                onChange = { _, v -> sftpPassword.capture(enteredTarget, sftpTarget(), v) },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_sftp_folder",
@@ -395,13 +408,16 @@ object StorageSharesCatalog {
                                     if (port == null) {
                                         "A port is a number up to 65535"
                                     } else {
+                                        val name = sftpName; val host = sftpHost; val user = sftpUser
+                                        val password = sftpPassword.forTarget(sftpTarget())
+                                        val folder = sftpFolder; val trusted = sftpTrusted
                                         val added = withContext(Dispatchers.IO) {
-                                            StorageShares.addSftp(ctx, sftpName, sftpHost, port, sftpUser, sftpPassword, sftpFolder, sftpTrusted)
+                                            StorageShares.addSftp(ctx, name, host, port, user, password, folder, trusted)
                                         }
                                         when (added) {
                                             is StorageShares.Added.Refused -> added.reason
                                             is StorageShares.Added.Share -> {
-                                                sftpName = ""; sftpHost = ""; sftpPort = ""; sftpUser = ""; sftpPassword = ""; sftpFolder = ""; sftpTrusted = false
+                                                sftpName = ""; sftpHost = ""; sftpPort = ""; sftpUser = ""; sftpPassword.clear(); sftpFolder = ""; sftpTrusted = false
                                                 "Added. " + withContext(Dispatchers.IO) { StorageShares.test(ctx, added.share) } +
                                                     ". Open the share to accept its key"
                                             }
@@ -424,6 +440,7 @@ object StorageSharesCatalog {
             id = "accounts_storage_add_smb_screen",
             title = "Add SMB share",
             groups = {
+                val enteredTarget = smbTarget()
                 listOf(
                     CatalogGroup(
                         id = "accounts_storage_add_smb_group",
@@ -434,30 +451,30 @@ object StorageSharesCatalog {
                                 title = "Server",
                                 subtitle = "e.g. nas.local",
                                 value = smbServer,
-                                onChange = { _, v -> smbServer = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (smbServer != next) smbPassword.clear(); smbServer = next },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_smb_share",
                                 title = "Share",
                                 subtitle = "e.g. home",
                                 value = smbShare,
-                                onChange = { _, v -> smbShare = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (smbShare != next) smbPassword.clear(); smbShare = next },
                             ),
-                            TextInputItem(id = "accounts_storage_add_smb_user", title = "User name", value = smbUser, onChange = { _, v -> smbUser = v.trim() }),
+                            TextInputItem(id = "accounts_storage_add_smb_user", title = "User name", value = smbUser, onChange = { _, v -> val next = v.trim(); if (smbUser != next) smbPassword.clear(); smbUser = next }),
                             TextInputItem(
                                 id = "accounts_storage_add_smb_password",
                                 title = "Password",
                                 subtitle = "Kept locked on this device",
                                 value = "",
                                 secret = true,
-                                onChange = { _, v -> smbPassword = v },
+                                onChange = { _, v -> smbPassword.capture(enteredTarget, smbTarget(), v) },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_smb_domain",
                                 title = "Domain",
                                 subtitle = "Blank for most home shares",
                                 value = smbDomain,
-                                onChange = { _, v -> smbDomain = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (smbDomain != next) smbPassword.clear(); smbDomain = next },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_smb_folder",
@@ -478,7 +495,7 @@ object StorageSharesCatalog {
                                 title = "Require encryption",
                                 subtitle = ENCRYPTION_LINE,
                                 current = smbEncrypt,
-                                onToggle = { _, on -> smbEncrypt = on },
+                                onToggle = { _, on -> val next = on; if (smbEncrypt != next) smbPassword.clear(); smbEncrypt = next },
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_smb_trusted",
@@ -492,13 +509,16 @@ object StorageSharesCatalog {
                                 id = "accounts_storage_add_smb_run",
                                 title = "Add and test",
                                 run = { ctx, _ ->
+                                    val name = smbName; val server = smbServer; val share = smbShare; val user = smbUser
+                                    val password = smbPassword.forTarget(smbTarget())
+                                    val domain = smbDomain; val folder = smbFolder; val encryption = smbEncrypt; val trusted = smbTrusted
                                     val added = withContext(Dispatchers.IO) {
-                                        StorageShares.addSmb(ctx, smbName, smbServer, smbShare, smbUser, smbPassword, smbDomain, smbFolder, smbEncrypt, smbTrusted)
+                                        StorageShares.addSmb(ctx, name, server, share, user, password, domain, folder, encryption, trusted)
                                     }
                                     when (added) {
                                         is StorageShares.Added.Refused -> added.reason
                                         is StorageShares.Added.Share -> {
-                                            smbName = ""; smbServer = ""; smbShare = ""; smbUser = ""; smbPassword = ""
+                                            smbName = ""; smbServer = ""; smbShare = ""; smbUser = ""; smbPassword.clear()
                                             smbDomain = ""; smbFolder = ""; smbEncrypt = false; smbTrusted = false
                                             "Added. " + withContext(Dispatchers.IO) { StorageShares.test(ctx, added.share) }
                                         }
@@ -518,7 +538,7 @@ object StorageSharesCatalog {
     @Volatile private var s3Bucket = ""
     @Volatile private var s3Region = ""
     @Volatile private var s3AccessKey = ""
-    @Volatile private var s3SecretKey = ""
+    private val s3SecretKey = DraftShareSecret()
     @Volatile private var s3Folder = ""
     @Volatile private var s3BucketInHost = false
     @Volatile private var s3PlainHttp = false
@@ -532,6 +552,7 @@ object StorageSharesCatalog {
             id = "accounts_storage_add_s3_screen",
             title = "Add S3 storage",
             groups = {
+                val enteredTarget = s3Target()
                 listOf(
                     CatalogGroup(
                         id = "accounts_storage_add_s3_group",
@@ -542,9 +563,9 @@ object StorageSharesCatalog {
                                 title = "Address",
                                 subtitle = "The service's S3 address, such as https://s3.eu-central-003.backblazeb2.com",
                                 value = s3Endpoint,
-                                onChange = { _, v -> s3Endpoint = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (s3Endpoint != next) s3SecretKey.clear(); s3Endpoint = next },
                             ),
-                            TextInputItem(id = "accounts_storage_add_s3_bucket", title = "Bucket", value = s3Bucket, onChange = { _, v -> s3Bucket = v.trim() }),
+                            TextInputItem(id = "accounts_storage_add_s3_bucket", title = "Bucket", value = s3Bucket, onChange = { _, v -> val next = v.trim(); if (s3Bucket != next) s3SecretKey.clear(); s3Bucket = next }),
                             TextInputItem(
                                 id = "accounts_storage_add_s3_region",
                                 title = "Region",
@@ -552,14 +573,14 @@ object StorageSharesCatalog {
                                 value = s3Region,
                                 onChange = { _, v -> s3Region = v.trim() },
                             ),
-                            TextInputItem(id = "accounts_storage_add_s3_access", title = "Access key", value = s3AccessKey, onChange = { _, v -> s3AccessKey = v.trim() }),
+                            TextInputItem(id = "accounts_storage_add_s3_access", title = "Access key", value = s3AccessKey, onChange = { _, v -> val next = v.trim(); if (s3AccessKey != next) s3SecretKey.clear(); s3AccessKey = next }),
                             TextInputItem(
                                 id = "accounts_storage_add_s3_secret",
                                 title = "Secret key",
                                 subtitle = "Kept locked on this device",
                                 value = "",
                                 secret = true,
-                                onChange = { _, v -> s3SecretKey = v },
+                                onChange = { _, v -> s3SecretKey.capture(enteredTarget, s3Target(), v) },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_s3_folder",
@@ -580,14 +601,14 @@ object StorageSharesCatalog {
                                 title = "Bucket subdomain",
                                 subtitle = BUCKET_IN_HOST_LINE,
                                 current = s3BucketInHost,
-                                onToggle = { _, on -> s3BucketInHost = on },
+                                onToggle = { _, on -> val next = on; if (s3BucketInHost != next) s3SecretKey.clear(); s3BucketInHost = next },
                             ),
                             ToggleItem(
                                 id = "accounts_storage_add_s3_plain",
                                 title = "Allow unencrypted",
                                 subtitle = "Own network only: requests and files travel readable",
                                 current = s3PlainHttp,
-                                onToggle = { _, on -> s3PlainHttp = on },
+                                onToggle = { _, on -> val next = on; if (s3PlainHttp != next) s3SecretKey.clear(); s3PlainHttp = next },
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_s3_trusted",
@@ -601,16 +622,16 @@ object StorageSharesCatalog {
                                 id = "accounts_storage_add_s3_run",
                                 title = "Add and test",
                                 run = { ctx, _ ->
+                                    val name = s3Name; val endpoint = s3Endpoint; val bucket = s3Bucket; val region = s3Region
+                                    val access = s3AccessKey; val secret = s3SecretKey.forTarget(s3Target()); val folder = s3Folder
+                                    val bucketInHost = s3BucketInHost; val plain = s3PlainHttp; val trusted = s3Trusted
                                     val added = withContext(Dispatchers.IO) {
-                                        StorageShares.addS3(
-                                            ctx, s3Name, s3Endpoint, s3Bucket, s3Region, s3AccessKey, s3SecretKey, s3Folder,
-                                            s3BucketInHost, s3PlainHttp, s3Trusted,
-                                        )
+                                        StorageShares.addS3(ctx, name, endpoint, bucket, region, access, secret, folder, bucketInHost, plain, trusted)
                                     }
                                     when (added) {
                                         is StorageShares.Added.Refused -> added.reason
                                         is StorageShares.Added.Share -> {
-                                            s3Name = ""; s3Endpoint = ""; s3Bucket = ""; s3Region = ""; s3AccessKey = ""; s3SecretKey = ""
+                                            s3Name = ""; s3Endpoint = ""; s3Bucket = ""; s3Region = ""; s3AccessKey = ""; s3SecretKey.clear()
                                             s3Folder = ""; s3BucketInHost = false; s3PlainHttp = false; s3Trusted = false
                                             "Added. " + withContext(Dispatchers.IO) { StorageShares.test(ctx, added.share) }
                                         }
@@ -632,6 +653,7 @@ object StorageSharesCatalog {
             id = "accounts_storage_add_screen",
             title = "Add share",
             groups = {
+                val enteredTarget = davTarget()
                 listOf(
                     CatalogGroup(
                         id = "accounts_storage_add_group",
@@ -642,13 +664,13 @@ object StorageSharesCatalog {
                                 title = "Address",
                                 subtitle = "Its WebDAV address, such as https://cloud.example.com/remote.php/dav/files/you/",
                                 value = pendingUrl,
-                                onChange = { _, v -> pendingUrl = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (pendingUrl != next) pendingPassword.clear(); pendingUrl = next },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_user",
                                 title = "User name",
                                 value = pendingUser,
-                                onChange = { _, v -> pendingUser = v.trim() },
+                                onChange = { _, v -> val next = v.trim(); if (pendingUser != next) pendingPassword.clear(); pendingUser = next },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_password",
@@ -656,7 +678,7 @@ object StorageSharesCatalog {
                                 subtitle = "Kept locked on this device",
                                 value = "",
                                 secret = true,
-                                onChange = { _, v -> pendingPassword = v },
+                                onChange = { _, v -> pendingPassword.capture(enteredTarget, davTarget(), v) },
                             ),
                             TextInputItem(
                                 id = "accounts_storage_add_name",
@@ -670,7 +692,7 @@ object StorageSharesCatalog {
                                 title = "Allow unencrypted",
                                 subtitle = "Own network only: the password and files travel readable",
                                 current = pendingPlainHttp,
-                                onToggle = { _, on -> pendingPlainHttp = on },
+                                onToggle = { _, on -> val next = on; if (pendingPlainHttp != next) pendingPassword.clear(); pendingPlainHttp = next },
                             ),
                             ChoiceItem(
                                 id = "accounts_storage_add_trusted",
@@ -684,13 +706,16 @@ object StorageSharesCatalog {
                                 id = "accounts_storage_add_run",
                                 title = "Add and test",
                                 run = { ctx, _ ->
+                                    val name = pendingName; val url = pendingUrl; val user = pendingUser
+                                    val password = pendingPassword.forTarget(davTarget())
+                                    val plain = pendingPlainHttp; val trusted = pendingTrusted
                                     val added = withContext(Dispatchers.IO) {
-                                        StorageShares.addWebDav(ctx, pendingName, pendingUrl, pendingUser, pendingPassword, pendingPlainHttp, pendingTrusted)
+                                        StorageShares.addWebDav(ctx, name, url, user, password, plain, trusted)
                                     }
                                     when (added) {
                                         is StorageShares.Added.Refused -> added.reason
                                         is StorageShares.Added.Share -> {
-                                            pendingName = ""; pendingUrl = ""; pendingUser = ""; pendingPassword = ""
+                                            pendingName = ""; pendingUrl = ""; pendingUser = ""; pendingPassword.clear()
                                             pendingPlainHttp = false; pendingTrusted = false
                                             "Added. " + withContext(Dispatchers.IO) { StorageShares.test(ctx, added.share) }
                                         }
@@ -721,6 +746,12 @@ object StorageSharesCatalog {
     /** Fills the [kind]'s own form from what [address] says, leaving what it does not say as the person typed it. */
     private fun prefill(kind: String, address: String) {
         val p = dev.droidtop.library.storage.ShareAddress.parse(address)?.takeIf { it.kind == kind } ?: return
+        val before = when (kind) {
+            StorageShares.SFTP -> sftpTarget()
+            StorageShares.SMB -> smbTarget()
+            StorageShares.S3 -> s3Target()
+            else -> davTarget()
+        }
         when (kind) {
             StorageShares.WEBDAV -> pendingUrl = p.url
             StorageShares.S3 -> {
@@ -740,6 +771,12 @@ object StorageSharesCatalog {
                 if (p.user.isNotEmpty()) smbUser = p.user
                 if (p.folder.isNotEmpty()) smbFolder = p.folder
             }
+        }
+        when (kind) {
+            StorageShares.SFTP -> if (before != sftpTarget()) sftpPassword.clear()
+            StorageShares.SMB -> if (before != smbTarget()) smbPassword.clear()
+            StorageShares.S3 -> if (before != s3Target()) s3SecretKey.clear()
+            else -> if (before != davTarget()) pendingPassword.clear()
         }
     }
 

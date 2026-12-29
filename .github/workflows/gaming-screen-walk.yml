@@ -3,6 +3,12 @@ on:
   push:
     branches: [develop]
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Exact full commit SHA to qualify (blank uses the selected workflow ref)"
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -12,13 +18,36 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact checkout
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - run: ./build-scripts/fetch-submodules.sh
       - uses: ./.github/actions/android-setup
       - name: Record Gaming Mode in Robolectric
         run: |
           mkdir -p app/build/screen-walk
           ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.shell.gamepad.GamingScreenWalkTest --stacktrace 2>&1 | tee app/build/screen-walk/walk.log
+        shell: bash
+      - name: Record local artwork decoder smoke
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p app/build/screen-walk/artwork-smoke
+          ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.shell.gamepad.GamingArtworkSmokeTest --stacktrace 2>&1 | tee app/build/screen-walk/artwork-smoke/walk.log
+        shell: bash
+      - name: Qualify Desktop chrome without a guest session
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p app/build/screen-walk/desktop-smoke
+          ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.shell.gamepad.DesktopChromeWalkTest --stacktrace 2>&1 | tee app/build/screen-walk/desktop-smoke/walk.log
+        shell: bash
+      - name: Qualify Mobile search and shared Settings routing
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p app/build/screen-walk/mobile-smoke
+          ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.app.MobileSettingsSearchWalkTest --tests dev.droidtop.app.LauncherSearchRefreshTest --tests dev.droidtop.app.MobileHomeSearchPaletteWalkTest --stacktrace 2>&1 | tee app/build/screen-walk/mobile-smoke/walk.log
         shell: bash
       - name: Check captures and collect inventory
         if: always()

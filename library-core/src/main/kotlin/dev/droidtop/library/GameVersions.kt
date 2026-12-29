@@ -54,8 +54,8 @@ data class GroupedGame(
     /** Whether any copy of this game is installed on this device. */
     val installed: Boolean get() = allVersions.any { version -> version.copies.any { it.installed } }
 
-    /** The version a source knows of that none of this game's folders is, or null ([GameUpdates.available]). */
-    val availableUpdate: String? get() = GameUpdates.available(latestKnown, allVersions.map { it.version })
+    /** Whole-game summary only. Part-specific offers require an exact linked record (linkedSourceUpdates). */
+    val availableUpdate: String? get() = GameUpdates.available(latestKnown, versions.map { it.version })
 
     /** Whether some source knows of a version newer than the one that is here. */
     val updateAvailable: Boolean get() = availableUpdate != null
@@ -389,7 +389,7 @@ object GameGrouping {
         private var latestKnown: String? = null
 
         fun merge(derived: GameNaming.Derived, folder: Found) {
-            if (latestKnown == null) latestKnown = folder.latestKnown
+            if (derived.segment == null && latestKnown == null) latestKnown = folder.latestKnown
             val copy = GameCopy(
                 path = folder.path,
                 mods = derived.mods,
@@ -402,19 +402,18 @@ object GameGrouping {
             val into = if (segment == null) {
                 direct
             } else {
-                segments.getOrPut(GameNaming.nameKey(segment.label)) { SegmentBuilder(segment) }.versions
+                segments.getOrPut(GameNaming.segmentKey(segment)) { SegmentBuilder(segment) }.versions
             }
             into.merge(derived.version.ifBlank { folder.filesVersion?.trim().orEmpty() }, copy)
         }
 
         fun build(): GroupedGame {
-            val every = direct.versions() + segments.values.flatMap { it.versions.versions() }
-            val available = GameUpdates.available(latestKnown, every)
+            val available = GameUpdates.available(latestKnown, direct.versions())
             return GroupedGame(
                 name = name,
                 versions = direct.build(available),
                 segments = segments.values
-                    .map { it.build(available) }
+                    .map { it.build(null) }
                     .sortedWith(compareBy({ it.order ?: Int.MAX_VALUE }, { it.label.lowercase() })),
                 latestKnown = latestKnown,
             )

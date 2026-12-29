@@ -266,7 +266,22 @@ object PluginBundleInstaller {
                 else -> existingState?.replacedOrigin
             },
         )
-        writeRecord(pluginsRoot, record)
+        // The new record cannot become runnable with the previous version's broader
+        // grant state. A failed write leaves the installed record unchanged, or
+        // leaves a narrower grant file if publishing the record itself failed.
+        if (carriedOver && !sameBytes && existingState != null) {
+            try {
+                PluginGrants.forPluginsRoot(pluginsRoot).commitUpdate(
+                    existingState, record,
+                    current = { readRecord(pluginsRoot, manifest.id) },
+                    publish = { writeRecord(pluginsRoot, record) },
+                )
+            } catch (e: Exception) {
+                return PluginInstallResult.Refused(PluginInstallError("Could not safely update the plugin's permissions. Try again."))
+            }
+        } else {
+            writeRecord(pluginsRoot, record)
+        }
         if (existingState == null) {
             runCatching { PluginStore.restoreRetainedData(pluginsRoot, record) }
         }
@@ -276,10 +291,6 @@ object PluginBundleInstaller {
             runCatching { PluginProcesses.retire(manifest.id) }
             // The version it replaced stays, for a caller that read the old record a moment ago; the ones before it go.
             pruneVersions(pluginsRoot, manifest.id, keep = setOf(digest, existingState.archiveDigest))
-        }
-        // A same-key update keeps the grants it effectively had; what it adds that is dangerous waits at `ask` (docs/plugin-api.md 1.5).
-        if (carriedOver && !sameBytes && existingState != null) {
-            PluginGrants.forPluginsRoot(pluginsRoot).applyUpdate(existingState, record)
         }
         return PluginInstallResult.Installed(record)
     }
@@ -371,7 +382,7 @@ object PluginBundleInstaller {
      * Writes the record whole through AtomicWrite, so a reader sees one record or the other, never a half-written file.
      * Switching a plugin to another version is this one write ([installedDir]).
      */
-    fun writeRecord(pluginsRoot: File, record: PluginRecord) {
+    fun writeRecord(pluginsRoot: File, record: PluginRecord) = PluginGrants.publishRecord {
         AtomicWrite.text(File(pluginsRoot, "${record.manifest.id}/record.json"), record.toJson().toString())
         PluginEpoch.bump()
     }

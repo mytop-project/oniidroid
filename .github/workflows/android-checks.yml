@@ -17,6 +17,16 @@ on:
         type: boolean
         default: false
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Exact full commit SHA to qualify (blank uses the selected workflow ref)"
+        type: string
+        required: false
+        default: ""
+      embed_carabiner:
+        description: "Include the existing qualified Carabiner review package"
+        type: boolean
+        default: false
 
 # Nothing here publishes or pushes; Gradle and the vendor builds get a
 # read-only token (mytop-project/enginehost docs/security/2026-09-24-ci-supply-chain.md).
@@ -47,6 +57,11 @@ jobs:
         env:
           SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      - name: Test platform data promotion gate
+        run: |
+          python3 build-scripts/test_verify_platform_release.py
+          python3 build-scripts/test_auxiliary_release_branches.py
 
       - name: Fetch the vendored sources
         # Recursive, minus two dead Droidspaces submodules; see the script.

@@ -61,7 +61,8 @@ object GameNaming {
     )
 
     /** A leaf that is a dotted version and nothing else: `10.0-sancho`. */
-    private val BARE_VERSION_LEAF = Regex("""^\d+\.\d""")
+    private val BARE_VERSION_LEAF = Regex("""^(?:(?i:v|ver(?:sion)?)[\s._-]*)?\d+[._]\d""")
+    private val BARE_VERSION_PREFIX = Regex("""^(?i:v|ver(?:sion)?)[\s._-]*""")
 
     /** What must follow the part word for the leaf to be a part marker: a number. */
     private val NUMBER_AFTER_PART_WORD = Regex("""^\W*\d""")
@@ -141,6 +142,24 @@ object GameNaming {
      */
     fun isStructuralFolderName(name: String): Boolean = leafKind(name).let { it == LeafKind.PART || it == LeafKind.BARE_VERSION }
 
+    /** A part's ordered position, not a version or an engine's payload folder. */
+    fun partFolderOrder(name: String): Int? = if (leafKind(name) == LeafKind.PART) segmentOf(name).order else null
+
+    /** Different spellings of the same marker/number identify the same segment, not another part. */
+    fun segmentKey(segment: Segment): String {
+        val marker = GENERIC_PART_PREFIX.find(segment.label)?.groupValues?.get(1)?.lowercase()
+        val family = when (marker) {
+            "chap", "chp", "chapter" -> "chapter"
+            "pt", "part" -> "part"
+            "ep", "episode" -> "episode"
+            "vol", "volume" -> "volume"
+            "bk", "book" -> "book"
+            "disc", "disk" -> "disc"
+            else -> marker
+        }
+        return if (family != null && segment.order != null) "$family${segment.order}" else nameKey(segment.label)
+    }
+
     private fun leafKind(raw: String): LeafKind {
         val name = PartMarkers.withArabic(GameTitleParser.stripNoise(raw))
         if (EngineFolderNames.matches(name)) return LeafKind.ENGINE_FOLDER
@@ -167,25 +186,41 @@ object GameNaming {
      * nowhere to put "and this is chapter 3". droidtop does, so the
      * chapter is kept rather than thrown away.
      */
-    private data class Ancestor(val name: String, val segment: Segment?)
+    private data class Ancestor(val name: String, val segment: Segment?, val versionLeaf: String?)
 
     private fun meaningfulAncestor(pathParts: List<String>, maxLevels: Int = 2): Ancestor? {
         var index = pathParts.size - 2
         var levels = 0
         var segment: Segment? = null
-        while (index >= 0 && levels < maxLevels) {
+        var versionLeaf: String? = null
+        // A version and an engine build folder may both sit between a titled
+        // parent and one of its parts. Extend the short title lookback only
+        // after an explicit part marker, with a second hard bound.
+        while (index >= 0 && (levels < maxLevels || (segment != null && levels < maxLevels + 2))) {
             val name = pathParts[index]
             if (name.isNotEmpty()) {
                 when (leafKind(name)) {
-                    LeafKind.TITLE -> return Ancestor(name, segment)
+                    LeafKind.TITLE -> return Ancestor(name, segment, versionLeaf)
                     LeafKind.PART -> if (segment == null) segment = segmentOf(name)
-                    LeafKind.BARE_VERSION, LeafKind.ENGINE_FOLDER, LeafKind.RELEASE_TAG -> Unit
+                    // A version between the program folder and the part is
+                    // the part's own version. One above the part may belong
+                    // to the series, so it is not evidence for this part.
+                    LeafKind.BARE_VERSION -> if (segment == null && versionLeaf == null) versionLeaf = name
+                    LeafKind.ENGINE_FOLDER, LeafKind.RELEASE_TAG -> Unit
                 }
             }
             index--
             levels++
         }
         return null
+    }
+
+    /** An engine or release-stage folder contributes no new title/version of its own. */
+    private fun fromAncestor(ancestor: Ancestor): Derived {
+        val versionLeaf = ancestor.versionLeaf
+            ?: return Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+        val (version, mods, language) = extractVersionOnly(versionLeaf)
+        return Derived(ancestor.name, version, mods, language, ancestor.segment)
     }
 
     /** A part-marker folder name read as a segment: its own label, and the number in it. */
@@ -202,7 +237,7 @@ object GameNaming {
      */
     private fun extractVersionOnly(raw: String): Triple<String, List<String>, String?> {
         val leaf = PartMarkers.withArabic(raw)
-        val stripped = GENERIC_PART_PREFIX.replaceFirst(leaf, "")
+        val stripped = BARE_VERSION_PREFIX.replaceFirst(GENERIC_PART_PREFIX.replaceFirst(leaf, ""), "")
         val match = VERSION_IN_LEAF.find(stripped)
             ?: return classifyVariantTokens(stripped).let { (mods, language) ->
                 Triple(stripped.trim().ifEmpty { leaf }, mods, language)
@@ -250,7 +285,7 @@ object GameNaming {
         val derived = deriveUntrimmed(path).let { it.copy(name = it.name.replace(SPACE_RUN, " ").trim()) }
         val trimmed = GameTitleParser.trimTrailing(derived.name)
         if (trimmed.tokens.isEmpty()) return derived
-        return derived.copy(name = trimmed.name, platform = trimmed.platform, tags = trimmed.tokens)
+        return trailingSegment(derived.copy(name = trimmed.name, platform = trimmed.platform, tags = trimmed.tokens))
     }
 
     private val SPACE_RUN = Regex("""\s{2,}""")
@@ -285,7 +320,7 @@ object GameNaming {
             LeafKind.ENGINE_FOLDER -> {
                 val ancestor = meaningfulAncestor(parts)
                 return if (ancestor != null) {
-                    Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+                    fromAncestor(ancestor)
                 } else {
                     Derived(UNIDENTIFIED, "", emptyList(), null, unidentified = true)
                 }
@@ -295,7 +330,7 @@ object GameNaming {
             // and stays the title rather than becoming unidentified.
             LeafKind.RELEASE_TAG -> {
                 val ancestor = meaningfulAncestor(parts)
-                if (ancestor != null) return Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+                if (ancestor != null) return fromAncestor(ancestor)
             }
             LeafKind.TITLE -> Unit
         }

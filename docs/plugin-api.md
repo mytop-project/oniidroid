@@ -572,7 +572,7 @@ each plugin:
 | **Resolve** | On every install, approve, enable, disable, uninstall or crash, the `requires` graph is recomputed (§2.3). A plugin whose *required* API has no runnable provider is **Waiting**. It is not disabled, and it resumes by itself when a provider appears. | new: `PluginApiResolver` |
 | **Start** | droidtop starts first and needs nothing from plugins; then droidtop starts the plugin host, which starts the plugins (docs/SPEC.md 12a "Start order", mytop-project/tracker#775). droidtop's start loads no plugin and starts no plugin process, and a plugin process runs none of droidtop's start. The host's start, after droidtop's first screen, brings up what runs without a call: retries, background services and schedules, Standard's entries, the apps that carry a plugin. | `PluginHostStart`, `IsolatedProcess` |
 | **Run** | Loading is lazy: a plugin is loaded on its first call, and its process is let go 60 s after the last use (built 2026-10-08, `PluginProcesses`). **Loaded once per process, not once per call (2026-11-05, mytop-project/tracker#884):** every call asks for the load, which is how a stopped process starts again, but a plugin already loaded in its live process (the same tier and bundle, the same runtime still bound and alive) is ready at once, and calls at the same time share the one load in progress (`LoadOnce` in `NativePluginRunner.load`); an unload, a crash, a process that ended or a new bundle loads it again. Before, each call acquired the process, read the grants and every installed record, opened every file, started a new file broker and made a blocking binder call, once per source per search at the same time; a job or a running background service (§3 E8) keeps it in use. A crash, an uncaught exception, a native crash, a timeout or process death disables that plugin with a reason, and the user re-enables it by hand (12a checklist point 6). **Kept as is:** crash containment is the one rule `PluginCrashPolicy` exists for. | `PluginCrashPolicy`, `NativePluginRunner` |
-| **Update** | Same key: approval carries over (12a "Trust over updates"). **v2 adds a permission diff.** An update that adds any permission, extension point or `exports` entry keeps running with its *old* grants; the new items wait at `ask`, and the plugin's page asks about those items only, on the same list as at approval ("Wants new access", §4.3). An update never gains dangerous access silently. A different key, or a previously DENIED plugin, goes back to PENDING (unchanged). | `PluginStore`, `PluginRecord.approvedKeySha256` |
+| **Update** | Same key: approval carries over (12a "Trust over updates"). **v2 adds a permission diff.** An update that adds any permission, extension point or `exports` entry, or widens an existing permission or export, preserves grants only for unchanged or provably narrower access; new and widened items wait at `ask` unless already denied, and that grant state is stored before the new record is runnable. The plugin's page asks about those items only, on the same list as at approval ("Wants new access", §4.3). An update never gains dangerous access silently. A different key, or a previously DENIED plugin, goes back to PENDING (unchanged). | `PluginStore`, `PluginRecord.approvedKeySha256` |
 | **Uninstall** | `onUnload` runs, and the payload, data directory, vault entries, grants and scheduled work are deleted. The audit log for the plugin is kept for 7 days (labelled "removed plugin") so that "what did it do" can still be answered. Dependents are re-resolved (§2.5). | `PluginStore.uninstall` |
 
 **Signing a plugin (keys and certificates; docs/SPEC.md 12a,
@@ -1509,6 +1509,8 @@ Every facet is one JSON object:
 - Texts are plain unless a kind says otherwise; lengths and counts are in `docs/view-limits/plugin-view-limits.json`,
   as for views today. Over a limit droidtop cuts or drops and logs a plugin message (§1.6, "Notices").
 
+**Login facets (owner, 2026-12-28):** Plugins may declare `ui.facets` target `accounts.credentials`. A v1 reply uses exactly `{id, kind:"login", v:1, subject:{type:"plugin"}, targets:["accounts.credentials"], connection:"site"}`. It cannot be a form, template, action, URL, claimed account status or contain a credential. OniiDroid's current adapter is its already-existing manifest-defined `web.session` site connection; another connection reference is ignored. It is resolved only within the genuine installed approved plugin identity and exact signed manifest/anchor, with its independent existing grant. The host's account record, site session and sign-in/sign-out remain authoritative. Legacy manifest-defined accounts remain visible for management. The host chooses an unused synthetic facet id for each exact owner and generation; no facet id is reserved from plugins, and declaring another connection does not hide an existing host account. Built-in Steam, Epic, GOG and other stores contribute the same host record model as distinct built-in principals, not plugins. Login facets do not create grants or let plugins request/store passwords or passkeys; actual login-method capabilities come from the host adapter.
+
 #### The kinds: UI building blocks
 
 | Kind | Fields | Drawn as |
@@ -1532,6 +1534,7 @@ Every facet is one JSON object:
 | `guide` | `title`, `from` (who it is from, as the person reads it: "F95zone thread"), `format` (`web`, `pdf`, `text`), exactly one of `url` (https) or `document` (a file name in the plugin's own data folder, as `data.write` wrote it), `updated?` (epoch ms) | A walkthrough or guide for the item (2026-10-30, mytop-project/tracker#817, agreed with the UI lane): droidtop's one guide reader opens it, by pad, on the game page, the companion beside the running game and the overlay. Only guides that exist, at most 32 per item; `id` stable per plugin and item, as the reader keeps its place under it. A `url` is opened or fetched only when the person picks it: `web` in droidtop's web view without the plugin's session, `pdf` and `text` fetched by droidtop (any https host, at most 64 MiB, the type checked). A `document` that leaves the folder or is missing is dropped. Any plugin may give guides for an item, not only its source. droidtop never takes guides from `download` sections; it adds the game folder's own `walkthrough*`, `guide*` and `readme*` documents itself |
 | `notice` | §1.6's notice, unchanged: `title`, `sub?`, `details?`, `tone`, `placement?`, `call?` | droidtop's notice card, "from <plugin>" |
 | `account` | `site`, `signedIn`, `name?` | droidtop's own account row (docs/SPEC.md "A plugin's site account"); its Sign in and Sign out are droidtop's, never the plugin's |
+| `login` | `connection` | The host-owned Accounts & Credentials record. A declaration only, never a plugin-drawn password form, signed-in claim or action. v1 is shared at mytop-plugins `docs/login-facet-v1.md` and its JSON Schema. |
 | `group` | `title?`, `facets: [facet]` (one level deep), `form?: true`, `submit?` (an action, with `form`) | Facets kept together, in order: a section of a page, a card of the companion. **A form** (2026-10-29): with `form: true` its inputs do not send their own `call`s; droidtop holds what the person enters and sends it all with `submit` when it is pressed, as `args.values` (`{facetId: value}`), so "Add a device" (an ID, a name, a trust choice, then Add) is one call. A form's inputs need no `call` of their own; `submit` is drawn as the group's last button and is pressed only once every input that is not optional has a value |
 | `secret` | `label`, `sub?`, `call` (asks the plugin for the value: the reply's `value`) | A row with Show (2026-10-29). Nothing is sent until the person presses Show; then droidtop asks the plugin and shows the value in a sheet of its own with Copy (a secure window: no screenshot, recording or Recents thumbnail holds it; the clip is marked sensitive), for as long as the sheet is open. Show is a quick `call` (never a job or a page) whose reply carries `value`, at most 200 characters. droidtop never keeps it, logs it, puts it in a notice, a message, the activity log or a backup, or speaks it unless TalkBack is on and the sheet is open. For a value the person must read or copy elsewhere (an encryption password), never for one droidtop could use itself (that is G1/G3) |
 
@@ -2820,6 +2823,17 @@ difference:
     synced game droidtop syncs the saves down first, as before its own
     launch (it may ask the person about a conflict), so the call can take
     seconds. `{known: false, ready: false}` while the library is loading.
+    **Managed prelaunch negotiation.** An explicit integer `prelaunchVersion: 1` requests an authoritative
+    result rather than the legacy folder hint. The reply includes `prelaunchVersion: 1`,
+    `prelaunchStatus` (`ready`, `blocked`, or `unmanaged`), `known`, `synced`, and `saveRoot`.
+    `ready` is reserved for an exact locally admitted game/version/root after actual qualified sync,
+    with an authenticated backend launch/finish receipt. This build does not issue managed
+    launch receipts: known managed games return `blocked` (no default folder preparation or sync),
+    affirmatively non-managed known games return `unmanaged`, and unknown games, unavailable library
+    or unsupported versions return `blocked`. No blocked/unmanaged reply carries a root.
+    A versioned `report_changed` cannot be accepted without an exact issued receipt, so this
+    build refuses it rather than falling back to the legacy folder/time report. Legacy callers
+    preserve their existing behavior, never proving managed readiness or an authoritative stop.
   - `saves report_changed {path, saveFolder, reason?, endedAtMs?}` →
     `{accepted, synced, engines: [{engine, line}], message}` (named
     `changed` in the first contract post; an op is named for what it
@@ -4042,6 +4056,8 @@ exhaustive list.
 
 ### 4.1 Permissions, grouped
 
+The full-screen permission review (owner, 2026-12-28) is separate from the compact Quick Menu plugin panel. Settings > Permissions opens a central review of app and plugin access; the compact Quick Menu links into the filtered editor for its plugin. The global page also shows Android device access and app game-launch choices without mixing their authorities. Each approved plugin opens the same authoritative grants editor. Ordinary, sensitive and critical declarations are separately labeled. Each choice shows Allowed, Ask first and Blocked, whether the value is saved or a default, and effective availability when approval, runtime or other existing host gates prevent use. Moving a controller selection never changes access; a deliberate picker choice is needed. Critical full access retains its existing warning. No new grants are inferred from presentation, and an unavailable/corrupt record does not show as allowed.
+
 Tiers:
 
 - **normal**: granted when the user approves the plugin. The approval
@@ -5240,6 +5256,11 @@ Events (`onEvent`) travel the same older path. Moving these four onto the envelo
     the plugin "wants" it. A surface that cannot draw the sheet answers Not
     now. Only `invoke` and `handle` calls count as user-initiated: a job
     does not.
+  - A pending consent answer is bound to the installed record, the observed
+    grants, and the original live user call (when the broker asks). An
+    intervening record or grant change invalidates it; a later call cannot
+    revive an expired question. The caller must try again. This is a decision
+    boundary, not cancellation of a host operation already executing.
 - **The v2 envelope.**
   - `DroidtopPlugin.handle(PluginCall): PluginReply` and the AIDL method
     `IPluginRuntime.handle` carry the envelope of §1.3. A plugin that does not
@@ -5278,8 +5299,11 @@ Events (`onEvent`) travel the same older path. Moving these four onto the envelo
     the per-interface reply schemas are not written yet.
 - **Updates.** A same-key update keeps the grants it effectively had
   (written out first for a plugin that had no file), and
-  `PermissionDiff` puts each new permission, point and export at `ask`
-  remembered as "fresh" until answered: that is "Wants new access", and
+  `PermissionDiff` puts each new permission, point and export (including a
+  permission or export with wider or uncertain parameters) at `ask`, unless
+  explicitly denied. An unchanged or provably narrower grant stays as it was.
+  The grant transition is stored before the updated runnable record. The
+  items at Ask are remembered as "fresh" until answered: that is "Wants new access", and
   `PluginGrants.answerNew` records the answer from the same list. Any answer
   ends it for good: Allow, Never or Not now on the sheet, a choice on the
   Permissions page, or the list. "Fresh" is the only flag the grants keep;

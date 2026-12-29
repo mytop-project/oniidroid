@@ -2,7 +2,6 @@ package dev.droidtop.net
 
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URL
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -21,7 +20,11 @@ import kotlinx.serialization.json.jsonObject
 object GitHubOAuth {
     const val CLIENT_ID = "Ov23liF3eYQLTmtf1b29"
     const val DEVICE_CODE_URL = "https://github.com/login/device/code"
+    const val DEVICE_VERIFICATION_URL = "https://github.com/login/device"
     const val ACCESS_TOKEN_URL = "https://github.com/login/oauth/access_token"
+
+    /** GitHub documents exactly this browser target. Do not forward response-controlled URL data. */
+    fun browserVerificationAddress(address: String): String? = DEVICE_VERIFICATION_URL.takeIf { address == it }
 
     /** No scope at all: a token that reads only public data, and lifts the request limit. */
     const val SCOPE_PUBLIC = ""
@@ -115,10 +118,11 @@ class GitHubDeviceFlow(
         val uri = json.string("verification_uri")
         if (deviceCode == null || userCode == null || uri == null) return DeviceCodeResult.Failed("GitHub's answer was not a device code")
         // The address is shown to a person who will type it into a browser: it must be GitHub's own.
-        if (!isGitHubHttps(uri)) return DeviceCodeResult.Failed("GitHub named a sign-in address that is not on github.com")
+        val verificationAddress = GitHubOAuth.browserVerificationAddress(uri)
+            ?: return DeviceCodeResult.Failed("GitHub named an unexpected device sign-in address")
         val expires = json.int("expires_in") ?: DEFAULT_EXPIRES_SECONDS
         val interval = (json.int("interval") ?: DEFAULT_INTERVAL_SECONDS).coerceAtLeast(MIN_INTERVAL_SECONDS)
-        return DeviceCodeResult.Issued(DeviceCode(deviceCode, userCode, uri, expires, interval))
+        return DeviceCodeResult.Issued(DeviceCode(deviceCode, userCode, verificationAddress, expires, interval))
     }
 
     /**
@@ -190,11 +194,6 @@ class GitHubDeviceFlow(
 
         fun JsonObject.int(name: String): Int? =
             (this[name] as? JsonPrimitive)?.intOrNull
-
-        fun isGitHubHttps(address: String): Boolean {
-            val uri = runCatching { URI(address) }.getOrNull() ?: return false
-            return "https".equals(uri.scheme, ignoreCase = true) && uri.host.equals("github.com", ignoreCase = true)
-        }
 
         /** A sentence for GitHub's machine-readable error codes. */
         fun describeError(error: String, description: String?): String = when (error) {

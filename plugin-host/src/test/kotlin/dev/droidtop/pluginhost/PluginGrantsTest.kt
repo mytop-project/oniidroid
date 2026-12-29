@@ -24,6 +24,63 @@ class PluginGrantsTest {
         )
 
     @Test
+    fun `a later user call cannot take over an earlier live call identity`() = kotlinx.coroutines.runBlocking {
+        val id = "acme.prompt-identity"
+        val first = PluginBrokers.during(id, true, 60_000) { PluginBrokers.userMarks(id) }
+        assertEquals(1, first.size)
+        assertTrue(PluginBrokers.userMarks(id).isEmpty())
+        PluginBrokers.during(id, true, 60_000) {
+            val second = PluginBrokers.userMarks(id)
+            assertEquals(1, second.size)
+            assertTrue(second.none { it in first })
+        }
+    }
+
+    @Test
+    fun `delayed allow cannot overwrite denial or a same-state later decision`() {
+        val record = plugin(2, "acme.tool", obj("id" to "net.any"))
+        val id = record.manifest.id
+        grants.set(id, "net.any", GrantState.ASK)
+        val first = grants.beginDecision(record, grants.read(id)) { record }!!
+        grants.set(id, "net.any", GrantState.DENIED)
+        assertFalse(grants.finishDecision(first, "net.any", GrantAnswer.ALLOW, { record }))
+        assertEquals(GrantState.DENIED, grants.read(id).states["net.any"])
+        grants.set(id, "net.any", GrantState.ASK)
+        val second = grants.beginDecision(record, grants.read(id)) { record }!!
+        grants.set(id, "net.any", GrantState.ASK)
+        assertFalse(grants.finishDecision(second, "net.any", GrantAnswer.ALLOW, { record }))
+        assertEquals(GrantState.ASK, grants.read(id).states["net.any"])
+    }
+
+    @Test
+    fun `update while prompt waits invalidates every answer even after exact record returns`() {
+        val record = plugin(2, "acme.tool", obj("id" to "net.any"))
+        val id = record.manifest.id
+        grants.set(id, "net.any", GrantState.ASK)
+        var current = record
+        for (answer in GrantAnswer.entries) {
+            val decision = grants.beginDecision(record, grants.read(id)) { current }!!
+            PluginGrants.publishRecord { current = record.copy(archiveDigest = "new") }
+            PluginGrants.publishRecord { current = record }
+            assertFalse(grants.finishDecision(decision, "net.any", answer, { current }))
+            assertEquals(GrantState.ASK, grants.read(id).states["net.any"])
+        }
+    }
+
+    @Test
+    fun `unchanged live decision is applied once and expired user call cannot grant`() {
+        val record = plugin(2, "acme.tool", obj("id" to "net.any"))
+        val id = record.manifest.id
+        grants.set(id, "net.any", GrantState.ASK)
+        val decision = grants.beginDecision(record, grants.read(id)) { record }!!
+        assertFalse(grants.finishDecision(decision, "net.any", GrantAnswer.ALLOW, { record }) { false })
+        assertEquals(GrantState.ASK, grants.read(id).states["net.any"])
+        assertTrue(grants.finishDecision(decision, "net.any", GrantAnswer.ALLOW, { record }))
+        assertEquals(GrantState.GRANTED, grants.read(id).states["net.any"])
+        assertFalse(grants.finishDecision(decision, "net.any", GrantAnswer.NEVER, { record }))
+    }
+
+    @Test
     fun `a state round trips through the file`() {
         grants.set("acme.tool", "net.any", GrantState.DENIED)
         grants.set("acme.tool", "clipboard.read", GrantState.GRANTED)
@@ -188,6 +245,81 @@ class PluginGrantsTest {
         val snap = grants.read("acme.tool")
         assertEquals("still ask, not silently granted", GrantState.ASK, PluginGrants.stateOf(new, snap, "net.any"))
         assertFalse(snap.wantsNewAccess)
+    }
+
+    @Test
+    fun `wider declared permission scope asks and a denied scope stays denied`() {
+        fun scoped(domains: List<String>, apps: List<String>, paths: List<String>) = plugin(
+            2, "acme.tool",
+            obj("id" to "net.domains", "domains" to JSONArray(domains)),
+            obj("id" to "windows.control", "apps" to JSONArray(apps)),
+            obj("id" to "files.shared.read", "paths" to JSONArray(paths)),
+        )
+        val old = scoped(listOf("api.example.com"), listOf("app.one"), listOf("Games/One", "Games/Two"))
+        grants.initialiseOnApproval(old, setOf("net.domains", "files.shared.read"))
+        val new = scoped(listOf("api.example.com", "other.example.com"), listOf("app.one", "app.two"), listOf("/Games/One/"))
+        val diff = grants.applyUpdate(old, new)
+        assertEquals(setOf("net.domains", "windows.control"), diff.permissions.toSet())
+        val snap = grants.read("acme.tool")
+        assertEquals(GrantState.ASK, PluginGrants.stateOf(new, snap, "net.domains"))
+        assertEquals(GrantState.DENIED, PluginGrants.stateOf(new, snap, "windows.control"))
+        assertEquals(GrantState.GRANTED, PluginGrants.stateOf(new, snap, "files.shared.read"))
+        assertEquals(setOf("net.domains"), snap.fresh)
+    }
+
+    @Test
+    fun `wider exported operations ask even without a new API ID`() {
+        fun exporting(vararg ops: String) = plugin(2, "acme.tool") {
+            it.put("exports", arr(obj("api" to "acme.tool.status", "version" to "1.0",
+                "ops" to JSONArray(ops.map { op -> obj("op" to op, "permission" to "acme.tool.read") }))))
+        }
+        val old = exporting("status")
+        grants.initialiseOnApproval(old, setOf("export:acme.tool.status"))
+        val new = exporting("status", "change")
+        assertEquals(listOf("acme.tool.status"), grants.applyUpdate(old, new).exports)
+        val snap = grants.read("acme.tool")
+        assertEquals(GrantState.ASK, PluginGrants.exportState(snap, "acme.tool.status"))
+        assertEquals(setOf("export:acme.tool.status"), snap.fresh)
+    }
+
+    @Test
+    fun `ambiguous reordered exported ops never retain approval`() {
+        val old = ExportedApi("acme.tool.status", ops = listOf(ExportedOp("status", "acme.tool.read"), ExportedOp("status", "acme.tool.write")))
+        val new = old.copy(ops = old.ops.reversed())
+        assertFalse(PermissionScopes.sameOrNarrower(old, new))
+    }
+
+    @Test
+    fun `update publication sees restricted grants and failure does not restore allow`() {
+        val old = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com"))))
+        val new = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com", "more.example.com"))))
+        grants.initialiseOnApproval(old, setOf("net.domains"))
+        var publicationAttempted = false
+        val failure = runCatching {
+            grants.commitUpdate(old, new, current = { old }, publish = {
+                publicationAttempted = true
+                assertEquals(GrantState.ASK, PluginGrants.stateOf(new, grants.read("acme.tool"), "net.domains"))
+                throw java.io.IOException("synthetic record write failure")
+            })
+        }
+        assertTrue(publicationAttempted)
+        assertTrue(failure.exceptionOrNull() is java.io.IOException)
+        assertEquals(GrantState.ASK, PluginGrants.stateOf(new, grants.read("acme.tool"), "net.domains"))
+        // Reconciliation never compares a stale review's old manifest or runs its callback.
+        val stale = runCatching { grants.commitUpdate(old, new, current = { new }, publish = { error("stale update must not publish") }) }
+        assertTrue(stale.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
+    fun `an unavailable grants store cannot publish the new runnable record`() {
+        val blocked = File(dir, "not-a-directory").apply { writeText("fixture") }
+        val unwritable = PluginGrants(blocked)
+        val old = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com"))))
+        val new = plugin(2, "acme.tool", obj("id" to "net.domains", "domains" to JSONArray(listOf("api.example.com", "more.example.com"))))
+        var published = false
+        val failure = runCatching { unwritable.commitUpdate(old, new, current = { old }, publish = { published = true }) }
+        assertTrue(failure.exceptionOrNull() is java.io.IOException)
+        assertFalse(published)
     }
 
     @Test

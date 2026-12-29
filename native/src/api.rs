@@ -6,10 +6,11 @@
 //! "not_paired"}` (mytop-project/tracker#531).
 
 use droidtop_agent_core::sync::LockExt;
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -35,6 +36,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod apps;
+mod handheld_saves;
 
 pub fn error(message: &str) -> String {
     json!({ "error": message }).to_string()
@@ -958,9 +960,14 @@ fn game_pull(args: &Value) -> Outcome {
     let game: GameRef = serde_json::from_value(args["game"].clone())?;
     let parent = path_arg(args, "parent")?;
     let name = args["folder_name"].as_str().unwrap_or_default().to_string();
+    // No legacy unchecked fallback: the selected version is what the user agreed to copy.
+    let expected = args["expected_version"]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| Failure::Error("no selected version was given; refresh the computer's library".into()))?;
     let mut progress = progress_file(args["progress"].as_str().map(PathBuf::from));
     let mut s = connect(&key, args)?;
-    let copied = droidtop_agent_core::gamecopy::pull(&mut s.ch, &game, &parent, &name, &mut progress);
+    let copied = droidtop_agent_core::gamecopy::pull_expected(&mut s.ch, &game, &parent, &name, Some(expected), &mut progress);
     let v = located(serde_json::to_value(copied?)?, &s);
     bye(s);
     Ok(v)
@@ -1081,23 +1088,40 @@ fn announce(args: &Value) -> Outcome {
     Ok(v)
 }
 
-/// A handheld serving the handhelds paired with it: what it answers.
-/// Announcements now; save sync between handhelds follows
-/// (mytop-project/tracker#546).
+/// A single authenticated handheld session. Its possible save grant owns
+/// the stopped-game transfer lease; it is never shared across connections.
 struct HandheldHost {
     name: String,
     values: Announcements,
     /// Where what each peer announced is kept, by peer id: `{values, ms}`.
     state: PathBuf,
-    writing: Mutex<()>,
+    writing: Arc<Mutex<()>>,
+    peer: Option<PeerId>,
+    save: Option<handheld_saves::SaveSession>,
+}
+
+impl HandheldHost {
+    fn for_peer(&self, peer: PeerId, save: Option<handheld_saves::SaveSession>) -> Self {
+        Self {
+            name: self.name.clone(),
+            values: self.values.clone(),
+            state: self.state.clone(),
+            writing: self.writing.clone(),
+            peer: Some(peer),
+            save,
+        }
+    }
 }
 
 impl droidtop_agent_core::server::Host for HandheldHost {
     fn name(&self) -> String {
         self.name.clone()
     }
-    fn offers(&self, _peer: &PeerId) -> droidtop_agent_core::proto::Offer {
-        droidtop_agent_core::proto::Offer::NONE
+    fn offers(&self, peer: &PeerId) -> droidtop_agent_core::proto::Offer {
+        droidtop_agent_core::proto::Offer {
+            library: false,
+            saves: self.peer.as_ref() == Some(peer) && self.save.as_ref().is_some_and(|s| s.offers(peer)),
+        }
     }
     fn syncs_contexts(&self, _peer: &PeerId) -> bool {
         false
@@ -1105,8 +1129,22 @@ impl droidtop_agent_core::server::Host for HandheldHost {
     fn saves(&self, _game: &GameRef) -> Option<(droidtop_agent_core::saves::SaveSpec, Roots)> {
         None
     }
+    fn managed_save(
+        &self,
+        peer: &PeerId,
+        game: &GameRef,
+    ) -> Option<droidtop_agent_core::Result<&droidtop_agent_core::managed_save::ManagedSaveFile>> {
+        // Managed requests must never fall through to the legacy save path,
+        // even when this authenticated peer has no current save grant.
+        Some(
+            self.save
+                .as_ref()
+                .ok_or_else(|| Error::Protocol("no exact handheld save admission".into()))
+                .and_then(|s| s.managed(peer, game)),
+        )
+    }
     fn archive_dir(&self, _game: &GameRef) -> PathBuf {
-        std::env::temp_dir()
+        unreachable!("handheld managed saves never use a legacy archive path")
     }
     fn library_pull(&self, _peer: &PeerId, _since: u64) -> droidtop_agent_core::Result<(Vec<Change>, u64)> {
         Err(Error::Protocol("a handheld does not share its library with other handhelds yet".into()))
@@ -1138,6 +1176,44 @@ impl droidtop_agent_core::server::Host for HandheldHost {
 struct Serving {
     stop: Arc<AtomicBool>,
     listening: thread::JoinHandle<()>,
+    offers: handheld_saves::ManagedOffers,
+    connections: Arc<Mutex<BTreeMap<u64, TrackedConnection>>>,
+}
+struct TrackedConnection {
+    socket: TcpStream,
+    deadline: Option<Instant>,
+}
+
+impl Serving {
+    fn stop(self) -> bool {
+        self.stop.store(true, Ordering::Release);
+        self.offers.clear();
+        // Interrupt live authenticated connections as well as the accept loop.
+        // A stalled or revoked managed connection cannot keep reading data.
+        for connection in self.connections.locked().values() {
+            let _ = connection.socket.shutdown(Shutdown::Both);
+        }
+        let _ = self.listening.join();
+        // The guard is dropped last by a connection thread, after its actual
+        // save lease and partial-file cleanup. A bounded stop cannot claim
+        // that a still-running connection has finished.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !self.connections.locked().is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let drained = self.connections.locked().is_empty();
+        drained
+    }
+}
+
+struct ConnectionGuard {
+    id: u64,
+    connections: Arc<Mutex<BTreeMap<u64, TrackedConnection>>>,
+}
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.connections.locked().remove(&self.id);
+    }
 }
 
 static SERVING: Mutex<Option<Serving>> = Mutex::new(None);
@@ -1150,6 +1226,16 @@ static SERVING: Mutex<Option<Serving>> = Mutex::new(None);
 /// only thing in this library that runs on its own, and only while droidtop
 /// asks for it.
 fn serve_start(args: &Value) -> Outcome {
+    let (serving, port) = start_handheld_listener(args, handheld_saves::ManagedOffers::default(), true)?;
+    *SERVING.locked() = Some(serving);
+    Ok(json!({ "port": port }))
+}
+
+fn start_handheld_listener(
+    args: &Value,
+    offers: handheld_saves::ManagedOffers,
+    reconfigure: bool,
+) -> std::result::Result<(Serving, u16), Failure> {
     let key = key_of(args)?;
     let name = args["name"].as_str().unwrap_or("droidtop").to_string();
     let peers: Vec<PeerId> = args["peers"]
@@ -1160,29 +1246,60 @@ fn serve_start(args: &Value) -> Outcome {
     check_announcements(&values).map_err(Failure::Error)?;
     let state = path_arg(args, "state")?;
     let port = args["port"].as_u64().map(|p| p as u16).unwrap_or(PORT);
-    serve_stop()?;
-    let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| Failure::Error(format!("could not serve on port {port} ({e})")))?;
+    if reconfigure {
+        serve_stop()?;
+    }
+    // The same listener transport is exercised with a loopback-only fixture.
+    let bind = if reconfigure { "0.0.0.0" } else { "127.0.0.1" };
+    let listener = TcpListener::bind((bind, port)).map_err(|e| Failure::Error(format!("could not serve on port {port} ({e})")))?;
     let port = listener.local_addr().map_err(|e| Failure::Error(e.to_string()))?.port();
     listener.set_nonblocking(true).map_err(|e| Failure::Error(e.to_string()))?;
     let stop = Arc::new(AtomicBool::new(false));
     let peers = Arc::new(peers);
     // Found by the LAN query like a computer, when the port is free.
-    if let Ok(sock) = UdpSocket::bind(("0.0.0.0", PORT)) {
+    if let Some(sock) = reconfigure.then(|| UdpSocket::bind(("0.0.0.0", PORT)).ok()).flatten() {
         let (stop, peers, key, name) = (stop.clone(), peers.clone(), DeviceKey::from_seed(&key.seed())?, name.clone());
         thread::spawn(move || {
             let _ = discovery::answer_agent_queries(&sock, &key, &name, port, |p| peers.contains(p), &stop);
         });
     }
-    let host = Arc::new(HandheldHost { name, values, state, writing: Mutex::new(()) });
+    let host = Arc::new(HandheldHost { name, values, state, writing: Arc::new(Mutex::new(())), peer: None, save: None });
     let seed = key.seed();
+    let connections = Arc::new(Mutex::new(BTreeMap::<u64, TrackedConnection>::new()));
     let listening = {
         let stop = stop.clone();
+        let offers = offers.clone();
+        let connections = connections.clone();
+        let next = AtomicU64::new(1);
         thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
+            while !stop.load(Ordering::Acquire) {
+                offers.expire();
+                // Absolute claimed-session deadline: even a peer trickling
+                // bytes can't keep an exclusive transfer lease indefinitely.
+                let now = Instant::now();
+                for connection in connections.locked().values() {
+                    if connection.deadline.is_some_and(|deadline| deadline <= now) {
+                        let _ = connection.socket.shutdown(Shutdown::Both);
+                    }
+                }
                 match listener.accept() {
                     Ok((stream, _)) => {
-                        let (host, peers) = (host.clone(), peers.clone());
+                        let Ok(clone) = stream.try_clone() else {
+                            continue;
+                        };
+                        let id = next.fetch_add(1, Ordering::Relaxed);
+                        {
+                            let mut active = connections.locked();
+                            if stop.load(Ordering::Acquire) {
+                                let _ = clone.shutdown(Shutdown::Both);
+                                continue;
+                            }
+                            active.insert(id, TrackedConnection { socket: clone, deadline: None });
+                        }
+                        let guard = ConnectionGuard { id, connections: connections.clone() };
+                        let (host, peers, offers, stop) = (host.clone(), peers.clone(), offers.clone(), stop.clone());
                         thread::spawn(move || {
+                            let _guard = guard;
                             // Without its timeouts a stalled peer would hold this thread for ever: drop the connection.
                             let timed = stream
                                 .set_nonblocking(false)
@@ -1193,7 +1310,17 @@ fn serve_start(args: &Value) -> Outcome {
                             }
                             let Ok(key) = DeviceKey::from_seed(&seed) else { return };
                             if let Ok(mut ch) = Channel::accept(stream, &key, |p| peers.contains(p)) {
-                                let _ = droidtop_agent_core::server::serve(&mut ch, &*host);
+                                // Only a staged exact lease may be consumed,
+                                // after the peer has actually authenticated.
+                                let peer = ch.peer();
+                                let lease = offers.claim(&peer, stop.clone());
+                                if let Some(deadline) = lease.as_ref().and_then(|save| save.deadline()) {
+                                    if let Some(connection) = _guard.connections.locked().get_mut(&_guard.id) {
+                                        connection.deadline = Some(deadline);
+                                    }
+                                }
+                                let session = host.for_peer(peer, lease);
+                                let _ = droidtop_agent_core::server::serve(&mut ch, &session);
                             }
                         });
                     }
@@ -1202,16 +1329,15 @@ fn serve_start(args: &Value) -> Outcome {
             }
         })
     };
-    *SERVING.locked() = Some(Serving { stop, listening });
-    Ok(json!({ "port": port }))
+    Ok((Serving { stop, listening, offers, connections }, port))
 }
 
 fn serve_stop() -> Outcome {
     let serving = SERVING.locked().take();
     if let Some(serving) = serving {
-        serving.stop.store(true, Ordering::Relaxed);
-        // The port is free again once the listener is gone.
-        let _ = serving.listening.join();
+        if !serving.stop() {
+            return Err(Failure::Error("The listener stopped, but some sessions are still closing".into()));
+        }
     }
     Ok(json!({}))
 }

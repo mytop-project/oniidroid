@@ -129,8 +129,8 @@
     <string name="gaming_add_or_remove_the_folders_droidtop">Folders OniiDroid scans</string>
     <string name="gaming_windows_games">Windows games</string>
     <string name="gaming_set_up_the_wine_environment_windows">Set up Wine</string>
-    <string name="gaming_accounts_and_sources">Accounts</string>
-    <string name="gaming_accounts_and_plugins">Sign-ins, keys and plugins</string>
+    <string name="gaming_accounts_and_sources">Accounts &amp; Credentials</string>
+    <string name="gaming_accounts_and_plugins">Manage sign-in records</string>
     <string name="gaming_internet">Network</string>
     <string name="gaming_internet_summary">Connection, downloads, shares, devices and the web</string>
     <string name="gaming_displays">Displays</string>
@@ -376,7 +376,7 @@
     <string name="help_block_plugin">A plugin is waiting for your approval</string>
     <string name="help_block_plugin_note">Open it in Plugins and approve it, or decline it</string>
     <string name="help_block_permission">A plugin permission is set to Never</string>
-    <string name="help_block_permission_note">Review that permission on the plugin\'s Permissions page.</string>
+    <string name="help_block_permission_note">Open Permissions and choose that permission for the plugin.</string>
     <string name="help_block_risky">OniiDroid can\'t change other apps</string>
     <string name="help_block_risky_note">Risky actions are off until you turn them on</string>
     <string name="help_block_metered">Downloads wait for another network</string>
@@ -454,4 +454,7 @@
     <string name="plugin_background_keep_off">Keep task off</string>
     <string name="plugin_background_keep_off_summary">Do not run this task even if a later update fixes its schedule.</string>
     <string name="save_sync_notice_source">Save sync</string>
+    <string name="plugin_unavailable_choice">%1$s · %2$s · Set to %3$s</string>
+    <string name="gaming_review_permissions">Review app and plugin access</string>
+    <string name="gaming_review_permissions_summary">Manage access and review effective permissions</string>
 </resources>

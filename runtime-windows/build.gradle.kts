@@ -82,6 +82,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     buildFeatures {
         // ContainerData and XServerState are Compose state holders upstream.
         compose = true
@@ -112,6 +114,7 @@ dependencies {
     implementation(libs.xz)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     // A real org.json for tests of what is kept as JSON (Android's is a stub off the device).
     testImplementation(libs.json.v20240303)
 }

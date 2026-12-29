@@ -628,6 +628,11 @@ OUT from there". So Desktop's chrome is Gaming's own pieces handed outward, not 
   (rig 2026-10-15). `DesktopShell` collects them. A screen droidtop opens from Desktop (the Switch mode
   sheet, a plugin's permission sheet, a settings page of its own) takes the Gaming theme as Desktop's chrome
   does (`rememberGamingThemed`: last mode Gaming or Desktop).
+- **Desktop has one chrome owner.** Start, Quick Menu, Windows, Search and a game page replace one another
+  rather than stacking independent Dialogs. A callback from an earlier instance cannot dismiss or replace the
+  current one, even when the same route is reopened. Start search replaces Start, as before; a game page
+  replaces its originating menu. Nested controls and guest input ownership are unchanged (one-window rule,
+  tracker#371; Desktop UI consistency audit, 2026-12-28).
 - **Each is a sheet that is a window of its own** (a Dialog), so the one input pipeline (6e) runs in it.
   `HostedListSheet` (`:shell-gamepad`, `hosted/`) is `MenuPanel` over a lazy list of `MenuRow`s with
   Gaming's sliding focus ring: Up and Down stop at the ends and keep the row on screen, Left and Right jump to the
@@ -2128,6 +2133,9 @@ Rig-confirmed after the fix: a fresh (onboarded) install shows no row at
 all; launching Chrome then Clock and reopening the drawer shows
 "Clock, Chrome" (most-recent-leftmost); launching Calendar next moves it
 to the front ("Calendar, Clock, Chrome").
+
+**Mobile appearance consistency (owner, 2026-12-26: "We need it to be consistent across it and Lilac, so it's worth modelling now").**
+The native home search bar uses the resolved outside-Gaming colour roles through Murine's existing ThemeHooks: the outer surface, inner card, readable text and accent on its already-tinted controls. It does not add a palette setting or change the search provider, layout, icon choice or transparency preference. Its native shape resources and standalone Murine day/night colours remain the fallback without a host. Palette changes update an attached bar, and detaching closes the subscription and invalidates late events. This is the Android adapter for the existing appearance choice, not a replacement for the launcher or its placement model. The actual native Mobile screen-walk test covers custom palette changes and default/reattach behaviour; the RP5 and phone device journey remains a separate check.
 
 **Launcher search (rebuilt 2026-09-29, mytop-project/tracker#12, owner: "go ahead").**
 Library results use the shared game-page availability rule before opening a page;
@@ -7777,6 +7785,8 @@ states"; a game's detail may list slots and times; loading, switching, backing u
 
 ## 4e. Jobs and downloads
 
+The full Downloads place is a dedicated transfer dashboard (owner, 2026-12-28: the old settings page was not the approved redesign). It uses a single scrollable landing with the real transfer summary, active, waiting, paused, attention and recent-success sections. Job cards show actual artwork where available and no progress bar when the amount is unknown; the jobs center remains the sole source of actions and state. No settings-category rail, and no duplicate history; Updates, acquisition and download settings are separate destinations. The quick-menu projection stays compact.
+
 The one jobs center, and how its jobs are shown on every surface.
 
 - **One jobs list.** The visible download/install queue uses `PluginJobsCenter` / the Jobs screen (`plugin_jobs`) directly (`GamingSettingsCatalog` exposes it as "Downloads and installs", `mytop-project/tracker#85`; it is the only entry, the screen carries that title). No `ScanProgress`/download-queue store is invented -- the existing registry (`entries(): StateFlow<List<Entry>>`) is the one surface every caller reads, controller-first (`CatalogNavigator`'s own `LazyColumn` focus and touch dispatch), with end-user wording ("Downloading…" / "Done" / "Failed", progress % and status line, cancel best-effort). A row's title is the job's own name and its second line who runs it (the plugin, "via" its launcher); the job's page keeps "<plugin>: <name>". Led by the plugin's name, a list from one plugin was ten rows reading "Downloads: ..." once cut to the row (mytop-project/tracker#85, rig 2026-10-14). The value column says how far, then the status line, said once: a paused job whose status is "Paused" read "Paused Paused". No main-thread file/database work: all reads go through the flow, writes stay in the plugin runtime.
@@ -7857,7 +7867,7 @@ The one jobs center, and how its jobs are shown on every surface.
 
   **Pausable jobs (mytop-project/tracker#174):** a runner opts into checkpoint resume, and only jobs that declare resumability and have reported a checkpoint expose Pause. `PluginJobProgress.checkpoint` reports progress plus a bounded opaque payload; Pause asks the runner to cancel at its cooperative boundary and retains the last payload. Resume starts the same job again with that payload under `droidtop.resume_payload` in its arguments. DataStore persists resumable job identity, arguments and checkpoint off the main thread; restored work is paused and can be restarted if its plugin and capability are still available. Jobs without runner support or a checkpoint remain non-pausable.
 
-  **Native jobs (mytop-project/tracker#174):** work droidtop does itself (today the library scrape, §7h) is not a plugin and has no process to resume, but it is the same kind of long-running job, so it joins the same list rather than growing a second one. `PluginJobsCenter.registerNative(kind, runner)` registers a runner at process start (before `attach` restores anything); `startNative` tracks a job of that kind in the one `entries()` list as a pausable, resumable entry owned by "Library". The runner gets its arguments and the last checkpoint and reports `(percent, status, checkpoint)`; Pause cancels its coroutine and keeps the checkpoint, Resume runs it again from that checkpoint, a restart restores it paused with its arguments, and Cancel drops it. Starting a job of the same kind and arguments as one already running or paused returns that job. The jobs screen shows native and plugin jobs identically.
+  **Native jobs (mytop-project/tracker#174):** work droidtop does itself (today the library scrape, §7h) is not a plugin and has no process to resume, but it is the same kind of long-running job, so it joins the same list rather than growing a second one. `PluginJobsCenter.registerNative(kind, runner)` registers a runner at process start (before `attach` restores anything); `startNative` tracks a job of that kind in the one `entries()` list as a pausable, resumable entry owned by "Library". The runner gets its arguments and the last checkpoint and reports `(percent, status, checkpoint)`; Pause cancels its coroutine and keeps the checkpoint, Resume runs it again from that checkpoint, a restart restores it paused with its arguments, and Cancel drops it. Starting a job of the same kind and arguments as one already running or paused returns that job. The jobs screen shows native and plugin jobs identically. A throttled progress report belongs to the running attempt, not just the row: Pause cancels its pending report, and Resume accepts progress only from the replacement attempt so the saved checkpoint cannot go backwards.
 
   **Downloads (mytop-project/tracker#181; reversed 2026-10-09 on the owner's "why can't we enable resuming?"):** every single-file HTTP(S) download droidtop itself makes is one native job of kind `download` (`DownloadJobs`, owner label "Downloads") in the same "Downloads and installs" list, and droidtop's own downloader does the transfer: `ResumableDownload` in `:net-core`, the one mechanism `Http.downloadTo` also goes through. Android's DownloadManager is not used for any of these (its path, `DownloadBackend` and the metered flag are deleted), and since 2026-10-14 not for droidtop's own APK update either: that is one of these jobs, with the post step `droidtop.self_update` (§10b). The file is fetched into `<name>.part` with a sidecar `<name>.part.meta` holding the server's `ETag`, `Last-Modified` and length, in droidtop's own external files directory (`downloads/<name>`, scoped storage needs no permission). A resume (after Pause, a lost connection, a network change or a restart) sends `Range: bytes=<have>-` with `If-Range` set to the strong ETag, else the `Last-Modified`: a `206` whose `Content-Range` starts at the byte asked for is appended; a `200` (the server does not do ranges, or the file changed) discards the partial file and starts from zero, which the job's status line says ("Started again: the server cannot resume."); a `416` on a partial file that is already the whole length finishes it, any other `416` starts again; with no validator at all a partial file is not trusted and starts again. A broken connection or a 5xx/429 is retried from the partial file with a backoff (1 s doubling to 30 s, up to six failures without progress, each saying "Waiting for the connection" or "Waiting to retry"); any other HTTP status fails the job with the server's answer. Redirects are followed by hand, and `Authorization`, `Proxy-Authorization`, `Cookie`, `Referer` and `Origin` go on only to the host the request was made to (a redirect to another host, or from https to http, drops them; mytop-project/tracker#417). Pause and Cancel cancel the job's coroutine, and a watcher closes the live connection at once so a blocked read does not hold the thread. Pause keeps the partial file; Cancel (the kind's `onCancel` hook, also for a restored job) deletes it and its sidecar. The checkpoint is `fetched`, reported once every byte is in the file: a restored job with that checkpoint goes straight to the post step, and one whose file was already moved into the game folder is finished and reported without downloading again (`registerNative(..., reattachOnRestart = true)`: a restored download runs again at once from its partial file, it is not left paused). Progress is reported at most once a second. The optional digest (SHA-256, SHA-1 or MD5, whichever the source publishes; the strongest given is checked, mytop-project/tracker#416) and size cap are checked (a file over the cap is refused as soon as its length is known, and nothing is kept), then the job's post-processing step (a name registered with `DownloadJobs.registerPost`, so a restored job finds it) moves, unpacks or installs the file and the runner deletes it. The step `keep` leaves the file for the caller. Android's own download notification is gone with its service: a download counts in the one summary notification below. **A download a sign-in site serves (2026-10-09, mytop-project/tracker#380):** a source plugin cannot open a web page (a contained one has no window or sockets), so a protected link is opened in droidtop's own web view with the plugin's signed-in session (docs/plugin-api.md 3 G3, `web.session open_in_session`); the first download the page starts is captured and the plugin's `acquire` reply names it by a one-use token (`download.session`), and droidtop adds the captured cookies, user agent and referrer itself. It is then the same Downloads job as any acquire download, its cookies held in memory like every credential header. **Opening a link in another app (mytop-project/tracker#418):** droidtop has no torrent client, so a source that finds a magnet link (or a page the person must use in a browser) calls the host op `apps.view` (docs/plugin-api.md 3 F2) from a button's job; droidtop builds the `ACTION_VIEW` intent itself and shows Android's chooser, for `https`, `http` and `magnet` links only, behind the normal permission "Open links in other apps". A `.torrent` file a site serves is deliberately not captured into a game folder; opening a file droidtop itself downloaded in another app is not built, because no plugin can name such a file and it would need a lifetime for files left in the downloads area. **Acquire reply extras (2026-10-09, mytop-project/tracker#417):** the file name is kept as the source gave it (only characters no file system takes are replaced; the downloads area itself names its file `acquire_<time>.<extension>`, so the display name never reaches a path there); `system` places the download in that system's games folder when the Get games screen is not already that system's (`AcquireSystemHint`; no such folder fails the job, nothing goes to another system's folder); `unpack: "archive"` makes the place step unpack a zip, 7z or rar with the one `ArchiveExtractor` (now in `:runtime-common`, shared with the itch.io store's installs) into a hidden `.<name>.unpacking` folder renamed to the archive's name less its extension when whole, then deletes the archive; a restored job whose folder is already there is finished without downloading again, an existing folder is never touched, and a failed unpack keeps the download. **Several files (mytop-project/tracker#417):** the acquire reply's `downloads` (1 to 16 descriptors) is one job and one entry in Downloads: the first file travels in the job's own arguments and the others in its `more` argument, each with its own name, digests and headers (the credential ones in memory only, keyed by the file's downloads-area name). The files are fetched and checked in turn, the checkpoint `fetched:<n>` counting the whole ones so a restart carries on with the next file from its partial file, and the post step (`DownloadMultiPost`, registered next to the single-file one) places them all or none; a job restored after the move finds every target in place and finishes without fetching. **Split releases (mytop-project/tracker#419):** several files with `unpack: "archive"` must be the numbered parts of one split archive (`SplitArchives`); byte-split parts (`.7z.001`, `.zip.001`, `.rar.001`) are concatenated in order after the last is checked, the parts deleted, and the joined file unpacked as a single archive (a failed unpack keeps the joined file). RAR volumes (`.partN.rar`) are unpacked together (2026-10-29): `ArchiveExtractor.extractVolumes` opens them with libarchive's multi-file open (`archive_read_open_filenames`, the binding's `readOpenFileNames`) in part order, read as one stream so an entry spanning two volumes comes out whole, into a hidden folder renamed when whole, and the volumes are deleted once it is in place. A set libarchive cannot read (damaged, encrypted) is placed together as it is, and the job's line says why. **A job never stays "current" with nothing behind it (2026-10-30, mytop-project/tracker#842; the owner: "That's the bare witness download that SHOULD have finished a couple hours ago"):**
 - A native job that reports nothing for 30 minutes is stopped, saying "It made no progress for 30 minutes, so it was
@@ -9311,6 +9321,19 @@ listing would have killed too). The listing no longer forks `id` and `ps`, and
 it finds the PulseAudio daemon by its command line (`libpulseaudio.so`), which
 it also does before the next launch, so a daemon a stop missed ends there
 instead of accumulating.
+
+**Managed Windows save admission** (paired-copy direction relayed 2026-12-27: "stopped-game/launch lease not UI-only state").
+`WineXSession` reserves one runtime launch from before native startup through verified teardown, including games,
+precache and store tools. `BionicProgramLauncherComponent` records the actual spawned Java process object and positive PID
+before its wait callback. The stopped receipt requires every witnessed process to have exited, a completed teardown,
+and an affirmative same-UID guest-process census; unreadable process state or a timeout is not stopped. A receipt binds
+the exact library entry, launched prefix/target and the real prepared `.wine` directory identity. A new launch, changed
+prefix, missing root, failed teardown or process restart invalidates it. `WineGameActivity` no longer queues an outbound
+save sync before the guest has stopped: the queued job must consume its one-use receipt and hold the runtime transfer
+lease through actual sync, and rejects a different prefix. A new managed Wine launch cannot start while that lease is held.
+Save operations on the same prefix are serialized; legacy external app reports do not create this authority. This is an
+outbound managed Windows save guard, not a production incoming paired-file grant. Actual RP5 process-census behavior and
+local paired key/version/file/root approval still have to qualify before an incoming offer is enabled.
 
 Desktop mode is **out of scope here**. There a Windows program should
 appear as a window among others inside the container's sway compositor,
@@ -15311,6 +15334,9 @@ System > More controls (`more_controls`), and the reasons a privileged action ca
 Windows games' "Child processes" row is shown only while Android's limit applies to droidtop, the hint where it bites;
 lifting it lives on More controls.
 
+**Accounts & Credentials (owner, 2026-12-28: "all logins" in one place, including Steam, Epic and GOG as built-ins; "plugins expose Login facetkind").** Gaming's existing Settings Accounts destination is the one place for sign-ins and credentials. Its Game stores section reads the actual built-in store adapters (not installed plugins). Plugin sites are a separate owner type, with one entry per existing host account even when several plugin stores share it. A host-defined site account uses a synthetic declaration whose id cannot collide with the current plugin generation’s own facets, so plugin declarations cannot hide its existing management or sign-out row. The shared `mytop-plugins` Login v1 contract declares only an opaque adapter-local connection under the verified plugin identity; the host supplies account state, actual login methods and actions. Old store and plugin account pages open the same account detail, retaining the same sign-in and local sign-out functions and library/cache handling. GitHub, scraper keys, download-site accounts, file hosts, debrid accounts and network shares use their existing rows in Accounts & Credentials; Network retains browser/connection/device and debrid options and links here instead of duplicating credentials. Permissions stay in the independent central Permissions destination. An ASK or DENIED web.session grant is not turned on by opening or signing in from Accounts. Existing sign-in/renewal responses cannot restore a session after explicit clear. No plugin gets an arbitrary password form or fabricated WebAuthn relying party. This is the Gaming reference implementation; Pythia and other hosts consume the same shared contract through their own real backend adapters, not duplicate lookalike account screens.
+
+
 **Help (mytop-project/tracker#628, owner's option 2, 2026-12-11).** Settings > System > Help (`help`, `:app`'s
 `HelpCatalog`) is four short pages in the catalog's form: **Where to start** (Game folders, Game sources, how to play,
 the two menus, the companion screen), **What the badges mean** (the kind words on a game's picture from `HelpBadges`,
@@ -17163,6 +17189,7 @@ follows:
 - **`StoreLibraries`** is the registry every reader goes through (the PC
   library, the Stores place, the game page and menu, the install job), so no
   store is special-cased by name. Built-in stores register at process start.
+- **Password managers** (owner, 2026-12-28: "fully integrated all login screens we can hook, passkey support too"). Steam and Legacy Games' built-in account fields mark their account and password for Android Autofill and use a password keyboard. The selected system password manager supplies entries; the user chooses the correct store account. The form does not initiate saving an unverified password: the native Autofill session is canceled before the asynchronous sign-in steps remove the form. OTPs and API key fields are not password-manager login fields. App-owned store and key-setup WebViews opt into webpage Autofill only after the configured exact HTTPS origin finishes loading, excluding OAuth return and key-capture pages; a navigation disables it and another origin does not inherit it. Vendor callback interception and explicitly approved key capture are unchanged. Hidden and plugin-owned WebViews do not opt into the host's password Autofill. GitHub and Real-Debrid's existing device-code browser sign-in can use browser passkeys where the provider supports them. Native passkeys require an actual service-backed WebAuthn challenge, RP association and verification; a vendor's embedded callback session cannot be silently replaced with a browser login or assigned an invented relying party. No password-manager content is delivered to game or plugin code.
 - **Identity is (store, store game id)** (`StoreGame.key`, "gog:1207658691"),
   exactly the entry id the PC library already used. Which rows of different
   stores are one game stays `StoreIdentity.group` (7m "One game across
@@ -18004,7 +18031,13 @@ and A opens the account's own library on the store's site in the store's view
 are), never the public store page; droidtop does not download over a folder it
 did not install. The DLC row of a marker copy counts the DLC `.info` files in
 its folder. An answer reaches the folder game's row when its folder is walked
-again (a Rescan or a change to the folder).
+again (a Rescan or a change to the folder). A saved update answer includes the exact store, game and installed
+build the check used. A rescan that sees a changed or removed marker drops the
+old offer (or old current status); a check that finishes after a marker change
+cannot publish an answer for the new installation. A fresh check is needed,
+and it never downloads over an externally installed folder.
+This follows the owner's "Remember the version management stuff"
+(mytop-project/tracker#219, 2026-10-01; #222).
 
 **Installers in a games folder (2026-10-29, mytop-project/tracker#405).** A GOG
 offline installer kept in a games folder (`setup_<slug>_<version>_(<build>).exe`
@@ -19032,14 +19065,16 @@ own page also asks two kinds of public source about the game, once when the page
   by its name. PlayStation discs (ISO, CUE/BIN, CHD) by serial, from the boot file name in SYSTEM.CNF, against
   DuckStation's `gamedb.yaml` (`compatibility: rating:`, the `codes:` of a game as extra serials); Nintendo 3DS
   cartridge dumps (.3ds, .cci) by the partition 0 title id of the NCSD header against Azahar's
-  `compatibility_list.json` (0 Perfect to 5 Does not boot; 99, not tested, is no row). The row "Emulator compatibility"
-  is that emulator's word with whose it is, "other people's results on other hardware, not a verdict", and never
-  hides, orders or blocks anything. A list is downloaded the first time a game of its system opens its page and kept
-  for thirty days as only the rows needed (DuckStation's file is about 5 MB). Other emulators publish no list droidtop
-  can read by identity (Dolphin and PCSX2 keep wiki pages); a list is added with its identity rule, not by name.
-Both are on the PC game page's Overview as rows (`GameInfoRow` to `PageFact`) and, for a console game, lines and chips
-on its detail screen. A missing fact is not a row; a failure is one, except being offline, which is ordinary on a
-handheld and draws nothing. One switch, "Play times and compatibility" under Settings > Accounts and sources
+  `compatibility_list.json` (0 Perfect to 5 Does not boot; 99, not tested, is not a rating). The title result in
+  Options > Compatibility is that emulator's word, from other people's results on other hardware, and never
+  hides, orders or blocks anything. Check game compatibility explicitly reads the cached list or downloads it when
+  needed; only the required rows are kept for thirty days (DuckStation's file is about 5 MB). Other emulators publish
+  no list OniiDroid can read by identity (Dolphin and PCSX2 keep wiki pages); a list is added with its identity rule,
+  not by name. The menu shows missing and failed checks as such, not as a rating.
+Play time stays on the game page's Overview/Activity. Compatibility on ROM and PC/engine pages shows the actual
+local player/runner choices, selected choice, setup and device availability. Platform recommendations name their
+source and are separate from individual-title evidence; the default runtime is not a promise of compatibility.
+Choosing and setting up a runner still uses How it runs. One switch, "Play times and compatibility" under Settings > Accounts and sources
 (`GameInfoPrefs`, on by default), turns both off: no request is then made. RetroAchievements has no such switch: not
 signing in is its off.
 
@@ -19567,7 +19602,7 @@ it:
 | --- | --- | --- |
 | Home: horizontal shelves of capsule art ("Recent games", "Friends playing", "Great on Deck") | GOG Galaxy and Playnite fullscreen: shelves too; Daijishō/Beacon: one grid | **Shelves**, one shelf builder (`pcShelves`, `pc/PcShelves.kt`) for two surfaces (decided 2026-10-02, mytop-project/tracker#273: the owner found PC Games opening on a bare grid "worse than the older one"). **PC Games opens on Overview**, the PC library's own shelves: Continue playing (first; its first card is the hero card, see "Home art"), Recently added (newest added first, by "When a game was added" below), Update available (never a game whose files are missing: it cannot be updated, mytop-project/tracker#756), Favourites, Not played yet (installed games with no last-played time, newest added first; only once something has been played, before that it is the whole library), Installed (only when something is not), then, when the library has more than one source (a store, a game folder, the Wine shortcuts: `PcSource`), one shelf per source in the Source filter's order, else one per pinned collection, else one per engine family (Visual Novels, RPG Maker, Windows, ...). On Overview, **Update available leads whenever it has rows**, above Continue playing, its heading always with its count; a tap on that heading opens the Updates tab (mytop-project/tracker#397 slice C), and so does A on it from the pad: Left from the shelf's first capsule puts the cursor on the heading (its ring, the hint reads "Open"), and any other move leaves it (slice E). **The Collections tab** (`PcCollections.kt`, slice D) is a tile grid in three groups: your collections, your saved views, and each store's imported collections under "From <store>". A tile shows its name, its count and, when it is a tab, a mark, without needing focus; A opens the grid filtered to it (the **Collection** facet, static membership only, values OR), a saved view's tile applies the view. Hidden games do not count in a tile, and a collection whose every game here is hidden is not shown. Select on a tile: Pin as a tab (or Unpin), Pin all imported, Unpin all imported. A pinned collection's tab is a saved view over its Collection facet. **Home** keeps one row of games, Recent games (Continue playing, else Recently added, `homeShelves`); updates and additions are its What's new cards ("Home" below). Every shelf is capped at 24; Recently added is hidden when no entry has an added time. When a running scan republishes the library and the shelves move, the cursor stays on its game (`cursorAfter`), not on a position. |
 | Library: tabs across the top (Installed, Recent, All, Collections) and a filter funnel beside them | Playnite: filter panel on L; GOG: sidebar | **The view strip** (decided 2026-10-02, mytop-project/tracker#273 slice 2): the one row above PC Games' content, L1 and R1 glyphs at its ends: **Overview** (the shelves, `VIEW_OVERVIEW`, first and where PC Games opens), then the fixed built-in tabs **All games, Installed, Favourites, Collections**, then the person's **pinned views** in their own order (`pcStripTabs`, mytop-project/tracker#397 slice C). Built-in tabs never come and go: an empty one shows one line saying how to fill it (Collections: "Add a game to a collection from its menu (L2). Collections a store keeps appear here after it syncs."). List options > **Favourites tab / Collections tab** can hide those two; Overview, All games and Installed cannot be hidden, and the order is fixed so press counts stay the same. **Store tabs and the Updates tab are gone**: a store is a Source filter, and any filter can be saved as a tab. Everyone was given, once, a pinned view **"Updates"** over the Update available facet, first among the pinned views (`LibraryViewPrefs.withUpdatesView`); unpinning or removing it is the person's choice. Every grid tab, built-in or pinned, carries its count ("Installed · 12"). **A pinned tab's Options**: Name (typed in its own row, the menu still open: no editor and no panel, owner 2026-11-19), Filters and sort (the Filter sheet over its filters and sort; saving writes the same view, same tab position), Unpin (it stays a saved view, listed in Collections), Move left, Move right, Move to first: **L2 on a pinned tab**, or a long press on its chip (2026-10-23, mytop-project/tracker#621; it was Select). The chips are Steam's tab pills (`ShellChip(tab = true)`, 2026-10-08): small bold capitals in the tab-label role, padded 6 by 16; the view on screen sits on a quiet plate (not the accent: it is a place, not a filter in effect) that is one shape behind the chips and glides to the new view over Motion's focus time when the view changes, following the strip's own scroll at once and standing still when motion is off (DroidDeck's sliding selection pill, mytop-project/tracker#363, 2026-10-30), the chip under the cursor turns solid, and a shoulder glyph with nowhere to go is drawn at half strength. The full grid is one press away (R1 from Overview is All games). No Home chip (Home is a destination of its own and has no strip), no Filters chip (X opens the filter dialog), no Continue playing view (it is the first shelf). B from a grid view returns to Overview. The strip ends short of the floating status cluster (`StatusClusterRoom`, mytop-project/tracker#292), so its R1 glyph is never under the clock; the pill is taller than the strip, so a grid view and Collections' tiles start below whichever of the two reaches lower (UI review 2026-11-17). The filters set that no strip view stands for show as ONE pill at the strip's end, naming every active filter, the first two by name and the rest as a number ("Steam · Shared with you · +2, 40 of 3,300 ✕"), on one line that shortens its own text and never pushes tabs off the strip, cleared by one press; there is no count line and no chip row on this page (the Filter sheet keeps its chips). The filter, sort, search and saved views are reached from X, Y and the sheets (`LibraryFilterDialog`, `LibrarySearchDialog`, the one shared `LibraryQuery`, §7i 2026-09-28). |
-| 2:3 capsule art, nothing drawn on it; the focused capsule grows a little | GOG: 2:3 covers with the title under; Daijishō: box art with a name plate | **Capsules** (`PcCapsule`, 2:3, `CAPSULE_ASPECT`): the box art with nothing over it but the corner badges (see "Capsules and the primary action" below); a plate with the name and kind only where there is no art. The focused game's name and facts are said once, in one line above the hint row, not on every capsule; that line carries the version management fact too: the installed build and, when a source knows a newer one, "v0.9.6 is available" (`focusLine`, `GameUpdates.line`). No dark plate over art and no theme backing behind the row (the owner: "weird backing"). Capsule width is Steam's, by the window's tier (`capsuleWidth`, `capsuleWidthFor`; 2026-10-08, mytop-project/tracker#363): 110dp up to an 853dp window (about six across on the console's 768dp window, so a shelf's last capsule is cut and says there is more; three on a phone held upright), 134dp up to 1279dp, 172dp from 1280dp. Shelves and the grid share it; the grid packs whole capsules of that width 12dp apart and centres the row in what is left (`GridCells.FixedSize`), never stretching a capsule to fill. |
+| 2:3 capsule art, nothing drawn on it; the focused capsule grows a little | GOG: 2:3 covers with the title under; Daijishō: box art with a name plate | **Capsules** (`PcCapsule`, 2:3, `CAPSULE_ASPECT`): the box art with nothing over it but the corner badges (see "Capsules and the primary action" below); a plate with the name and kind only where there is no art. The focused game's name and facts are said once, in one line above the hint row, not on every capsule; on the Home hero, if the fallback plate already prints the game's title, the context does not repeat it (one title and accessible heading; 2026-12-28). That line carries the version management fact too: the installed build and, when a source knows a newer one, "v0.9.6 is available" (`focusLine`, `GameUpdates.line`). No dark plate over art and no theme backing behind the row (the owner: "weird backing"). Capsule width is Steam's, by the window's tier (`capsuleWidth`, `capsuleWidthFor`; 2026-10-08, mytop-project/tracker#363): 110dp up to an 853dp window (about six across on the console's 768dp window, so a shelf's last capsule is cut and says there is more; three on a phone held upright), 134dp up to 1279dp, 172dp from 1280dp. Shelves and the grid share it; the grid packs whole capsules of that width 12dp apart and centres the row in what is left (`GridCells.FixedSize`), never stretching a capsule to fill. |
 | Game page: hero art, one big Play/Install, playtime and last played, achievements, friends, news, description | Daijishō/Beacon: description, genre, developer, rating, media | **The page** (`PcGamePage`, a full-bleed window; see "The game page" below): the hero band with the status row under the title, ONE large primary action that says what A does (`PcPlayState`), Edit metadata and Options as buttons beside it and Favourite as a small icon button (mytop-project/tracker#845; **X plays and Y is Favourite from anywhere on the page**, as on the library tile: owner decision, 2026-10-24, mytop-project/tracker#644 slice 4, proposal 6.C; X was Favourite), a quiet facts strip, a tab strip (Overview, Versions, Activity, Extras, Details, Show thread) that owns L1/R1, and the facts as rows under their tab. Only facts that exist are rows, and every tab is drawn. Achievements are one row of Activity, the same row for every source: RetroAchievements fills it for a console game on its page, which is drawn in the same frame (`GamePageFrame`, "Console and ROM games share the frame" below; 7h, "RetroAchievements"); a store's achievements (mytop-project/tracker#230) fill this page's row (Steam's, 2026-10-24; GOG's and Epic's, 2026-11-04). |
 | The page's rows are the same rows as Steam's settings | | **Settings' rows.** The page's facts are `MenuRow(uniformHeight = true)` at `uniformRowHeight()`, with one content-sized value column (`LocalValueColumnWidth`) and the selected row's full text in the detail strip under the list (`CatalogDetailStrip`, §7k "Text in rows and tiles"); a long description is read there, never by growing a row. |
 | A on a capsule opens the page; the page's button plays | ES-DE, Daijishō, Beacon: A launches | **A opens the game, X plays it** (owner, 2026-10-24, mytop-project/tracker#641: "hitting A on the page shouldn't immediately launch the game, it should open the game's page"; it replaced "A is Primary Action" of 2026-10-01). In Gaming, A (or a tap) on a game card or row opens it inside Gaming's stack (`cardPress`): a PC game's page with Play focused, a Retro game's details (the cards, Home's rows and the themed and headless gamelists); an app, which has no game page, still opens. **X is Play now** on PC Games and Home, shown in the hint row only where Play works as it is (no setup step first), and goes through `PcRunnerOptions.resolveAndPlay` as before. On a game's page with the cursor on Play itself, the hint row names it once, on A, not again on X (`xNamesPlay`, mytop-project/tracker#660: "A Play" and "X Play" side by side); X still plays from there. PC Games' Filter moved from X to the List options (Select). In a Retro gamelist X stays Favourite and Y Info, ES-DE's own buttons; Play is on the details. Mobile's games screen still plays on A. |
@@ -19584,6 +19619,10 @@ a gamelist and has no system to switch, so Left/Right are free, and the
 Deck's library tabs are the better shape.
 
 ### The game page
+
+**Runner picker names.** The picker and the selected engine row name the registered engine version specifically (MV, MZ, VX Ace, VX, XP or the shared 2000 / 2003 RPG Maker engine). The library badge keeps its family label. IDs and override behavior do not change.
+
+**Runner picker ownership.** "Choose a runner" opens the picker for that game only. If a library refresh removes that game, its page and menu close; the selected remaining game's ordinary Options opens on the usual menu. Changing copies or leaving the menu also discards the previous starting surface. The library and game cursor stay under the same shared Gaming shell.
 
 **The button is worked out again on coming back (owner, 2026-11-21: "Better
 UX").** The page asks for the game's runner when it opens, when a Windows
@@ -19759,10 +19798,10 @@ elsewhere) draws it as it is. On a console game's page:
 - **Edit metadata** opens beside its button with **Scrape** first (the console scrape for this one ROM,
   `scrapeSystemArtwork`; its line is the row's while it runs and what it said is a flash; the separate Scrape chip
   is gone), then **Title, description and more**, the full editor (`GameMetadataEditor`).
-- **Options** has the ones this game has of Saves, Sign in for achievements, Choose match, View media (more than one
+- **Options** has Compatibility and the ones this game has of Saves, Sign in for achievements, Choose match, View media (more than one
   scraped image, video or screenshot) and Collections. A console game has no other menu of its own, so L2 and
   Select open Options. Favourite is the star and Y.
-- **The tabs**: Overview the description, how long to beat and the emulator's compatibility list; Versions a
+- **The tabs**: Overview the description and how long to beat; compatibility is in Options. Versions a
   Switch game's update and DLC (A opens its emulator and names the files to pick, `SwitchContentHandoff`);
   Activity Last played, Play time, Times played and the achievements; Extras the manual, the video, the person's
   own `open_with` hooks (one row per hook and file) and where the facts came from; Details the kind, the system,
@@ -19832,6 +19871,7 @@ structure, top to bottom, drawn only from theme tokens:
   back. The rows keep clear of the pinned strip (`keepInView(under = ...)`).
   This replaces the rule that the hero and band collapsed while the cursor
   was in the rows: one mechanism, the scroll.
+  For the art-led PC game page approved on 2026-12-26 (owner: "Looks decently good! New structure should make theming easier. Let's also rework the game page"), the hero and primary action are shown together on entry and when returning to Actions. The selected action is the scroll target, not the entire panel of non-interactive source, version, size and runtime facts. The facts remain available below the controls; a refresh must not pull the artwork out of view merely to fit them. Retro keeps its existing layout.
 - **The action band** (`PageActionBand`): ONE large primary action
   (`ShellChip(large)`, the same `PcPlayState` verb and detail the card's A
   hint and the menu's first row use, so the three cannot disagree), the
@@ -23666,7 +23706,11 @@ copies, not two versions. The version/copy split is Pythia's
 (installed / latest known / update available).
 
 A **segment** is a part of a game: a week, a chapter, a part, an act, an
-episode, a season, a volume, a day or a disc. The default is the newest
+episode, a season, a volume, a day or a disc. An explicit bare version below a part is still its version when the
+playable folder is a platform or release-stage folder further down
+(for example `Series/Part_1/v1.2/windows`); a version above the part
+is not proof of that part's version. The original install path and entry
+id stay unchanged. The default is the newest
 version of the first segment; `LibraryGameGroup` maps the model back onto
 the `LibraryEntry` each folder actually is, so launching, artwork,
 scraped metadata and runner resolution are unchanged and a themed ES-DE
@@ -24232,8 +24276,8 @@ streamed by windowcast's host, which the agent embeds (Stream from
   so droidtop's CI has a Rust toolchain; `native/Cargo.lock` holds the exact
   library versions. It replaced fetching droidtop-agent's prebuilt release
   against `net-core/agent-lib.pin` (last build-130). Its tests, including the
-  mesh test that runs droidtop-agent's real service (a dev-dependency at a
-  droidtop-agent release tag), run in `android-checks.yml`. `AgentNative` in
+  mesh test that runs droidtop-agent's real service (a dev-dependency pinned to the exact
+  qualified shared source family), run in `android-checks.yml`. `AgentNative` in
   `:net-core` is the one JNI entry point: an operation and its arguments as
   JSON, a JSON reply, blocking, called on `Dispatchers.IO` only.
 - **The device key** (`DeviceIdentity`, `:net-core`) is an Ed25519 key made on
@@ -24308,7 +24352,28 @@ streamed by windowcast's host, which the agent embeds (Stream from
   mutual TLS, so a computer whose droidtop-agent is older than build-67
   cannot be reached until it updates; its pairing stays.
 - **Pairing a handheld** is the same Devices screen: one handheld invites, the other joins with its address and code.
-  Handhelds share no library or saves yet; they are paired for the plugins that keep them in step (below).
+  Handhelds currently share no library or production save offers; they are paired for the plugins that keep them in step (below).
+  **Managed paired saves** (paired-copy direction relayed 2026-12-27: "one-file transfer semantics, no sibling/descriptors",
+  "stopped-game/launch lease not UI-only state", "missing/unavailable SD refuse"): `native/src/api/handheld_saves.rs`
+  and the shared `sync-core` managed-exact-save protocol have a source-tested native admission path for one literal
+  `<base>` file. A local approval binds the authenticated peer, exact installed game key/version/copy receipt, existing
+  no-follow root and parent identities, bounded bytes, and existing separate backup directory. The transfer and launch
+  must consume mutually exclusive receipts from the actual runtime, not a screen's running flag. Every request must
+  match the grant and the negotiated capability; no legacy fallback, sibling search, glob, path replacement, or creation
+  of a missing storage root. An absent literal file may be installed only in its already approved existing parent;
+  deletion is not implicit. The shared protocol verifies contents and can keep a completed conflict copy on an explicit archive request before replacement.
+  The actual handheld listener claims at most one already admitted native lease only after the exact peer authenticates;
+  unused admission expires within its bounded lifetime (at most two minutes), and the connection consumes the offer once.
+  A claimed connection has a ten-minute absolute lifetime, including while an incomplete body is arriving. Listener stop
+  clears pending offers, shuts active sockets and prevents new managed requests; it waits for actual connection/lease
+  cleanup for up to five seconds, and reports an error if cleanup remains pending. An interrupted incomplete file is removed
+  without replacing the original. On the Windows backend, partially started guest components retain launch authority
+  until teardown; a failed or unknown teardown establishes no saved-game stop receipt. A bounded process-exit census
+  must confirm actual guest exit before the final authority check. The normal listener begins with no grant. This native endpoint is not
+  offered in production until the actual managed Android launch backend provides that stopped/launch authority and the
+  paired client supports the exact-file capability. The existing external emulator intents do not provide an authoritative
+  stop receipt. No production save grant is created from UI state or a peer request; socket cancellation does not undo
+  an already completed atomic file replacement.
 - **Moving a plugin's data to an equivalent plugin** (docs/plugin-api.md 3 H3, mytop-project/tracker#793). A data kind is a
   context whose copy carries files, published whole and made current in one rename (#794's syncable data). droidtop
   moves a whole copy from one plugin to another that declares the same kind and version, and only reads the source.
@@ -25034,6 +25099,8 @@ downloads, maintenance, build scripts), and the check is recorded in its commit.
 - **Then:** cloud drives (Dropbox, OneDrive, Google Drive, through OAuth with PKCE and droidtop's client ids only) and
   NFS.
 
+**Password manager and destination binding** (owner, 2026-12-28, "fully integrated all login screens we can hook"). A network-share password belongs to the exact protocol, server/address, port, account/domain and security settings, not merely its saved list id. A changed recipient gets a new empty vault slot; stale dialogs and old share/test/backup snapshots cannot reuse the old credential. Editing an SSH endpoint also drops its old pinned/offered host key. A first explicitly checked SSH key can bind the pending manual password to that same server; replacing a previously trusted key requires a new credential. New-share drafts forget credentials when their recipient changes. For a verified pinned SFTP target, or a successfully tested encrypted SMB or HTTPS WebDAV target, Settings offers a password-manager screen with the immutable server and account shown; the user explicitly opens Android Autofill and selects the password, then explicitly saves it. The current target and verification are checked again before requesting and storing. Plaintext WebDAV, unverified endpoints and S3 access keys never receive these password-manager offers. The screen does not claim a web relying party or save an unvalidated password into the system manager; no game/plugin sees it. Existing manual credential input remains available.
+
 **Settings > Accounts and sources > "Network and cloud storage"** (`StorageSharesCatalog`, `StorageShares`):
 - One row per share, with its state drawn and said:
   - **Not reached** (attention mark; waiting, not refused): Can't reach it; No network. While a share is not reached,
@@ -25536,6 +25603,11 @@ no prompt. Slice 1 works on every Wine build, before the game starts, as Steam's
   its silent switches (VC++ 2012+ `/install /quiet /norestart`, 2010 `/q /norestart`, 2005/2008 `/q`, PhysX `/quiet`,
   OpenAL `/s`), records the outcome (0, 3010, 1641 and 1638 are success) and starts the game. Decline is asked again
   next launch.
+Current prerequisite admission: a game-supplied prerequisite that cannot be verified is reported before the game starts;
+the person may continue without installing it or cancel the launch. An earlier licence acceptance is kept as licence
+history, not execution approval. No unverified prerequisite is installed or recorded as installed by this flow. A trusted
+installer verification mechanism is required before automatic prerequisite installation resumes.
+
 Not yet: the vendors' licence texts (slice 1 shows each licence's vendor, product and published address; the text, and
 so its hash, change when the texts are shipped, which asks again by design), MSI packages, the Wine-side interception
 of installers a game starts while running (proton-wine-tux), the list of accepted licences in Settings, and the fallback
@@ -27183,6 +27255,8 @@ machinery here.
 
 ### 12a. Plugin half — REDECIDED (2026-09-25)
 
+The owner explicitly requested the full plugin permission UI, not the former narrow settings panel (2026-12-28). Settings > Permissions has the central global app/plugin review, and the compact Quick Menu feature opens that review filtered to its plugin. Its entries reach the existing per-plugin permission store in a dedicated full-width editor, while Android device access and external game-launch grants retain their own authoritative mechanisms. The screen explains configured choice versus effective availability and declared sensitivity; controller movement is not consent, and critical full access keeps its existing explicit confirmation.
+
 **This replaces the whole of the previous 12a (2026-09-02/09-24).** That
 text routed integration plugins through Enginehost as signed subplugins
 running in Enginehost's own process, reached over its capabilities
@@ -27635,8 +27709,10 @@ of what is built. The decisions, briefly:
     to official origins.
   They are revocable under Accounts and sources → Plugins. Providing a
   high-risk extension point is a consent item too. A same-key update
-  keeps its approval, but any dangerous access it newly asks for waits
-  for the user.
+  keeps its approval. An existing permission or exported API retains Allow
+  only when its declared scope is unchanged or demonstrably narrower. New,
+  widened, or uncertain access waits at Ask first unless already denied;
+  those restrictions are stored before the updated record can run.
 - **Three-state plugin access choices** (mytop-project/tracker#263): each
   category and each individual host API call can be Allow, Ask, or Never.
   Unticked or untouched risky access is Ask; Never is an explicit choice
@@ -27802,7 +27878,7 @@ take.
 
 - **The panel is each plugin's control and configuration point.** The Quick
   Menu's Plugins section lists plugins and opens one's panel
-  (`PluginPanels`): its tiles, the view it returns for `ui.panel@1`, and rows
+  (`PluginPanels`): compact feature cards show installed plugin identity, current host status in words, and a tile state only while the plugin is available. A opens the feature within the same sheet; Back returns to the list. Built-in stores are not plugins. Its tiles, the view it returns for `ui.panel@1`, and rows
   into its settings, its own app and the app it manages. Plugins with tiles
   but no panel get a panel of their tiles, so existing plugins appear with no
   change. The same panel is the "Panel" row at the top of the plugin's page
@@ -27960,6 +28036,13 @@ and work with each other over the plugin API so no matter what, saves go where t
   (mytop-project/tracker#284) as each comes. The owner: "If we don't sync somewhere, there's nowhere to copy it to, and
   that's fine": with no engine for the game, nothing is copied. Only an app's plugin may ask, and droidtop copies saves only from shared storage or a
   card, never from a folder of its own, whoever names it (the `GAME_ENDED` broadcast included).
+  The authenticated broker also recognizes explicit integer `prelaunchVersion: 1` from Enginehost. A known game with no
+  OniiDroid managed save key answers `unmanaged`; a managed game without qualified exact local approval and authenticated
+  launch/finish receipt answers `blocked`, without running the legacy folder preparation/sync or offering a guessed root.
+  Unknown game/library and unsupported versions block. This build issues no versioned managed launch receipts and refuses
+  every corresponding finish report. The exported `GAME_ENDED` broadcast and older folder reports retain their legacy
+  semantics, never authorizing managed readiness or a stopped lease. A future `ready` requires actual qualified paired
+  prelaunch sync, exact existing root identity and an authenticated backend-owned launch/finish receipt.
 - **Games, not configs.** The owner: "droidtop should also present games for enginehost to register, but not
   necessarily their whole configs. Remember, we want configs to be created by the USER, not necessarily saved into the
   game folder". The plugin reads the library's engine games (`library.read list_engine_games`: identity, folder,
@@ -28282,14 +28365,23 @@ the secondary path for sources that publish no key.
   against droidtop's registered OAuth app. Its client id is a public identifier
   compiled in (`GitHubOAuth.CLIENT_ID`); the device flow needs no client secret
   and droidtop holds none. The screen asks GitHub for a device code and shows
-  the short user code and `github.com/login/device`, with a countdown (the code is
-  typed on any device); B, or leaving the screen (`CatalogScreen.onLeave`),
+  the short user code and `github.com/login/device`, with a countdown. After the
+  person starts sign-in, open the exact verification page in their external
+  Android browser (not an OniiDroid WebView or a plugin link). GitHub's browser
+  can use the person's password manager or a registered passkey where supported
+  ([GitHub device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps),
+  [GitHub passkey sign-in](https://docs.github.com/en/authentication/authenticating-with-a-passkey/signing-in-with-a-passkey)).
+  The code stays on the sign-in row to enter explicitly, on this or another
+  device; no code or token is appended to the browser URL. If no browser can
+  open it, use the displayed address and code on another device. B, or leaving
+  the screen (`CatalogScreen.onLeave`),
   cancels. Polling runs off the main thread, waits the interval GitHub states,
   lengthens it on `slow_down` (to the value GitHub sends, otherwise by five
   seconds), and ends as: signed in, denied, expired, cancelled, offline (three
   failed or 5xx polls in a row; one dropped poll is ridden out), or failed with
-  GitHub's reason. The verification address must be on github.com or the flow
-  is refused. State handling lives in `GitHubDeviceFlow`, one store seam
+  GitHub's reason. The verification address must be exactly the documented
+  `https://github.com/login/device`, including no user information, alternate
+  path or query/fragment, or the flow is refused. State handling lives in `GitHubDeviceFlow`, one store seam
   (`GitHubCredentialStore`, Keystore-backed on the device) and one
   orchestrator (`GitHubAccount`) that both ways in use, so a token is checked,
   labelled with its login and stored the same way however it arrived.
@@ -31048,6 +31140,9 @@ grouping reads worse. Log findings against this section and
 correct it — this is a starting hypothesis from the code, not a ledger.
 
 ## Release branches
+
+For platform data, the first-party refresh source is the published `droidtop-platforms/stable` channel. Before promoting an APK, its exact bundled platform snapshot must be an ancestor of that channel's published revision and the revision must contain a nonempty index. A missing or older channel blocks publication, not development qualification or use of the bundled seed. Older or unavailable refreshes cannot replace a newer bundled database. Custom sources retain their existing behavior.
+
 
 All changes land on `develop` first. Pushes to `develop` produce no builds, and this branch can run far ahead of the release channels.
 

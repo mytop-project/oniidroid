@@ -24,6 +24,32 @@ class HostApisTest {
     private fun call(env: FakeEnv, api: String, op: String, args: JSONObject) = PluginReply.parse(BrokerCore("acme.net", env).call(request(api, op, args)))
 
     @Test
+    fun `a delayed permission prompt cannot grant a changed manifest or override a revocation`() {
+        val old = plugin(domains)
+        val id = old.manifest.id
+        for (change in listOf("update", "revocation", "expired")) {
+            val fake = FakeEnv(old).also {
+                it.user = true
+                it.setGrant(id, "net.domains", GrantState.ASK)
+            }
+            val env = object : BrokerEnvironment by fake {
+                override fun prompt(request: GrantPromptRequest): GrantAnswer {
+                    when (change) {
+                        "update" -> fake.records[id] = old.copy(archiveDigest = "new")
+                        "revocation" -> fake.setGrant(id, "net.domains", GrantState.DENIED)
+                        "expired" -> fake.user = false
+                    }
+                    return GrantAnswer.ALLOW
+                }
+            }
+            val result = PluginReply.parse(BrokerCore(id, env).call(request("net", "http", obj("url" to "https://api.acme.example/v1"))))
+            assertEquals(change, PluginErrorCode.PERMISSION_DENIED, result.code)
+            assertTrue(change, fake.httpCalls.isEmpty())
+            assertEquals(if (change == "revocation") GrantState.DENIED else GrantState.ASK, fake.grants(id).states["net.domains"])
+        }
+    }
+
+    @Test
     fun `the url alone decides which network permission a request needs`() {
         val declared = plugin(domains).manifest.v2.permissions
         assertEquals("net.domains", NetScope.permissionFor(declared, "https://api.acme.example/v1"))
@@ -66,6 +92,25 @@ class HostApisTest {
         withAny.user = true
         assertTrue(call(withAny, "net", "http", obj("url" to "https://evil.example/")).ok)
         assertEquals(1, withAny.prompts.size)
+    }
+
+    @Test
+    fun `an expanded same-key domain permission cannot call a new host in the background`() {
+        val old = plugin(obj("id" to "net.domains", "domains" to JSONArray(listOf("api.acme.example"))))
+        val new = plugin(obj("id" to "net.domains", "domains" to JSONArray(listOf("api.acme.example", "more.example"))))
+        val store = PluginGrants(kotlin.io.path.createTempDirectory("scope-grants").toFile())
+        store.initialiseOnApproval(old, setOf("net.domains"))
+        store.applyUpdate(old, new)
+        val env = FakeEnv(new)
+        env.states[new.manifest.id] = store.read(new.manifest.id).states.toMutableMap()
+        val request = obj("url" to "https://more.example/status")
+        assertEquals(PluginErrorCode.PERMISSION_DENIED, call(env, "net", "http", request).code)
+        assertTrue(env.httpCalls.isEmpty())
+        assertTrue(env.prompts.isEmpty())
+        env.user = true
+        assertTrue(call(env, "net", "http", request).ok)
+        assertEquals(listOf("net.domains"), env.prompts.map { it.permission })
+        assertEquals(1, env.httpCalls.size)
     }
 
     @Test

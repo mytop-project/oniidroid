@@ -71,6 +71,16 @@ class AppInterfaceSavesTest {
     }
 
     @Test
+    fun `an ambiguous root or index folder does not select any source record`() {
+        val path = "/fixture/shared"
+        val first = AppInterfaceSaves.EngineGame(entry("/fixture/outer", "First"), facts(path))
+        val duplicate = AppInterfaceSaves.EngineGame(entry("/fixture/second", "Second"), facts(path))
+        assertNull(AppInterfaceSaves.match(listOf(first, duplicate), path))
+        val idCollision = AppInterfaceSaves.EngineGame(entry(path, "Third"), facts("/fixture/other"))
+        assertNull(AppInterfaceSaves.match(listOf(first, idCollision), path))
+    }
+
+    @Test
     fun `only entries whose folder could hold the path are read`() {
         assertTrue(AppInterfaceSaves.related(ddlc.id, "${ddlc.id}/DDLC-1.1.1-pc"))
         assertTrue(AppInterfaceSaves.related(ddlc.id, ddlc.id))

@@ -80,6 +80,11 @@ object AppSelfUpdate {
     private const val KEY_LAST_FAILURE = "last_check_failure"
     private const val KEY_CHANNEL = "updates_channel"
     private const val KEY_DEBUG_BUILDS = "updates_debug_builds"
+    private const val KEY_SELECTION_GENERATION = "updates_selection_generation"
+    private val selectionLock = Any()
+
+    /** Immutable selection used for an entire check, even if its HTTP requests outlive a preference change. */
+    internal data class CheckSelection(val channel: Channel, val wantDebug: Boolean, val generation: Long)
 
     /** How often the background probe may run. [OFF] means only when asked. */
     enum class Frequency(val intervalMs: Long, val label: String) {
@@ -151,8 +156,11 @@ object AppSelfUpdate {
         prefs(context).getString(KEY_CHANNEL, null)?.let { name -> Channel.entries.firstOrNull { it.name == name } }
             ?: Channel.UNSTABLE
 
-    fun setChannel(context: Context, value: Channel) =
-        prefs(context).edit().putString(KEY_CHANNEL, value.name).apply()
+    fun setChannel(context: Context, value: Channel): Unit = synchronized(selectionLock) {
+        if (channel(context) != value) {
+            changeSelection(context) { putString(KEY_CHANNEL, value.name) }
+        }
+    }
 
     /**
      * Follow the debug build of the chosen channel instead of the release
@@ -163,8 +171,35 @@ object AppSelfUpdate {
      */
     fun debugBuilds(context: Context): Boolean = prefs(context).getBoolean(KEY_DEBUG_BUILDS, false)
 
-    fun setDebugBuilds(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_DEBUG_BUILDS, value).apply()
+    fun setDebugBuilds(context: Context, value: Boolean): Unit = synchronized(selectionLock) {
+        if (debugBuilds(context) != value) {
+            changeSelection(context) { putBoolean(KEY_DEBUG_BUILDS, value) }
+        }
+    }
+
+    private fun changeSelection(context: Context, change: android.content.SharedPreferences.Editor.() -> Unit) {
+        val store = prefs(context)
+        store.edit().apply(change)
+            .putLong(KEY_SELECTION_GENERATION, store.getLong(KEY_SELECTION_GENERATION, 0L) + 1L)
+            .remove(KEY_LAST_ATTEMPT).remove(KEY_SEEN_CODE).remove(KEY_SEEN_NAME).remove(KEY_LAST_FAILURE)
+            .apply()
+    }
+
+    /** Old cached results predate selection tracking and have no reliable channel provenance. */
+    private fun hasSelectionCache(context: Context): Boolean = prefs(context).contains(KEY_SELECTION_GENERATION)
+
+    private fun selection(context: Context): CheckSelection =
+        CheckSelection(channel(context), debugBuilds(context), prefs(context).getLong(KEY_SELECTION_GENERATION, 0L))
+
+    internal fun selectionIsCurrent(context: Context, checked: CheckSelection): Boolean =
+        synchronized(selectionLock) { selection(context) == checked }
+
+    internal fun beginCheck(context: Context): CheckSelection = synchronized(selectionLock) {
+        if (!hasSelectionCache(context)) changeSelection(context) {}
+        val checked = selection(context)
+        prefs(context).edit().putLong(KEY_LAST_ATTEMPT, System.currentTimeMillis()).apply()
+        checked
+    }
 
     /**
      * Whether checks stay off metered connections (mobile data, tethering): Download rules' network rule decides
@@ -193,13 +228,16 @@ object AppSelfUpdate {
     }
 
     /** When the probe last ran, as epoch milliseconds, or null if it never has. */
-    fun lastAttempt(context: Context): Long? = prefs(context).getLong(KEY_LAST_ATTEMPT, 0L).takeIf { it > 0 }
+    fun lastAttempt(context: Context): Long? = synchronized(selectionLock) {
+        if (!hasSelectionCache(context)) null else prefs(context).getLong(KEY_LAST_ATTEMPT, 0L).takeIf { it > 0 }
+    }
 
     /** The newest build a check has seen, when newer than what is running. */
-    fun newerSeenVersionName(context: Context): String? {
+    fun newerSeenVersionName(context: Context): String? = synchronized(selectionLock) {
+        if (!hasSelectionCache(context)) return@synchronized null
         val seenCode = prefs(context).getLong(KEY_SEEN_CODE, 0L)
-        if (!ReleaseSelection.isNewerBuild(installedVersionCode(context), seenCode)) return null
-        return prefs(context).getString(KEY_SEEN_NAME, null)
+        if (!ReleaseSelection.isNewerBuild(installedVersionCode(context), seenCode)) return@synchronized null
+        prefs(context).getString(KEY_SEEN_NAME, null)
     }
 
     /**
@@ -240,39 +278,51 @@ object AppSelfUpdate {
      * record it, and that runs when the process starts, which a launcher's seldom does, so the page said "Up to date"
      * whatever Check now found (mytop-project/tracker#570).
      */
-    fun recordSeen(context: Context, info: Info) {
+    internal fun recordSeen(context: Context, checked: CheckSelection, info: Info): Boolean = synchronized(selectionLock) {
+        if (selection(context) != checked || info.channel != checked.channel || (info.debug && !checked.wantDebug)) {
+            return@synchronized false
+        }
         prefs(context.applicationContext).edit()
             .putLong(KEY_SEEN_CODE, info.versionCode)
             .putString(KEY_SEEN_NAME, info.versionName)
             .remove(KEY_LAST_FAILURE)
             .apply()
+        true
     }
 
     /** A check that could not ask: kept so the Updates page says the last check failed instead of "up to date". */
-    fun recordFailure(context: Context, error: Throwable) {
+    internal fun recordFailure(context: Context, checked: CheckSelection, error: Throwable): Boolean = synchronized(selectionLock) {
+        if (selection(context) != checked) return@synchronized false
         prefs(context.applicationContext).edit()
             .putString(KEY_LAST_FAILURE, error.message ?: error.javaClass.simpleName)
             .apply()
+        true
     }
 
     /** Why the last check failed, or null when it succeeded (or none ran). */
-    fun lastFailure(context: Context): String? = prefs(context).getString(KEY_LAST_FAILURE, null)
+    fun lastFailure(context: Context): String? = synchronized(selectionLock) {
+        if (!hasSelectionCache(context)) null else prefs(context).getString(KEY_LAST_FAILURE, null)
+    }
+
+    internal const val SELECTION_CHANGED = "Update settings changed. Check again."
 
     /**
      * Checks now and only records: no download, no install (the Updates page's Check now; Update on droidtop's row
      * installs). Blocking: call off the main thread. Returns the line to show.
      */
-    fun check(context: Context): String {
-        noteAttempt(context)
+    fun check(context: Context): String = check(context, ::fetchText)
+
+    internal fun check(context: Context, read: (String, Map<String, String>) -> String): String {
+        val checked = beginCheck(context)
         return try {
-            val info = fetch(context)
-            recordSeen(context, info)
+            val info = fetch(context, checked, read)
+            if (!recordSeen(context, checked, info)) return checkOutcome(failure = SELECTION_CHANGED)
             checkOutcome(
                 info.versionName.takeIf { ReleaseSelection.isNewerBuild(installedVersionCode(context), info.versionCode) },
             )
         } catch (error: Exception) {
-            recordFailure(context, error)
-            checkOutcome(failure = error.message ?: error.javaClass.simpleName)
+            val reason = if (recordFailure(context, checked, error)) error.message ?: error.javaClass.simpleName else SELECTION_CHANGED
+            checkOutcome(failure = reason)
         }
     }
 
@@ -287,18 +337,13 @@ object AppSelfUpdate {
         line == checkOutcome() || line.startsWith("OniiDroid could not check: ") ||
             (line.startsWith("OniiDroid ") && line.endsWith(" is available"))
 
-    /** Records that a check ran now; the manual check calls this so "last checked" stays truthful. */
-    fun noteAttempt(context: Context) {
-        prefs(context.applicationContext).edit().putLong(KEY_LAST_ATTEMPT, System.currentTimeMillis()).apply()
-    }
-
     /**
      * Fetches what the chosen channel currently offers. Throws on any
      * failure, including a channel that has never been published (its
      * release-info.json is simply not there).
      */
-    fun fetch(context: Context): Info =
-        fetch(channel(context), debugBuilds(context), context.packageName, newIdentityFeed = oniiDroidFeed, read = ::fetchText)
+    internal fun fetch(context: Context, checked: CheckSelection, read: (String, Map<String, String>) -> String = ::fetchText): Info =
+        fetch(checked.channel, checked.wantDebug, context.packageName, newIdentityFeed = oniiDroidFeed, read = read)
 
     /** Whether this is the last Droidtop (the old app ID), which offers to install OniiDroid beside it. */
     fun isDroidtop(context: Context): Boolean = context.packageName == LEGACY_PACKAGE

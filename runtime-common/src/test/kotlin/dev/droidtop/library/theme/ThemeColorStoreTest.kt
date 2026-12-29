@@ -61,4 +61,34 @@ class ThemeColorStoreTest {
     fun `no theme and a theme named null are different keys`() {
         assertNotEquals(key.copy(theme = null).encode(), key.copy(theme = "null").encode())
     }
+
+    @Test
+    fun `first installation reads preference changes before registration finishes`() {
+        val startup = ThemeColorStartup()
+        var preference = "light"
+        var published: String? = null
+        val refresh: () -> Unit = { published = preference }
+        // A preference changes in the registration window, before there is a listener.
+        startup.install(register = { preference = "dark" }, refresh = refresh)
+        assertEquals("dark", published)
+    }
+
+    @Test
+    fun `reader started before writer does not miss preference changes`() {
+        val startup = ThemeColorStartup()
+        var preference = "light"
+        var published: String? = null
+        var registrations = 0
+        var refreshes = 0
+        val refresh: () -> Unit = { published = preference; refreshes++ }
+        startup.start(refresh)
+        assertEquals("light", published)
+        preference = "dark" // no listeners registered yet
+        startup.install(register = { registrations++ }, refresh = refresh)
+        assertEquals("dark", published)
+        startup.install(register = { registrations++ }, refresh = refresh)
+        startup.start(refresh)
+        assertEquals(1, registrations)
+        assertEquals(2, refreshes)
+    }
 }

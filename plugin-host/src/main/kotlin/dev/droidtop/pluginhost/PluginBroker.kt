@@ -34,6 +34,27 @@ interface BrokerEnvironment {
     fun grants(pluginId: String): PluginGrants.Snapshot
     fun setGrant(pluginId: String, permission: String, state: GrantState)
 
+    /** Real environments commit the answer under the same lock as grant/record updates. */
+    fun beginGrantDecision(record: PluginRecord, observed: PluginGrants.Snapshot): PluginGrants.Decision? {
+        val id = record.manifest.id
+        if (this.record(id) != record || grants(id) != observed || !record.runnable()) return null
+        return PluginGrants.Decision(record, observed.copy(states = observed.states.toMap(), fresh = observed.fresh.toSet()))
+    }
+
+    fun decisionRuntimeActive(decision: PluginGrants.Decision): Boolean = userInitiated(decision.record.manifest.id)
+
+    fun finishGrantDecision(decision: PluginGrants.Decision, permission: String, answer: GrantAnswer): Boolean {
+        val id = decision.record.manifest.id
+        if (record(id) != decision.record || grants(id) != decision.snapshot ||
+            !userInitiated(id) || resolution().isWaiting(id)) return false
+        when (answer) {
+            GrantAnswer.ALLOW -> setGrant(id, permission, GrantState.GRANTED)
+            GrantAnswer.NEVER -> setGrant(id, permission, GrantState.DENIED)
+            GrantAnswer.NOT_NOW -> rememberNotNow(id, permission)
+        }
+        return true
+    }
+
     /** Whether the person chose Not now for [permission] of [pluginId] in this run of droidtop ([PluginRefusals]). */
     fun notNow(pluginId: String, permission: String): Boolean = false
 
@@ -981,7 +1002,8 @@ class BrokerCore(val pluginId: String, private val env: BrokerEnvironment) {
             throw BrokerException(PluginErrorCode.PERMISSION_DENIED, message)
         }
         val putOff = "You chose Not now for \"$label\". Allow it on ${record.manifest.label}'s Permissions page to use this."
-        when (PluginGrants.stateOf(record, env.grants(pluginId), permission)) {
+        val observed = env.grants(pluginId)
+        when (PluginGrants.stateOf(record, observed, permission)) {
             GrantState.GRANTED -> return
             GrantState.DENIED -> refuse("\"$label\" is turned off for ${record.manifest.label}.")
             GrantState.ASK, null -> {
@@ -990,17 +1012,18 @@ class BrokerCore(val pluginId: String, private val env: BrokerEnvironment) {
                 }
                 // Not now lasts this run of droidtop (mytop-project/tracker#518): the same page does not ask on every visit.
                 if (env.notNow(pluginId, permission)) refuse(putOff)
+                val stale = "The plugin or its permissions changed. Try your action again."
+                val decision = env.beginGrantDecision(record, observed) ?: refuse(stale)
                 val answer = env.prompt(GrantPromptRequest(pluginId, record.manifest.label, permission, label, reason, tier))
+                if (!env.finishGrantDecision(decision, permission, answer)) refuse(stale)
                 when (answer) {
-                    GrantAnswer.ALLOW -> env.setGrant(pluginId, permission, GrantState.GRANTED)
-                    GrantAnswer.NOT_NOW -> {
-                        env.rememberNotNow(pluginId, permission)
-                        refuse(putOff)
+                    GrantAnswer.ALLOW -> {
+                        if (env.record(pluginId) != record || !env.decisionRuntimeActive(decision) ||
+                            env.resolution().isWaiting(pluginId) ||
+                            PluginGrants.stateOf(record, env.grants(pluginId), permission) != GrantState.GRANTED) refuse(stale)
                     }
-                    GrantAnswer.NEVER -> {
-                        env.setGrant(pluginId, permission, GrantState.DENIED)
-                        refuse("\"$label\" is turned off for ${record.manifest.label}.")
-                    }
+                    GrantAnswer.NOT_NOW -> refuse(putOff)
+                    GrantAnswer.NEVER -> refuse("\"$label\" is turned off for ${record.manifest.label}.")
                 }
             }
         }

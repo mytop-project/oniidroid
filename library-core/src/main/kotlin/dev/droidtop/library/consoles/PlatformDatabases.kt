@@ -27,6 +27,11 @@ object PlatformDatabases {
             return "Updated: " + counts + " (" + result.downloaded + " files changed, " +
                 result.unchanged + " already current)"
         }
+        // A missing first-party release index is a failed check, not proof the old cached files are current.
+        // Keep the last valid snapshot or the newer bundled seed; never bless it with a legacy marker.
+        check(PlatformDatabaseSource.permitsLegacyFallback(baseUrl)) {
+            "Platform updates are unavailable. Keeping the existing database."
+        }
         // A source without an index has no publish time: what it serves is taken as current.
         PlatformDatabaseSnapshot.noteRefreshed(context, "")
         onStatus("Updating players...")

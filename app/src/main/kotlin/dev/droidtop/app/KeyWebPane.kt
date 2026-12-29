@@ -174,6 +174,7 @@ internal fun KeyWebPane(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         val bound = runCatching { WebViewCompat.setProfile(this, KeyWebProfiles.name(service)) }.isSuccess
                         settings.apply {
@@ -193,13 +194,33 @@ internal fun KeyWebPane(
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                 if (request == null || !request.isForMainFrame) return false
+                                view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                                 if (KeyPages.canLoad(page, request.url.toString())) return false
                                 // Another provider's sign-in (or any other site) does not load in this pane.
                                 notice = PaneNotice.BLOCKED
                                 return true
                             }
 
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                super.onPageStarted(view, url, favicon)
+                                view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                if (view != null && url != null && view.url == url && bound &&
+                                    KeyPages.canLoad(page, url) && !KeyPages.captureAllowed(page, url) &&
+                                    SignInCredentialOrigin.sameOrigin(page.startUrl, url)) {
+                                    view.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES
+                                } else {
+                                    view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                                }
+                            }
+
                             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                if (url == null || KeyPages.captureAllowed(page, url) || !SignInCredentialOrigin.sameOrigin(page.startUrl, url)) {
+                                    view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                                }
                                 currentUrl = url
                                 step = KeyPages.stepIndex(page, url, step)
                             }

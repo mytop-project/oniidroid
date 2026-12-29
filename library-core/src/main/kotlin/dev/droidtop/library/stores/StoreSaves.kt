@@ -9,9 +9,11 @@ import dev.droidtop.runtime.R
 import dev.droidtop.net.peer.Computers
 import dev.droidtop.pluginhost.PluginJobsCenter
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 
 /*
  * Cloud saves of a store's games (docs/SPEC.md 7g, "Stores", mytop-project/tracker#313),
@@ -102,38 +104,54 @@ object StoreSaves {
     suspend fun sync(context: Context, entryId: String, title: String, phase: SaveSyncPhase): SaveSyncResult? =
         syncWithResolver(context, entryId, title, phase, resolver)
 
+    // Store and paired-computer syncs can target the same shared Wine prefix.
+    // Serialize the actual writes, not just the job's scheduling.
+    private val prefixSyncs = ConcurrentHashMap<String, Mutex>()
+
     private suspend fun syncWithResolver(
         context: Context,
         entryId: String,
         title: String,
         phase: SaveSyncPhase,
         conflictResolver: SaveConflictResolver?,
+        expectedPrefix: File? = null,
     ): SaveSyncResult? = withContext(Dispatchers.IO) {
         val store = StoreLibraries.forKey(entryId)?.takeIf { it.hasCloudSaves }
         val hasComputers = Computers.list(context).isNotEmpty()
         if (store == null && !hasComputers) return@withContext null
         val prefix = prefixOf(context, entryId) ?: return@withContext null
-        val fromStore = store?.let {
-            runCatching { it.syncSaves(context, entryId.substringAfter(':'), phase, prefix, title, conflictResolver) }
-                .onFailure { e ->
-                    if (e is CancellationException) throw e
-                    Log.w(TAG, "Cloud save sync failed for $entryId", e)
-                }
-                .getOrElse { e -> SaveSyncResult("Cloud saves: ${e.message ?: e.javaClass.simpleName}", failed = true) }
-                ?.also { result -> if (!result.unresolved) record(context, entryId, failed = result.failed) }
+        val actualPrefix = runCatching { prefix.prefixDir.canonicalFile }.getOrNull()
+            ?: return@withContext SaveSyncResult("Couldn't open the game's save environment.", failed = true)
+        if (expectedPrefix != null && actualPrefix != expectedPrefix) {
+            return@withContext SaveSyncResult("The game's Windows save environment changed. Saves weren't synced.", failed = true)
         }
-        // The paired computers, after the store's cloud: this device then holds the store's copy, so a computer whose
-        // copy differs is the same question, with this device's side named as the store's too (mytop-project/tracker#814).
-        // A store sync that failed or waits for the person's pick leaves the computers for the next sync.
-        if (!hasComputers || fromStore?.failed == true || fromStore?.unresolved == true) return@withContext fromStore
-        val localLabel = if (store != null && fromStore != null) "This device and ${store.label}" else null
-        val fromComputers = runCatching { ComputerSaves.sync(context, entryId, title, phase, prefix, conflictResolver, localLabel) }
-            .onFailure {
-                if (it is CancellationException) throw it
-                Log.w(TAG, "Computer save sync failed for $entryId", it)
+        val lock = prefixSyncs.computeIfAbsent(actualPrefix.path) { Mutex() }
+        lock.lock()
+        try {
+            val fromStore = store?.let {
+                runCatching { it.syncSaves(context, entryId.substringAfter(':'), phase, prefix, title, conflictResolver) }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Cloud save sync failed for $entryId", e)
+                    }
+                    .getOrElse { e -> SaveSyncResult("Cloud saves: ${e.message ?: e.javaClass.simpleName}", failed = true) }
+                    ?.also { result -> if (!result.unresolved) record(context, entryId, failed = result.failed) }
             }
-            .getOrElse { SaveSyncResult("Saves: ${it.message ?: it.javaClass.simpleName}", failed = true) }
-        merged(fromStore, fromComputers)
+            // The paired computers, after the store's cloud: this device then holds the store's copy, so a computer whose
+            // copy differs is the same question, with this device's side named as the store's too (mytop-project/tracker#814).
+            // A store sync that failed or waits for the person's pick leaves the computers for the next sync.
+            if (!hasComputers || fromStore?.failed == true || fromStore?.unresolved == true) return@withContext fromStore
+            val localLabel = if (store != null && fromStore != null) "This device and ${store.label}" else null
+            val fromComputers = runCatching { ComputerSaves.sync(context, entryId, title, phase, prefix, conflictResolver, localLabel) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Log.w(TAG, "Computer save sync failed for $entryId", it)
+                }
+                .getOrElse { SaveSyncResult("Saves: ${it.message ?: it.javaClass.simpleName}", failed = true) }
+            merged(fromStore, fromComputers)
+        } finally {
+            lock.unlock()
+        }
     }
 
     /** Both syncs' results as one line and one result; null when neither did anything. Pure. */
@@ -160,8 +178,16 @@ object StoreSaves {
     suspend fun restore(context: Context, entryId: String, title: String, copy: ComputerSaves.KeptCopy): Pair<String, Boolean> =
         withContext(Dispatchers.IO) {
             val prefix = prefixOf(context, entryId) ?: return@withContext "The game's files are not on this device" to false
-            runCatching { ComputerSaves.restore(context, entryId, title, prefix, copy) }
-                .getOrElse { (it.message ?: it.javaClass.simpleName) to false }
+            val actual = runCatching { prefix.prefixDir.canonicalPath }.getOrNull()
+                ?: return@withContext "Couldn't open the game's save environment." to false
+            val lock = prefixSyncs.computeIfAbsent(actual) { Mutex() }
+            lock.lock()
+            try {
+                runCatching { ComputerSaves.restore(context, entryId, title, prefix, copy) }
+                    .getOrElse { if (it is CancellationException) throw it else (it.message ?: it.javaClass.simpleName) to false }
+            } finally {
+                lock.unlock()
+            }
         }
 
     private fun prefixOf(context: Context, entryId: String): WinePrefixLocation? =
@@ -196,11 +222,20 @@ object StoreSaves {
      * After the game ended: uploads what changed, as a job in the Downloads
      * place so it survives the game's screen closing and shows what it did.
      */
-    fun afterExit(context: Context, entryId: String, title: String = titles[entryId] ?: entryId.substringAfter(':')) {
+    private val pendingExits = SaveExitAdmissions()
+    private const val ARG_EXIT_ADMISSION = "exit_admission"
+
+    fun afterExit(context: Context, entryId: String, title: String = titles[entryId] ?: entryId.substringAfter(':'),
+                  admission: SaveAfterExitAdmission? = null) {
         // From memory only (this runs on the main thread): the launch read the computers list already.
         val owner = StoreLibraries.forKey(entryId)?.takeIf { it.hasCloudSaves }?.label
             ?: if (Computers.anyKnown()) "Computers" else return
-        PluginJobsCenter.startNative(context, JOB_KIND, "Saves: $title", mapOf(ARG_KEY to entryId, ARG_TITLE to title), owner = owner, pausable = false)
+        val token = admission?.let { pendingExits.register(entryId, it) }
+        val args = mutableMapOf(ARG_KEY to entryId, ARG_TITLE to title)
+        if (token != null) args[ARG_EXIT_ADMISSION] = token
+        val job = PluginJobsCenter.startNative(context, JOB_KIND, "Saves: $title", args,
+            onComplete = { if (token != null) pendingExits.discard(token) }, owner = owner, pausable = false)
+        if (job == null && token != null) pendingExits.discard(token)
     }
 
     /** How a sync reads in its job's report: a conflict nobody settled waits for the person's pick. Pure. */
@@ -219,7 +254,19 @@ object StoreSaves {
             val key = args[ARG_KEY] ?: error("This save sync names no game")
             report(-1, "Syncing saves", key)
             val title = args[ARG_TITLE] ?: key.substringAfter(':')
-            val result = sync(app, key, title, SaveSyncPhase.AFTER_EXIT)
+            val result = withContext(Dispatchers.IO) {
+                // Acquire and close inside the same cancellable context: a
+                // cancellation between dispatcher handoffs must not leak the runtime lock.
+                val lease = args[ARG_EXIT_ADMISSION]?.let { token ->
+                    pendingExits.acquire(token, key)
+                        ?: error("Couldn't confirm the Windows game stopped. Close it before syncing saves.")
+                }
+                try {
+                    syncWithResolver(app, key, title, SaveSyncPhase.AFTER_EXIT, resolver, lease?.prefix)
+                } finally {
+                    lease?.close()
+                }
+            }
             // What the sync did, kept in the job's report after it ends (docs/SPEC.md "Jobs and their results").
             dev.droidtop.pluginhost.JobHandle.current()?.item(title, reportOutcome(result), result?.line ?: "No saves to sync")
             result?.line ?: "No saves to sync"

@@ -152,6 +152,8 @@ class WebSessionActivity : Activity() {
         }
 
         val view = WebView(this).apply {
+            // The caller can be an arbitrary plugin, not an app-owned relying party.
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             // The keyboard placement droidtop's own pages follow (docs/SPEC.md 4c), installed by :app.
             webViewSetup?.invoke(this)
             settings.javaScriptEnabled = true

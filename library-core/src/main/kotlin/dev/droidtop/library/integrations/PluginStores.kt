@@ -87,6 +87,25 @@ object PluginStores {
         }
     }
 
+    /** One host account may support several store lists. Refresh their existing caches after central sign-in. */
+    fun accountSignedInAsync(context: Context, record: PluginRecord) {
+        val app = context.applicationContext
+        refreshScope.launch {
+            if (!PluginWebAccount.grantedNow(app, record)) return@launch
+            StoreLibraries.all().filterIsInstance<PluginStoreLibrary>().filter { it.matchesOwner(record) }.forEach { store ->
+                if (PluginWebAccount.grantedNow(app, record)) store.sync(app)
+            }
+            StoreChanges.announce(app)
+        }
+    }
+
+    /** Discard only account-library caches, never installed games or their install records. */
+    fun accountSignedOut(context: Context, record: PluginRecord) {
+        StoreLibraries.all().filterIsInstance<PluginStoreLibrary>().filter { it.matchesOwner(record) }
+            .forEach { it.clearAccountCache(context) }
+        StoreChanges.announce(context)
+    }
+
     /** The rows a `library` answer gives, for [store]: each game once, an id and a title required. Pure. */
     internal fun gamesOf(store: String, reply: JSONObject): List<StoreGame> {
         val rows = reply.optJSONArray("games") ?: return emptyList()
@@ -230,6 +249,12 @@ class PluginStoreLibrary internal constructor(
 
     /** The plugin that provides this store, whose page the store's page in Stores links to. */
     val pluginId: String get() = record.manifest.id
+
+    internal fun matchesOwner(expected: PluginRecord): Boolean =
+        pluginId == expected.manifest.id && record.archiveDigest == expected.archiveDigest &&
+            record.approvedKeySha256 == expected.approvedKeySha256
+
+    internal fun clearAccountCache(context: Context) { file(context).delete() }
 
     /** The plugin's own label, for that link. */
     val pluginLabel: String get() = record.manifest.label

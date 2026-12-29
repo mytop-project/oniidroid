@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redist_prerequisites_title">Unverified game prerequisites</string>
+    <string name="redist_prerequisites_body">These prerequisites could not be verified and will not be installed:\n\n%1$s\n\nYou can try running the game without them. It may not work until the prerequisites are installed from a trusted source.</string>
+    <string name="redist_prerequisites_continue">Continue without installing</string>
+    <string name="redist_prerequisites_cancel">Cancel launch</string>
+</resources>

@@ -266,7 +266,7 @@ jobs:
   release:
     needs: [build, vtest-server]
     # A hand-started run on another branch builds and checks everything but publishes nothing.
-    if: github.ref == 'refs/heads/unstable'
+    if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/unstable'
     runs-on: ubuntu-24.04
     # The only job that can write releases; it runs no build code.
     permissions:

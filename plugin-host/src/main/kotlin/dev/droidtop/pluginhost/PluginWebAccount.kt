@@ -14,6 +14,7 @@ import org.json.JSONObject
  * [HostWebApis]'s `sign_in` keeps: the plugin's vault entry [WebSessions.VAULT_KEY], cookies the plugin never reads.
  */
 object PluginWebAccount {
+    internal val loginEpochs = LoginSessionEpochs()
     private const val MAX_DOWNLOAD_PAGES = 8
     /** Why a source could not answer until the person acts in the site's page. */
     enum class Need { SIGN_IN, BROWSER_CHECK }
@@ -94,8 +95,27 @@ object PluginWebAccount {
      * caller offers the plugin's Permissions instead). Blocks until the view closes: never on the main thread.
      * Returns whether a session is now kept.
      */
-    fun open(context: Context, record: PluginRecord, need: Need): Boolean {
+    fun open(context: Context, record: PluginRecord, need: Need): Boolean = open(context, record, need, strict = false)
+
+    /**
+     * Whether [record] is still the exact installed, runnable record and its `web.session` grant is GRANTED right now.
+     * The guard a central Accounts page uses: it never grants anything itself (an ASK or DENIED grant is answered in
+     * Permissions), and it reads the installed record again, so an update or a removed plugin is not signed in to.
+     */
+    fun grantedNow(context: Context, record: PluginRecord): Boolean {
+        val current = PluginBundleInstaller.readRecord(PluginStore.root(context), record.manifest.id) ?: return false
+        if (!current.runnable() || !current.approvedKeySha256.matches(Regex("[A-Fa-f0-9]{64}")) || current.archiveDigest != record.archiveDigest || current.approvedKeySha256 != record.approvedKeySha256) return false
+        return of(context, current)?.grant == GrantState.GRANTED
+    }
+
+    /**
+     * [open], and with [strict] only while [grantedNow] holds: checked before the view opens and again before the
+     * session is saved, and an unanswered grant is never turned on here. Returns false, keeping nothing, otherwise.
+     */
+    fun open(context: Context, record: PluginRecord, need: Need, strict: Boolean): Boolean {
+        if (strict && !grantedNow(context, record)) return false
         val account = of(context, record)
+        if (strict && account?.grant != GrantState.GRANTED) return false
         // A check is the site's, not the account's: a plugin with no web.session still gets one (mytop-project/tracker#600).
         if (need == Need.SIGN_IN && (account == null || !account.allowed)) return false
         if (account != null && !account.allowed) return false
@@ -107,6 +127,7 @@ object PluginWebAccount {
         val declared = WebSessions.declaredDomains(record.manifest.v2.permissions)
         val domains = (if (account != null) declared else emptyList()) +
             listOfNotNull(metAt, NetScope.hostOf(url)).filter { host -> !WebSessions.covers(host, declared) || account == null }
+        val epoch = if (need == Need.SIGN_IN) loginEpochs.begin(record.manifest.id) else loginEpochs.current(record.manifest.id)
         val vault = PluginVault.forContext(context)
         val stored = if (account != null) WebSessions.Stored.parse(vault.getHost(record.manifest.id, WebSessions.VAULT_KEY)) else null
         // The view starts with what was cleared before, so a check still good is not asked again.
@@ -120,18 +141,24 @@ object PluginWebAccount {
             record,
             WebSessionRequest(record.manifest.label, mode, url, domains.distinct(), withClearance, done, signInUrl = account?.signInUrl),
         )
-        // What the view cleared is kept whether or not the person pressed Done: droidtop's requests to the site send it.
-        SiteChecks.keep(vault, record.manifest.id, result.session)
-        val cleared = SiteChecks.clearanceFrom(result.session) != null
-        if (account == null) return need == Need.BROWSER_CHECK && cleared
-        val session = result.session?.takeIf { result.completed && it.cookies.isNotEmpty() }
-            ?.let { it.copy(cookies = it.cookies.filterKeys { domain -> WebSessions.covers(domain, declared) }) }
-            ?: return need == Need.BROWSER_CHECK && cleared
-        // A sign-in may be another account, whose name the plugin tells again; a browser check keeps the name it had.
-        val name = if (need == Need.SIGN_IN) null else stored?.account
-        vault.putHost(record.manifest.id, WebSessions.VAULT_KEY, session.copy(account = name).toJson())
-        if (account.grant == GrantState.ASK) PluginGrants.forContext(context).set(record.manifest.id, WebSessions.PERMISSION, GrantState.GRANTED)
-        return true
+        return loginEpochs.commit(record.manifest.id, epoch) {
+            // A sign-in can remain open for minutes; never save even clearance after revocation/replacement.
+            if (strict && !grantedNow(context, record)) return@commit false
+            // What the view cleared is kept whether or not the person pressed Done: droidtop's requests to the site send it.
+            SiteChecks.keep(vault, record.manifest.id, result.session)
+            val cleared = SiteChecks.clearanceFrom(result.session) != null
+            if (account == null) return@commit need == Need.BROWSER_CHECK && cleared
+            val session = result.session?.takeIf { result.completed && it.cookies.isNotEmpty() }
+                ?.let { it.copy(cookies = it.cookies.filterKeys { domain -> WebSessions.covers(domain, declared) }) }
+                ?: return@commit need == Need.BROWSER_CHECK && cleared
+            // A sign-in may be another account, whose name the plugin tells again; a browser check keeps the name it had.
+            val name = if (need == Need.SIGN_IN) null else stored?.account
+            // The view may have been open for minutes: the grant and the record are read again before anything is saved.
+            if (strict && !grantedNow(context, record)) return@commit false
+            vault.putHost(record.manifest.id, WebSessions.VAULT_KEY, session.copy(account = name).toJson())
+            if (!strict && account.grant == GrantState.ASK) PluginGrants.forContext(context).set(record.manifest.id, WebSessions.PERMISSION, GrantState.GRANTED)
+            true
+        } ?: false
     }
 
     /**
@@ -200,6 +227,7 @@ object PluginWebAccount {
         val domains = WebSessions.declaredDomains(record.manifest.v2.permissions)
         val snapshot = PluginGrants.forContext(context).read(record.manifest.id)
         val grant = PluginGrants.stateOf(record, snapshot, WebSessions.PERMISSION)
+        val epoch = loginEpochs.current(record.manifest.id)
         val vault = PluginVault.forContext(context)
         // Without the permission the page still opens, signed out: the person may still start a public download.
         val stored = if (grant == GrantState.GRANTED) WebSessions.Stored.parse(vault.getHost(record.manifest.id, WebSessions.VAULT_KEY)) else null
@@ -216,7 +244,7 @@ object PluginWebAccount {
         // record request in the visible view so it can collect the rest.
         val hidden = if (request.maxDownloads == 1) HiddenWebSession.open(context, request, expiredText(record)) else null
         if (hidden?.end == HiddenWebSession.End.EXPIRED) {
-            keepAfter(context, record, vault, stored, borrowed, hidden.result)
+            keepAfter(context, record, vault, stored, borrowed, hidden.result, epoch)
             val fresh = refresh?.invoke() ?: return emptyList()
             // A refreshed link may keep its URL after the site updates its session.
             visited.remove(url)
@@ -226,12 +254,13 @@ object PluginWebAccount {
         val result = when {
             hidden == null -> showKept(context, record, request)
             hidden.end == HiddenWebSession.End.PERSON -> {
-                keepAfter(context, record, vault, stored, borrowed, hidden.result)
+                keepAfter(context, record, vault, stored, borrowed, hidden.result, epoch)
+                if (loginEpochs.current(record.manifest.id) != epoch) return emptyList()
                 showKept(context, record, request.copy(session = hidden.result.session ?: request.session))
             }
             else -> hidden.result
         }
-        keepAfter(context, record, vault, stored, borrowed, result)
+        keepAfter(context, record, vault, stored, borrowed, result, epoch)
         // The page led to a host droidtop serves (a masked link the person unmasked, mytop-project/tracker#650): that link
         // goes through the resolvers above, and opens its own page only if none serves it.
         // A host whose API refused the link (Mega's limit on anonymous downloads) says so in the job's line.
@@ -248,14 +277,17 @@ object PluginWebAccount {
         stored: WebSessions.Stored?,
         borrowed: List<String>,
         result: WebSessionResult,
+        epoch: Long,
     ) {
-        SiteChecks.keep(vault, record.manifest.id, result.session)
-        // A shared site's renewed cookies go back to droidtop, never into the plugin's vault.
-        result.session?.cookies?.filterKeys { it in borrowed }?.forEach { (domain, header) -> DownloadSites.renew(context, domain, header) }
-        result.session?.let { it.copy(cookies = it.cookies.filterKeys { domain -> domain !in borrowed }) }
-            ?.takeIf { stored != null && it.cookies.isNotEmpty() }?.let {
-                vault.putHost(record.manifest.id, WebSessions.VAULT_KEY, it.copy(account = stored?.account).toJson())
-            }
+        loginEpochs.commit<Unit>(record.manifest.id, epoch) {
+            SiteChecks.keep(vault, record.manifest.id, result.session)
+            // A shared site's renewed cookies go back to droidtop, never into the plugin's vault.
+            result.session?.cookies?.filterKeys { it in borrowed }?.forEach { (domain, header) -> DownloadSites.renew(context, domain, header) }
+            result.session?.let { it.copy(cookies = it.cookies.filterKeys { domain -> domain !in borrowed }) }
+                ?.takeIf { stored != null && it.cookies.isNotEmpty() }?.let {
+                    vault.putHost(record.manifest.id, WebSessions.VAULT_KEY, it.copy(account = stored?.account).toJson())
+                }
+        }
     }
 
     /** The line shown when [open] kept no session: the person backed out, or the permission is off. */
@@ -266,14 +298,20 @@ object PluginWebAccount {
 
     /** Forgets [record]'s session (the account row's Sign out; the same as the plugin's own `web.session.clear`). */
     fun signOut(context: Context, record: PluginRecord): Boolean =
-        PluginVault.forContext(context).deleteHost(record.manifest.id, WebSessions.VAULT_KEY)
+        loginEpochs.forget(record.manifest.id) {
+            PluginVault.forContext(context).deleteHost(record.manifest.id, WebSessions.VAULT_KEY)
+        }
 
     /**
      * Switch account: the session is forgotten and the declared sign-in page opened in a clean view. Backing out leaves
      * the plugin signed out, which the row then says. Blocks until the view closes: never on the main thread.
      */
-    fun switchAccount(context: Context, record: PluginRecord): Boolean {
+    fun switchAccount(context: Context, record: PluginRecord): Boolean = switchAccount(context, record, strict = false)
+
+    /** [switchAccount]; with [strict] the session is only forgotten when the new sign-in can then be kept ([grantedNow]). */
+    fun switchAccount(context: Context, record: PluginRecord, strict: Boolean): Boolean {
+        if (strict && !grantedNow(context, record)) return false
         signOut(context, record)
-        return open(context, record, Need.SIGN_IN)
+        return open(context, record, Need.SIGN_IN, strict)
     }
 }

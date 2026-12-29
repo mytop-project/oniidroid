@@ -112,7 +112,7 @@ object HelpCatalog {
             items = listOf(
                 TextBlockItem(id = "help_blocked_intro", text = words(R.string.help_blocked_intro)),
                 link("help_block_plugin", words(R.string.help_block_plugin), R.string.help_block_plugin_note, Place.ID_PLUGINS),
-                link("help_block_permission", words(R.string.help_block_permission), R.string.help_block_permission_note, Place.ID_PLUGINS),
+                link("help_block_permission", words(R.string.help_block_permission), R.string.help_block_permission_note, GamingSettingsCatalog.PERMISSIONS_SCREEN_ID),
                 link("help_block_risky", words(R.string.help_block_risky), R.string.help_block_risky_note, RiskyActionsCatalog.SCREEN_ID),
                 link("help_block_metered", words(R.string.help_block_metered), R.string.help_block_metered_note, PluginJobsScreen.METERED_SCREEN_ID),
                 fact("help_block_mode", words(R.string.help_block_mode), words(R.string.help_block_mode_note)),

@@ -67,6 +67,7 @@ object WebFetch {
         // Made with droidtop's screen in front and put behind it, out of sight: a page in no window never finishes a check
         // (mytop-project/tracker#783). With no droidtop screen in front it runs in no window, as before.
         val view = HiddenWebViews.open() ?: WebView(context)
+        view.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         val shown = view.isAttachedToWindow
         WebSessionActivity.webViewSetup?.invoke(view)
         view.settings.javaScriptEnabled = true

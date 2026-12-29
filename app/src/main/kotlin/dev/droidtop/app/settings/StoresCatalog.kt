@@ -605,25 +605,8 @@ internal object StoresCatalog {
         val counts = storeCounts(runCatching { PcLibrary.storeGames(context) }.getOrDefault(emptyList()), store.key)
         val jobs = storeJobs(store)
 
-        // Who is signed in is the page's first chip; the account's rows are what can be done about it.
-        val account = if (signedIn) {
-            listOf(
-                AsyncActionItem(
-                    id = "store_${store.key}_signout",
-                    title = "Sign out",
-                    subtitle = "Installed games stay",
-                    confirmTitle = "Sign out of ${store.label}?",
-                    run = { ctx, _ ->
-                        store.signOut(ctx).fold(
-                            onSuccess = { "Signed out of ${store.label}" },
-                            onFailure = { "Could not sign out: ${it.message ?: "unknown error"}" },
-                        )
-                    },
-                ),
-            )
-        } else {
-            signInRows(context, store)
-        }
+        // Who is signed in is the page's first chip; the account itself is Settings > Accounts' one detail page.
+        val account = listOf(AccountsCredentialsCatalog.accountLink(store))
 
         val dlc = if (signedIn) runCatching { store.own?.dlcCount(context) }.getOrNull() else null
         val library = buildList {
@@ -748,6 +731,32 @@ internal object StoresCatalog {
             ),
         )
     }
+
+    /**
+     * The rows that act on [store]'s own account: Sign out while signed in, else its sign-in screen or its key row.
+     * The one definition: the store's page and Settings > Accounts' detail page both draw these, so neither keeps
+     * account state of its own. Not for a plugin's store, whose account is the plugin's site account
+     * ([AccountsCredentialsCatalog]). Reads the store's state: off the main thread.
+     */
+    fun accountRows(context: Context, store: PcStore): List<CatalogItem> =
+        if (store.signedIn(context)) {
+            listOf(
+                AsyncActionItem(
+                    id = "store_${store.key}_signout",
+                    title = "Sign out",
+                    subtitle = "Installed games stay",
+                    confirmTitle = "Sign out of ${store.label}?",
+                    run = { ctx, _ ->
+                        store.signOut(ctx).fold(
+                            onSuccess = { "Signed out of ${store.label}" },
+                            onFailure = { "Could not sign out: ${it.message ?: "unknown error"}" },
+                        )
+                    },
+                ),
+            )
+        } else {
+            signInRows(context, store)
+        }
 
     /** The rows a store that is not signed in shows: its sign-in screen, or the key row and where to make a key. */
     private fun signInRows(context: Context, store: PcStore): List<CatalogItem> {

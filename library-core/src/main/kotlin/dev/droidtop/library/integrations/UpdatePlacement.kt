@@ -26,13 +26,12 @@ object UpdatePlacement {
      * reads it as the same game at that version. Characters no file system takes become a space. Null when [version]
      * gives nothing to name it by.
      */
-    fun folderName(name: String, version: String?): String? {
-        val bare = version?.trim()?.removePrefix("v")?.removePrefix("V")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val raw = "${name.trim()} v$bare"
-        val clean = raw.map { if (it in "/\\:*?\"<>|" || it.code < 32) ' ' else it }.joinToString("")
-            .replace(Regex("\\s+"), " ").trim().trimEnd('.')
-        return clean.takeIf { it.isNotEmpty() && clean.length <= 200 }
-    }
+    fun folderName(name: String, version: String?): String? =
+        dev.droidtop.library.SourceUpdateFolderName.forVersion(name, version)
+
+    /** A part update must still scan as that exact part after placement beside its previous version. */
+    fun folderNameForInstall(gameName: String, version: String?, previous: File): String? =
+        dev.droidtop.library.SourceUpdateFolderName.forInstall(gameName, version, previous)
 
     /**
      * The job arguments for [newest]'s saves: none when the engine keeps none in the game's folder ([beside] empty), or

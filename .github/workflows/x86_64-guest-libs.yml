@@ -83,6 +83,7 @@ jobs:
 
   release:
     needs: build
+    if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/unstable'
     runs-on: ubuntu-24.04
     # The only job that can write releases; it runs no build code.
     permissions:

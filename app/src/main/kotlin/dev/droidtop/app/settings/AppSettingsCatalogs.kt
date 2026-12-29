@@ -183,6 +183,7 @@ object AppSettingsCatalogs {
         SettingsScreenRegistry.register(platformsScreen())
         SettingsScreenRegistry.register(integrationsScreen())
         SettingsScreenRegistry.register(pluginsScreen())
+        SettingsScreenRegistry.register(pluginPermissionReviewScreen())
         SettingsScreenRegistry.register(pluginKeysScreen())
         SettingsScreenRegistry.register(keysAndAccountsScreen())
         // Opened on their own by droidtop:// action links (LinkActivity, LinkRouter); More catalogs is also inside Plugins > Add.
@@ -213,6 +214,7 @@ object AppSettingsCatalogs {
         SettingsScreenRegistry.register(StoresCatalog.screen())
         SettingsScreenRegistry.register(SocialCatalog.screen())
         SettingsScreenRegistry.register(accountsAndSourcesScreen())
+        AccountsCredentialsCatalog.register()
         // The one settings tree every mode opens (docs/SPEC.md "One settings tree"): Mobile's Settings row and Desktop's
         // Start > Settings show it in droidtop's screen host; the Gaming shell draws it in place.
         SettingsScreenRegistry.register(dev.droidtop.shell.gamepad.SettingsRoot.screen())
@@ -1050,11 +1052,12 @@ object AppSettingsCatalogs {
      */
     private fun accountsAndSourcesScreen() = CatalogScreen(
         id = SCREEN_ACCOUNTS_AND_SOURCES,
-        title = "Accounts",
+        title = dev.droidtop.library.settings.words(dev.droidtop.app.R.string.accounts_credential_title),
         groups = { context -> accountsAndSourcesGroups(context) },
+        indexGroups = { context -> accountsAndSourcesGroups(context, resolveFacets = false) },
     )
 
-    private suspend fun accountsAndSourcesGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
+    private suspend fun accountsAndSourcesGroups(context: Context, resolveFacets: Boolean = true): List<CatalogGroup> = withContext(Dispatchers.IO) {
         val signedInStores = PcStore.entries.count { it.signedIn(context) }
         val keysHeld = runCatching { heldKeys(context).size }.getOrDefault(0)
         val activeIntegrations = IntegrationStore.available(context).size
@@ -1076,7 +1079,9 @@ object AppSettingsCatalogs {
             }
         }
 
-        listOfNotNull(
+        // Store accounts and plugin site accounts, each once, then every other credential droidtop holds.
+        val central = AccountsCredentialsCatalog.groups(context, resolveFacets)
+        listOf(
             CatalogGroup(
                 id = "accounts_stores",
                 title = "Accounts",
@@ -1084,7 +1089,7 @@ object AppSettingsCatalogs {
                     GitHubAccountCatalog.accountRow(context),
                     // Every key droidtop holds, in one place (mytop-project/tracker#12, the owner's choice (b), 2026-10-28).
                     keysAndAccountsRow(keysHeld),
-                    // Each store's sign-in, library and sync live on its own page in Stores (docs/SPEC.md 7j "Places").
+                    // Each store's library and sync live on its own page in Stores (docs/SPEC.md 7j "Places"); its account is above.
                     NestedScreenItem(
                         id = "accounts_stores_link",
                         title = "Game sources",
@@ -1094,6 +1099,7 @@ object AppSettingsCatalogs {
                     ),
                 ),
             ),
+        ) + central + listOfNotNull(
             CatalogGroup(
                 id = "accounts_scrapers",
                 title = "Scraper sources",
@@ -1119,7 +1125,7 @@ object AppSettingsCatalogs {
                     ),
                 ),
             ),
-            // The person's own network shares and cloud storage (docs/SPEC.md "Network and cloud storage", mytop-project/tracker#573).
+        ) + credentialGroups(context) + listOfNotNull(
             CatalogGroup(
                 id = "accounts_plugins",
                 title = "Plugins and integrations",
@@ -1145,8 +1151,8 @@ object AppSettingsCatalogs {
     /**
      * Settings > Network (docs/SPEC.md "Settings > Network", mytop-project/tracker#964 step 7): everything about how droidtop
      * reaches out, in one place. The connection and VPN as facts (the Quick Menu's own rows), which networks downloads,
-     * checks and syncs may use, network shares and cloud storage, the devices droidtop pairs with, then the web: droidtop
-     * Browser and the sign-ins droidtop keeps for download sites, file hosts and debrid services (the owner, 2026-11-22:
+     * checks and syncs may use, the devices droidtop pairs with, then the web: droidtop Browser, the debrid options, and
+     * the way to Accounts, where every sign-in and key (network shares, download sites, file hosts, debrid) now lives (the owner, 2026-11-22:
      * "reflow the settings to put internet settings together, so we can present our own browser with deeper integration").
      * Registered under [SCREEN_NETWORK] and, for old links, [SCREEN_INTERNET].
      */
@@ -1191,7 +1197,7 @@ object AppSettingsCatalogs {
                 title = null,
                 items = listOf(GamingSettingsCatalog.connectionItem(status), GamingSettingsCatalog.vpnItem(status)),
             ),
-        ) + DownloadRulesCatalog.networkGroups(context) + listOfNotNull(StorageSharesCatalog.group(context)) + listOf(
+        ) + DownloadRulesCatalog.networkGroups(context) + listOf(
             // The devices droidtop pairs with, one list (they sat with Accounts until step 7).
             CatalogGroup(
                 id = "network_devices",
@@ -1209,6 +1215,35 @@ object AppSettingsCatalogs {
         ) + internetGroups(context) + listOfNotNull(ContainersCatalog.vpnGroup(context))
     }
 
+    /**
+     * Every credential droidtop keeps for the web and for storage, in Accounts (they were Network's rows until the
+     * Accounts and Credentials page): download-site sign-ins (docs/SPEC.md 12a "Download sites",
+     * mytop-project/tracker#648), file-host keys, debrid accounts, and the person's own network shares and cloud
+     * storage (docs/SPEC.md "Network and cloud storage", mytop-project/tracker#573). Ids are unchanged.
+     * Preferences and vaults: off the main thread.
+     */
+    private fun credentialGroups(context: Context): List<CatalogGroup> = listOf(
+        CatalogGroup(
+            id = "accounts_download_sites",
+            title = "Download sites",
+            items = downloadSiteRows(context) + addDownloadSiteRow(),
+        ),
+        CatalogGroup(
+            id = "accounts_hosts",
+            title = "File hosts",
+            items = listOf(
+                guidedKeyRow(context, ScraperKeyService.PIXELDRAIN, "PixelDrain"),
+                guidedKeyRow(context, ScraperKeyService.GOFILE, "GoFile"),
+            ),
+        ),
+        CatalogGroup(
+            id = "accounts_debrid",
+            title = "Debrid services",
+            items = debridAccountRows(context),
+        ),
+        StorageSharesCatalog.group(context),
+    )
+
     private suspend fun internetGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
         listOf(
             CatalogGroup(
@@ -1216,24 +1251,24 @@ object AppSettingsCatalogs {
                 title = "Browser",
                 items = listOf(browserRow(context)),
             ),
-            // droidtop's own sign-ins for download sites (docs/SPEC.md 12a "Download sites", mytop-project/tracker#648).
+            // The sign-ins that were here are Accounts' one list; this is the way to it.
             CatalogGroup(
-                id = "accounts_download_sites",
-                title = "Download sites",
-                items = downloadSiteRows(context) + addDownloadSiteRow(),
-            ),
-            CatalogGroup(
-                id = "accounts_hosts",
-                title = "File hosts",
+                id = "internet_accounts",
+                title = null,
                 items = listOf(
-                    guidedKeyRow(context, ScraperKeyService.PIXELDRAIN, "PixelDrain"),
-                    guidedKeyRow(context, ScraperKeyService.GOFILE, "GoFile"),
+                    NestedScreenItem(
+                        id = "internet_accounts_link",
+                        title = dev.droidtop.library.settings.words(dev.droidtop.app.R.string.accounts_credential_title),
+                        subtitle = dev.droidtop.library.settings.words(dev.droidtop.app.R.string.accounts_credential_network_link),
+                        registryId = SCREEN_ACCOUNTS_AND_SOURCES,
+                        icon = CatalogIcon.GLOBAL,
+                    ),
                 ),
             ),
             CatalogGroup(
-                id = "accounts_debrid",
-                title = "Debrid services",
-                items = debridAccountRows(context) + listOf(
+                id = "internet_debrid_options",
+                title = "Debrid options",
+                items = listOf(
                     ToggleItem(
                         id = "accounts_debrid_spread",
                         title = "Spread mode",
@@ -1523,14 +1558,17 @@ object AppSettingsCatalogs {
      * games"): every app that asked, with its answer as the same three chips a plugin's permission has. An app is listed
      * once it asked; nothing here can add one.
      */
-    internal fun externalLaunchScreen() = CatalogScreen(
-        id = "plugins_external_launch_screen",
+    internal fun externalLaunchScreen(packageFilter: String? = null) = CatalogScreen(
+        id = "plugins_external_launch_screen" + packageFilter?.let { "_$it" }.orEmpty(),
         title = "Apps that start games",
+        layout = dev.droidtop.library.settings.CatalogLayout.PERMISSION_REVIEW,
+        showRowSummaries = true,
         groups = { context ->
             withContext(Dispatchers.IO) {
-                val callers = dev.droidtop.app.ExternalGameLaunch.callers(context)
+                val callers = dev.droidtop.app.ExternalGameLaunch.callers(context).filter { packageFilter == null || it == packageFilter }
                 val rows: List<CatalogItem> = callers.map { pkg ->
-                    val state = dev.droidtop.app.ExternalGameLaunch.stateOf(context, pkg) ?: GrantState.ASK
+                    val persisted = dev.droidtop.app.ExternalGameLaunch.stateOf(context, pkg)
+                    val state = persisted ?: GrantState.ASK
                     dev.droidtop.library.settings.ChoiceItem(
                         id = "plugins_external_launch_$pkg",
                         title = dev.droidtop.app.ExternalGameLaunch.label(context, pkg),
@@ -1541,9 +1579,21 @@ object AppSettingsCatalogs {
                             dev.droidtop.library.settings.ChoiceOption(GrantState.DENIED.name, "Blocked", dev.droidtop.library.settings.NoticeTone.Danger),
                         ),
                         current = state.name,
+                        permissionReview = dev.droidtop.library.settings.PermissionReviewPresentation(
+                            effective = permissionStateLabel(state),
+                            explanation = "Controls whether this app can ask OniiDroid to start a game.",
+                            savedChoice = if (persisted == null) "No readable saved choice" else "Saved choice",
+                        ),
                         onSelect = { ctx, value ->
-                            GrantState.fromId(value)?.let { chosen ->
-                                noticeScope.launch { withContext(Dispatchers.IO) { dev.droidtop.app.ExternalGameLaunch.set(ctx, pkg, chosen) } }
+                            GrantState.fromId(value)?.takeIf { it != state }?.let { chosen ->
+                                noticeScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        if (pkg in dev.droidtop.app.ExternalGameLaunch.callers(ctx) &&
+                                            dev.droidtop.app.ExternalGameLaunch.stateOf(ctx, pkg) == persisted) {
+                                            dev.droidtop.app.ExternalGameLaunch.set(ctx, pkg, chosen)
+                                        }
+                                    }
+                                }
                             }
                         },
                     )

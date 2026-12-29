@@ -159,6 +159,55 @@ class UpdatesPageRowsTest {
         assertEquals(listOf("a", "b"), UpdatesPage.stillOffered(listOf(a, b), listOf(a, b, b)).map { it.id })
     }
 
+    /** A running callback that answers [answers] in order (the last one after that) and counts every read in [counter]. */
+    private fun flipping(counter: IntArray, vararg answers: Boolean): () -> Boolean = {
+        val answer = answers[minOf(counter[0], answers.lastIndex)]
+        counter[0] += 1
+        answer
+    }
+
+    @Test
+    fun `a running callback that turns off after its first read still renders one inert Starting row`() {
+        for (kind in listOf(UpdatesPage.Kind.GAMES, UpdatesPage.Kind.PLUGINS)) {
+            val install: suspend (android.content.Context, (String) -> Unit) -> String = { _, _ -> "" }
+            val counter = IntArray(1)
+            val update = UpdatesPage.Update(
+                kind = kind, id = "flip_off_${kind.name}", title = "Flip off", step = "v1 → v2",
+                install = install, running = flipping(counter, true, false),
+            )
+
+            val entry = UpdatesPage.dashboardEntry(update, emptyMap())
+
+            assertEquals(UpdatePhase.IN_PROGRESS, entry.phase)
+            assertFalse(entry.batchReady)
+            val row = entry.value as ActionItem
+            assertEquals("Starting", row.value)
+            assertTrue(row.inert)
+            assertEquals(1, counter[0])
+        }
+    }
+
+    @Test
+    fun `a running callback that turns on after its first read still renders one real batch ready Update row`() {
+        for (kind in listOf(UpdatesPage.Kind.GAMES, UpdatesPage.Kind.PLUGINS)) {
+            val install: suspend (android.content.Context, (String) -> Unit) -> String = { _, _ -> "" }
+            val counter = IntArray(1)
+            val update = UpdatesPage.Update(
+                kind = kind, id = "flip_on_${kind.name}", title = "Flip on", step = "v1 → v2",
+                install = install, running = flipping(counter, false, true),
+            )
+
+            val entry = UpdatesPage.dashboardEntry(update, emptyMap())
+
+            assertEquals(UpdatePhase.AVAILABLE, entry.phase)
+            assertTrue(entry.batchReady)
+            val row = entry.value as AsyncActionItem
+            assertEquals("Update", row.value)
+            assertSame(install, row.run)
+            assertEquals(1, counter[0])
+        }
+    }
+
     @Test
     fun `an engine core's row opens its app, which installs it`() {
         // UI review 2026-12-11 item 24: engines.cores@1 has no install operation, so the row is never an Update.

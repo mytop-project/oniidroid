@@ -32,16 +32,18 @@ internal object HostWebApis {
         DownloadSites.borrow(stored(env, record), env.sharedSites(record.manifest.id, WebSessions.declaredDomains(record.manifest.v2.permissions)))
 
     /** Keeps browser clearance and splits renewed sign-ins between the plugin's vault and Droidtop's shared sites. */
-    private fun keepAfterView(env: BrokerEnvironment, record: PluginRecord, session: WebSessions.Stored?) {
+    private fun keepAfterView(env: BrokerEnvironment, record: PluginRecord, session: WebSessions.Stored?, epoch: Long) {
         session ?: return
-        env.vault()?.let { SiteChecks.keep(it, record.manifest.id, session) }
-        if (session.cookies.isEmpty()) return
-        val shared = env.sharedSites(record.manifest.id, WebSessions.declaredDomains(record.manifest.v2.permissions))
-        val own = stored(env, record)
-        val borrowed = shared.keys.filter { own?.cookies?.get(it).isNullOrBlank() }
-        env.renewSharedSites(session.cookies.filterKeys { it in borrowed })
-        val left = session.cookies.filterKeys { it !in borrowed }
-        if (left.isNotEmpty()) save(env, record, session.copy(cookies = left, account = own?.account))
+        PluginWebAccount.loginEpochs.commit<Unit>(record.manifest.id, epoch) {
+            env.vault()?.let { SiteChecks.keep(it, record.manifest.id, session) }
+            if (session.cookies.isEmpty()) return@commit
+            val shared = env.sharedSites(record.manifest.id, WebSessions.declaredDomains(record.manifest.v2.permissions))
+            val own = stored(env, record)
+            val borrowed = shared.keys.filter { own?.cookies?.get(it).isNullOrBlank() }
+            env.renewSharedSites(session.cookies.filterKeys { it in borrowed })
+            val left = session.cookies.filterKeys { it !in borrowed }
+            if (left.isNotEmpty()) save(env, record, session.copy(cookies = left, account = own?.account))
+        }
     }
 
     private fun save(env: BrokerEnvironment, record: PluginRecord, session: WebSessions.Stored?) {
@@ -73,12 +75,15 @@ internal object HostWebApis {
             val domains = domains(record)
             val url = sessionUrl(args, domains)
             val doneCookie = args.optString("doneCookie").trim().takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,64}")) }
+            val epoch = PluginWebAccount.loginEpochs.begin(record.manifest.id)
             val result = show(env, record, WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.SIGN_IN, url, domains, stored(env, record), doneCookie))
-            // A browser check passed in the view clears droidtop's requests to that site too (mytop-project/tracker#600).
-            env.vault()?.let { SiteChecks.keep(it, record.manifest.id, result.session) }
-            // A new sign-in may be another account: its name is the plugin's to tell again (set_account).
-            if (result.completed) save(env, record, result.session?.copy(account = null))
-            JSONObject().put("signedIn", result.completed && result.session?.cookies?.isNotEmpty() == true)
+            val signedIn = PluginWebAccount.loginEpochs.commit(record.manifest.id, epoch) {
+                // A browser check passed in the view clears droidtop's requests to that site too.
+                env.vault()?.let { SiteChecks.keep(it, record.manifest.id, result.session) }
+                if (result.completed) save(env, record, result.session?.copy(account = null))
+                result.completed && result.session?.cookies?.isNotEmpty() == true
+            } ?: false
+            JSONObject().put("signedIn", signedIn)
         },
         HostOp("web.session", "get_status", permission = WebSessions.PERMISSION) { env, record, _ ->
             val session = inUse(env, record)
@@ -88,13 +93,16 @@ internal object HostWebApis {
         // on the plugin's account row (docs/SPEC.md 12a "A plugin's site account"). Nothing else uses it.
         HostOp("web.session", "set_account", permission = WebSessions.PERMISSION) { env, record, args ->
             val name = WebSessions.Stored.accountName(args.optString("name")) ?: invalid("name must be one line of 1 to 64 characters")
-            val session = stored(env, record)?.takeIf { it.cookies.isNotEmpty() }
-                ?: return@HostOp JSONObject().put("saved", false)
-            save(env, record, session.copy(account = name))
-            JSONObject().put("saved", true)
+            val epoch = PluginWebAccount.loginEpochs.current(record.manifest.id)
+            val saved = PluginWebAccount.loginEpochs.commit(record.manifest.id, epoch) {
+                val session = stored(env, record)?.takeIf { it.cookies.isNotEmpty() } ?: return@commit false
+                save(env, record, session.copy(account = name))
+                true
+            } ?: false
+            JSONObject().put("saved", saved)
         },
         HostOp("web.session", "clear", permission = WebSessions.PERMISSION, alwaysAudit = true) { env, record, _ ->
-            JSONObject().put("cleared", vault(env).deleteHost(record.manifest.id, WebSessions.VAULT_KEY))
+            JSONObject().put("cleared", PluginWebAccount.loginEpochs.forget(record.manifest.id) { vault(env).deleteHost(record.manifest.id, WebSessions.VAULT_KEY) })
         },
         // One request with the session's cookies, to a declared site only, and never redirected off it with them.
         HostOp(
@@ -131,6 +139,7 @@ internal object HostWebApis {
             // the plugin gets the files as it would a captured download, and never the account or its key.
             // The debrid accounts' host lists first, so the view hands on a mirror they serve as it navigates (#638).
             runCatching { dev.droidtop.pluginhost.debrid.DebridLinks.prime() }
+            val epoch = PluginWebAccount.loginEpochs.current(record.manifest.id)
             val downloads = dev.droidtop.pluginhost.hosts.HostLinks.resolve(url) ?: run {
                 val request = WebSessionRequest(record.manifest.label, WebSessionRequest.Mode.OPEN, url, domains, inUse(env, record), null, maxDownloads = max)
                 // Out of sight first (mytop-project/tracker#783): a served host or a started download needs no page, and an
@@ -139,19 +148,20 @@ internal object HostWebApis {
                 // visible view from the start so it can keep collecting on the same page.
                 val hidden = if (max == 1) env.hiddenWebSession(request, PluginWebAccount.expiredText(record)) else null
                 if (hidden?.end == HiddenWebSession.End.EXPIRED) {
-                    keepAfterView(env, record, hidden.result.session)
+                    keepAfterView(env, record, hidden.result.session, epoch)
                     return@HostOp JSONObject().put("captured", false).put("expired", true)
                 }
                 val result = when {
                     hidden == null -> show(env, record, request)
                     hidden.end == HiddenWebSession.End.PERSON -> {
                         val session = hidden.result.session
-                        keepAfterView(env, record, session)
+                        keepAfterView(env, record, session, epoch)
+                        if (PluginWebAccount.loginEpochs.current(record.manifest.id) != epoch) return@HostOp JSONObject().put("captured", false)
                         show(env, record, request.copy(session = session ?: request.session))
                     }
                     else -> hidden.result
                 }
-                keepAfterView(env, record, result.session)
+                keepAfterView(env, record, result.session, epoch)
                 // The person followed the page to a host droidtop serves (a masked link, #650): its resolvers take it, and
                 // when none can, the view opens that host's page as it would have.
                 val remaining = max - result.downloads.size
@@ -159,12 +169,13 @@ internal object HostWebApis {
                 if (link == null || remaining <= 0) {
                     result.downloads
                 } else {
-                    val handedOff = dev.droidtop.pluginhost.hosts.HostLinks.resolve(link) ?: run {
+                    val handedOff = dev.droidtop.pluginhost.hosts.HostLinks.resolve(link) ?: run secondView@ {
+                        if (PluginWebAccount.loginEpochs.current(record.manifest.id) != epoch) return@secondView emptyList()
                         val next = show(env, record, WebSessionRequest(
                             record.manifest.label, WebSessionRequest.Mode.OPEN, link, domains, inUse(env, record), null,
                             maxDownloads = remaining, allowHostHandoff = false,
                         ))
-                        keepAfterView(env, record, next.session)
+                        keepAfterView(env, record, next.session, epoch)
                         next.downloads
                     }
                     result.downloads + handedOff

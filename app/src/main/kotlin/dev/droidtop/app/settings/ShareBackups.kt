@@ -77,7 +77,7 @@ object ShareBackups {
             }
             val locked = !share.trusted
             val args = JSONObject()
-                .put("share", StorageShares.nativeArgs(context, share))
+                .put("share", StorageShares.nativeArgs(context, share) ?: return "The share changed. Open its current settings and try again")
                 .put("path", "$ROOT/${deviceFolder(context)}/${fileName(System.currentTimeMillis(), locked)}")
                 .put("file", file.absolutePath)
                 .put("seal", locked)
@@ -95,7 +95,7 @@ object ShareBackups {
 
     /** Every droidtop backup on [share], newest first, from every device's folder. */
     fun list(context: Context, share: StorageShare): Listed {
-        val shareArgs = StorageShares.nativeArgs(context, share)
+        val shareArgs = StorageShares.nativeArgs(context, share) ?: return Listed.Failed("The share changed. Open its current settings and try again")
         // A folder's entries, or the share's own words for why it could not be listed.
         fun entries(dir: String): Pair<List<JSONObject>, String?> {
             val reply = AgentNative.call("remote_list", JSONObject().put("share", shareArgs).put("dir", dir))
@@ -126,7 +126,7 @@ object ShareBackups {
         val file = File(dir, "incoming$ZIP")
         try {
             val args = JSONObject()
-                .put("share", StorageShares.nativeArgs(context, share))
+                .put("share", StorageShares.nativeArgs(context, share) ?: return "The share changed. Open its current settings and try again")
                 .put("path", backup.path)
                 .put("file", file.absolutePath)
             if (backup.locked) {

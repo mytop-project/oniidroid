@@ -15,9 +15,9 @@
 //! person's marks surviving the agent's restarts and rescans.
 //!
 //! It covers the library relaying across the mesh (one entry per game, with
-//! an install per device, and the person's organization of it), saves edited on two devices at once (the newest
-//! copy wins and the other device keeps its own), a preferred computer
-//! beating a newer copy, and saves reaching a handheld through a computer it
+//! an install per device, and the person's organization of it), saves edited on two devices at once (neither
+//! wins without the person's choice; the replaced device keeps its own copy), a chosen older copy,
+//! and saves reaching a handheld through a computer it
 //! shares with another.
 
 use std::fs;
@@ -206,7 +206,11 @@ struct Handheld {
 impl Handheld {
     fn new(name: &'static str) -> Handheld {
         let made: Value = serde_json::from_str(&call("identity_new", "{}")).unwrap();
-        Handheld { name, id: PeerId::from_hex(made["id"].as_str().unwrap()).unwrap(), seed: made["seed"].clone(), dir: temp(name) }
+        let dir = temp(name);
+        // The fixture represents an already admitted existing save root;
+        // a missing storage path must not be silently recreated by sync.
+        fs::create_dir_all(dir.join("AppData/Roaming")).unwrap();
+        Handheld { name, id: PeerId::from_hex(made["id"].as_str().unwrap()).unwrap(), seed: made["seed"].clone(), dir }
     }
     fn appdata(&self) -> PathBuf {
         self.dir.join("AppData/Roaming")
@@ -253,7 +257,7 @@ impl Handheld {
         assert!(out.get("error").is_none() && out.get("unreachable").is_none(), "{} with {}: {out}", self.name, pc.0.name());
         out
     }
-    fn saves<C: Host + ?Sized>(&self, pc: &(&'static C, PeerId, SocketAddr), choice: Option<&str>) -> Value {
+    fn save_args<C: Host + ?Sized>(&self, pc: &(&'static C, PeerId, SocketAddr), choice: Option<&str>) -> Value {
         let mut args = self.args(pc);
         args["game"] = json!({ "key": "steam:1", "title": "Game" });
         args["roots"] = json!({ "<winAppData>": self.appdata() });
@@ -263,7 +267,10 @@ impl Handheld {
         if let Some(choice) = choice {
             args["choice"] = json!(choice);
         }
-        let out: Value = serde_json::from_str(&call("sync_saves", &args.to_string())).unwrap();
+        args
+    }
+    fn saves<C: Host + ?Sized>(&self, pc: &(&'static C, PeerId, SocketAddr), choice: Option<&str>) -> Value {
+        let out: Value = serde_json::from_str(&call("sync_saves", &self.save_args(pc, choice).to_string())).unwrap();
         assert!(out.get("error").is_none() && out.get("unreachable").is_none(), "{} with {}: {out}", self.name, pc.0.name());
         out
     }
@@ -417,6 +424,58 @@ fn three_handhelds_and_three_computers_in_a_partial_mesh() {
     assert_eq!(read(&copy_dir(&h1.dir.join("archive"), "H1").join("winAppData/Game/slot.sav")), "h1 v3");
 }
 
+/// A before-play sync establishes a baseline. Playing while the computer is
+/// unreachable must leave that baseline and both save sets intact. On return,
+/// the person resolves the conflict; the replaced save remains recoverable.
+#[test]
+fn a_withdrawn_save_root_is_not_recreated_by_a_paired_sync() {
+    let h = Handheld::new("Missing-root-handheld");
+    let pc = start("Missing-root-PC", &["steam:1"], vec![h.id]);
+    write_at(&pc.0.save(), "existing remote", 1000);
+    fs::rename(h.appdata(), h.dir.join("withdrawn-storage")).unwrap();
+    let result: Value = serde_json::from_str(&call("sync_saves", &h.save_args(&pc, None).to_string())).unwrap();
+    assert!(result.get("error").is_some(), "{result}");
+    assert!(!h.appdata().exists());
+    assert_eq!(read(&pc.0.save()), "existing remote");
+}
+
+#[test]
+fn saves_from_offline_play_are_not_lost_when_the_computer_returns() {
+    let h = Handheld::new("Offline-Handheld");
+    let pc = start("Offline-PC", &["steam:1"], vec![h.id]);
+    write_at(&pc.0.save(), "before play", 1_000);
+    assert_eq!(h.saves(&pc, None)["from"], "there");
+    assert_eq!(read(&h.save()), "before play");
+
+    // Simulate play with the paired address unavailable, retaining the same
+    // saved identity. No real device, Internet service or account is involved.
+    let mut args = h.save_args(&pc, None);
+    let baseline = PathBuf::from(args["baseline"].as_str().unwrap());
+    let before = fs::read(&baseline).unwrap();
+    write_at(&h.save(), "handheld played offline", 2_000);
+    args["addresses"] = json!(["127.0.0.1:1"]);
+    let offline: Value = serde_json::from_str(&call("sync_saves", &args.to_string())).unwrap();
+    assert!(offline.get("unreachable").is_some(), "{offline}");
+    assert_eq!(fs::read(&baseline).unwrap(), before);
+    assert_eq!(read(&h.save()), "handheld played offline");
+    assert_eq!(read(&pc.0.save()), "before play");
+
+    // The computer played independently. Reconnecting must ask, not choose
+    // based on either date. Deferring the question also leaves files intact.
+    write_at(&pc.0.save(), "computer played offline", 3_000);
+    for _ in 0..2 {
+        assert_eq!(h.saves(&pc, None)["outcome"], "conflict");
+        assert_eq!(read(&h.save()), "handheld played offline");
+        assert_eq!(read(&pc.0.save()), "computer played offline");
+        assert_eq!(fs::read(&baseline).unwrap(), before);
+    }
+    let resolved = h.saves(&pc, Some("here"));
+    assert_eq!((resolved["from"].as_str(), resolved["kept"].as_bool()), (Some("here"), Some(true)), "{resolved}");
+    assert_eq!(read(&pc.0.save()), "handheld played offline");
+    assert_eq!(read(&copy_dir(&pc.0.dir.join("archive"), "Offline-PC").join("winAppData/Game/slot.sav")), "computer played offline");
+    assert_eq!(h.saves(&pc, None)["outcome"], "up_to_date");
+}
+
 #[test]
 fn a_computer_that_moved_to_windowcasts_identity_tells_its_handhelds() {
     let h = Handheld::new("Mover");
@@ -526,7 +585,7 @@ fn a_newer_version_on_the_computer_is_seen_and_copied_through_the_tunnel() {
         "game_pull",
         &through_tunnel(json!({
             "game": { "key": key, "title": "Dt Sync Test" },
-            "parent": shelf, "folder_name": "Dt Sync Test v1.1", "progress": progress,
+            "parent": shelf, "folder_name": "Dt Sync Test v1.1", "expected_version": "1.1", "progress": progress,
         })),
     ))
     .unwrap();
@@ -539,6 +598,55 @@ fn a_newer_version_on_the_computer_is_seen_and_copied_through_the_tunnel() {
     assert_eq!(fs::read(older.join("DtSyncTest.exe")).unwrap(), b"MZ v1.0");
     let p: Value = serde_json::from_str(&fs::read_to_string(progress).unwrap()).unwrap();
     assert_eq!(p["done"], p["total"]);
+}
+
+/// The Android job carries the user's selected version rather than asking
+/// the peer for whatever version is current when the transfer starts.
+#[test]
+fn a_game_pull_requires_its_selected_version_and_existing_removable_root() {
+    let h = Handheld::new("VersionBoundCopier");
+    let games = temp("version-bound-pc-games");
+    let newer = games.join("DtSyncTest v1.2");
+    fs::create_dir_all(&newer).unwrap();
+    let payload = vec![7u8; 300_000];
+    fs::write(newer.join("DtSyncTest.exe"), b"MZ fixture v1.2").unwrap();
+    fs::write(newer.join("fixture.bin"), &payload).unwrap();
+    let (pc, _) = start_agent("PC-Version-Bound", &games, vec![h.id]);
+    // An isolated synthetic removable library, not a physical device.
+    let removable = h.dir.join("removable");
+    let shelf = removable.join("games");
+    fs::create_dir_all(&shelf).unwrap();
+    let copy = |version: Option<&str>, parent: &std::path::Path, name: &str| -> Value {
+        let mut args = h.args(&pc);
+        args["game"] = json!({ "key": "title2:dt-sync-test", "title": "Dt Sync Test" });
+        args["parent"] = json!(parent);
+        args["folder_name"] = json!(name);
+        if let Some(version) = version {
+            args["expected_version"] = json!(version);
+        }
+        serde_json::from_str(&call("game_pull", &args.to_string())).unwrap()
+    };
+
+    let missing = copy(None, &shelf, "Dt Sync Test v1.1");
+    assert!(missing["error"].as_str().unwrap_or_default().contains("selected version"), "{missing}");
+    let changed = copy(Some("1.1"), &shelf, "Dt Sync Test v1.1");
+    assert!(changed["error"].as_str().unwrap_or_default().contains("offered game changed"), "{changed}");
+    assert_eq!(fs::read_dir(&shelf).unwrap().count(), 0);
+
+    // Simulate removal after the user chose this root; no internal fallback
+    // and no newly created destination or partial transfer.
+    fs::remove_dir(&shelf).unwrap();
+    fs::remove_dir(&removable).unwrap();
+    let unavailable = copy(Some("1.2"), &shelf, "Dt Sync Test v1.2");
+    assert!(unavailable.get("error").is_some(), "{unavailable}");
+    assert!(!removable.exists());
+
+    fs::create_dir_all(&shelf).unwrap();
+    let copied = copy(Some("1.2"), &shelf, "Dt Sync Test v1.2");
+    assert!(copied.get("error").is_none(), "{copied}");
+    assert_eq!(copied["files"], 2);
+    assert_eq!(fs::read(shelf.join("Dt Sync Test v1.2/fixture.bin")).unwrap(), payload);
+    assert_eq!(fs::read_dir(&shelf).unwrap().count(), 1);
 }
 
 /// Docs/DESIGN.md section 8, protocol 2, from the handheld: a context is read

@@ -308,6 +308,43 @@ class PluginBundleInstallerTest {
     }
 
     @Test
+    fun `a signed same-key wider scope is not runnable with its old grant`() {
+        val pair = freshKeyPair()
+        val pluginsRoot = tmp.newFolder("plugins")
+        fun scope(vararg hosts: String): (JSONObject) -> Unit = { manifest ->
+            manifest.put("permissions", JSONArray().put(JSONObject().put("id", "net.domains").put("domains", JSONArray(hosts.toList()))))
+        }
+        trusting("testorigin", pair) {
+            val first = (install(buildBundle("testorigin", pair, manifestOverride = scope("api.example.com")), pluginsRoot) as PluginInstallResult.Installed).record
+            approve(pluginsRoot, first)
+            val grants = PluginGrants.forPluginsRoot(pluginsRoot)
+            grants.initialiseOnApproval(first, setOf("net.domains"))
+            assertEquals(GrantState.GRANTED, PluginGrants.stateOf(first, grants.read(first.manifest.id), "net.domains"))
+            val result = install(buildBundle("testorigin", pair, manifestOverride = scope("api.example.com", "more.example.com")), pluginsRoot) as PluginInstallResult.Installed
+            assertEquals(PluginTrustState.APPROVED, result.record.trust)
+            assertTrue(result.record.enabled)
+            assertTrue(first.archiveDigest != result.record.archiveDigest)
+            assertEquals(GrantState.ASK, PluginGrants.stateOf(result.record, grants.read(first.manifest.id), "net.domains"))
+            assertEquals(setOf("net.domains"), grants.read(first.manifest.id).fresh)
+        }
+    }
+
+    @Test
+    fun `failed grant transition does not publish a signed update as runnable`() {
+        val pair = freshKeyPair()
+        val pluginsRoot = tmp.newFolder("plugins")
+        trusting("testorigin", pair) {
+            val first = (install(buildBundle("testorigin", pair), pluginsRoot) as PluginInstallResult.Installed).record
+            approve(pluginsRoot, first)
+            // A regular file in place of the private grants directory forces the real AtomicWrite to fail.
+            File(pluginsRoot.parentFile, "plugin-grants").writeText("fixture cannot be a directory")
+            val result = install(buildBundle("testorigin", pair, payloadBytes = "new payload".toByteArray()), pluginsRoot)
+            assertTrue(result is PluginInstallResult.Refused)
+            assertEquals(first.archiveDigest, PluginBundleInstaller.readRecord(pluginsRoot, first.manifest.id)?.archiveDigest)
+        }
+    }
+
+    @Test
     fun `an update signed by a different key does not carry approval over`() {
         val pair = freshKeyPair()
         val rotated = freshKeyPair()

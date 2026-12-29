@@ -190,8 +190,19 @@ object AppInterfaces {
             replacedKeySha256 = if (existing != null && !carried && existing.trust == PluginTrustState.APPROVED) existing.approvedKeySha256 else existing?.replacedKeySha256,
             replacedOrigin = if (existing != null && !carried && existing.trust == PluginTrustState.APPROVED) existing.manifest.origin else existing?.replacedOrigin,
         )
-        PluginBundleInstaller.writeRecord(root, record)
-        if (existing != null && carried && !sameBytes) PluginGrants.forPluginsRoot(root).applyUpdate(existing, record)
+        if (existing != null && carried && !sameBytes) {
+            try {
+                PluginGrants.forPluginsRoot(root).commitUpdate(
+                    existing, record,
+                    current = { PluginBundleInstaller.readRecord(root, manifest.id) },
+                    publish = { PluginBundleInstaller.writeRecord(root, record) },
+                )
+            } catch (e: Exception) {
+                return Result.failure(IllegalStateException("Could not safely update the plugin's permissions. Try again."))
+            }
+        } else {
+            PluginBundleInstaller.writeRecord(root, record)
+        }
         return Result.success(record)
     }
 

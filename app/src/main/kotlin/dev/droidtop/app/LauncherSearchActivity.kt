@@ -3,7 +3,9 @@ package dev.droidtop.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +23,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.droidtop.library.LibraryKinds
+import dev.droidtop.library.settings.CatalogScreen
+import dev.droidtop.library.settings.SettingsScreenRegistry
+import dev.droidtop.library.settings.UiMode
+import dev.droidtop.library.settings.UiModeRefresh
+import dev.droidtop.shell.gamepad.SettingsRoot
 import dev.droidtop.library.scanFollowingGamesRoots
 import dev.droidtop.library.hasGamePage
 import dev.droidtop.ui.shared.LauncherSearchApp
@@ -94,6 +101,7 @@ class LauncherSearchActivity : ComponentActivity() {
             return
         }
         val initialText = intent?.getStringExtra(LauncherSearch.EXTRA_TEXT).orEmpty()
+        UiModeRefresh.load(applicationContext)
         val appResultsRevision = MutableStateFlow(0L)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -111,62 +119,64 @@ class LauncherSearchActivity : ComponentActivity() {
                             com.android.launcher3.LauncherPrefs.SEARCH_ANDROID_PAGES.get(applicationContext)
                     }
                 }
-                LauncherSearchScreen(
-                    initialText = initialText,
-                    games = entries,
-                    calculator = providers.first,
-                    androidPages = providers.second,
-                    appResultsKey = appResultsKey,
-                    findApps = { query ->
-                        LauncherSearch.findApps(applicationContext, query).map { hit ->
-                            LauncherSearchApp(
-                                key = "${hit.component.flattenToShortString()}/${hit.user}",
-                                title = hit.title,
-                                icon = hit.icon,
-                                open = {
-                                    if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
-                                        dev.droidtop.library.settings.Notices.flash(getString(R.string.launcher_search_app_unavailable), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
-                                    }
-                                },
-                            )
-                        } +
-                            // The apps' own shortcuts (mytop-project/tracker#704), read off the main thread.
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                if (com.android.launcher3.LauncherPrefs.SEARCH_SHORTCUTS.get(applicationContext)) {
-                                    LauncherSearch.findShortcuts(applicationContext, query)
-                                } else {
-                                    emptyList()
-                                }
-                            }.map { hit ->
+                MobileSettingsSearchScope { settings ->
+                    LauncherSearchScreen(
+                        initialText = initialText,
+                        games = entries,
+                        calculator = providers.first,
+                        androidPages = providers.second,
+                        appResultsKey = appResultsKey,
+                        findApps = { query ->
+                            LauncherSearch.findApps(applicationContext, query).map { hit ->
                                 LauncherSearchApp(
-                                    key = "shortcut:${hit.info.`package`}/${hit.info.id}/${hit.info.userHandle}",
+                                    key = "${hit.component.flattenToShortString()}/${hit.user}",
                                     title = hit.title,
                                     icon = hit.icon,
                                     open = {
                                         if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
-                                            dev.droidtop.library.settings.Notices.flash(getString(R.string.launcher_search_shortcut_unavailable), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
+                                            dev.droidtop.library.settings.Notices.flash(getString(R.string.launcher_search_app_unavailable), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
                                         }
                                     },
-                                    detail = "Shortcut · ${hit.appTitle}",
                                 )
+                            } +
+                                // The apps' own shortcuts (mytop-project/tracker#704), read off the main thread.
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    if (com.android.launcher3.LauncherPrefs.SEARCH_SHORTCUTS.get(applicationContext)) {
+                                        LauncherSearch.findShortcuts(applicationContext, query)
+                                    } else {
+                                        emptyList()
+                                    }
+                                }.map { hit ->
+                                    LauncherSearchApp(
+                                        key = "shortcut:${hit.info.`package`}/${hit.info.id}/${hit.info.userHandle}",
+                                        title = hit.title,
+                                        icon = hit.icon,
+                                        open = {
+                                            if (!LauncherSearch.launch(this@LauncherSearchActivity, hit)) {
+                                                dev.droidtop.library.settings.Notices.flash(getString(R.string.launcher_search_shortcut_unavailable), tone = dev.droidtop.library.settings.NoticeTone.Caution, context = applicationContext)
+                                            }
+                                        },
+                                        detail = "Shortcut · ${hit.appTitle}",
+                                    )
+                                }
+                        },
+                        // The game's page on the Games screen, where Play or Install is (docs/SPEC.md 12a). Standard gives
+                        // Every supported library game uses the shared page, including console ROMs.
+                        onOpen = { entry ->
+                            if (hasGamePage(entry)) {
+                                startActivity(LauncherGamesActivity.pageIntent(this@LauncherSearchActivity, entry.id))
+                                finish()
+                            } else {
+                                GameLaunchActivity.dispatch(this@LauncherSearchActivity, entry)
                             }
-                    },
-                    // The game's page on the Games screen, where Play or Install is (docs/SPEC.md 12a). Standard gives
-                    // Every supported library game uses the shared page, including console ROMs.
-                    onOpen = { entry ->
-                        if (hasGamePage(entry)) {
-                            startActivity(LauncherGamesActivity.pageIntent(this@LauncherSearchActivity, entry.id))
-                            finish()
-                        } else {
-                            GameLaunchActivity.dispatch(this@LauncherSearchActivity, entry)
-                        }
-                    },
-                    // Standard's own settings (the Global settings screen) are searched with the rest.
-                    settingsRoot = remember { dev.droidtop.library.settings.SettingsScreenRegistry.get(dev.droidtop.app.settings.DroidtopWideSettings.SCREEN_GLOBAL) },
-                    // The web, with the search bar's provider, as one row (mytop-project/tracker#564).
-                    webSearch = { query -> app.murinelauncher.widget.search.WebSearch.open(this@LauncherSearchActivity, query) },
-                    onDismiss = { finish() },
-                )
+                        },
+                        // Mobile indexes the same actual Settings tree its Settings button opens.
+                        settingsRoot = settings,
+                        // The web, with the search bar's provider, as one row (mytop-project/tracker#564).
+                        webSearch = { query -> app.murinelauncher.widget.search.WebSearch.open(this@LauncherSearchActivity, query) },
+                        onDismiss = { finish() },
+                    )
+                }
             }
         }
     }
@@ -187,4 +197,17 @@ class LauncherSearchActivity : ComponentActivity() {
                 .putExtra(EXTRA_GET_GAMES, true)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+}
+
+/** The drawer's search follows the same Settings authority and visibility as the Settings entry point. */
+internal fun mobileSettingsSearchRoot(mode: UiMode): CatalogScreen? =
+    if (mode.hidesSettings) null else SettingsScreenRegistry.get(SettingsRoot.SCREEN_ID)
+
+@Composable
+internal fun MobileSettingsSearchScope(content: @Composable (CatalogScreen?) -> Unit) {
+    val mode by UiModeRefresh.mode.collectAsStateWithLifecycle()
+    val root = remember(mode) { mobileSettingsSearchRoot(mode) }
+    // A mode restriction also disposes any already-open settings result. App/model refreshes
+    // do not re-key the search; only a change in the owner's UI-mode authority does.
+    key(mode) { content(root) }
 }

@@ -77,14 +77,24 @@ class WineGameActivity : Activity() {
     private var gamePointer: OwnGameScreens.Pointer? = null
     private var rendererView: XServerRendererView? = null
     private var session: WineXSession? = null
+    private var stoppingSession: WineXSession? = null
+
+    private fun stopWineSession(): WineXSession? {
+        val current = session ?: stoppingSession ?: return null
+        session = null
+        stoppingSession = current
+        current.stop()
+        return current
+    }
     private var touchpadView: TouchpadView? = null
     private var touchMouse: TouchMouse? = null
     private var keyboard: Keyboard? = null
     private var softKeyboard: WineKeyboard? = null
     private var winHandler: WinHandler? = null
     private var blackScreen: WineBlackScreen? = null
-    /** The redistributables this launch installs before the game, and their licence sheet (mytop-project/tracker#916). */
-    private var redistInstall: dev.droidtop.runtime.windows.redist.RedistInstall? = null
+    /** Unresolved prerequisites are shown before starting the game. */
+    private var redistPrerequisites: dev.droidtop.runtime.windows.redist.RedistPrerequisites? = null
+    private var cancelledBeforeGameStart = false
 
     /** The run's setup, said in its record and in a report: Wine, Direct3D, the graphics driver and the emulator. */
     private var setupFacts: List<Pair<String, String>> = emptyList()
@@ -140,8 +150,7 @@ class WineGameActivity : Activity() {
         override fun stop() {
             // The guest's teardown is queued now (off the main thread), so a relaunch that follows
             // (Restart) waits for it; the screen then closes.
-            session?.stop()
-            session = null
+            stopWineSession()
             runOnUiThread { if (!isFinishing) finish() }
         }
     }
@@ -339,25 +348,38 @@ class WineGameActivity : Activity() {
             chrome = { chrome },
         )
 
-        val session = WineXSession(this, prefix, target, workingDir, xServer, arguments)
+        val session = WineXSession(this, prefix, target, workingDir, xServer, arguments, gameEntryId = entryId.takeIf { tool == null })
         this.session = session
-        startedAtMs = SystemClock.elapsedRealtime()
-        startedAtWallMs = System.currentTimeMillis()
-        // The redistributables the game ships that this prefix hasn't run (docs/SPEC.md 9, "Redistributable installers";
-        // mytop-project/tracker#916): installed first, after their licence, out of sight.
+        // Discovery is only a list of unresolved candidates. No automatic
+        // installation may occur until exact trusted installer admission exists.
         val redists = dev.droidtop.runtime.windows.redist.RedistPlan.fromJson(
             prefix.launchOverrides[DroidtopPcGameRuntime.REDISTS_OVERRIDE],
         )
-        val installer = if (redists.isEmpty()) null else dev.droidtop.runtime.windows.redist.RedistInstall(this, root) { chrome }
-        redistInstall = installer
-        startupExecutor.execute {
-            installer?.let { runCatching { it.run(prefix, redists) }.onFailure { e -> android.util.Log.w(WinePresentation.LOG_TAG, "Redistributables not installed", e) } }
-            runCatching { session.start(::onGuestTerminated) }
-                .onFailure { failure ->
-                    runOnUiThread {
-                        showFailure(failure.message ?: "the Wine environment failed to start", failure)
+        fun startGame() {
+            if (isFinishing || isDestroyed) return
+            startedAtMs = SystemClock.elapsedRealtime()
+            startedAtWallMs = System.currentTimeMillis()
+            startupExecutor.execute {
+                runCatching { session.start(::onGuestTerminated) }
+                    .onFailure { failure ->
+                        runOnUiThread {
+                            showFailure(failure.message ?: "the Wine environment failed to start", failure)
+                        }
                     }
+            }
+        }
+        if (redists.isEmpty()) {
+            startGame()
+        } else {
+            val notice = dev.droidtop.runtime.windows.redist.RedistPrerequisites(this, root) { chrome }
+            redistPrerequisites = notice
+            notice.show(redists.map { it.title }) { proceed ->
+                redistPrerequisites = null
+                if (proceed) startGame() else {
+                    cancelledBeforeGameStart = true
+                    if (!isFinishing) finish()
                 }
+            }
         }
     }
 
@@ -568,8 +590,7 @@ class WineGameActivity : Activity() {
         } else {
             Timber.e(cause, "Wine launch failed: %s", message)
         }
-        session?.stop()
-        session = null
+        stopWineSession()
         nothingRunning()
         setContentView(
             TextView(this).apply {
@@ -613,8 +634,8 @@ class WineGameActivity : Activity() {
             if (event.action == KeyEvent.ACTION_UP && WinePresentation.dismissesFailure(event.keyCode)) leaveFailure()
             return true
         }
-        // The redistributables' licence sheet takes the pad while it is up.
-        if (redistInstall?.onKey(event) == true) return true
+        // The unresolved prerequisites sheet owns navigation until answered.
+        if (redistPrerequisites?.onKey(event) == true) return true
         // The black-screen notice takes the pad while it is up.
         if (blackScreen?.onKey(event) == true) return true
         // Back with the soft keyboard up closes the keyboard, not the game.
@@ -641,6 +662,7 @@ class WineGameActivity : Activity() {
     /** A back gesture or button that did not arrive as a key event behaves as the key does. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (redistPrerequisites?.dismiss() == true) return
         if (failed) finish() else openQuickMenu()
     }
 
@@ -763,18 +785,34 @@ class WineGameActivity : Activity() {
     }
 
     override fun onDestroy() {
+        // A dismissal before the game starts is not a game exit for save sync.
+        if (redistPrerequisites != null) cancelledBeforeGameStart = true
+        redistPrerequisites?.close()
+        redistPrerequisites = null
         // The game is over for good (not a rotation): its cloud saves go up.
         OwnGameScreens.unregister(ownScreen)
         toggleHandler.removeCallbacksAndMessages(null)
         layoutDriver?.close()
         layoutDriver = null
-        if (isFinishing) entryId?.let { dev.droidtop.library.stores.StoreSaves.afterExit(applicationContext, it) }
+        val ending = stopWineSession()
+        if (isFinishing && !cancelledBeforeGameStart && tool == null && ending != null) entryId?.let { key ->
+            val app = applicationContext
+            ending.stop().thenAccept { receipt ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (receipt != null && receipt.application.entryId == key) {
+                        dev.droidtop.library.stores.StoreSaves.afterExit(app, key,
+                            admission = ending.saveAdmission(receipt))
+                    } else if (dev.droidtop.library.stores.StoreLibraries.forKey(key)?.hasCloudSaves == true ||
+                        dev.droidtop.net.peer.Computers.anyKnown()) {
+                        dev.droidtop.library.settings.Notices.flash("Couldn't confirm the Windows game stopped. Saves weren't synced.", context = app)
+                    }
+                }
+            }
+        }
         if (isFinishing) entryId?.let { key ->
             runCatching { dev.droidtop.library.stores.StoreLibraries.forKey(key)?.windowsGameEnded(applicationContext, key.substringAfter(':')) }
                 .onFailure { android.util.Log.w("droidtop.StoreLaunch", "The store session could not close", it) }
         }
-        session?.stop()
-        session = null
         blackScreen?.stop()
         blackScreen = null
         startupExecutor.shutdownNow()

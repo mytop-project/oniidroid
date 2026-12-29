@@ -3,6 +3,7 @@ package dev.droidtop.net
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,6 +58,25 @@ class GitHubDeviceFlowTest {
     fun aVerificationAddressOffGitHubIsRefused() {
         val s = script(ok("""{"device_code":"dc","user_code":"A","verification_uri":"https://evil.example/device","expires_in":600,"interval":5}"""))
         assertTrue(flow(s, Clock()).requestCode("") is DeviceCodeResult.Failed)
+    }
+
+    @Test
+    fun onlyTheDocumentedVerificationAddressCanBeHandedToTheBrowser() {
+        assertEquals("https://github.com/login/device", GitHubOAuth.browserVerificationAddress("https://github.com/login/device"))
+        // No alternate paths, explicit ports, query/fragment, credentials or redirects from provider data.
+        for (address in listOf(
+            "http://github.com/login/device", "https://github.com:443/login/device", "https://github.com/login/device?code=secret",
+            "https://github.com/login/device#secret", "https://x@github.com/login/device", "https://github.com/login/device/",
+            "https://github.com/login/oauth/authorize", "https://github.com.example.invalid/login/device",
+            "https://github.com/%6cogin/device", "https://github.com/login/device/../device", "https://github.com/login/device ",
+            "file:///login/device", "javascript:example", "https://github.com@evil.example/login/device",
+        )) {
+            assertNull(address, GitHubOAuth.browserVerificationAddress(address))
+            val json = """{"device_code":"dc","user_code":"A","verification_uri":"$address"}"""
+            val s = script(ok(json))
+            assertTrue(address, flow(s, Clock()).requestCode("") is DeviceCodeResult.Failed)
+            assertEquals(1, s.posts.size)
+        }
     }
 
     @Test

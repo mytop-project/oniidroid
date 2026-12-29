@@ -1,5 +1,6 @@
 package dev.droidtop.pluginhost
 
+import dev.droidtop.lib.plugins.ui.LoginFacetV1
 import org.json.JSONObject
 
 /**
@@ -11,7 +12,7 @@ object FacetGuards {
     /** One of droidtop's targets: the kinds it takes, the subjects it takes, and the risk of its permission row (4.1). */
     data class Target(val name: String, val kinds: Set<String>, val subjects: Set<String>, val risk: PointRisk)
 
-    private val ALL_KINDS = Facet.KINDS.keys
+    private val ALL_KINDS = Facet.KINDS.keys - LoginFacetV1.KIND
     private val INPUTS = setOf("toggle", "choice", "slider", "input")
 
     /** The fixed list of targets this build draws (`<plugin>:<slot>` slots aside). Advertised in `host.info().facets`. */
@@ -34,6 +35,7 @@ object FacetGuards {
         // asked or loaded for any of it"): still accepted in a manifest, so a plugin that declares it installs, but droidtop
         // never asks for it or draws it. Its settings page is the manifest's `settings` ([DeclaredSetting]).
         Target("settings.page", INPUTS + setOf("info", "action", "notice", "account", "group", "secret"), setOf("plugin"), PointRisk.LOW),
+        Target(LoginFacetV1.TARGET, setOf(LoginFacetV1.KIND), setOf("plugin"), PointRisk.MEDIUM),
         Target("notification", setOf("notice", "action", "progress"), setOf("plugin", "device", "game", "item"), PointRisk.MEDIUM),
         Target("status.area", setOf("status", "badge", "meter"), setOf("plugin", "device"), PointRisk.LOW),
         Target("widget", setOf("info", "status", "progress", "meter", "media", "list", "action"), setOf("plugin", "device"), PointRisk.LOW),
@@ -106,6 +108,7 @@ object FacetGuards {
         val taken = facets.filter { facet ->
             when {
                 target !in facet.targets -> false
+                facet.body is FacetBody.Login && target != LoginFacetV1.TARGET -> false
                 spec != null && facet.kind !in spec.kinds -> drop(messages, facet, "$target does not take ${facet.kind}")
                 spec != null && facet.subject.type !in spec.subjects -> drop(messages, facet, "$target is not about a ${facet.subject.type}")
                 namedByDroidtop(facet.subject) && facet.subject != asked ->
@@ -184,6 +187,8 @@ object FacetGuards {
         // A link opens only on the person's press; it never carries the plugin's session, so any https address is fine.
         is FacetBody.Link -> NetScope.isHttps(body.url) || drop(messages, facet, "a link must be https")
         is FacetBody.Account -> "web.session" in plugin.permissions || drop(messages, facet, "an account facet needs web.session")
+        // Only this host's existing site-session adapter is registered in Login v1; declarations never add permissions.
+        is FacetBody.Login -> body.declaration.connection == "site" && "web.session" in plugin.permissions
         is FacetBody.Action -> grantGuard(facet, body.call, plugin, messages)
         is FacetBody.Notice -> body.call == null || grantGuard(facet, body.call, plugin, messages)
         else -> true
@@ -252,6 +257,7 @@ object FacetGuards {
 
     /** What the person reads for each target on "Where it appears". */
     val TARGET_LABELS: Map<String, String> = mapOf(
+        LoginFacetV1.TARGET to "Accounts and credentials",
         "game.page" to "Game pages",
         "game.row" to "Game lists",
         "game.tile" to "Game tiles",

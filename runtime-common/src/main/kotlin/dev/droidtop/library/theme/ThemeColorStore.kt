@@ -73,8 +73,7 @@ object ThemeColorStore {
         return state.value
     }
 
-    private val started = AtomicBoolean(false)
-    private val installed = AtomicBoolean(false)
+    private val startup = ThemeColorStartup()
     private val mutex = Mutex()
     @Volatile private var loaded = false
     @Volatile private var lastKey: Key? = null
@@ -84,8 +83,7 @@ object ThemeColorStore {
 
     /** Reads the stored colours, or works them out when they are missing or stale, once per process, off the caller's thread. */
     fun start(context: Context) {
-        if (!started.compareAndSet(false, true)) return
-        refreshSoon(context.applicationContext, force = false)
+        startup.start { refreshSoon(context.applicationContext, force = false) }
     }
 
     /**
@@ -96,30 +94,30 @@ object ThemeColorStore {
      */
     fun install(context: Context) {
         val app = context.applicationContext
-        start(app)
-        if (!installed.compareAndSet(false, true)) return
-        ThemePrefs.addOnChangeListener { refreshSoon(app, force = true) }
-        prefsWatch = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in ReadingPrefs.PALETTE_KEYS || key in AppearancePrefs.OUTSIDE_GAMING_KEYS) refreshSoon(app, force = false)
-        }.also { CatalogPrefs.prefs(app).registerOnSharedPreferenceChangeListener(it) }
-        // A new wallpaper's colours (Device colours, mytop-project/tracker#844); the system palette itself arrives with the
-        // configuration change below, which looks again too. The listener is Android 8.1's (API 27; minSdk is 26).
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-            try {
-                app.getSystemService(android.app.WallpaperManager::class.java)?.addOnColorsChangedListener(
-                    WallpaperColoursListener { refreshSoon(app, force = false) },
-                    android.os.Handler(android.os.Looper.getMainLooper()),
-                )
-            } catch (e: Exception) {
-                // No wallpaper service: the configuration change still looks again.
+        startup.install(register = {
+            ThemePrefs.addOnChangeListener { refreshSoon(app, force = true) }
+            prefsWatch = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key in ReadingPrefs.PALETTE_KEYS || key in AppearancePrefs.OUTSIDE_GAMING_KEYS) refreshSoon(app, force = false)
+            }.also { CatalogPrefs.prefs(app).registerOnSharedPreferenceChangeListener(it) }
+            // A new wallpaper's colours (Device colours, mytop-project/tracker#844); the system palette itself arrives with the
+            // configuration change below, which looks again too. The listener is Android 8.1's (API 27; minSdk is 26).
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                try {
+                    app.getSystemService(android.app.WallpaperManager::class.java)?.addOnColorsChangedListener(
+                        WallpaperColoursListener { refreshSoon(app, force = false) },
+                        android.os.Handler(android.os.Looper.getMainLooper()),
+                    )
+                } catch (e: Exception) {
+                    // No wallpaper service: the configuration change still looks again.
+                }
             }
-        }
-        app.registerComponentCallbacks(object : android.content.ComponentCallbacks {
-            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = refreshSoon(app, force = false)
+            app.registerComponentCallbacks(object : android.content.ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = refreshSoon(app, force = false)
 
-            @Deprecated("Deprecated in Java")
-            override fun onLowMemory() = Unit
-        })
+                @Deprecated("Deprecated in Java")
+                override fun onLowMemory() = Unit
+            })
+        }, refresh = { refreshSoon(app, force = false) })
     }
 
     private fun refreshSoon(context: Context, force: Boolean) {
@@ -193,4 +191,25 @@ object ThemeColorStore {
 @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.O_MR1)
 internal class WallpaperColoursListener(private val changed: () -> Unit) : android.app.WallpaperManager.OnColorsChangedListener {
     override fun onColorsChanged(colors: android.app.WallpaperColors?, which: Int) = changed()
+}
+
+/** Process-start ordering for the palette reader and its writer. A read may start before the
+ * writer is installed; installation must always look again AFTER subscribing, including if
+ * a preference changed in the gap. Repeated installs must not duplicate process listeners. */
+internal class ThemeColorStartup {
+    private val started = AtomicBoolean(false)
+    private val installed = AtomicBoolean(false)
+
+    fun start(refresh: () -> Unit) {
+        if (started.compareAndSet(false, true)) refresh()
+    }
+
+    fun install(register: () -> Unit, refresh: () -> Unit) {
+        if (!installed.compareAndSet(false, true)) return
+        register()
+        started.set(true)
+        // A prior start() may have read old preferences before registration. Even if it has
+        // completed, this refresh closes that gap; work stays on the existing serialized IO path.
+        refresh()
+    }
 }

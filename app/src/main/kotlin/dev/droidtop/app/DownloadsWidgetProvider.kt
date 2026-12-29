@@ -1,5 +1,8 @@
 package dev.droidtop.app
 
+import dev.droidtop.library.linkedSourceUpdates
+import dev.droidtop.library.storeUpdateEntry
+
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -65,7 +68,12 @@ class DownloadsWidgetProvider : AppWidgetProvider() {
                     progress = if (job.paused) job.shownPercent.coerceAtLeast(0) else job.shownPercent,
                 )
             }
-            val updates = dev.droidtop.library.GameUpdates.waiting(DroidtopWidgets.libraryGames(context)).size
+            val games = dev.droidtop.library.LibraryGrouping.group(DroidtopWidgets.libraryGames(context))
+            val library = LibraryCore.library(context)
+            val links = library.gameUpdateLinks(games.flatMap { it.entriesByPath.keys }.distinct())
+            val updates = games.filterNot { it.displayEntry.hidden }.sumOf { game ->
+                (if (game.storeUpdateEntry() != null) 1 else 0) + game.linkedSourceUpdates(links).offers.size
+            }
             val updateRow = updates.takeIf { it > 0 }?.let { n ->
                 DroidtopWidgets.Row(
                     if (n == 1) "1 game update" else "$n game updates",

@@ -23,7 +23,7 @@ enum class GrantState {
 /**
  * What an update added, every item of it (docs/plugin-api.md 4.3, "Updates"):
  * permissions, extension points and exports the new version declares and
- * the old one did not. The user is asked about these and only these, on
+ * the old one did not, including a permission or export whose scope widened. The user is asked about these and only these, on
  * the same list as at approval. [permissions] never holds a `provide:` id:
  * those are [points], one mechanism each.
  */
@@ -36,19 +36,30 @@ data class PermissionDiff(
 
     companion object {
         fun between(old: PluginManifest, new: PluginManifest): PermissionDiff {
-            val oldPermissions = old.v2.permissions.map { it.id }.toSet()
+            val oldPermissions = old.v2.permissions.groupBy { it.id }
             val oldPoints = old.v2.provides.map { it.point }.toSet()
-            val oldExports = old.v2.exports.map { it.grantKey }.toSet()
+            val oldExports = old.v2.exports.groupBy { it.grantKey }
+            val newExports = new.v2.exports.groupBy { it.grantKey }
             return PermissionDiff(
                 permissions = new.v2.permissions
-                    .filter { it.id !in oldPermissions && !it.id.startsWith(PluginPermissions.PROVIDE_PREFIX) }
+                    .filter { candidate ->
+                        !candidate.id.startsWith(PluginPermissions.PROVIDE_PREFIX) &&
+                            oldPermissions[candidate.id]?.singleOrNull()?.let { previous ->
+                                PermissionScopes.sameOrNarrower(previous, candidate)
+                            } != true
+                    }
                     .map { it.id }
                     .distinct(),
                 points = new.v2.provides
                     .filter { it.point !in oldPoints && ExtensionPoints.find(it.point) != null }
                     .map { it.point }
                     .distinct(),
-                exports = new.v2.exports.map { it.grantKey }.filter { it !in oldExports }.distinct(),
+                exports = new.v2.exports.filter { candidate ->
+                    newExports[candidate.grantKey]?.singleOrNull() == null ||
+                        oldExports[candidate.grantKey]?.singleOrNull()?.let { previous ->
+                            PermissionScopes.sameOrNarrower(previous, candidate)
+                        } != true
+                }.map { it.grantKey }.distinct(),
             )
         }
     }
@@ -111,6 +122,7 @@ class PluginGrants(private val dir: File) {
         json.put("states", JSONObject().also { o -> snapshot.states.toSortedMap().forEach { (k, v) -> o.put(k, v.name) } })
         json.put("fresh", JSONArray(snapshot.fresh.sorted()))
         store.write(pluginId, json)
+        decisionGeneration++
         changed()
         PluginEpoch.bump()
     }
@@ -125,21 +137,54 @@ class PluginGrants(private val dir: File) {
      * now, so a refused network or folder is gone at once (docs/plugin-api.md 5.3).
      */
     fun set(pluginId: String, permission: String, state: GrantState) {
-        // A choice made on the Permissions page replaces a Not now from earlier in this run (mytop-project/tracker#518).
-        PluginRefusals.forgetNotNow(pluginId, permission)
-        val changedHole = synchronized(LOCK) {
-            val snap = readLocked(pluginId)
-            writeLocked(
-                pluginId,
-                snap.copy(
-                    states = if (snap.corrupt) mapOf(permission to state) else snap.states + (permission to state),
-                    fresh = snap.fresh - permission,
-                    corrupt = false,
-                ),
-            )
-            (permission in PluginTiers.HOLES || permission in SharedFiles.PERMISSIONS) && snap.states[permission] != state
-        }
+        val changedHole = synchronized(LOCK) { setLocked(pluginId, permission, state) }
         if (changedHole) runCatching { PluginProcesses.retire(pluginId) }
+    }
+
+    private fun setLocked(pluginId: String, permission: String, state: GrantState): Boolean {
+        val snap = readLocked(pluginId)
+        writeLocked(
+            pluginId,
+            snap.copy(
+                states = if (snap.corrupt) mapOf(permission to state) else snap.states + (permission to state),
+                fresh = snap.fresh - permission,
+                corrupt = false,
+            ),
+        )
+        PluginRefusals.forgetNotNow(pluginId, permission)
+        return (permission in PluginTiers.HOLES || permission in SharedFiles.PERMISSIONS) && snap.states[permission] != state
+    }
+
+    /** Binds a first-use question to the exact installed record and observed grant state. */
+    data class Decision internal constructor(val record: PluginRecord, val snapshot: Snapshot, internal val generation: Long = 0, internal val runtimeMarks: Set<Any> = emptySet())
+
+    internal fun beginDecision(record: PluginRecord, observed: Snapshot, current: () -> PluginRecord?): Decision? =
+        synchronized(LOCK) {
+            if (!record.runnable() || current() != record || readLocked(record.manifest.id) != observed) null
+            else Decision(record, observed, decisionGeneration)
+        }
+
+    /**
+     * A delayed answer cannot overwrite a newer choice or authorise a different plugin generation.
+     * Provider consent may depend on other plugins, so any intervening record or grant mutation invalidates it.
+     * Never hold the lock while waiting for UI or retiring a runtime.
+     */
+    internal fun finishDecision(
+        decision: Decision, permission: String, answer: GrantAnswer,
+        current: () -> PluginRecord?, stillActive: () -> Boolean = { true },
+    ): Boolean {
+        val id = decision.record.manifest.id
+        val changedHole = synchronized(LOCK) {
+            if (decisionGeneration != decision.generation || current() != decision.record ||
+                readLocked(id) != decision.snapshot || !stillActive()) return false
+            when (answer) {
+                GrantAnswer.ALLOW -> setLocked(id, permission, GrantState.GRANTED)
+                GrantAnswer.NEVER -> setLocked(id, permission, GrantState.DENIED)
+                GrantAnswer.NOT_NOW -> { putOffLocked(id, permission); false }
+            }
+        }
+        if (changedHole) runCatching { PluginProcesses.retire(id) }
+        return true
     }
 
     /** Stores a category choice in the plugin's grant file. */
@@ -166,13 +211,13 @@ class PluginGrants(private val dir: File) {
      * this run ([PluginRefusals]); if an update added it, it stops being new, so no screen flags it again. The person
      * said no for now, which is a normal state, not something left to answer.
      */
-    fun putOff(pluginId: String, permission: String) {
+    fun putOff(pluginId: String, permission: String) = synchronized(LOCK) { putOffLocked(pluginId, permission) }
+
+    private fun putOffLocked(pluginId: String, permission: String) {
+        val snap = readLocked(pluginId)
+        if (!snap.corrupt && permission in snap.fresh) writeLocked(pluginId, snap.copy(fresh = snap.fresh - permission))
+        decisionGeneration++
         PluginRefusals.rememberNotNow(pluginId, permission)
-        synchronized(LOCK) {
-            val snap = readLocked(pluginId)
-            if (snap.corrupt || permission !in snap.fresh) return@synchronized
-            writeLocked(pluginId, snap.copy(fresh = snap.fresh - permission))
-        }
     }
 
     /**
@@ -258,12 +303,37 @@ class PluginGrants(private val dir: File) {
             addAll(diff.points.map { PluginPermissions.PROVIDE_PREFIX + it })
             addAll(diff.exports.map { EXPORT_PREFIX + it })
         }
+        // A carried Allow is scoped to the declaration the person saw. A wider or
+        // uncertain declaration must ask before use, even when its ID did not change.
+        // An explicit denial stays denied rather than becoming a new permission prompt.
+        fresh.forEach { item ->
+            if (states[item] != GrantState.DENIED) states[item] = GrantState.ASK
+        }
         writeLocked(id, Snapshot(states = states, fresh = (snap.fresh + fresh).filter { states[it] == GrantState.ASK }.toSet()))
+        diff
+    }
+
+    /**
+     * For a carried update, write the restrictive grant transition before the new
+     * record can be read as runnable. Serialize grant writes and competing carried
+     * updates; refuse a stale installed record rather than comparing the wrong
+     * manifest. If publication fails, do not restore the now-narrower grant file.
+     */
+    internal fun commitUpdate(
+        old: PluginRecord,
+        new: PluginRecord,
+        current: () -> PluginRecord?,
+        publish: () -> Unit,
+    ): PermissionDiff = synchronized(LOCK) {
+        check(old.manifest.id == new.manifest.id && current() == old) { "Installed plugin changed during update" }
+        val diff = applyUpdate(old, new)
+        publish()
         diff
     }
 
     /** Uninstall: the grants and the install id go with the plugin. */
     fun delete(pluginId: String) = synchronized(LOCK) {
+        decisionGeneration++
         store.delete(pluginId)
         File(dir, "$pluginId.installid").delete()
         PluginEpoch.bump()
@@ -289,6 +359,13 @@ class PluginGrants(private val dir: File) {
             _changes.value = _changes.value + 1
         }
         private val LOCK = Any()
+        private var decisionGeneration = 0L
+
+        /** Serialize record publication with consent commits, including non-carried record changes. */
+        internal fun publishRecord(publish: () -> Unit) = synchronized(LOCK) {
+            decisionGeneration++
+            publish()
+        }
 
         fun forPluginsRoot(pluginsRoot: File): PluginGrants = PluginGrants(File(pluginsRoot.parentFile ?: pluginsRoot, "plugin-grants"))
 
@@ -403,7 +480,8 @@ class PluginGrants(private val dir: File) {
             val id = record.manifest.id
             val store = forContext(context)
             if (!ExtensionPoints.declares(record.manifest, point)) return false
-            when (provideState(record, store.read(id), point)) {
+            val observed = store.read(id)
+            when (provideState(record, observed, point)) {
                 GrantState.GRANTED -> return true
                 GrantState.DENIED -> if (!evenIfOff) return false
                 GrantState.ASK -> Unit
@@ -412,20 +490,10 @@ class PluginGrants(private val dir: File) {
             val key = PluginPermissions.PROVIDE_PREFIX + point
             val label = known?.label?.replaceFirstChar { it.lowercase() } ?: point
             val tier = if (known?.risk == PointRisk.CRITICAL) PermissionTier.CRITICAL else PermissionTier.DANGEROUS
-            return when (PluginGrantPrompts.ask(GrantPromptRequest(id, record.manifest.label, key, label, known?.lets?.ifEmpty { null }, tier))) {
-                GrantAnswer.ALLOW -> {
-                    store.set(id, key, GrantState.GRANTED)
-                    true
-                }
-                GrantAnswer.NEVER -> {
-                    store.set(id, key, GrantState.DENIED)
-                    false
-                }
-                GrantAnswer.NOT_NOW -> {
-                    store.putOff(id, key)
-                    false
-                }
-            }
+            val current = { PluginBundleInstaller.readRecord(PluginStore.root(context), id) }
+            val decision = store.beginDecision(record, observed, current) ?: return false
+            val answer = PluginGrantPrompts.ask(GrantPromptRequest(id, record.manifest.label, key, label, known?.lets?.ifEmpty { null }, tier))
+            return store.finishDecision(decision, key, answer, current) && answer == GrantAnswer.ALLOW
         }
 
         /**
@@ -440,21 +508,12 @@ class PluginGrants(private val dir: File) {
             val known = PluginPermissions.find(permission) ?: return false
             val id = record.manifest.id
             val store = forContext(context)
-            if (stateOf(record, store.read(id), permission) == GrantState.GRANTED) return true
-            return when (PluginGrantPrompts.ask(GrantPromptRequest(id, record.manifest.label, permission, known.label, declared.reason, known.tier))) {
-                GrantAnswer.ALLOW -> {
-                    store.set(id, permission, GrantState.GRANTED)
-                    true
-                }
-                GrantAnswer.NEVER -> {
-                    store.set(id, permission, GrantState.DENIED)
-                    false
-                }
-                GrantAnswer.NOT_NOW -> {
-                    store.putOff(id, permission)
-                    false
-                }
-            }
+            val observed = store.read(id)
+            if (stateOf(record, observed, permission) == GrantState.GRANTED) return true
+            val current = { PluginBundleInstaller.readRecord(PluginStore.root(context), id) }
+            val decision = store.beginDecision(record, observed, current) ?: return false
+            val answer = PluginGrantPrompts.ask(GrantPromptRequest(id, record.manifest.label, permission, known.label, declared.reason, known.tier))
+            return store.finishDecision(decision, permission, answer, current) && answer == GrantAnswer.ALLOW
         }
 
         /**

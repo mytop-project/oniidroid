@@ -38,12 +38,12 @@ internal object WinePrecache {
         val session = WineXSession(context, plan.container, plan.target, plan.workingDir, xServer, plan.arguments, silent = true)
         val ended = CompletableDeferred<Int>()
         report(0, "Starting the game out of sight")
-        session.start { code, _ -> ended.complete(code) }
-        val started = SystemClock.elapsedRealtime()
         var size = before
-        var lastGrowth = started
         var why = "the time it is given ran out"
         try {
+            session.start { code, _ -> ended.complete(code) }
+            val started = SystemClock.elapsedRealtime()
+            var lastGrowth = started
             while (true) {
                 ensureActive()
                 val now = SystemClock.elapsedRealtime()

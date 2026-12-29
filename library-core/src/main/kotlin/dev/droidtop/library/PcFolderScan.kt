@@ -602,6 +602,21 @@ object PcFolderScan {
             // not the game; the game is the folder below it that has one.
             val structural = GameNaming.isStructuralFolderName(folder.name)
             if (listing.hasOwnFile && !insideStoreTree && !structural) {
+                // A series can have README/manifest files beside independently playable parts.
+                // Require two distinct explicit part numbers, not arbitrary numbered folders.
+                if (!listing.hasProgram) {
+                    val children = childrenOf(listing, depth)
+                    val parts = children.mapNotNull { (child, childDepth) ->
+                        GameNaming.partFolderOrder(child.name)?.let { Triple(child, childDepth, it) }
+                    }
+                    if (parts.map { it.third }.distinct().size >= 2) {
+                        val inspected = parts.associate { (child, childDepth, _) -> child to walk(child, childDepth) }
+                        val occupied = parts.filter { inspected.getValue(it.first).isNotEmpty() }
+                        if (occupied.map { it.third }.distinct().size >= 2) {
+                            return children.flatMap { (child, childDepth) -> inspected[child] ?: walk(child, childDepth) }
+                        }
+                    }
+                }
                 // Rule 4 only needs to know THAT a game is below.
                 if (!hasGameBelow(listing, depth)) {
                     // Rule 8: no game below, but a GOG installer here, or in a folder below, is a game to install.

@@ -2,15 +2,18 @@ package dev.droidtop.runtime.windows.redist
 
 import android.content.Context
 import dev.droidtop.library.settings.LAUNCHER_PREFS_FILE_NAME
+import dev.droidtop.shared.runners.wine.redist.PeInfo
+import dev.droidtop.shared.runners.wine.redist.RedistFinder
+import dev.droidtop.shared.runners.wine.redist.RedistTable
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What a game's first launch in a prefix installs before the game starts (docs/SPEC.md 9, "Redistributable installers";
- * mytop-project/tracker#916): every installer [RedistFinder] finds whose [PeInfo] matches a [RedistTable] row that droidtop
- * does not provide and this prefix has not run yet ([RedistRecord]), one per row and architecture.
+ * Metadata candidates for unresolved game prerequisites; discovery does not authorize execution.
+ * A match in [RedistTable] identifies a candidate, never a verified installer or an installation approval.
+ * Existing prefix completion records are retained; no new completion is written for an unresolved candidate.
  */
 object RedistPlan {
     data class Pending(
