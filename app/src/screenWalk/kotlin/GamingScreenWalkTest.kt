@@ -153,8 +153,10 @@ class GamingScreenWalkTest {
         compose.waitUntil(15000) { compose.onAllNodes(firstPage).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(firstPage).assertIsDisplayed()
         captureScreenRoboImage(File(output, "game-page.png"))
-        compose.waitUntil(15000) { compose.onAllNodesWithText("Choose a runner").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Choose a runner").performClick()
+        // The footer repeats the action with its A keycap; select the actual button, then use the controller.
+        val runnerButton = hasText("Choose a runner") and !hasText("A") and hasClickAction()
+        compose.waitUntil(15000) { compose.onAllNodes(runnerButton).fetchSemanticsNodes().size == 1 }
+        compose.onNode(runnerButton).assertIsDisplayed().performKeyInput { pressKey(Key.ButtonA) }
         val runnerChoice = hasText("Treat this folder as", substring = true)
         compose.waitUntil(15000) { compose.onAllNodes(runnerChoice).fetchSemanticsNodes().isNotEmpty() }
         captureScreenRoboImage(File(output, "runner-picker.png"))
