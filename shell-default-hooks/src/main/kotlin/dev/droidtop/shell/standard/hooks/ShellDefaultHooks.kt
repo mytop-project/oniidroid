@@ -17,6 +17,11 @@ import app.murinelauncher.hooks.SearchHooks
 import app.murinelauncher.hooks.SettingsHooks
 import app.murinelauncher.hooks.ThemeHooks
 import app.murinelauncher.theme.ThemeOverride
+import dev.droidtop.library.theme.OutsideGamingColors
+import dev.droidtop.runtime.util.AppScopes
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import dev.droidtop.library.settings.NoticeTone
 import dev.droidtop.library.settings.Notices
 import dev.droidtop.library.settings.Place
@@ -248,6 +253,18 @@ object ShellDefaultHooks {
             AppearancePrefs.LIGHT -> ThemeOverride.THEME_LIGHT
             AppearancePrefs.DARK -> ThemeOverride.THEME_DARK
             else -> ThemeOverride.THEME_SYSTEM
+        }
+
+        /** The search bar wears the resolved outside-Gaming colours: overlaySurface outer, card inner, onSurface hint, accent icons. */
+        override fun observeSearchBarColors(context: Context, onColors: (ThemeHooks.SearchBarColors) -> Unit): AutoCloseable {
+            val app = context.applicationContext
+            val job = AppScopes.main.launch {
+                OutsideGamingColors.colors(app)
+                    .map { c -> ThemeHooks.SearchBarColors(c.overlaySurface, c.card, c.onSurface, c.accent) }
+                    .distinctUntilChanged()
+                    .collect { onColors(it) }
+            }
+            return AutoCloseable { job.cancel() }
         }
 
         override fun watch(context: Context, onChange: Runnable) {

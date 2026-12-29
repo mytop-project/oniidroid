@@ -36,7 +36,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p app/build/screen-walk/mobile-smoke
-          ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.app.MobileSettingsSearchWalkTest --tests dev.droidtop.app.LauncherSearchRefreshTest --stacktrace 2>&1 | tee app/build/screen-walk/mobile-smoke/walk.log
+          ./gradlew -PgamingScreenWalk :app:testDebugUnitTest --tests dev.droidtop.app.MobileSettingsSearchWalkTest --tests dev.droidtop.app.LauncherSearchRefreshTest --tests dev.droidtop.app.MobileHomeSearchPaletteWalkTest --stacktrace 2>&1 | tee app/build/screen-walk/mobile-smoke/walk.log
         shell: bash
       - name: Check captures and collect inventory
         if: always()

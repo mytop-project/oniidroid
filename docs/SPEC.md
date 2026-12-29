@@ -2134,6 +2134,9 @@ all; launching Chrome then Clock and reopening the drawer shows
 "Clock, Chrome" (most-recent-leftmost); launching Calendar next moves it
 to the front ("Calendar, Clock, Chrome").
 
+**Mobile appearance consistency (owner, 2026-12-26: "We need it to be consistent across it and Lilac, so it's worth modelling now").**
+The native home search bar uses the resolved outside-Gaming colour roles through Murine's existing ThemeHooks: the outer surface, inner card, readable text and accent on its already-tinted controls. It does not add a palette setting or change the search provider, layout, icon choice or transparency preference. Its native shape resources and standalone Murine day/night colours remain the fallback without a host. Palette changes update an attached bar, and detaching closes the subscription and invalidates late events. This is the Android adapter for the existing appearance choice, not a replacement for the launcher or its placement model. The actual native Mobile screen-walk test covers custom palette changes and default/reattach behaviour; the RP5 and phone device journey remains a separate check.
+
 **Launcher search (rebuilt 2026-09-29, mytop-project/tracker#12, owner: "go ahead").**
 Library results use the shared game-page availability rule before opening a page;
 console ROM results therefore open their details and options as PC games do.
