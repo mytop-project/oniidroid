@@ -378,8 +378,28 @@ object UpdatesPage {
     internal fun rowOf(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): CatalogItem {
         update.own?.let { return it }
         val (state, job) = stateOf(update, jobs)
+        return rowOf(update, state, job)
+    }
+
+    /**
+     * One offer's dashboard entry from a single read of its state and job: the phase, the row and whether it can join a
+     * batch all come from the same snapshot, so a press or run that changes meanwhile cannot split them.
+     */
+    internal fun dashboardEntry(update: Update, jobs: Map<String, PluginJobsCenter.Entry>): UpdateDashboardEntry<CatalogItem> {
+        val (state, job) = stateOf(update, jobs)
+        return UpdateDashboardEntry(
+            id = update.id, phase = phaseOf(update, state), value = rowOf(update, state, job),
+            batchReady = batchReady(update, state),
+        )
+    }
+
+    private fun rowOf(update: Update, state: State, job: PluginJobsCenter.Entry?): CatalogItem {
+        update.own?.let { return it }
         val versionLine = line(update.step, update.sizeBytes.takeUnless { state == State.DOWNLOADING }, update.from)
-        val selfPass = UpdateNow.pass.value.takeIf { update.kind == Kind.DROIDTOP && it.running }
+        // Droidtop's own pass only describes a state that is already real work, never an offered or failed snapshot.
+        val selfPass = UpdateNow.pass.value.takeIf {
+            update.kind == Kind.DROIDTOP && it.running && state != State.AVAILABLE && state != State.FAILED
+        }
         val jobLine = when {
             state == State.FAILED -> attemptIssues[update.id]?.takeIf { it.offerKey == update.offerKey }?.detail
                 ?: job?.let { PluginJobsScreen.oneLine(it) }
@@ -422,7 +442,8 @@ object UpdatesPage {
         val (updates, unread) = collect(context)
         val entries = PluginJobsCenter.entries().value
         val jobs = DownloadJobs.updateJobs(entries)
-        UpdatesWaiting.publish(pendingCount(updates, jobs))
+        val updateEntries = updates.map { dashboardEntry(it, jobs) }
+        UpdatesWaiting.publish(updateEntries.count { it.phase != UpdatePhase.IN_PROGRESS })
         val failure = AppSelfUpdate.lastFailure(context)
         val checked = UpdateChecks.lastCheck(context)
         val lastLine = checked?.let { words(R.string.updates_last_checked, ValueFormat.ago(System.currentTimeMillis(), it)) }
@@ -434,14 +455,6 @@ object UpdatesPage {
         val failedReads = readFailedAt.keys.filter { it !in reading }
         val heldBack = heldBackRows(context, updates.map { it.id }.toSet())
 
-        val updateEntries = updates.map { update ->
-            val (state, _) = stateOf(update, jobs)
-            UpdateDashboardEntry(
-                id = update.id, phase = phaseOf(update, state), value = rowOf(update, jobs),
-                batchReady = batchReady(update, state),
-            )
-        }
-        val ready = updates.filter { batchReady(it, stateOf(it, jobs).first) }
         fun itemEntry(item: CatalogItem, phase: UpdatePhase) = UpdateDashboardEntry(item.id, phase, item)
         val otherEntries = buildList {
             // The installer's own row is never repeated in the check summary.
@@ -500,6 +513,8 @@ object UpdatesPage {
             }
         }
         val dashboard = UpdateDashboard(updateEntries + otherEntries)
+        val readyIds = dashboard.batch.map { it.id }.toSet()
+        val ready = updates.filter { it.id in readyIds }
         val shownGroups = dashboard.groups(words(R.string.updates_page_title), ::phaseTitle) { it }
         val emptyOffers = if (dashboard.inPhase(UpdatePhase.AVAILABLE).isEmpty() &&
             dashboard.inPhase(UpdatePhase.NEEDS_ATTENTION).isEmpty() &&
