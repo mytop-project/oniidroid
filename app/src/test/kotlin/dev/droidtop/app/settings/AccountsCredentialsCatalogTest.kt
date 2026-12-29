@@ -3,6 +3,9 @@ package dev.droidtop.app.settings
 import dev.droidtop.app.settings.AccountsCredentialsProjection.PluginFact
 import dev.droidtop.app.settings.AccountsCredentialsProjection.StoreFact
 import dev.droidtop.lib.plugins.ui.LoginAction
+import dev.droidtop.lib.plugins.ui.LoginDeclaration
+import dev.droidtop.lib.plugins.ui.LoginFacetParse
+import dev.droidtop.lib.plugins.ui.LoginFacetV1
 import dev.droidtop.lib.plugins.ui.LoginMethod
 import dev.droidtop.lib.plugins.ui.LoginOwner
 import dev.droidtop.lib.plugins.ui.LoginState
@@ -143,6 +146,58 @@ class AccountsCredentialsCatalogTest {
             assertFalse(LoginAction.SIGN_IN in record.actions)
             assertFalse(LoginAction.RECONNECT in record.actions)
         }
+    }
+
+    private fun ownerOf(id: String) = LoginOwner.Plugin(
+        id,
+        AccountsCredentialsProjection.generation("A".repeat(64), "B".repeat(64)),
+    )
+
+    private fun declare(pluginId: String, facetId: String, connection: String) = LoginDeclaration(
+        ownerOf(pluginId),
+        (LoginFacetV1.parse(mapOf(
+            "id" to facetId, "kind" to "login", "v" to 1, "subject" to mapOf("type" to "plugin"),
+            "targets" to listOf("accounts.credentials"), "connection" to connection,
+        )) as LoginFacetParse.Accepted).facet,
+    )
+
+    @Test
+    fun `declarations occupying host-site and host-site-1 do not hide a retained site session`() {
+        val records = AccountsCredentialsProjection.plugins(
+            listOf(plugin(id = "plug.a", session = true, grant = GrantState.DENIED)),
+            listOf(
+                declare("plug.a", "host-site", "other"),
+                declare("plug.a", "host-site-1", "another"),
+            ),
+        )
+        assertEquals("the host account remains visible", 1, records.size)
+        val record = records.single()
+        assertEquals(ownerOf("plug.a"), record.owner)
+        assertEquals("site", record.connectionId)
+        assertEquals(LoginState.NEEDS_RECONNECT, record.state)
+        assertEquals(setOf(LoginAction.SIGN_OUT, LoginAction.MANAGE), record.actions)
+        assertFalse(LoginAction.SIGN_IN in record.actions)
+    }
+
+    @Test
+    fun `non-colliding declarations and declarations without a host fact stay normal`() {
+        val records = AccountsCredentialsProjection.plugins(
+            listOf(
+                plugin(id = "plug.a", session = true, grant = GrantState.DENIED),
+                plugin(id = "plug.b"),
+            ),
+            listOf(
+                declare("plug.a", "host-site", "other"),
+                declare("plug.a", "host-site-1", "another"),
+                declare("plug.b", "site-login", "site"),
+                declare("plug.c", "host-site", "site"), // no host fact for plug.c
+            ),
+        )
+        assertEquals(listOf("plug.a", "plug.b"), records.map { (it.owner as LoginOwner.Plugin).id })
+        assertTrue(records.all { it.connectionId == "site" })
+        assertEquals(setOf(LoginAction.SIGN_OUT, LoginAction.MANAGE), records[0].actions)
+        assertEquals(LoginState.SIGNED_OUT, records[1].state)
+        assertEquals(setOf(LoginAction.SIGN_IN, LoginAction.MANAGE), records[1].actions)
     }
 
     @Test

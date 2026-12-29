@@ -104,9 +104,18 @@ internal object AccountsCredentialsProjection {
                     .mapNotNull { (id, owners) -> owners.distinct().singleOrNull()?.let { id to it.generation } }.toMap()
                 // Existing manifest-defined web.session is a host adapter. Keep management visible for legacy
                 // plugins. New Login declarations are admitted by the same model, with no new credential record.
+                val facetIdsByOwner = declarations.groupBy({ it.owner }, { it.facet.id })
+                    .mapValues { (_, ids) -> ids.toSet() }
                 val legacy = records.map { it.owner as LoginOwner.Plugin }.distinct().mapNotNull { owner ->
+                    // The host's adapter is not a plugin declaration. Give its projection an unused facet ID
+                    // for this exact owner and generation, without reserving any ID in the plugin's namespace.
+                    val used = facetIdsByOwner[owner].orEmpty()
+                    // N occupied IDs cannot exhaust N+1 distinct candidates.
+                    val facetId = (0..used.size).asSequence()
+                        .map { if (it == 0) "host-site" else "host-site-$it" }
+                        .first { it !in used }
                     val parsed = LoginFacetV1.parse(mapOf(
-                        "id" to "host-site", "kind" to "login", "v" to 1, "subject" to mapOf("type" to "plugin"),
+                        "id" to facetId, "kind" to "login", "v" to 1, "subject" to mapOf("type" to "plugin"),
                         "targets" to listOf("accounts.credentials"), "connection" to PLUGIN_CONNECTION,
                     )) as? LoginFacetParse.Accepted ?: return@mapNotNull null
                     LoginDeclaration(owner, parsed.facet)
