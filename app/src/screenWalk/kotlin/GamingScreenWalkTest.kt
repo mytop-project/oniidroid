@@ -48,6 +48,9 @@ import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import dev.mytop.gaming.GameLauncher
+import dev.mytop.gaming.GamingLibraryFeed
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -107,6 +110,75 @@ class GamingScreenWalkTest {
 
     @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-notnight-hdpi")
     fun light() = walk("light")
+
+    /** Drive the actual shared GamepadShell entry, rather than mounting the page in isolation. */
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
+    fun shellRouteDoesNotCarryRunnerPickerAcrossLibraryRefresh() {
+        val context = RuntimeEnvironment.getApplication()
+        AppSettingsCatalogs.ensureRegistered()
+        GameInfoPrefs.setLookups(context, false)
+        GamingTheme.setAppearance(false)
+        val output = File("build/screen-walk/shell-route").apply { mkdirs() }
+        fun game(name: String, age: Long): LibraryEntry {
+            // Empty, real fixture folders: no executable, no recognized engine and no launch.
+            val folder = File(context.cacheDir, name).apply { mkdirs() }
+            return LibraryEntry(id = folder.absolutePath, title = name, kind = LibraryEntryKind.WINE_PROFILE,
+                pcInfo = PcInfo(installed = true, installPath = folder.absolutePath),
+                lastPlayedEpochMs = System.currentTimeMillis() - age)
+        }
+        val first = game("Route Orchard", 60_000L)
+        val second = game("Route Ferry", 120_000L)
+        val fixtureGames = MutableStateFlow<List<LibraryEntry>?>(listOf(first, second))
+        val feed = object : GamingLibraryFeed<LibraryEntry> {
+            override val games = fixtureGames
+            override val apps = MutableStateFlow<List<LibraryEntry>?>(emptyList())
+            override suspend fun observeGames(rescan: Boolean) = Unit
+            override suspend fun observeApps(rescan: Boolean) = Unit
+        }
+        var launches = 0
+        compose.setContent {
+            GamepadShell(
+                library = library,
+                launcher = GameLauncher { launches++; Unit },
+                libraryFeed = feed,
+                startSectionName = GamingSection.HOME.name,
+            )
+        }
+        val firstCapsule = (hasText(first.title) or hasAnyDescendant(hasText(first.title))) and isSelected()
+        compose.waitUntil(15000) { compose.onAllNodes(firstCapsule).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(firstCapsule).assertIsDisplayed()
+        captureScreenRoboImage(File(output, "home.png"))
+        compose.onNode(firstCapsule).performKeyInput { pressKey(Key.ButtonA) }
+        val firstPage = isDialog() and hasAnyDescendant(hasText(first.title)) and hasAnyDescendant(hasText("Options"))
+        compose.waitUntil(15000) { compose.onAllNodes(firstPage).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(firstPage).assertIsDisplayed()
+        captureScreenRoboImage(File(output, "game-page.png"))
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Choose a runner").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Choose a runner").performClick()
+        val runnerChoice = hasText("Treat this folder as", substring = true)
+        compose.waitUntil(15000) { compose.onAllNodes(runnerChoice).fetchSemanticsNodes().isNotEmpty() }
+        captureScreenRoboImage(File(output, "runner-picker.png"))
+
+        // A live library refresh drops the game with the picker open. Both the page and
+        // the picker must go, while a remaining game's ordinary Options still opens normally.
+        compose.runOnIdle { fixtureGames.value = listOf(second) }
+        compose.waitUntil(15000) {
+            compose.onAllNodes(firstPage).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodes(runnerChoice).fetchSemanticsNodes().isEmpty()
+        }
+        val secondCapsule = (hasText(second.title) or hasAnyDescendant(hasText(second.title))) and isSelected()
+        compose.waitUntil(15000) { compose.onAllNodes(secondCapsule).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(secondCapsule).performKeyInput { pressKey(Key.ButtonL2) }
+        val normalOptions = isDialog() and hasAnyDescendant(hasText(second.title)) and hasAnyDescendant(hasText("Close"))
+        compose.waitUntil(15000) { compose.onAllNodes(normalOptions).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(normalOptions).assertIsDisplayed()
+        compose.onAllNodes(runnerChoice).assertCountEquals(0)
+        captureScreenRoboImage(File(output, "ordinary-options.png"))
+        compose.onNode(normalOptions).performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15000) { compose.onAllNodes(normalOptions).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(secondCapsule).assertIsDisplayed()
+        check(launches == 0) { "Opening a game page or options launched a fixture" }
+    }
 
     private val hidden = settingsHiddenPlaceScreens(UiMode.FULL)
     private val library = Library(emptyList())
