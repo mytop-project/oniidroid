@@ -376,7 +376,7 @@
     <string name="help_block_plugin">A plugin is waiting for your approval</string>
     <string name="help_block_plugin_note">Open it in Plugins and approve it, or decline it</string>
     <string name="help_block_permission">A plugin permission is set to Never</string>
-    <string name="help_block_permission_note">Review that permission on the plugin\'s Permissions page.</string>
+    <string name="help_block_permission_note">Open Permissions and choose that permission for the plugin.</string>
     <string name="help_block_risky">OniiDroid can\'t change other apps</string>
     <string name="help_block_risky_note">Risky actions are off until you turn them on</string>
     <string name="help_block_metered">Downloads wait for another network</string>
