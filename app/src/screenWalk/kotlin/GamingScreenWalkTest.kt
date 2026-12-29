@@ -383,6 +383,51 @@ class GamingScreenWalkTest {
         }
     }
 
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
+    fun permissionChoicesDark() = permissionChoices("dark")
+
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-notnight-hdpi")
+    fun permissionChoicesLight() = permissionChoices("light")
+
+    private fun permissionChoices(theme: String) {
+        AppSettingsCatalogs.ensureRegistered()
+        val context = RuntimeEnvironment.getApplication()
+        prepareCompatibilityFixtures()
+        inventory()
+        GamingTheme.setAppearance(theme == "light")
+        val output = File("build/screen-walk/permission-choices").apply { mkdirs() }
+        compose.setContent {
+            GamingTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    OverlayLayerHost(Modifier.fillMaxSize()) {
+                        SettingsCatalogView(onBack = {}, placeScreenIds = hidden)
+                    }
+                }
+            }
+        }
+        val review = "Review app and plugin access"
+        val column = hasScrollToIndexAction() and hasAnyDescendant(hasText("Search settings"))
+        compose.waitUntil(30000) { compose.onAllNodesWithText("Modes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(column).performScrollToNode(hasText("Permissions"))
+        compose.onNodeWithText("Permissions").performTouchInput { click() }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(review).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(review).performTouchInput { click() }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(AndroidScreenWalkFixtures.pluginLabel, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        captureScreenRoboImage(File(output, "$theme.png"))
+        fun verifyChoices() {
+            for (choice in listOf("Ask first", "Blocked")) {
+                compose.onNodeWithText("${AndroidScreenWalkFixtures.pluginLabel} · Unavailable · Set to $choice").assertIsDisplayed()
+            }
+            check(AndroidScreenWalkFixtures.grants(context) == initialGrants)
+        }
+        verifyChoices()
+        compose.onRoot().performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(review).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(review).performKeyInput { pressKey(Key.ButtonA) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(AndroidScreenWalkFixtures.pluginLabel, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        verifyChoices()
+    }
+
     private fun openPermissionReview() {
         compose.waitUntil(15000) { compose.onAllNodesWithText("Permissions").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Permissions").onFirst().performClick()

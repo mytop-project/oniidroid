@@ -454,6 +454,7 @@
     <string name="plugin_background_keep_off">Keep task off</string>
     <string name="plugin_background_keep_off_summary">Do not run this task even if a later update fixes its schedule.</string>
     <string name="save_sync_notice_source">Save sync</string>
+    <string name="plugin_unavailable_choice">%1$s · %2$s · Set to %3$s</string>
     <string name="gaming_review_permissions">Review app and plugin access</string>
     <string name="gaming_review_permissions_summary">Manage access and review effective permissions</string>
 </resources>

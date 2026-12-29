@@ -1975,7 +1975,9 @@ internal fun AppSettingsCatalogs.pluginPermissionReviewScreen(): CatalogScreen {
                             row.tier to NestedScreenItem(
                                 id = "permission_review_${record.manifest.id}_${row.id}",
                                 title = row.label,
-                                subtitle = "${record.manifest.label} · ${presentation.effective}",
+                                subtitle = if (unavailable == null) "${record.manifest.label} · ${presentation.effective}"
+                                    else context.getString(R.string.plugin_unavailable_choice, record.manifest.label,
+                                        presentation.effective, permissionStateLabel(row.state)),
                                 inline = pluginPermissionsScreen(record.manifest.id, row.id), summaryShown = true,
                             )
                         }
