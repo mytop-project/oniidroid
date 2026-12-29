@@ -166,10 +166,31 @@ class MobileHomeSearchPaletteWalkTest {
                     ThemeColorStore.highContrast(context))
                 return ThemeHooks.SearchBarColors(c.overlaySurface, c.card, c.onSurface, c.accent)
             }
+            assertNotSame("Onii installs its real theme hook", ThemeHooks.DEFAULT, MurineHooks.theme)
+            assertEquals("Explicit choice remains dark", AppearancePrefs.DARK, AppearancePrefs.choice(context))
+            assertEquals("Explicit colour source is Custom", AppearancePrefs.CUSTOM, AppearancePrefs.colourSource(context))
+            fun waitForPublished(colors: ThemeHooks.SearchBarColors) {
+                val deadline = System.nanoTime() + 10_000_000_000L
+                while (System.nanoTime() < deadline) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    val current = OutsideGamingColors.current(context)
+                    if (current.overlaySurface == colors.outer && current.accent == colors.icon) return
+                    Thread.sleep(10)
+                }
+                val current = OutsideGamingColors.current(context)
+                val errors = org.robolectric.shadows.ShadowLog.getLogsForTag("droidtop.work")
+                    .joinToString("\n") { "${it.msg} ${it.throwable}" }
+                assertEquals("Shared palette did not publish the selected appearance; background errors: $errors",
+                    colors.outer, current.overlaySurface)
+                assertEquals("Shared palette did not publish the selected accent; background errors: $errors",
+                    colors.icon, current.accent)
+            }
             withBar { _, bar ->
+                waitForPublished(expected("green", false))
                 waitForColors(bar, expected("green", false))
                 prefs.edit().putString(AppearancePrefs.KEY_CUSTOM_ACCENT, "violet")
                     .putString(AppearancePrefs.KEY_APPEARANCE, AppearancePrefs.LIGHT).commit()
+                waitForPublished(expected("violet", true))
                 waitForColors(bar, expected("violet", true))
             }
         } finally {
