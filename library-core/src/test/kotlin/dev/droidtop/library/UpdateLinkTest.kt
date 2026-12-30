@@ -26,4 +26,19 @@ class UpdateLinkTest {
         assertEquals("f95", GameLinks(sources = listOf(link("f95", "42", null))).updateLink?.source)
         assertNull(GameLinks().updateLink)
     }
+    @Test
+    fun `different linked records at the same provider never select an arbitrary sibling`() {
+        val first = link("forum", "one", "2.0")
+        val second = link("forum", "two", "3.0")
+        val other = link("feed", "release", "5.0")
+        val grouped = GameLinks(sources = listOf(first, second, other))
+        assertNull(grouped.link("forum"))
+        assertEquals(listOf(first, second), grouped.linksAt("forum"))
+        assertEquals(second, grouped.forCopy(listOf(second)).link("forum"))
+        assertEquals(other, grouped.forCopy(listOf(second)).link("feed"))
+        assertNull(grouped.forCopy(emptyList()).link("forum"))
+        val tie = GameLinks(sources = listOf(first, link("feed", "same-version", "2.0")))
+        assertNull(tie.updateLink)
+    }
+
 }
