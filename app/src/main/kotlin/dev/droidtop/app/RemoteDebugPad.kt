@@ -32,10 +32,25 @@ internal object RemoteDebugPad : DebugPad {
         if (!live()) return DebugTapResult.Refused(SESSION_OVER)
         val shell = ForegroundShell.current() as? MainActivity
         if (shell == null || !shell.remoteDebugReady()) return DebugTapResult.Refused(NOT_SHELL)
-        return DebugTapResult.Accepted(shell.remoteDebugTap(keyCode(button)))
+        return DebugTapResult.Accepted(shell.remoteDebugTap(button))
     }
 
-    /** The Android key each name becomes: the shell's own pad vocabulary (D-pad, the four face buttons, Start, Select, L1, R1). */
+    /** A tap through the actual Gaming window's key dispatch. The release is always delivered, even when down is unhandled. */
+    fun dispatchTap(button: DebugButton, dispatch: (KeyEvent) -> Boolean): Boolean {
+        val code = keyCode(button)
+        val downTime = android.os.SystemClock.uptimeMillis()
+        fun event(action: Int) = KeyEvent(
+            downTime, android.os.SystemClock.uptimeMillis(), action, code, 0, 0,
+            android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD,
+        )
+        return try {
+            dispatch(event(KeyEvent.ACTION_DOWN))
+        } finally {
+            dispatch(event(KeyEvent.ACTION_UP))
+        }
+    }
+
+    /** Physical Android pad button positions; the shell applies its own layout and routing normally. */
     private fun keyCode(button: DebugButton): Int = when (button) {
         DebugButton.A -> KeyEvent.KEYCODE_BUTTON_A
         DebugButton.B -> KeyEvent.KEYCODE_BUTTON_B
@@ -49,5 +64,9 @@ internal object RemoteDebugPad : DebugPad {
         DebugButton.SELECT -> KeyEvent.KEYCODE_BUTTON_SELECT
         DebugButton.L1 -> KeyEvent.KEYCODE_BUTTON_L1
         DebugButton.R1 -> KeyEvent.KEYCODE_BUTTON_R1
+        DebugButton.L2 -> KeyEvent.KEYCODE_BUTTON_L2
+        DebugButton.R2 -> KeyEvent.KEYCODE_BUTTON_R2
+        DebugButton.L3 -> KeyEvent.KEYCODE_BUTTON_THUMBL
+        DebugButton.R3 -> KeyEvent.KEYCODE_BUTTON_THUMBR
     }
 }

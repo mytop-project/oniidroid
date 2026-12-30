@@ -127,16 +127,8 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
      * source, through [dispatchKeyEvent] (the gate and the screens see what a real pad's press would give them). The up
      * goes whether or not the down was used, so nothing is left held. Returns whether the input pipeline consumed the down, not proof of a screen change. Main thread.
      */
-    internal fun remoteDebugTap(keyCode: Int): Boolean {
-        val downTime = android.os.SystemClock.uptimeMillis()
-        fun padKey(action: Int) = KeyEvent(
-            downTime, android.os.SystemClock.uptimeMillis(), action, keyCode, 0, 0,
-            android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD,
-        )
-        val handled = dispatchKeyEvent(padKey(KeyEvent.ACTION_DOWN))
-        dispatchKeyEvent(padKey(KeyEvent.ACTION_UP))
-        return handled
-    }
+    internal fun remoteDebugTap(button: dev.droidtop.library.credentials.handoff.DebugButton): Boolean =
+        RemoteDebugPad.dispatchTap(button, ::dispatchKeyEvent)
 
     // Input on the main screen wakes a dimmed companion (docs/SPEC.md "The companion's tabs", Companion screen off and
     // idle); CompanionPrefs.inputSeen asks at most once a second.
