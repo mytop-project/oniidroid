@@ -4,6 +4,7 @@ import re
 import unittest
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+ANDROID_SETUP = WORKFLOWS.parent / "actions" / "android-setup" / "action.yml"
 RELEASE_BRANCHES = {"unstable", "testing", "stable"}
 # The toolchain sources are already built on designated release branches.
 # The Windows-runtime downloads are first introduced as unstable prereleases.
@@ -62,6 +63,51 @@ class AuxiliaryReleaseTests(unittest.TestCase):
                 push = re.search(r"(?m)^  push:\n    branches: \[([^\]]+)\]", source)
                 self.assertIsNotNone(push)
                 self.assertEqual({v.strip() for v in push.group(1).split(",")}, allowed)
+
+
+class GradleCacheWriteContractTests(unittest.TestCase):
+    @staticmethod
+    def write_expr(path):
+        text = path.read_text()
+        match = re.search(r"gradle-cache-write: >-\n\s+\$\{\{(.*?)\}\}", text, re.S)
+        if match is None:
+            raise AssertionError(f"No Gradle cache policy in {path.name}")
+        return " ".join(match.group(1).split()), text
+
+    def test_composite_defaults_read_only(self):
+        text = ANDROID_SETUP.read_text()
+        self.assertRegex(text, r'(?s)inputs:\n  gradle-cache-write:.*?default: "false"')
+        self.assertIn("cache-read-only: ${{ inputs.gradle-cache-write != 'true' }}", text)
+        self.assertNotRegex(text, r"(?m)^\s*(cache-encryption-key|cache-write-only):")
+        # Other callers do not opt into writes implicitly.
+        calls = [p.name for p in WORKFLOWS.glob("*.yml")
+                 if "gradle-cache-write:" in p.read_text()]
+        self.assertEqual(set(calls), {"android-build.yml", "android-checks.yml"})
+
+    def test_checks_writes_only_trusted_exact_branch_source(self):
+        expr, _ = self.write_expr(WORKFLOWS / "android-checks.yml")
+        expected = (
+            "github.server_url == 'https://github.com' && "
+            "github.repository == 'mytop-project/oniidroid' && "
+            "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && "
+            "(github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/unstable' || "
+            "github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable') && "
+            "(inputs.source_sha || github.sha) == github.sha"
+        )
+        self.assertEqual(expr, expected)
+
+    def test_build_writes_only_unsigned_ordinary_develop_dispatch(self):
+        expr, text = self.write_expr(WORKFLOWS / "android-build.yml")
+        expected = (
+            "github.server_url == 'https://github.com' && "
+            "github.repository == 'mytop-project/oniidroid' && "
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && "
+            "needs.resolve.outputs.signing == 'false' && "
+            "needs.resolve.outputs.historical == 'false' && "
+            "needs.resolve.outputs.source_sha == github.sha"
+        )
+        self.assertEqual(expr, expected)
+        self.assertEqual(text.count("gradle-cache-write:"), 1)
 
 
 if __name__ == "__main__":

@@ -69,6 +69,15 @@ jobs:
 
       - name: Set up the Android build
         uses: ./.github/actions/android-setup
+        with:
+          # Unsigned checks for the exact current channel source can warm the
+          # same-project cache; other refs, PRs and forks cannot write.
+          gradle-cache-write: >-
+            ${{ github.server_url == 'https://github.com'
+            && github.repository == 'mytop-project/oniidroid'
+            && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+            && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/stable')
+            && (inputs.source_sha || github.sha) == github.sha }}
 
       - name: Embed qualified Carabiner review package
         if: inputs.embed_carabiner || (!inputs.source_sha && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/unstable'))
