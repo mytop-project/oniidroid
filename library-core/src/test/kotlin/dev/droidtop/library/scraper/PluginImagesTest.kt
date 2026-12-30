@@ -29,6 +29,49 @@ class PluginImagesTest {
         assertNull(PluginImages.kindOf(ByteArray(0)))
     }
 
+    private val roots = listOf("/games")
+
+    private fun title(path: String?, entryTitle: String, gameName: String? = null, roots: List<String> = this.roots) =
+        PluginImages.pictureTitle(entryTitle, gameName, path, roots)
+
+    @Test
+    fun `a part's picture job names its game and its part from the entry, not the media file`() {
+        assertEquals("Picture: Series A · Part 2", title("/games/Series A/Part2", "Series A"))
+        assertEquals("Picture: Series A · Part 2", title("/games/Series A/Part_02", "Series A"))
+        assertEquals("Picture: Series A · Part 2", title("/games/Series A - Part 2 - PC", "Series A"))
+        assertEquals("Picture: Series · Chapter 3", title("/games/Series/Chapter_3/v1.2/windows", "Series"))
+        assertEquals("Picture: Series · Episode 4", title("/games/Series/Episode 4", "Series"))
+    }
+
+    @Test
+    fun `the same Part2 under different parents reads differently`() {
+        assertEquals("Picture: Series A · Part 2", title("/games/a/Series A/Part2", "Series A"))
+        assertEquals("Picture: Series B · Part 2", title("/games/b/Series B/Part2", "Series B"))
+    }
+
+    @Test
+    fun `a parent the person gave is used, and an orphan marker is never given a guessed parent`() {
+        assertEquals("Picture: Series A · Part 2", title("/games/Part2", "Unidentified folder", gameName = "Series A"))
+        assertEquals("Picture: Unidentified folder · Part 2", title("/games/Part2", "Unidentified folder"))
+        // The override wins over what the folders say.
+        assertEquals("Picture: My Name · Part 2", title("/games/Series A/Part2", "Series A", gameName = "My Name"))
+    }
+
+    @Test
+    fun `a folder outside every root has no invented ancestor`() {
+        assertEquals("Picture: Unidentified folder · Part 2", title("/other/Series A/Part2", "Unidentified folder"))
+        assertEquals("Picture: Series A · Part 2", title("/other/Series A/Part2", "Series A"))
+        assertEquals("Picture: Unidentified folder · Part 2", title("/games/Part2", "Unidentified folder", roots = emptyList()))
+    }
+
+    @Test
+    fun `ordinary titles and store rows keep the entry's title`() {
+        assertEquals("Picture: Series A 2", title("/games/Series A 2", "Series A 2"))
+        assertEquals("Picture: Counterpart 2", title("/games/Counterpart 2", "Counterpart 2"))
+        assertEquals("Picture: Hades", title(null, "Hades"))
+        assertEquals("Picture: My Hades", title(null, "Hades", gameName = "My Hades"))
+    }
+
     @Test
     fun `what the engine fetched is moved into place only when it is a picture`() {
         val dir = java.nio.file.Files.createTempDirectory("plugin-images").toFile()

@@ -96,8 +96,10 @@ object GameNaming {
         val tags: List<String> = emptyList(),
         /**
          * The folder is an engine-standard one (`game`, `data`, `www`) with no
-         * game above it to take the title from; [name] is [UNIDENTIFIED]. Two
-         * such folders are never one game ([GameGrouping.group]).
+         * game above it to take the title from; [name] is [UNIDENTIFIED]. Or it
+         * is a lone part marker with no known parent ([orphanPart]); [name] is
+         * then its own folder name. Two such folders are never one game
+         * ([GameGrouping.group]).
          */
         val unidentified: Boolean = false,
     )
@@ -145,18 +147,19 @@ object GameNaming {
     /** A part's ordered position, not a version or an engine's payload folder. */
     fun partFolderOrder(name: String): Int? = if (leafKind(name) == LeafKind.PART) segmentOf(name).order else null
 
+    private fun partMarkerFamily(marker: String?): String? = when (marker?.lowercase()) {
+        "chap", "chp", "chapter" -> "chapter"
+        "pt", "part" -> "part"
+        "ep", "episode" -> "episode"
+        "vol", "volume" -> "volume"
+        "bk", "book" -> "book"
+        "disc", "disk" -> "disc"
+        else -> marker?.lowercase()
+    }
+
     /** Different spellings of the same marker/number identify the same segment, not another part. */
     fun segmentKey(segment: Segment): String {
-        val marker = GENERIC_PART_PREFIX.find(segment.label)?.groupValues?.get(1)?.lowercase()
-        val family = when (marker) {
-            "chap", "chp", "chapter" -> "chapter"
-            "pt", "part" -> "part"
-            "ep", "episode" -> "episode"
-            "vol", "volume" -> "volume"
-            "bk", "book" -> "book"
-            "disc", "disk" -> "disc"
-            else -> marker
-        }
+        val family = partMarkerFamily(GENERIC_PART_PREFIX.find(segment.label)?.groupValues?.get(1))
         return if (family != null && segment.order != null) "$family${segment.order}" else nameKey(segment.label)
     }
 
@@ -186,9 +189,9 @@ object GameNaming {
      * nowhere to put "and this is chapter 3". droidtop does, so the
      * chapter is kept rather than thrown away.
      */
-    private data class Ancestor(val name: String, val segment: Segment?, val versionLeaf: String?)
+    private data class Ancestor(val name: String, val segment: Segment?, val versionLeaf: String?, val unidentified: Boolean = false)
 
-    private fun meaningfulAncestor(pathParts: List<String>, maxLevels: Int = 2): Ancestor? {
+    private fun meaningfulAncestor(pathParts: List<String>, maxLevels: Int = 2, knownParent: String? = null): Ancestor? {
         var index = pathParts.size - 2
         var levels = 0
         var segment: Segment? = null
@@ -212,15 +215,21 @@ object GameNaming {
             index--
             levels++
         }
+        // A root-relative path can contain a part and its playable version/platform but no titled parent.
+        // Keep the observed part; only an explicit known parent can identify the game.
+        if (index < 0 && segment != null) {
+            val parent = knownParent?.trim()?.takeIf { it.isNotEmpty() }
+            return Ancestor(parent ?: segment.label, segment, versionLeaf, unidentified = parent == null)
+        }
         return null
     }
 
     /** An engine or release-stage folder contributes no new title/version of its own. */
     private fun fromAncestor(ancestor: Ancestor): Derived {
         val versionLeaf = ancestor.versionLeaf
-            ?: return Derived(ancestor.name, "", emptyList(), null, ancestor.segment)
+            ?: return Derived(ancestor.name, "", emptyList(), null, ancestor.segment, unidentified = ancestor.unidentified)
         val (version, mods, language) = extractVersionOnly(versionLeaf)
-        return Derived(ancestor.name, version, mods, language, ancestor.segment)
+        return Derived(ancestor.name, version, mods, language, ancestor.segment, unidentified = ancestor.unidentified)
     }
 
     /** A part-marker folder name read as a segment: its own label, and the number in it. */
@@ -281,16 +290,58 @@ object GameNaming {
      *    in it, and possibly ending in a part marker of its own
      *    (`ThiefofHeartsPart3-0.0.9-pc`) -- see [trailingSegment].
      */
-    fun derive(path: String): Derived {
-        val derived = deriveUntrimmed(path).let { it.copy(name = it.name.replace(SPACE_RUN, " ").trim()) }
+    fun derive(path: String): Derived = derive(path, null)
+
+    fun derive(path: String, knownParent: String?): Derived {
+        val derived = deriveUntrimmed(path, knownParent).let { it.copy(name = it.name.replace(SPACE_RUN, " ").trim()) }
         val trimmed = GameTitleParser.trimTrailing(derived.name)
         if (trimmed.tokens.isEmpty()) return derived
         return trailingSegment(derived.copy(name = trimmed.name, platform = trimmed.platform, tags = trimmed.tokens))
     }
 
+    /**
+     * A part as a job or a line of text names it: the part word and its number with one space between
+     * (`Part2` and `Part_02` are `Part 2`, `Chapter-3` is `Chapter 3`). A label that says more than a marker and a
+     * number (`Part 2 Deluxe`, `Week 2 Extras`) is kept as written. Display only: [Segment.label] and
+     * [segmentKey] are unchanged, so nothing that is stored or grouped moves.
+     */
+    fun partLabel(segment: Segment): String {
+        val label = PartMarkers.withArabic(segment.label.trim())
+        val word = GENERIC_PART_PREFIX.find(label) ?: return segment.label
+        val number = label.substring(word.range.last + 1).trim(' ', '.', '_', '-')
+        if (number.isEmpty() || !number.all { it.isDigit() }) return segment.label
+        val marker = partMarkerFamily(word.groupValues[1]) ?: word.groupValues[1]
+        return marker.replaceFirstChar { it.uppercase() } + " " + number.trimStart('0').ifEmpty { "0" }
+    }
+
+    /**
+     * Display name of an exact installed entry, including its subset when known. Read the path only below its
+     * configured games root; otherwise the leaf is all the path proves. A recorded parent name wins; an unresolved
+     * part stays unresolved rather than guessing from a filename or another game. No storage or identity changes.
+     */
+    fun entryDisplayTitle(entryTitle: String, gameName: String?, groupingPath: String?, roots: Collection<String>): String {
+        val override = gameName?.trim()?.takeIf { it.isNotEmpty() }
+        val own = entryTitle.trim()
+        val plain = override ?: own
+        if (groupingPath == null) return plain
+        val root = roots.map { it.trimEnd('/') }
+            .filter { groupingPath.startsWith("$it/") }
+            .maxByOrNull { it.length }
+        val namePath = if (root != null) relativeTo(root, groupingPath) else groupingPath.split('/', '\\').lastOrNull { it.isNotEmpty() }.orEmpty()
+        val derived = derive(namePath, override)
+        val segment = derived.segment ?: return plain
+        val parent = when {
+            override != null -> override
+            !derived.unidentified -> GameTitleParser.words(derived.name).ifEmpty { derived.name }
+            own.isNotEmpty() && derive(own).let { it.segment == null && !it.unidentified } -> own
+            else -> UNIDENTIFIED
+        }
+        return "$parent · ${partLabel(segment)}"
+    }
+
     private val SPACE_RUN = Regex("""\s{2,}""")
 
-    private fun deriveUntrimmed(path: String): Derived {
+    private fun deriveUntrimmed(path: String, knownParent: String?): Derived {
         // Bracketed tags and scene dots come off every component first, so
         // a `Game [GOG]` parent and a `Game` parent are the same game
         // (GameTitleParser.stripNoise).
@@ -299,26 +350,27 @@ object GameNaming {
 
         when (leafKind(leaf)) {
             LeafKind.PART -> {
-                val ancestor = meaningfulAncestor(parts)
-                if (ancestor != null) {
-                    val (_, mods, language) = extractVersionOnly(leaf)
-                    // The number a part leaf yields IS its part number, so
-                    // it names the segment and is not also a version.
-                    return Derived(ancestor.name, "", mods, language, segmentOf(leaf))
-                }
+                val ancestor = meaningfulAncestor(parts, knownParent = knownParent)
+                val part = segmentOf(leaf)
+                val (_, mods, language) = extractVersionOnly(leaf)
+                val parent = knownParent?.trim()?.takeIf { it.isNotEmpty() }
+                // Part numbers are never version numbers. Without a real title or an existing parent override,
+                // preserve the part but let grouping keep this unidentified install separate by path.
+                return Derived(ancestor?.name ?: parent ?: part.label, "", mods, language, part,
+                    unidentified = ancestor?.unidentified ?: (parent == null))
             }
             LeafKind.BARE_VERSION -> {
-                val ancestor = meaningfulAncestor(parts)
+                val ancestor = meaningfulAncestor(parts, knownParent = knownParent)
                 if (ancestor != null) {
                     val (version, mods, language) = extractVersionOnly(leaf)
-                    return Derived(ancestor.name, version, mods, language, ancestor.segment)
+                    return Derived(ancestor.name, version, mods, language, ancestor.segment, unidentified = ancestor.unidentified)
                 }
             }
             // `game`, `data`, `www`: the engine's own layout, never a title. The
             // title is the game it sits in; with no game above it the folder
             // is unidentified, and says so rather than naming itself `game`.
             LeafKind.ENGINE_FOLDER -> {
-                val ancestor = meaningfulAncestor(parts)
+                val ancestor = meaningfulAncestor(parts, knownParent = knownParent)
                 return if (ancestor != null) {
                     fromAncestor(ancestor)
                 } else {
@@ -329,7 +381,7 @@ object GameNaming {
             // titled folder it is that game's; alone it is all the name there is,
             // and stays the title rather than becoming unidentified.
             LeafKind.RELEASE_TAG -> {
-                val ancestor = meaningfulAncestor(parts)
+                val ancestor = meaningfulAncestor(parts, knownParent = knownParent)
                 if (ancestor != null) return fromAncestor(ancestor)
             }
             LeafKind.TITLE -> Unit

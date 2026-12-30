@@ -2,6 +2,7 @@ package dev.droidtop.library.scraper
 
 import android.content.Context
 import dev.droidtop.library.EsDeArtwork
+import dev.droidtop.library.GameNaming
 import dev.droidtop.net.DownloadCategory
 import dev.droidtop.pluginhost.DownloadJobs
 import dev.droidtop.pluginhost.NetScope
@@ -36,18 +37,22 @@ internal object PluginImages {
         else -> null
     }
 
+    /** A download job names the actual library entry, never its artwork file. */
+    internal fun pictureTitle(entryTitle: String, gameName: String?, groupingPath: String?, roots: Collection<String>): String =
+        "Picture: ${GameNaming.entryDisplayTitle(entryTitle, gameName, groupingPath, roots)}"
+
     /**
      * Fetches [url] into [destination] as an Art & info download (docs/SPEC.md 12a, "Categories and pools"): the download
      * engine fetches it under the pool's limits, every address limited to the plugin's [domains] and the size to
      * [MAX_BYTES]; the file is then checked to be a picture and moved into place whole. Throws with the reason when any
      * rule refuses it.
      */
-    suspend fun download(context: Context, url: String, domains: List<String>, destination: File) {
+    suspend fun download(context: Context, url: String, domains: List<String>, destination: File, title: String) {
         if (!allowed(url, domains)) throw IOException("the picture's address is not on the plugin's sites")
         val name = "art_${System.nanoTime()}.img"
         val result = DownloadJobs.run(
             context = context,
-            title = "Picture: ${destination.nameWithoutExtension}",
+            title = title,
             post = DownloadJobs.POST_KEEP,
             url = url,
             name = name,

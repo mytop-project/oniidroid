@@ -323,4 +323,55 @@ class GameGroupingTest {
         assertEquals(listOf("A House In The Rift", "Princess Evangile Full"), games.map { it.name })
         assertEquals(2, games.first().versions.size)
     }
+
+    // --- subset versions: a part with no titled folder above it (docs/SPEC.md 7m) ----------------
+
+    @Test
+    fun `root-level parts of a game the person named are its segments in part order, not direct versions`() {
+        val games = GameGrouping.group(
+            listOf(
+                GameGrouping.Found("/g/Part10", name = "Series A", namePath = "Part10"),
+                GameGrouping.Found("/g/Part2", name = "Series A", namePath = "Part2"),
+                GameGrouping.Found("/g/Part1", name = "Series A", namePath = "Part1"),
+            ),
+        )
+        val game = games.single()
+        assertEquals("Series A", game.name)
+        assertTrue(game.versions.isEmpty())
+        assertEquals(listOf("Part1", "Part2", "Part10"), game.segments.map { it.label })
+        assertEquals(listOf(1, 2, 10), game.segments.map { it.order })
+        // Each part is its own independently playable folder.
+        assertEquals(listOf("/g/Part1", "/g/Part2", "/g/Part10"), game.segments.map { it.versions.single().playable!!.path })
+    }
+
+    @Test
+    fun `the same Part2 under different parents is two segments of two games, and an orphan is never merged`() {
+        val games = GameGrouping.group(
+            listOf(
+                GameGrouping.Found("/g/a/Part2", name = "Series A", namePath = "a/Part2"),
+                GameGrouping.Found("/g/b/Part2", name = "Series B", namePath = "b/Part2"),
+                GameGrouping.Found("/g/Part2", namePath = "Part2"),
+                GameGrouping.Found("/h/Part2", namePath = "Part2"),
+            ),
+        )
+        assertEquals(4, games.size)
+        assertEquals(1, games.first { it.name == "Series A" }.segments.size)
+        assertEquals(1, games.first { it.name == "Series B" }.segments.size)
+        val orphans = games.filter { it.name == "Part2" }
+        assertEquals(2, orphans.size)
+        assertTrue(orphans.all { it.segments.single().order == 2 })
+        assertEquals(setOf("/g/Part2", "/h/Part2"), orphans.map { it.segments.single().versions.single().playable!!.path }.toSet())
+    }
+
+    @Test
+    fun `a titled parent folder, nested versions and numbered sequels are unchanged`() {
+        val nested = GameGrouping.group(listOf(GameGrouping.Found("/g/Series/Part_2/v1.2/windows", namePath = "Series/Part_2/v1.2/windows"))).single()
+        assertEquals("Series", nested.name)
+        assertEquals("1.2", nested.segments.single().versions.single().version)
+        assertEquals(
+            listOf("Series A", "Series A 2"),
+            GameGrouping.group(found("/g/Series A", "/g/Series A 2")).map { it.name },
+        )
+        assertEquals(null, GameNaming.derive("Series A.part2.rar").segment)
+    }
 }

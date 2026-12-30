@@ -350,7 +350,8 @@ object GameGrouping {
     fun group(found: List<Found>): List<GroupedGame> {
         val games = LinkedHashMap<String, Builder>()
         for (folder in found.sortedWith(compareBy({ it.namePath }, { it.path }))) {
-            val derived = GameNaming.derive(folder.namePath)
+            // A parent the person (or a store) already named is what a folder that is only a part marker is a part of.
+            val derived = GameNaming.derive(folder.namePath, folder.name)
             // The card's name is the folder's title as the parser reads it (`AHouseInTheRift` is `A House In The
             // Rift`), not the bare derived name; the key below ignores spaces, so grouping is unchanged.
             val name = folder.name?.takeIf { it.isNotBlank() } ?: GameTitleParser.words(derived.name).ifEmpty { derived.name }

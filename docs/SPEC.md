@@ -18497,6 +18497,10 @@ the same care as the art.
     cover; a landscape picture (a forum thread's banner) goes to the landscape slot (ES-DE `fanart`, droidtop's
     hero), recorded under the plugin's name as Hero art, when that slot is empty and not the person's; otherwise it
     is not kept. It is never squashed into the cover.
+  - **Its job's name (owner dev.4964, mytop-project/tracker#743).** The Downloads row for a source's picture is named by
+    the entry it is for, `Picture: <game> · <part>` for a part (`Picture: Series A · Part 2`), never by the media file's
+    name, which is the folder's own and said only `Part2`. See 7m, "Subset versions". Display only: media filenames, ids
+    and history rows already written are not touched.
 - **Artwork roles (2026-10-29, mytop-project/tracker#585).** The owner: "There's a steamgriddb plugin for decky that
   handles metadata, we should learn from it for what each image looks like and is used for". Steam's library, and
   SteamGridDB and its Decky plugin with it, give art five roles, each a shape and a place; droidtop files and shows
@@ -23738,6 +23742,36 @@ part marker is that part of the game the rest of it names
 (`ThiefofHeartsPart3-0.0.9-pc` sits beside `Part1` and `Part2`), and a
 part-marker folder passed on the way up to the title is kept as the
 segment (`BeingADik/Chap3+/10.0-sancho` is version 10.0 of chapter 3).
+
+### Subset versions: a part is a segment of its game, never a variant (decided 2026-12-29, mytop-project/tracker#743)
+
+The owner, dev.4964: "The name of Part2 is still wrong, too. It's a game variant, but we need to implement subset
+versions ... Some games use chapters". Tracker #743 (comment 8209366845) holds the design; the rig row that showed it
+was `Picture: Part2`, an artwork job named by the media file (the folder's name), not an archive part. The model is
+unchanged (`GroupedGame` -> `GameSegment` -> `GameVersion` -> `GameCopy`); what changes is where a part's name comes from:
+
+- **A part names its game and its part.** `GameNaming.derive(path, knownParent)` keeps a folder that is only a part
+  marker (`Part2`, `Chapter 3`, `Episode 4`) as a SEGMENT even with no titled folder above it. `knownParent` is the
+  game the person already named, or a store's title (`GameGrouping.Found.name`); the part is then that part of that
+  game and groups with it, in segment order, each part its own independently playable folder. A root-level `Part_2/v1.2/windows` retains the part and its version; where a titled ancestor
+  exists nothing changes (`Series/Part_2/v1.2/windows` is still version 1.2 of part 2 of `Series`).
+- **No parent given: unidentified, never merged.** A lone marker with no known parent is flagged unidentified
+  (`Derived.unidentified`; its segment and order are kept, and its title stays its own folder name, as before),
+  keyed by its own path like an engine folder, so two unrelated root-level `Part2` folders are never one game. A parent is never guessed from a similar title or a bare
+  filename. Part words are the one list in `PartMarkers`; numbered sequels (`Series A 2`) are not parts.
+  `GameTitleParser.RULES_VERSION` is 6, so the next slow pass reads folders again.
+- **Names above a root are not titles.** A job's name reads the grouping path below the games root that contains
+  it; outside every root only the folder's own last name is read, so no ancestor is invented.
+- **Display spacing only.** `GameNaming.partLabel` writes `Part2`, `Part_02` and `Part II` as `Part 2` for job text.
+  `Segment.label`, `segmentKey` and every stored path, id and media filename are unchanged. A multipart archive
+  (`SplitArchives`) is not read as a segment.
+- **Where it shows.** The picture job (7h, "Its job's name") is `Picture: <parent> · <part>`
+  (`PluginImages.pictureTitle`); a part with no parent known reads `Picture: Unidentified folder · Part 2`. The Updates
+  page and Downloads widget use the same configured games roots as Gaming Mode; linked update offers keep the exact
+  part, installed version and source-record identity, with the same display label.
+
+Regression coverage: `MultipartNamingRegressionTest`, `GameGroupingTest`, `PluginImagesTest`,
+`PluginJobsScreenTest` and `LinkedGameUpdatesTest`. No rig qualification is implied.
 
 ### What merges, and what only suggests
 

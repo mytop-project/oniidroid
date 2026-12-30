@@ -23,8 +23,9 @@ fun LibraryGameGroup.linkedSourceUpdates(links: Map<String, List<SourceLink>>): 
     }
     versions("whole", null, game.versions)
     for (segment in game.segments) {
-        val key = GameNaming.segmentKey(GameNaming.Segment(segment.label, segment.order))
-        versions("part:$key", segment.label, segment.versions)
+        val part = GameNaming.Segment(segment.label, segment.order)
+        val key = GameNaming.segmentKey(part)
+        versions("part:$key", GameNaming.partLabel(part), segment.versions)
     }
     return ScopedReleaseOffers.project(copies, GameUpdates::sameReportedVersion, GameUpdates::available)
 }

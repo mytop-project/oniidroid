@@ -176,7 +176,7 @@ object GameTitleParser {
      * fix reached only folders that changed on disk (rig, build 1715: a run-together name stayed unsplit after
      * the run-together rule landed, mytop-project/tracker#282).
      */
-    const val RULES_VERSION = 5L
+    const val RULES_VERSION = 6L
 
     private val BRACKET = Regex("""[\[({]([^\[\]{}()]*)[\])}]""")
     private val SHORT_NUMBER = Regex("""\d{1,3}""")
