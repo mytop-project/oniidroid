@@ -167,6 +167,58 @@ class GamingScreenWalkTest {
         }
     }
 
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
+    fun gameDetailDark() = gameDetail("dark")
+
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-notnight-hdpi")
+    fun gameDetailLight() = gameDetail("light")
+
+    private fun gameDetail(theme: String) {
+        val context = RuntimeEnvironment.getApplication()
+        AppSettingsCatalogs.ensureRegistered()
+        GameInfoPrefs.setLookups(context, false)
+        GamingTheme.setAppearance(theme == "light")
+        val output = File("build/screen-walk/game-detail/$theme").apply { mkdirs() }
+        val folder = File(context.cacheDir, "Starfall Atlas").apply { mkdirs() }
+        val summary = "Chart forgotten routes through the stars."
+        val game = AndroidScreenWalkFixtures.artwork(context, listOf(
+            LibraryEntry(id = folder.absolutePath, title = folder.name, kind = LibraryEntryKind.WINE_PROFILE,
+                pcInfo = PcInfo(installed = true, installPath = folder.absolutePath),
+                filesVersion = "1.4.2", description = summary, lastPlayedEpochMs = System.currentTimeMillis() - 60_000L),
+        )).single()
+        val feed = object : GamingLibraryFeed<LibraryEntry> {
+            override val games = MutableStateFlow<List<LibraryEntry>?>(listOf(game))
+            override val apps = MutableStateFlow<List<LibraryEntry>?>(emptyList())
+            override suspend fun observeGames(rescan: Boolean) = Unit
+            override suspend fun observeApps(rescan: Boolean) = Unit
+        }
+        var launches = 0
+        compose.setContent {
+            GamepadShell(library = library, launcher = GameLauncher { launches++; Unit },
+                libraryFeed = feed, startSectionName = GamingSection.HOME.name)
+        }
+        val card = (hasText(game.title) or hasAnyDescendant(hasText(game.title))) and isSelected()
+        compose.waitUntil(15000) { compose.onAllNodes(card).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(card).performKeyInput { pressKey(Key.ButtonA) }
+        val page = isDialog() and hasAnyDescendant(hasText("Options"))
+        val overview = hasText("Overview", ignoreCase = true) and hasAnyAncestor(isDialog())
+        compose.waitUntil(15000) { compose.onAllNodesWithText(summary).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(summary).assertIsDisplayed()
+        val first = compose.onNode(overview).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val bounds = compose.onNode(page).fetchSemanticsNode().boundsInRoot
+        check(first.left - bounds.left < bounds.width / 6) { "Overview must start beside the leading shoulder hint" }
+        captureScreenRoboImage(File(output, "overview.png"))
+        compose.onNode(page).performKeyInput { pressKey(Key.ButtonR1) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(summary).fetchSemanticsNodes().isEmpty() }
+        captureScreenRoboImage(File(output, "versions.png"))
+        compose.onNode(overview).performTouchInput { click() }
+        compose.waitUntil(15000) { compose.onAllNodesWithText(summary).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(page).performKeyInput { pressKey(Key.ButtonB) }
+        compose.waitUntil(15000) { compose.onAllNodes(page).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(card).assertIsDisplayed()
+        check(launches == 0)
+    }
+
     /** Drive the actual shared GamepadShell entry, rather than mounting the page in isolation. */
     @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
     fun shellRouteDoesNotCarryRunnerPickerAcrossLibraryRefresh() {
