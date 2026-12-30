@@ -4,7 +4,7 @@
 #
 # The two commit rules of this repository (the same ones .github/workflows/commit-hygiene.yml runs on every push):
 #   1. No reference to an AI model or tool in the message or in the author or committer identity
-#      (mytop-project/droidtop-platforms commit-hygiene.yml, the one rule for every repository).
+#      (mytop-project/oniidroid-platforms commit-hygiene.yml, the one rule for every repository).
 #   2. A well-formed Changelog trailer, the line a person reads in What's new, or "Changelog: none"
 #      (docs/SPEC.md 10b; changelog.d/README.md). Onboarding: is optional and checked for form.
 set -u

@@ -4,7 +4,7 @@ import json
 import re
 import subprocess
 
-REPO = "mytop-project/droidtop-platforms"
+REPO = "mytop-project/oniidroid-platforms"
 
 
 def git(*args):

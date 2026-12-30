@@ -27,6 +27,6 @@ permissions:
 
 jobs:
   libraries:
-    uses: mytop-project/droidtop-platforms/.github/workflows/library-specs.yml@ca4b2e90d8a496f004b37821f913cd02026a5aaa
+    uses: mytop-project/oniidroid-platforms/.github/workflows/library-specs.yml@1765992153abe849dc247a4c18147abfa7feb307
     with:
-      platforms-ref: ca4b2e90d8a496f004b37821f913cd02026a5aaa
+      platforms-ref: 1765992153abe849dc247a4c18147abfa7feb307

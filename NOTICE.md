@@ -205,7 +205,7 @@ This project is distributed under the GNU General Public License v3.0 (see
 - **Murine Launcher** — `shell-default`, a submodule of https://github.com/mytop-project/murine-launcher (branch `droidtop`),
   droidtop's own fork of https://github.com/alesimula/Murine-launcher — Apache-2.0. Itself derived from AOSP
   Launcher3 (Apache-2.0). Its `LICENSE` is in the submodule.
-- **droidtop-platforms** — `vendor/droidtop-platforms`, https://github.com/mytop-project/droidtop-platforms.
+- **droidtop-platforms** — `vendor/droidtop-platforms`, https://github.com/mytop-project/oniidroid-platforms.
   droidtop's own platform, player, engine and BIOS database, kept in its
   own repository so it can be updated between builds. `library-core`
   copies the pinned commit's databases into its generated assets at build
