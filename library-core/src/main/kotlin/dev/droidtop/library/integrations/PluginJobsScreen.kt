@@ -2,6 +2,10 @@ package dev.droidtop.library.integrations
 
 import android.content.Context
 import dev.droidtop.lib.ui.format.ValueFormat
+import dev.droidtop.library.consoles.RomDatabase
+import dev.droidtop.library.identity.MatchQueue
+import dev.droidtop.library.scraper.LibraryScrapeJob
+import dev.droidtop.library.scraper.PcScraper
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
@@ -29,6 +33,7 @@ import dev.droidtop.pluginhost.JobNumbers
 import dev.droidtop.pluginhost.JobReport
 import dev.droidtop.pluginhost.JobState
 import dev.droidtop.pluginhost.Outcome
+import dev.droidtop.pluginhost.OpenTarget
 import dev.droidtop.pluginhost.PluginJobsCenter
 import dev.droidtop.pluginhost.ReportItem
 
@@ -85,22 +90,28 @@ object PluginJobsScreen {
                     android.util.Log.w("droidtop.Jobs", "Could not read job artwork", error)
                     emptyMap()
                 }
-                val dashboard = dashboard(snapshot)
+                val reviewed = reviewedGames(context)
+                val dashboard = dashboard(snapshot, reviewed)
                 val bytes = dashboard.activeTransferBytes
                 val label = bytes?.let { "${ValueFormat.size(it.done)} of ${ValueFormat.size(it.total)} transferred" }
+                val counts = listOf(
+                    DownloadPhase.ACTIVE to "In progress",
+                    DownloadPhase.WAITING to "Waiting",
+                    DownloadPhase.PAUSED to "Paused",
+                    DownloadPhase.NEEDS_ATTENTION to "Attention",
+                ).mapNotNull { (phase, name) ->
+                    dashboard.inPhase(phase).size.takeIf { it > 0 }?.let { DownloadSummaryCount(phase, name, it) }
+                }
+                val byline = summary(dashboard).takeUnless { bytes != null }
+                val header = if (bytes != null || counts.isNotEmpty()) PageHeader(
+                    title = Place.DOWNLOADS.title,
+                    byline = byline,
+                    icon = CatalogIcon.DOWNLOADS,
+                    downloads = DownloadsHeader(bytes, label, counts = counts),
+                ) else PageHeader(title = Place.DOWNLOADS.title, byline = byline, icon = CatalogIcon.DOWNLOADS)
                 CatalogPage(
-                    header = PageHeader(
-                        title = Place.DOWNLOADS.title,
-                        byline = summary(dashboard),
-                        icon = CatalogIcon.DOWNLOADS,
-                        downloads = DownloadsHeader(bytes, label, counts = listOf(
-                            DownloadSummaryCount(DownloadPhase.ACTIVE, "In progress", dashboard.inPhase(DownloadPhase.ACTIVE).size),
-                            DownloadSummaryCount(DownloadPhase.WAITING, "Waiting", dashboard.inPhase(DownloadPhase.WAITING).size),
-                            DownloadSummaryCount(DownloadPhase.PAUSED, "Paused", dashboard.inPhase(DownloadPhase.PAUSED).size),
-                            DownloadSummaryCount(DownloadPhase.NEEDS_ATTENTION, "Attention", dashboard.inPhase(DownloadPhase.NEEDS_ATTENTION).size),
-                        )),
-                    ),
-                    groups = groupsFor(snapshot, now, art = art) + updatesGroup() +
+                    header = header,
+                    groups = groupsFor(snapshot, now, art = art, reviewed = reviewed) + updatesGroup() +
                         CatalogGroup(
                             id = "plugin_jobs_navigation",
                             title = "Manage",
@@ -222,8 +233,8 @@ object PluginJobsScreen {
     )
 
     /** Quick menu reuses the active/attention projection; completed and source details live in the full place. */
-    fun quickGroups(): List<CatalogGroup> =
-        listOf(updatesGroup()) + groupsFor(PluginJobsCenter.entries().value, System.currentTimeMillis(), recent = false) +
+    fun quickGroups(reviewed: List<MetadataReviewGame>? = null): List<CatalogGroup> =
+        listOf(updatesGroup()) + groupsFor(PluginJobsCenter.entries().value, System.currentTimeMillis(), recent = false, reviewed = reviewed) +
             CatalogGroup(
                 id = "plugin_jobs_open_full",
                 title = null,
@@ -391,20 +402,53 @@ object PluginJobsScreen {
         indexGroups = { emptyList() },
     )
 
-    /** Terminal partial failures and undecided reports are attention, not a successful completion. */
-    private fun reportNeedsAttention(entry: PluginJobsCenter.Entry): Boolean =
-        entry.report?.items?.any { it.outcome == Outcome.FAILED || it.outcome == Outcome.NEEDS_PICK } == true
+    /** The currently unresolved PC games (queued or legacy needs-pick, not Local only), deduplicated by id; null when unreadable. */
+    suspend fun reviewedGames(context: Context): List<MetadataReviewGame>? = try {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = RomDatabase.get(context).romDao()
+            val queued = MatchQueue.items(context).associateBy { it.gameId }
+            val localOnly = dao.matchQueueRows(MatchQueue.LOCAL_ONLY).mapTo(HashSet()) { it.gameId }
+            val older = dao.idsWithScrapeConfidence(PcScraper.NEEDS_PICK)
+            val waiting = (queued.keys + older) - localOnly
+            if (waiting.isEmpty()) return@withContext emptyList()
+            MetadataReviewProjection.distinctGames(LibraryScrapeJob.libraryGames(context)
+                .filter { it.id in waiting && it.isPcOrEngineGame && !it.missing }
+                .map { MetadataReviewGame(it.id, it.title, queued[it.id]?.tab == MatchQueue.Tab.NOT_FOUND) })
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        android.util.Log.w("droidtop.Jobs", "Could not read games to review", error)
+        null
+    }
 
-    internal fun phaseOf(entry: PluginJobsCenter.Entry): DownloadPhase = downloadPhase(entry.state, reportNeedsAttention(entry))
+    /** Terminal partial failures and undecided reports are attention, not a successful completion. */
+    private fun reportNeedsAttention(entry: PluginJobsCenter.Entry, reviewed: List<MetadataReviewGame>? = null): Boolean {
+        return MetadataReviewProjection.reportNeedsAttention(
+            entry.report?.items.orEmpty(),
+            hasAuthoritativeReview = reviewed != null,
+            completedLibraryScrape = entry.state == JobState.DONE && entry.nativeKind == LibraryScrapeJob.KIND,
+        )
+    }
+
+    internal fun phaseOf(entry: PluginJobsCenter.Entry, reviewed: List<MetadataReviewGame>? = null): DownloadPhase = downloadPhase(entry.state, reportNeedsAttention(entry, reviewed))
+
+    private fun reviewRow(game: MetadataReviewGame): CatalogItem {
+        val id = "plugin_review_${game.id}"
+        val target = OpenTarget.Game(game.id)
+        val detail = if (game.noMatch) "No match found" else "Choose a match"
+        return if (!JobOpen.available) ActionItem(id = id, title = game.title, subtitle = detail)
+        else ActionItem(id = id, title = game.title, subtitle = detail, run = { ctx -> JobOpen.open(ctx, target) })
+    }
 
     private fun transfer(entry: PluginJobsCenter.Entry): Boolean = PluginJobsCenter.isDownloadKind(entry.nativeKind)
 
-    internal fun dashboard(snapshot: List<PluginJobsCenter.Entry>): DownloadsDashboard<PluginJobsCenter.Entry> =
+    internal fun dashboard(snapshot: List<PluginJobsCenter.Entry>, reviewed: List<MetadataReviewGame>? = null): DownloadsDashboard<PluginJobsCenter.Entry> =
         DownloadsDashboard(snapshot.sortedWith(
             compareBy<PluginJobsCenter.Entry> { if (transfer(it)) 0 else 1 }
                 .thenBy { it.startedAtMs }.thenBy { it.jobId },
         ).map { entry ->
-            downloadEntry(entry.jobId, entry.state, reportNeedsAttention(entry), entry, transfer(entry), entry.numbers)
+            downloadEntry(entry.jobId, entry.state, reportNeedsAttention(entry, reviewed), entry, transfer(entry), entry.numbers)
         })
 
     private fun summary(dashboard: DownloadsDashboard<PluginJobsCenter.Entry>): String =
@@ -420,9 +464,10 @@ object PluginJobsScreen {
         nowMs: Long,
         art: Map<String, String> = emptyMap(),
         recent: Boolean = true,
+        reviewed: List<MetadataReviewGame>? = null,
     ): List<CatalogGroup> {
         JobPace.forget(snapshot.mapTo(HashSet()) { it.jobId })
-        val dashboard = dashboard(snapshot)
+        val dashboard = dashboard(snapshot, reviewed)
         val groups = dashboard.groups(
             category = null,
             title = { phase, count -> when (phase) {
@@ -437,14 +482,19 @@ object PluginJobsScreen {
         )
         val completed = dashboard.finished.filter { transfer(it.value) }
             .sortedByDescending { it.value.finishedAtMs ?: it.value.startedAtMs }.take(3)
+        val review = MetadataReviewProjection.distinctGames(reviewed.orEmpty())
         return buildList {
-            if (groups.isEmpty()) {
+            if (groups.isEmpty() && review.isEmpty()) {
                 add(CatalogGroup(
                     id = "plugin_jobs_list", title = null,
                     items = listOf(TextBlockItem(id = "plugin_jobs_none", text = "Downloads and jobs appear here.")),
                 ))
             }
             addAll(groups)
+            if (review.isNotEmpty()) add(CatalogGroup(
+                id = "plugin_jobs_review", title = "Review matches (${review.size})",
+                items = review.map { reviewRow(it) },
+            ))
             if (recent && completed.isNotEmpty()) {
                 add(CatalogGroup(
                     id = "plugin_jobs_recent", title = "Recently completed",
