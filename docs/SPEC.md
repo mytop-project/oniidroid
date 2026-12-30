@@ -11591,7 +11591,9 @@ catalog (no second settings system):
   six-digit confirmation on the console; refusal rotates the token even on the fixed port. A visible ongoing
   notification offers Disconnect and is required while listening. Default session expiry is after ten idle minutes or
   one hour. Only the focused Gaming shell's ordinary pad input path takes an allowlisted button tap; another app or a
-  running game in front refuses it. The response identifies whether the input pipeline consumed the press, not a
+  running game in front refuses it. The browser includes L2/R2 trigger clicks for the focused-item and Quick Menus and
+  L3/R3 stick clicks. They are ordinary press/release events, not continuous analog samples. The response identifies
+  whether the input pipeline consumed the press, not a
   guarantee that a particular screen changed. Log the command name and outcome, not pairing secrets.
   The complete design in #927 adds selectable network interfaces/port, optional remembered pairings with revocation and
   configurable timeout, individually enabled diagnostic capabilities (analog pad input, focus/state and app-log

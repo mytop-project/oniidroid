@@ -47,6 +47,8 @@ object RemoteInputPage {
             "<div id=\"code\">${RemoteInput.spaced(code)}</div><p id=\"msg\"></p>" +
             "<div id=\"pad\" hidden>" +
             "<div><button data-b=\"L1\">L1</button><button data-b=\"R1\">R1</button></div>" +
+            "<div><button data-b=\"L2\">L2 (left trigger)</button><button data-b=\"R2\">R2 (right trigger)</button></div>" +
+            "<div><button data-b=\"L3\">L3 (left stick click)</button><button data-b=\"R3\">R3 (right stick click)</button></div>" +
             "<div><button data-b=\"UP\">Up</button></div>" +
             "<div><button data-b=\"LEFT\">Left</button><button data-b=\"RIGHT\">Right</button></div>" +
             "<div><button data-b=\"DOWN\">Down</button></div>" +

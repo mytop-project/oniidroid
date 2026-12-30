@@ -1307,11 +1307,51 @@ class RemoteInputTest {
         }
         assertEquals(400, input.post("tap", "code=$code").status)
         assertEquals(emptyList<DebugButton>(), pad.taps)
-        for (name in listOf("A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "START", "SELECT", "L1", "R1")) {
+        for (name in listOf("A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "START", "SELECT", "L1", "R1", "L2", "R2", "L3", "R3")) {
             assertEquals(name, 200, input.tap(code, name).status)
         }
         assertEquals(DebugButton.values().toList(), pad.taps)
-        assertEquals(12, DebugButton.values().size)
+        assertEquals(16, DebugButton.values().size)
+    }
+
+    @Test
+    fun `real fixed port debug HTTP requires confirmation for trigger and stick clicks`() {
+        val address = InetAddress.getByName("127.0.0.1")
+        val port = java.net.ServerSocket(0, 1, address).use { it.localPort }
+        // Loopback admission is only this isolated fixture. Production supplies RemoteDebugNet.admitPeer.
+        val input = debugSession(listen = { endpoint -> HandoffServer(endpoint, "127.0.0.1", fixedPort = port) })
+        fun request(method: String, target: String, body: String = ""): String =
+            Socket(address, port).use { client ->
+                client.soTimeout = 5_000
+                val bytes = body.toByteArray()
+                client.getOutputStream().write(("$method $target HTTP/1.1\r\nContent-Length: ${bytes.size}\r\n\r\n").toByteArray() + bytes)
+                client.getInputStream().bufferedReader().readText()
+            }
+        try {
+            input.start()
+            val path = "/r/${input.tokenOf()}"
+            val page = request("GET", path)
+            assertTrue(page.startsWith("HTTP/1.1 200"))
+            val code = input.codeOf()
+            assertTrue(request("POST", "$path/tap", "code=$code&button=R2").startsWith("HTTP/1.1 403"))
+            input.confirm()
+            val wrongCode = if (code == "000000") "111111" else "000000"
+            assertTrue(request("POST", "$path/tap", "code=$wrongCode&button=R2").startsWith("HTTP/1.1 403"))
+            assertTrue(request("POST", "$path/tap", "code=$code&button=KEYCODE_BUTTON_R2").startsWith("HTTP/1.1 400"))
+            assertEquals(emptyList<DebugButton>(), pad.taps)
+            for (button in listOf(DebugButton.L2, DebugButton.R2, DebugButton.L3, DebugButton.R3)) {
+                assertTrue(page.contains("data-b=\"${button.wire}\""))
+                val reply = request("POST", "$path/tap", "code=$code&button=${button.wire}")
+                assertTrue(reply.startsWith("HTTP/1.1 200"))
+                assertTrue(reply.endsWith("""{"ok":true,"button":"${button.wire}","handled":true}"""))
+            }
+            assertEquals(listOf(DebugButton.L2, DebugButton.R2, DebugButton.L3, DebugButton.R3), pad.taps)
+            assertTrue(request("POST", "$path/clipget", "code=$code").startsWith("HTTP/1.1 404"))
+            assertEquals(0, clipboard.reads)
+        } finally {
+            input.close()
+        }
+        assertTrue(pad.lives.all { !it() })
     }
 
     @Test
