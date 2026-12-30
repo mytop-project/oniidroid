@@ -21,7 +21,7 @@
 	url = https://github.com/libffi/libffi.git
 [submodule "vendor/droidtop-platforms"]
 	path = vendor/droidtop-platforms
-	url = https://github.com/mytop-project/droidtop-platforms.git
+	url = https://github.com/mytop-project/oniidroid-platforms.git
 [submodule "vendor/proot"]
 	path = vendor/proot
 	url = https://github.com/mytop-project/proot.git

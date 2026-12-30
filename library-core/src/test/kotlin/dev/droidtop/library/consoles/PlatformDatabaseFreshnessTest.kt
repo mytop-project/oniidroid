@@ -12,7 +12,7 @@ class PlatformDatabaseFreshnessTest {
     @Test
     fun `first party stable data requires its published index`() {
         val default = PlatformDatabaseSource.DEFAULT_BASE_URL
-        assertEquals("https://raw.githubusercontent.com/mytop-project/droidtop-platforms/stable", default)
+        assertEquals("https://raw.githubusercontent.com/mytop-project/oniidroid-platforms/stable", default)
         assertFalse(PlatformDatabaseSource.permitsLegacyFallback(default))
         assertFalse(PlatformDatabaseSource.permitsLegacyFallback(default + "/"))
         assertTrue(PlatformDatabaseSource.permitsLegacyFallback("https://example.org/fork"))

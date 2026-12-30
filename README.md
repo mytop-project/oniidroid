@@ -104,7 +104,7 @@ Screenshots are from an emulator running a recent build, with a test library.
 All sources feed one library model:
 
 - **Android apps.**
-- **Console ROMs.** Read from ES-DE's `<root>/<system>/<rom>` folder layout and launched in an installed emulator chosen from a player database. The database lives in [droidtop-platforms](https://github.com/mytop-project/droidtop-platforms).
+- **Console ROMs.** Read from ES-DE's `<root>/<system>/<rom>` folder layout and launched in an installed emulator chosen from a player database. The database lives in [droidtop-platforms](https://github.com/mytop-project/oniidroid-platforms).
 - **PC games.** Steam, GOG, Epic, Amazon and loose folders, run under Wine and Box64 through a fork of [GameNative](https://github.com/utkarshdalal/GameNative).
 - **Engine games.** Detected from the game folder and launched through Enginehost. Kirikiroid2 and EasyRPG Player are also launch options for the engines they cover.
 
@@ -177,7 +177,7 @@ git clone --recurse-submodules https://github.com/mytop-project/droidtop.git
 
 `settings.gradle.kts` lists every module with a comment on each. The main ones are `:app`, `:library-core` (the library), `:shell-gamepad` (Gaming), `:shell-default` (Launcher) and `:shell-desktop` (Desktop). `build-scripts/build-vendor-deps.sh` cross-compiles the native dependencies for both ABIs.
 
-Third-party sources live under `vendor/` as Git submodules, including DroidSpaces, sway, wayland, libffi, go-containerregistry and [droidtop-platforms](https://github.com/mytop-project/droidtop-platforms).
+Third-party sources live under `vendor/` as Git submodules, including DroidSpaces, sway, wayland, libffi, go-containerregistry and [droidtop-platforms](https://github.com/mytop-project/oniidroid-platforms).
 
 ## Credits and licence
 
