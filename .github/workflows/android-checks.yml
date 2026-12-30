@@ -81,8 +81,6 @@ jobs:
 
       - name: Embed qualified Carabiner review package
         if: inputs.embed_carabiner || (!inputs.source_sha && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/unstable'))
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           python3 build-scripts/fetch-carabiner-review.py app/build/generated/carabinereview/carabinereview
           echo CARABINER_REVIEW=1 >> "$GITHUB_ENV"

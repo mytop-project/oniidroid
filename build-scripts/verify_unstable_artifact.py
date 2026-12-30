@@ -106,14 +106,13 @@ def verify_apk(apk, expected_digest, version, version_name, build_tools, pins, m
                       + r"' versionName='" + re.escape(version_name) + r"'", badging, re.M),
             "APK manifest does not match the expected app/version")
     with zipfile.ZipFile(apk) as z:
-        for (series, abi), (arch, _, _, package_sha, key, key_sha) in pins.PINS.items():
+        for series, abi in pins.PINS:
             prefix = f"assets/carabinereview/{series}/{abi}/"
-            package = pins.PACKAGES[series]
-            expected = {"source": pins.SOURCES[series], "series": series, "arch": arch,
-                        "package": package, "packageSha256": package_sha, "key": key, "keySha256": key_sha}
+            expected = pins.manifest_for(series, abi)
             require(json.loads(z.read(prefix + "manifest.json")) == expected,
                     "Wrong embedded Carabiner manifest")
-            for name, digest in ((package, package_sha), (key, key_sha)):
+            for name, digest in ((expected["package"], expected["packageSha256"]),
+                                 (expected["key"], expected["keySha256"])):
                 require(hashlib.sha256(z.read(prefix + name)).hexdigest() == digest,
                         "Wrong embedded Carabiner package or key")
         require(z.read("assets/changelog.json") == manifest, "Embedded changelog differs from release metadata")
