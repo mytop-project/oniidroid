@@ -37,6 +37,25 @@ object RemoteInputPage {
             "<script>" + SCRIPT.replace("%CODE%", code) + "</script>",
     )
 
+    /**
+     * The page of a Remote debug session (mytop-project/tracker#927): the code to compare, then named pad buttons and
+     * nothing else (no text box, clipboard or files). Each button posts only its name; what the console says back
+     * (tapped, sent but unused, or why not) is shown as it came.
+     */
+    fun debugHtml(code: String): String = document(
+        "<h1>Remote debug</h1><p>Pad buttons only. Check that your console shows this code, then confirm it there.</p>" +
+            "<div id=\"code\">${RemoteInput.spaced(code)}</div><p id=\"msg\"></p>" +
+            "<div id=\"pad\" hidden>" +
+            "<div><button data-b=\"L1\">L1</button><button data-b=\"R1\">R1</button></div>" +
+            "<div><button data-b=\"UP\">Up</button></div>" +
+            "<div><button data-b=\"LEFT\">Left</button><button data-b=\"RIGHT\">Right</button></div>" +
+            "<div><button data-b=\"DOWN\">Down</button></div>" +
+            "<div><button data-b=\"A\">A</button><button data-b=\"B\">B</button>" +
+            "<button data-b=\"X\">X</button><button data-b=\"Y\">Y</button></div>" +
+            "<div><button data-b=\"SELECT\">Select</button><button data-b=\"START\">Start</button></div></div>" +
+            "<script>" + DEBUG_SCRIPT.replace("%CODE%", code) + "</script>",
+    )
+
     /** A short page with one sentence, for every refusal. */
     fun message(text: String): String = document("<h1>$TITLE</h1><p>${text.replace("&", "&amp;").replace("<", "&lt;")}</p>")
 
@@ -44,6 +63,30 @@ object RemoteInputPage {
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<meta name=\"referrer\" content=\"no-referrer\"><title>$TITLE</title><style>$STYLE</style></head><body>$body</body></html>"
+
+    private val DEBUG_SCRIPT = """
+var code='%CODE%',base=location.pathname,msg=document.getElementById('msg'),pad=document.getElementById('pad'),
+chain=Promise.resolve(),timer=0,polling=false;
+function say(t){msg.textContent=t||'';}
+function ended(){clearInterval(timer);pad.hidden=true;say('This session has ended. If the console shows a new code, open its new address.');}
+function tap(b){
+  chain=chain.then(function(){
+    return fetch(base+'/tap',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'code='+code+'&button='+encodeURIComponent(b)})
+      .then(function(r){if(!r.ok&&r.status!==400){throw r.status;}return r.json();})
+      .then(function(j){say(j.ok?(j.handled?b+' tapped.':b+' sent; the screen did not use it.'):'Not tapped. '+j.notice);},ended);
+  });
+}
+document.querySelectorAll('button[data-b]').forEach(function(el){el.onclick=function(){tap(el.getAttribute('data-b'));};});
+function poll(){
+  if(polling){return;}
+  polling=true;
+  fetch(base+'/state').then(function(r){if(!r.ok){throw r.status;}return r.json();}).then(function(j){
+    polling=false;
+    if(j.state==='paired'){document.getElementById('code').hidden=true;pad.hidden=false;if(!msg.textContent){say('Connected');}}
+  },function(){polling=false;ended();});
+}
+poll();timer=setInterval(poll,1500);
+""".trimIndent()
 
     private val SCRIPT = """
 var code='%CODE%',base=location.pathname,box=document.getElementById('t'),live=document.getElementById('live'),

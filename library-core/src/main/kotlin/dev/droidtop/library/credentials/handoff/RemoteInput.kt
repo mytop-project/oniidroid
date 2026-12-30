@@ -16,6 +16,16 @@ enum class RemoteInputEnd(val text: String) {
     PERSON("Closed"),
     IDLE("Closed after ten minutes with nothing typed"),
     NO_NETWORK("No network. Connect to Wi-Fi and try again"),
+
+    /** Remote debug (mytop-project/tracker#927): no Tailscale address on this device. */
+    NO_TAILSCALE("No unique Tailscale-compatible tunnel address. Check Tailscale and try again"),
+
+    /** Remote debug: something else already holds the fixed port; no other port is tried. */
+    PORT_IN_USE("Could not bind Remote debug port ${RemoteDebugNet.PORT} at its tunnel address. Check the port and Tailscale connection"),
+    NOTIFICATIONS_DISABLED("Allow Remote debug notifications before starting a session"),
+    START_FAILED("Remote input could not start. Open this screen and try again"),
+    DEBUG_IDLE("Closed after ten minutes without a debug command"),
+    DEBUG_TIMEOUT("Remote debug ended after one hour"),
 }
 
 /** What the console shows of a [RemoteInput]. */
@@ -57,6 +67,10 @@ fun RemoteInputState.consoleLine(): String = when (this) {
     is RemoteInputState.Closed -> reason.text
 }
 
+/** [consoleLine] for a Remote debug session ([debug]): the same questions, and a paired line that says pad taps only. */
+fun RemoteInputState.consoleLine(debug: Boolean): String =
+    if (debug && this is RemoteInputState.Paired) "Debug browser connected: pad button taps only" else consoleLine()
+
 /**
  * Typing from another device (docs/SPEC.md, "Type from another device", mytop-project/tracker#645): one session on top of
  * [HandoffServer]. The device's LAN address on a random port serves a page at `/r/<token>`; the first device to open
@@ -93,6 +107,17 @@ class RemoteInput(
     private val clipboard: ConsoleClipboard = ConsoleClipboard.None,
     private val clipShowMs: Long = CLIP_SHOW_MS,
     private val files: ConsoleFiles = ConsoleFiles.None,
+    /**
+     * Remote debug (mytop-project/tracker#927, first slice): when set, this is a debug session. The same token, six digit
+     * code, one paired device and idle limit apply, the listener is expected to be on one fixed port (a refusal then
+     * re-listens on that port with a new token), and the only request the paired device may make is a tap of a named
+     * [DebugButton] (`POST /r/<token>/tap`), delivered through [debugPad]. Typing, the clipboard, files and the
+     * keyboard's secret flag do not exist in this mode: those routes answer an empty 404 and [router] is never called.
+     */
+    private val debugPad: DebugPad? = null,
+    /** One line per debug command: the button's name and whether it was accepted. Never a token, an address or a code. */
+    private val log: (String) -> Unit = {},
+    private val debugAllowed: () -> Boolean = { true },
 ) {
     private var generation: Generation? = null
     private var listener: HandoffListener? = null
@@ -103,6 +128,7 @@ class RemoteInput(
     private var paired = false
     private var promptDeadline = 0L
     private var lastActivity = 0L
+    private var startedAt = 0L
     private var started = false
     private var closed = false
     private var lastSent: String? = null
@@ -140,6 +166,8 @@ class RemoteInput(
         if (started) return
         started = true
         lastActivity = clock()
+        startedAt = lastActivity
+        if (debugPad != null && !debugAllowed()) return end(RemoteInputEnd.NOTIFICATIONS_DISABLED)
         listenAgain(refused = false)
     }
 
@@ -166,7 +194,7 @@ class RemoteInput(
      */
     @Synchronized
     fun offer(file: OfferedFile): Boolean {
-        if (!started || closed) return false
+        if (!started || closed || debugPad != null) return false
         offered = file
         offerId++
         if (paired) publish(null)
@@ -191,7 +219,9 @@ class RemoteInput(
         if (!started || closed) return
         val now = clock()
         when {
-            now - lastActivity >= idleTimeoutMs -> end(RemoteInputEnd.IDLE)
+            debugPad != null && !debugAllowed() -> end(RemoteInputEnd.NOTIFICATIONS_DISABLED)
+            debugPad != null && now - startedAt >= DEBUG_SESSION_MAX_MS -> end(RemoteInputEnd.DEBUG_TIMEOUT)
+            now - lastActivity >= idleTimeoutMs -> end(if (debugPad != null) RemoteInputEnd.DEBUG_IDLE else RemoteInputEnd.IDLE)
             clipShown != null && now >= clipUntil -> {
                 clipShown = null
                 (state.value as? RemoteInputState.Paired)?.let { state.value = it.copy(clip = null) }
@@ -237,10 +267,12 @@ class RemoteInput(
             val bound = runCatching { open.start() }.getOrNull()
             if (bound == null) {
                 open.stop()
-                return end(RemoteInputEnd.NO_NETWORK)
+                // Remote debug has one port and no other: say that it was taken, not that the network is gone.
+                return end(if (debugPad != null) RemoteInputEnd.PORT_IN_USE else RemoteInputEnd.NO_NETWORK)
             }
-            // Never back on the port just closed: a device that kept the old address would find the new session.
-            if (bound == before && tries++ < REBIND_TRIES) {
+            // Never back on the port just closed: a device that kept the old address would find the new session. Remote
+            // debug's port is fixed, so the old address is made useless by the new token alone.
+            if (debugPad == null && bound == before && tries++ < REBIND_TRIES) {
                 open.stop()
                 continue
             }
@@ -257,6 +289,8 @@ class RemoteInput(
 
         class Edit(val back: Int, val text: String, val enter: Boolean) : Verdict
 
+        class Tap(val button: DebugButton) : Verdict
+
         class Status(val offer: String) : Verdict
 
         class ClipPut(val text: String) : Verdict
@@ -267,11 +301,15 @@ class RemoteInput(
     }
 
     private fun respond(from: Generation, method: String, target: String, body: String, peer: String): HandoffReply {
-        val verdict = synchronized(this) { if (generation === from) judge(method, target, body, peer) else Verdict.Answer(NOT_FOUND) }
+        val verdict = synchronized(this) {
+            if (debugPad != null) tick()
+            if (generation === from) judge(method, target, body, peer) else Verdict.Answer(NOT_FOUND)
+        }
         return when (verdict) {
             is Verdict.Answer -> verdict.reply
             is Verdict.Status -> status(verdict.offer)
             is Verdict.Edit -> deliver(verdict)
+            is Verdict.Tap -> tap(from, verdict.button)
             is Verdict.ClipPut -> putClip(verdict.text)
             Verdict.ClipGet -> getClip()
             is Verdict.Download -> download(from, verdict.file)
@@ -297,10 +335,19 @@ class RemoteInput(
                 return Verdict.Answer(TAKEN)
             }
             lastActivity = now
-            return Verdict.Answer(HandoffReply(200, RemoteInputPage.html(code!!)))
+            return Verdict.Answer(HandoffReply(200, if (debugPad != null) RemoteInputPage.debugHtml(code!!) else RemoteInputPage.html(code!!)))
         }
         if (device == null) return Verdict.Answer(HandoffReply(403, page("Open the address from the console first.")))
         if (device != peer) return Verdict.Answer(TAKEN)
+        // Remote debug has its own two routes and no others: no typing, clipboard or file route is reachable, whatever is sent.
+        if (debugPad != null) {
+            return when {
+                method == "GET" && what == "state" ->
+                    Verdict.Answer(json(if (paired) """{"state":"paired","debug":true}""" else """{"state":"confirming"}"""))
+                method == "POST" && what == "tap" -> judgeTap(body, now)
+                else -> Verdict.Answer(NOT_FOUND)
+            }
+        }
         // The page's own status polling is not typing: only the page opening and an edit keep the session from going idle.
         return when {
             method == "GET" && what == "state" -> if (paired) Verdict.Status(offerJson()) else Verdict.Answer(json("""{"state":"confirming"}"""))
@@ -327,6 +374,16 @@ class RemoteInput(
         if (back !in 0..MAX_TEXT || text.length > MAX_TEXT || text.any { it.isISOControl() }) return Verdict.Answer(HandoffReply(400, ""))
         lastActivity = now
         return Verdict.Edit(back, text, form["enter"] == "1")
+    }
+
+    /** A tap follows an edit's rules: paired, the code in the body, a known button; it counts as the session being used. */
+    private fun judgeTap(body: String, now: Long): Verdict {
+        val form = parseForm(body)
+        notAllowed(form)?.let { return Verdict.Answer(it) }
+        val button = DebugButton.fromWire(form["button"].orEmpty())
+            ?: return Verdict.Answer(json("""{"ok":false,"notice":"That is not a button Remote debug can tap"}""", 400))
+        lastActivity = now
+        return Verdict.Tap(button)
     }
 
     /** A clipboard request is an edit's equal: paired, the code in the body, and it counts as the session being used. */
@@ -384,7 +441,7 @@ class RemoteInput(
     private fun judgeUpload(from: Generation, method: String, target: String, length: Long?, peer: String): HandoffUpload? {
         val parts = target.substringBefore('?').split('/')
         val name = synchronized(this) {
-            val mine = generation === from && !closed && method == "POST" && parts.size == 4 && parts[0] == "" && parts[1] == "r" &&
+            val mine = debugPad == null && generation === from && !closed && method == "POST" && parts.size == 4 && parts[0] == "" && parts[1] == "r" &&
                 parts[3] == "put" && sameSecret(parts[2], token)
             if (!mine) return null
             val refusal = when {
@@ -503,7 +560,7 @@ class RemoteInput(
     @Synchronized
     private fun maxBodyFor(target: String): Int {
         val parts = target.substringBefore('?').split('/')
-        val clip = !closed && parts.size == 4 && parts[1] == "r" && sameSecret(parts[2], token) && parts[3] == "clipput"
+        val clip = debugPad == null && !closed && parts.size == 4 && parts[1] == "r" && sameSecret(parts[2], token) && parts[3] == "clipput"
         return if (clip) ClipRules.MAX_BODY else HandoffServer.MAX_BODY
     }
 
@@ -557,6 +614,40 @@ class RemoteInput(
         }
     }
 
+    /**
+     * Hands one tap to the pad, outside the lock (the pad waits for the main thread), and tells the console and the peer
+     * what came of it. The pad is also given the question "is this session still the paired one", which it asks on the
+     * main thread just before it dispatches. Logged: the button's name and accepted or refused, nothing else.
+     */
+    private fun tap(from: Generation, button: DebugButton): HandoffReply {
+        val pad = debugPad ?: return NOT_FOUND
+        val live = { synchronized(this) {
+            tick()
+            generation === from && !closed && paired
+        } }
+        val result = try {
+            pad.tap(button, live)
+        } catch (e: RuntimeException) {
+            DebugTapResult.Refused(TAP_FAILED)
+        }
+        log("remote debug tap ${button.wire} ${if (result is DebugTapResult.Accepted) "accepted" else "refused"}")
+        synchronized(this) {
+            if (generation === from && !closed && paired) {
+                when (result) {
+                    is DebugTapResult.Accepted -> {
+                        lastSent = "Tapped ${button.wire}"
+                        publish(null)
+                    }
+                    is DebugTapResult.Refused -> publish(result.notice)
+                }
+            }
+        }
+        return when (result) {
+            is DebugTapResult.Accepted -> json("""{"ok":true,"button":${jsonString(button.wire)},"handled":${result.handled}}""")
+            is DebugTapResult.Refused -> json("""{"ok":false,"notice":${jsonString(result.notice)}}""")
+        }
+    }
+
     private fun newCode(): String {
         while (true) {
             val candidate = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000))
@@ -572,6 +663,7 @@ class RemoteInput(
 
     companion object {
         const val PROMPT_TIMEOUT_MS = 60_000L
+        const val DEBUG_SESSION_MAX_MS = 60 * 60 * 1_000L
         const val IDLE_TIMEOUT_MS = 10 * 60_000L
         private const val REBIND_TRIES = 3
         const val CLIP_SHOW_MS = 8_000L
@@ -586,6 +678,8 @@ class RemoteInput(
         const val INTERRUPTED = "the transfer did not finish"
         const val DISK_FAILED = "the console could not write it (is the storage full?)"
         const val CANNOT_OPEN = "The console could not open that file."
+
+        const val TAP_FAILED = "The console could not take the tap"
 
         const val NOTHING_TO_SEND = "There is no text to send"
         const val CLIP_TOO_LARGE = "That is more than 64 KB of text, the limit for the shared clipboard"

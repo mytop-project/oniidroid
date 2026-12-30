@@ -1172,7 +1172,470 @@ class RemoteInputTest {
         assertNull(HandoffServer.pickLanAddress(listOf(InetAddress.getByName("8.8.8.8"))))
     }
 
+    // Remote debug (mytop-project/tracker#927, first slice): the same session in debug mode.
+
+    private class FakePad : DebugPad {
+        val taps = mutableListOf<DebugButton>()
+        val lives = mutableListOf<() -> Boolean>()
+        var result: DebugTapResult = DebugTapResult.Accepted(true)
+
+        override fun tap(button: DebugButton, live: () -> Boolean): DebugTapResult {
+            taps += button
+            lives += live
+            return result
+        }
+    }
+
+    private val pad = FakePad()
+    private val logs = mutableListOf<String>()
+
+    /** Handed the clipboard, the folder and both fields on purpose: a debug session must touch none of them. */
+    private fun debugSession(
+        allowed: () -> Boolean = { true },
+        listen: (HandoffEndpoint) -> HandoffListener = this::fixedPort,
+    ) =
+        RemoteInput(
+            clock = { now }, router = router, listen = listen, host = TAILSCALE_HOST, random = SecureRandom(),
+            clipboard = clipboard, files = files, debugPad = pad, log = { logs += it }, debugAllowed = allowed,
+        )
+
+    private fun fixedPort(endpoint: HandoffEndpoint): HandoffListener =
+        FakeListener(endpoint, RemoteDebugNet.PORT).also { listeners += it }
+
+    private fun RemoteInput.post(path: String, body: String, peer: String = TAILNET_PEER, token: String = tokenOf()) =
+        listeners.last().endpoint.handle("POST", "/r/$token/$path", body, peer)
+
+    private fun RemoteInput.tap(code: String, button: String, peer: String = TAILNET_PEER) =
+        post("tap", "code=$code&button=$button", peer)
+
+    private fun RemoteInput.pairDebug(): String {
+        open(peer = TAILNET_PEER)
+        val code = codeOf()
+        confirm()
+        return code
+    }
+
+    @Test
+    fun `a debug session listens on the one fixed port and a refusal re-listens on it with a new token and no other port`() {
+        val input = debugSession()
+        input.start()
+        assertEquals(1, listeners.size)
+        assertEquals("http://$TAILSCALE_HOST:49327/r/${input.tokenOf()}", input.url())
+        val first = input.tokenOf()
+        input.open(peer = TAILNET_PEER)
+        input.refuse()
+        // Exactly one new listener: the "never the port just closed" retries are for random ports only.
+        assertEquals(2, listeners.size)
+        assertFalse(listeners[0].running)
+        assertTrue(listeners[1].running)
+        assertEquals(49327, listeners[1].port)
+        assertNotEquals(first, input.tokenOf())
+        assertEquals(RemoteInputState.Waiting("http://$TAILSCALE_HOST:49327/r/${input.tokenOf()}", refused = true), input.state.value)
+        // The old address answers nothing, though the port is the same.
+        assertEquals(404, listeners[0].endpoint.handle("GET", "/r/$first", "", TAILNET_PEER).status)
+        // A prompt that times out does the same.
+        input.open(peer = TAILNET_PEER)
+        now += RemoteInput.PROMPT_TIMEOUT_MS
+        input.tick()
+        assertEquals(3, listeners.size)
+        assertEquals(49327, listeners.last().port)
+    }
+
+    @Test
+    fun `a taken fixed port ends the session saying so and tries no other port`() {
+        val input = debugSession { endpoint ->
+            object : HandoffListener {
+                override fun start(): Int {
+                    listeners += FakeListener(endpoint, RemoteDebugNet.PORT)
+                    throw java.io.IOException("Address already in use")
+                }
+
+                override fun stop() = Unit
+            }
+        }
+        input.start()
+        assertEquals(1, listeners.size)
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.PORT_IN_USE), input.state.value)
+        assertTrue(RemoteInputEnd.PORT_IN_USE.text.contains("49327"))
+        assertNull(input.url())
+    }
+
+    @Test
+    fun `a taken port in typing mode is still the no network ending`() {
+        val input = session { _ ->
+            object : HandoffListener {
+                override fun start(): Int = throw java.io.IOException("no")
+
+                override fun stop() = Unit
+            }
+        }
+        input.start()
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.NO_NETWORK), input.state.value)
+    }
+
+    @Test
+    fun `a debug tap needs the open page, the confirm, the code and the paired device`() {
+        val input = debugSession()
+        input.start()
+        // Nothing is open yet.
+        assertEquals(403, input.tap("000000", "A").status)
+        input.open(peer = TAILNET_PEER)
+        val code = input.codeOf()
+        // The prompt is open: the right code is not enough before Confirm.
+        assertEquals(403, input.tap(code, "A").status)
+        input.confirm()
+        assertEquals(403, input.tap("000000", "A").status)
+        assertEquals(403, input.post("tap", "button=A").status)
+        assertEquals(409, input.tap(code, "A", peer = "100.64.0.99").status)
+        assertEquals(404, listeners.last().endpoint.handle("POST", "/r/wrong/tap", "code=$code&button=A", TAILNET_PEER).status)
+        assertEquals(emptyList<DebugButton>(), pad.taps)
+        val ok = input.tap(code, "A")
+        assertEquals(200, ok.status)
+        assertEquals("application/json", ok.contentType)
+        assertEquals("""{"ok":true,"button":"A","handled":true}""", ok.body)
+        assertEquals(listOf(DebugButton.A), pad.taps)
+        assertEquals(RemoteInputState.Paired(lastSent = "Tapped A"), input.state.value)
+    }
+
+    @Test
+    fun `only the named buttons are accepted, and a key code from the peer is not a button`() {
+        val input = debugSession()
+        input.start()
+        val code = input.pairDebug()
+        for (bad in listOf("a", "96", "KEYCODE_BUTTON_A", "BACK", "HOME", "POWER", "A%0AB", "", "A,B", "A ")) {
+            assertEquals(bad, 400, input.tap(code, bad).status)
+        }
+        assertEquals(400, input.post("tap", "code=$code").status)
+        assertEquals(emptyList<DebugButton>(), pad.taps)
+        for (name in listOf("A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "START", "SELECT", "L1", "R1")) {
+            assertEquals(name, 200, input.tap(code, name).status)
+        }
+        assertEquals(DebugButton.values().toList(), pad.taps)
+        assertEquals(12, DebugButton.values().size)
+    }
+
+    @Test
+    fun `a refused tap is answered and shown as refused, never as accepted`() {
+        val input = debugSession()
+        input.start()
+        val code = input.pairDebug()
+        pad.result = DebugTapResult.Refused("The Gaming shell is not in front")
+        val reply = input.tap(code, "B")
+        assertEquals("""{"ok":false,"notice":"The Gaming shell is not in front"}""", reply.body)
+        assertEquals(RemoteInputState.Paired(notice = "The Gaming shell is not in front"), input.state.value)
+        pad.result = DebugTapResult.Accepted(handled = false)
+        assertEquals("""{"ok":true,"button":"B","handled":false}""", input.tap(code, "B").body)
+    }
+
+    @Test
+    fun `debug mode has no typing, clipboard, file or secret route`() {
+        val input = debugSession()
+        input.start()
+        ownFocused = true
+        imeFocused = true
+        imeSelected = true
+        val code = input.pairDebug()
+        val token = input.tokenOf()
+        val endpoint = listeners.last().endpoint
+        assertEquals(404, input.post("in", "code=$code&text=hello&enter=1").status)
+        assertEquals(404, input.post("clipput", "code=$code&text=secret").status)
+        assertEquals(404, input.post("clipget", "code=$code").status)
+        assertEquals(404, input.post("put", "").status)
+        assertEquals(404, endpoint.handle("GET", "/r/$token/get/1?code=$code", "", TAILNET_PEER).status)
+        assertEquals(404, endpoint.handle("GET", "/r/$token/in", "", TAILNET_PEER).status)
+        // The streamed-upload path and the large clipboard body are not offered either.
+        assertNull(endpoint.receive("POST", "/r/$token/put?code=$code&name=x", 10L, TAILNET_PEER))
+        assertEquals(HandoffServer.MAX_BODY, endpoint.maxBody("/r/$token/clipput"))
+        // The page's poll says paired and nothing of the keyboard: no secret flag, no offer.
+        val state = endpoint.handle("GET", "/r/$token/state", "", TAILNET_PEER)
+        assertEquals("""{"state":"paired","debug":true}""", state.body)
+        assertFalse(state.body.contains("secret"))
+        assertFalse(input.offer(OfferedFile("x", 1L) { java.io.ByteArrayInputStream(ByteArray(1)) }))
+        assertEquals(emptyList<String>(), own.log)
+        assertEquals(emptyList<String>(), ime.log)
+        assertEquals(emptyList<String>(), clipboard.written)
+        assertEquals(0, clipboard.reads)
+        assertTrue(files.made.isEmpty())
+        assertEquals(RemoteInputState.Paired(), input.state.value)
+    }
+
+    @Test
+    fun `typing mode has no tap route`() {
+        val input = session()
+        input.start()
+        val code = input.pair()
+        assertEquals(404, input.post("tap", "code=$code&button=A", PHONE).status)
+    }
+
+    @Test
+    fun `the debug page shows the code and pad buttons and nothing that types or sends`() {
+        val html = RemoteInputPage.debugHtml("482913")
+        assertTrue(html.contains("482 913"))
+        for (name in DebugButton.values()) assertTrue(name.wire, html.contains("data-b=\"${name.wire}\""))
+        assertFalse(html.contains("type=\"text\""))
+        assertFalse(html.contains("<textarea"))
+        assertFalse(html.contains("<input"))
+        assertFalse(html.contains("clipput"))
+        assertFalse(html.contains("/put"))
+        assertFalse(html.contains("'/in'"))
+        assertFalse(html.contains("%CODE%"))
+        // The normal page is untouched by it.
+        assertTrue(RemoteInputPage.html("482913").contains("clipput"))
+    }
+
+    @Test
+    fun `the idle limit ends a debug session and a late tap reaches nothing`() {
+        val input = debugSession()
+        input.start()
+        val code = input.pairDebug()
+        val token = input.tokenOf()
+        assertEquals(200, input.tap(code, "A").status)
+        now += RemoteInput.IDLE_TIMEOUT_MS - 1
+        input.tick()
+        assertTrue(input.state.value is RemoteInputState.Paired)
+        // A tap is use: the clock starts again.
+        assertEquals(200, input.tap(code, "A").status)
+        now += RemoteInput.IDLE_TIMEOUT_MS
+        input.tick()
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.DEBUG_IDLE), input.state.value)
+        assertFalse(listeners.last().running)
+        assertNotEquals(200, input.post("tap", "code=$code&button=A", token = token).status)
+        assertEquals(2, pad.taps.size)
+    }
+
+    @Test
+    fun `the pad is told the session is no longer live once it is closed`() {
+        val input = debugSession()
+        input.start()
+        val code = input.pairDebug()
+        val token = input.tokenOf()
+        input.tap(code, "A")
+        val live = pad.lives.single()
+        assertTrue(live())
+        input.close()
+        assertFalse(live())
+        assertFalse(listeners.last().running)
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.PERSON), input.state.value)
+        // Closed, a later tap is answered with nothing and the pad is not asked again.
+        assertNotEquals(200, input.post("tap", "code=$code&button=A", token = token).status)
+        assertEquals(1, pad.taps.size)
+    }
+
+    @Test
+    fun `each debug command is logged by name and outcome only`() {
+        val input = debugSession()
+        input.start()
+        val code = input.pairDebug()
+        val token = input.tokenOf()
+        input.tap(code, "A")
+        pad.result = DebugTapResult.Refused("not in front")
+        input.tap(code, "START")
+        assertEquals(listOf("remote debug tap A accepted", "remote debug tap START refused"), logs)
+        for (line in logs) {
+            assertFalse(line.contains(token))
+            assertFalse(line.contains(code))
+            assertFalse(line.contains(TAILNET_PEER))
+            assertFalse(line.contains(TAILSCALE_HOST))
+        }
+    }
+
+    @Test
+    fun `a pad that throws is a refusal, not a crash of the listener`() {
+        val throwing = DebugPad { _, _ -> throw IllegalStateException("boom") }
+        val input = RemoteInput(
+            clock = { now }, router = router, listen = this::fixedPort, host = TAILSCALE_HOST,
+            random = SecureRandom(), debugPad = throwing, log = { logs += it },
+        )
+        input.start()
+        val code = input.pairDebug()
+        val reply = input.tap(code, "A")
+        assertEquals(200, reply.status)
+        assertTrue(reply.body.startsWith("""{"ok":false"""))
+        assertEquals(listOf("remote debug tap A refused"), logs)
+    }
+
+    @Test
+    fun `the debug console line says debug and pad taps only`() {
+        assertEquals("Debug browser connected: pad button taps only", RemoteInputState.Paired().consoleLine(debug = true))
+        assertEquals("Phone connected: typing", RemoteInputState.Paired().consoleLine(debug = false))
+        assertEquals(RemoteInputState.Waiting("u").consoleLine(), RemoteInputState.Waiting("u").consoleLine(debug = true))
+    }
+
+    // The network rules.
+
+    @Test
+    fun `only tailscale's range is admitted as a debug peer`() {
+        fun admitted(text: String) = RemoteDebugNet.admitPeer(InetAddress.getByName(text))
+        assertTrue(admitted("100.64.0.0"))
+        assertTrue(admitted("100.100.1.2"))
+        assertTrue(admitted("100.127.255.255"))
+        assertFalse(admitted("100.63.255.255"))
+        assertFalse(admitted("100.128.0.0"))
+        assertFalse(admitted("99.64.0.1"))
+        assertFalse(admitted("101.64.0.1"))
+        // Not the LAN, not loopback, not link-local, not the internet, not IPv6 (Tailscale's fd7a:: included).
+        assertFalse(admitted("192.168.1.50"))
+        assertFalse(admitted("10.0.0.5"))
+        assertFalse(admitted("127.0.0.1"))
+        assertFalse(admitted("169.254.1.1"))
+        assertFalse(admitted("8.8.8.8"))
+        assertFalse(admitted("fd7a:115c:a1e0::1"))
+        assertFalse(admitted("::1"))
+        assertFalse(RemoteDebugNet.admitPeer(null))
+        // The typing session's own rule is unchanged: Tailscale's range is not "local" to it.
+        assertFalse(HandoffServer.isLocalPeer(InetAddress.getByName("100.64.0.9")))
+    }
+
+    @Test
+    fun `the debug address is a tailscale range ipv4 on a tunnel interface, else none`() {
+        fun c(name: String, address: String) = RemoteDebugNet.Candidate(name, InetAddress.getByName(address))
+        assertEquals("100.64.0.7", RemoteDebugNet.pickAddress(listOf(c("wlan0", "192.168.1.20"), c("tun0", "100.64.0.7"))))
+        assertEquals("100.90.0.1", RemoteDebugNet.pickAddress(listOf(c("tailscale0", "100.90.0.1"))))
+        // A carrier's address in the same range on its own interface is not Tailscale.
+        assertNull(RemoteDebugNet.pickAddress(listOf(c("rmnet_data0", "100.72.1.1"), c("wlan0", "192.168.1.20"))))
+        // The LAN address is never the fallback, and a tunnel with another range or IPv6 does not count.
+        assertNull(RemoteDebugNet.pickAddress(listOf(c("wlan0", "192.168.1.20"))))
+        assertNull(RemoteDebugNet.pickAddress(listOf(c("tun0", "10.8.0.2"), c("tun0", "fd7a:115c:a1e0::1"))))
+        assertNull(RemoteDebugNet.pickAddress(emptyList()))
+        assertNull(RemoteDebugNet.pickAddress(listOf(c("tun0", "100.64.0.7"), c("tun1", "100.64.0.8"))))
+    }
+
+    @Test
+    fun `debug permission loss stops both new and existing sessions before another tap`() {
+        var allowed = false
+        val refused = debugSession(allowed = { allowed })
+        refused.start()
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.NOTIFICATIONS_DISABLED), refused.state.value)
+        assertTrue(listeners.isEmpty())
+
+        allowed = true
+        val input = debugSession(allowed = { allowed })
+        input.start()
+        val code = input.pairDebug()
+        val token = input.tokenOf()
+        assertEquals(200, input.tap(code, "A").status)
+        allowed = false
+        assertNotEquals(200, input.post("tap", "code=$code&button=B", token = token).status)
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.NOTIFICATIONS_DISABLED), input.state.value)
+        assertEquals(1, pad.taps.size)
+        assertFalse(listeners.last().running)
+    }
+
+    @Test
+    fun `debug hard lifetime cannot be prolonged by active peer`() {
+        val input = debugSession()
+        input.start()
+        val code = input.pairDebug()
+        val token = input.tokenOf()
+        repeat(11) {
+            now += 5 * 60_000L
+            assertEquals(200, input.tap(code, "A").status)
+        }
+        now += 5 * 60_000L
+        assertNotEquals(200, input.post("tap", "code=$code&button=B", token = token).status)
+        assertEquals(RemoteInputState.Closed(RemoteInputEnd.DEBUG_TIMEOUT), input.state.value)
+        assertEquals(11, pad.taps.size)
+    }
+
+    @Test
+    fun `a fixed port can bind again after a real request and close`() {
+        val address = InetAddress.getByName("127.0.0.1")
+        val port = java.net.ServerSocket(0, 1, address).use { it.localPort }
+        val endpoint = object : HandoffEndpoint {
+            override fun isLive() = true
+            override fun handle(method: String, target: String, body: String, peer: String) = HandoffReply(200, "test")
+        }
+        val first = HandoffServer(endpoint, "127.0.0.1", fixedPort = port)
+        val second = HandoffServer(endpoint, "127.0.0.1", fixedPort = port)
+        try {
+            assertEquals(port, first.start())
+            Socket(address, port).use { client ->
+                client.soTimeout = 2000
+                client.getOutputStream().write("GET /test HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+                assertTrue(client.getInputStream().bufferedReader().readText().endsWith("test"))
+            }
+            first.stop()
+            assertEquals(port, second.start())
+        } finally {
+            first.stop()
+            second.stop()
+        }
+    }
+
+    @Test
+    fun `truncated fixed-port request never reaches command endpoint`() {
+        val address = InetAddress.getByName("127.0.0.1")
+        val port = java.net.ServerSocket(0, 1, address).use { it.localPort }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val endpoint = object : HandoffEndpoint {
+            override fun isLive() = true
+            override fun handle(method: String, target: String, body: String, peer: String): HandoffReply {
+                calls.incrementAndGet()
+                return HandoffReply(200, "unexpected")
+            }
+        }
+        val listener = HandoffServer(endpoint, "127.0.0.1", fixedPort = port)
+        try {
+            listener.start()
+            Socket(address, port).use { client ->
+                client.soTimeout = 2000
+                client.getOutputStream().write("POST /tap HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nshort".toByteArray())
+                client.shutdownOutput()
+                assertTrue(client.getInputStream().bufferedReader().readText().startsWith("HTTP/1.1 400"))
+            }
+            assertEquals(0, calls.get())
+        } finally {
+            listener.stop()
+        }
+    }
+
+    @Test
+    fun `a fixed port never binds every interface`() {
+        val endpoint = object : HandoffEndpoint {
+            override fun isLive() = false
+            override fun handle(method: String, target: String, body: String, peer: String) = HandoffReply(404, "")
+        }
+        try {
+            HandoffServer(endpoint, null, fixedPort = RemoteDebugNet.PORT)
+            org.junit.Assert.fail("a fixed port without an address must be refused")
+        } catch (e: IllegalArgumentException) {
+            // wanted
+        }
+
+        for (address in listOf("0.0.0.0", "::")) {
+            try {
+                HandoffServer(endpoint, address, fixedPort = RemoteDebugNet.PORT).start()
+                org.junit.Assert.fail("wildcard fixed address must be refused")
+            } catch (e: IllegalArgumentException) {
+                // wanted
+            }
+        }
+    }
+
+    @Test
+    fun `a taken fixed port makes the server fail to start and not move to another`() {
+        val endpoint = object : HandoffEndpoint {
+            override fun isLive() = false
+            override fun handle(method: String, target: String, body: String, peer: String) = HandoffReply(404, "")
+        }
+        val holder = java.net.ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        try {
+            val server = HandoffServer(endpoint, "127.0.0.1", fixedPort = holder.localPort)
+            try {
+                server.start()
+                org.junit.Assert.fail("the port is taken, so start must fail")
+            } catch (e: java.io.IOException) {
+                // wanted
+            }
+            assertNull(server.boundSocket)
+        } finally {
+            holder.close()
+        }
+    }
+
     private companion object {
         const val PHONE = "192.168.1.50"
+        const val TAILSCALE_HOST = "100.64.0.1"
+        const val TAILNET_PEER = "100.64.0.9"
     }
 }

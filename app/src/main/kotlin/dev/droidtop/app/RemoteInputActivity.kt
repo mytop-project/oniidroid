@@ -88,8 +88,12 @@ class RemoteInputActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        RemoteInputs.start(this)
-        folder = ReceiveFolder.label(this)
+        // Remote debug (mytop-project/tracker#927) is only ever started by this extra, from the Developer menu's row; a
+        // session of the other kind that already runs is shown as it is (RemoteInputs.debug says which it is).
+        if (!intent.getBooleanExtra(EXTRA_EXISTING_ONLY, false)) {
+            RemoteInputs.start(this, debug = intent.getBooleanExtra(EXTRA_DEBUG, false))
+        }
+        if (!RemoteInputs.debug.value) folder = ReceiveFolder.label(this)
         setContent {
             DroidtopTheme(gamingThemed = dev.droidtop.app.ui.rememberGamingThemed()) {
                 Scaffold { padding ->
@@ -115,12 +119,23 @@ class RemoteInputActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun intent(context: Context): Intent = Intent(context, RemoteInputActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        /** A boolean extra: open (and start, when none runs) a Remote debug session instead of typing. */
+        private const val EXTRA_DEBUG = "dev.droidtop.extra.REMOTE_DEBUG"
+        private const val EXTRA_EXISTING_ONLY = "dev.droidtop.extra.REMOTE_INPUT_EXISTING_ONLY"
+
+        fun intent(context: Context, debug: Boolean = false, existingOnly: Boolean = false): Intent =
+            Intent(context, RemoteInputActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(EXTRA_DEBUG, debug).putExtra(EXTRA_EXISTING_ONLY, existingOnly)
 
         /** Opens the screen on [displayId] (the companion's screen, for its Input tab) or where the caller is. */
         fun open(context: Context, displayId: Int? = null) {
             val options = displayId?.let { ActivityOptions.makeBasic().setLaunchDisplayId(it).toBundle() }
             context.startActivity(intent(context), options)
+        }
+
+        /** The Developer menu's "Remote debug" row: this screen in debug mode. */
+        fun openDebug(context: Context) {
+            context.startActivity(intent(context, debug = true))
         }
     }
 }
@@ -137,6 +152,7 @@ private fun RemoteInputScreen(
     modifier: Modifier,
 ) {
     val state by RemoteInputs.state.collectAsState()
+    val debug by RemoteInputs.debug.collectAsState()
     val confirm = remember { FocusRequester() }
     // The question is the one thing that needs an answer: the pad's A answers it.
     LaunchedEffect(state is RemoteInputState.Confirming) {
@@ -146,8 +162,15 @@ private fun RemoteInputScreen(
         modifier = modifier.padding(20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.remote_input_type_from_another_device), style = MaterialTheme.typography.headlineMedium)
-        Text(state.consoleLine(), style = MaterialTheme.typography.titleLarge)
+        Text(if (debug) "Remote debug" else stringResource(R.string.remote_input_type_from_another_device), style = MaterialTheme.typography.headlineMedium)
+        Text(state.consoleLine(debug), style = MaterialTheme.typography.titleLarge)
+        if (debug && state !is RemoteInputState.Closed) {
+            Text(
+                "On: a browser on your Tailscale network, once you confirm its code, can press pad buttons in the Gaming shell. " +
+                    "It cannot type or send files. Disconnect ends it. It also closes after ten idle minutes or one hour.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         when (val shown = state) {
             is RemoteInputState.Waiting -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 QrCode(content = shown.url, size = 220.dp)
@@ -160,7 +183,14 @@ private fun RemoteInputScreen(
                 Button(onClick = { RemoteInputs.confirm() }, modifier = Modifier.focusRequester(confirm)) { Text(stringResource(R.string.remote_input_confirm)) }
                 Button(onClick = { RemoteInputs.refuse() }) { Text(stringResource(R.string.remote_input_refuse)) }
             }
-            is RemoteInputState.Paired -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            is RemoteInputState.Paired -> if (debug) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.lastSent?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                shown.notice?.let { NoticeCard(Notice(NoticeTone.Caution, "Not tapped", body = it.take(Notice.BODY_MAX), details = it), NoticePlacement.Row) }
+                Text(
+                    "Leave this screen and bring the Gaming shell to the front. Taps are refused while this screen, a game or another app is in front.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shown.lastSent?.let { Text(stringResource(R.string.remote_input_last_sent, it), style = MaterialTheme.typography.bodyLarge) }
                 // Why the last thing sent did not arrive (a file not stored or not complete, a field that took nothing): a
                 // failure that stays on this screen until the next send, drawn as one, not as a line of text among the
@@ -177,7 +207,8 @@ private fun RemoteInputScreen(
             }
             else -> Unit
         }
-        if (state !is RemoteInputState.Closed) {
+        // Remote debug has no files: no folder, no sending.
+        if (state !is RemoteInputState.Closed && !debug) {
             Text(stringResource(R.string.remote_input_files_from_the_phone_go, folder), style = MaterialTheme.typography.bodyLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = onPickFolder) { Text(stringResource(R.string.remote_input_choose_folder)) }
@@ -191,7 +222,7 @@ private fun RemoteInputScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (state !is RemoteInputState.Closed) Button(onClick = onClose) { Text(stringResource(R.string.remote_input_close)) }
+            if (state !is RemoteInputState.Closed) Button(onClick = onClose) { Text(if (debug) "Disconnect" else stringResource(R.string.remote_input_close)) }
             TextButton(onClick = onLeave) { Text(if (state is RemoteInputState.Closed) "Done" else "Keep it open and leave") }
         }
     }

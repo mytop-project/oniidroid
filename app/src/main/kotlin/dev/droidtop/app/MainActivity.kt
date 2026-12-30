@@ -113,6 +113,31 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
 
     private fun deliverKey(event: KeyEvent): Boolean = super.dispatchKeyEvent(event)
 
+    /**
+     * Whether a Remote debug tap (mytop-project/tracker#927, [RemoteDebugPad]) may land here now: this is the Gaming shell, alive,
+     * resumed, the top resumed activity (no game or other app holds the system's focus, on either screen) and the
+     * window with focus. Main thread.
+     */
+    internal fun remoteDebugReady(): Boolean =
+        mode == Mode.GAMING && topResumed && hasWindowFocus() && !isFinishing && !isDestroyed &&
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+    /**
+     * One tap as the shell's own pad path takes it: a key down and a key up in the same main-thread step, from the gamepad
+     * source, through [dispatchKeyEvent] (the gate and the screens see what a real pad's press would give them). The up
+     * goes whether or not the down was used, so nothing is left held. Returns whether the input pipeline consumed the down, not proof of a screen change. Main thread.
+     */
+    internal fun remoteDebugTap(keyCode: Int): Boolean {
+        val downTime = android.os.SystemClock.uptimeMillis()
+        fun padKey(action: Int) = KeyEvent(
+            downTime, android.os.SystemClock.uptimeMillis(), action, keyCode, 0, 0,
+            android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD,
+        )
+        val handled = dispatchKeyEvent(padKey(KeyEvent.ACTION_DOWN))
+        dispatchKeyEvent(padKey(KeyEvent.ACTION_UP))
+        return handled
+    }
+
     // Input on the main screen wakes a dimmed companion (docs/SPEC.md "The companion's tabs", Companion screen off and
     // idle); CompanionPrefs.inputSeen asks at most once a second.
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {

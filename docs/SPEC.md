@@ -11579,6 +11579,23 @@ catalog (no second settings system):
   debug builds** (from Updates), on a debug build **Debug: force a
   crash**, and **Matching > Record match answers** (mytop-project/tracker#318: see
   "Calibrating name matching from recorded answers" under 7).
+- **Remote debug** (mytop-project/tracker#927, owner, 2026-11-06): "Let's pop those debug settings in a settings menu,
+  under the Developer options, and make them configurable (which interfaces, all of them or specific ones, which port,
+  remembering, etc)". It is off by default and uses the existing HandoffServer/RemoteInput pairing and foreground
+  service, not a second server. The paired debugging mode is separate from remote typing: no clipboard/files, no
+  arbitrary shell or externally assigned key codes. The initial port is 49327; bind a specific selected tunnel address,
+  never silently fall back to LAN, wildcard or another port. A unique CGNAT IPv4 on a tunnel interface is a candidate,
+  not proof of VPN ownership; the pairing screen shows the address. One peer, a fresh unguessable session token and
+  six-digit confirmation on the console; refusal rotates the token even on the fixed port. A visible ongoing
+  notification offers Disconnect and is required while listening. Default session expiry is after ten idle minutes or
+  one hour. Only the focused Gaming shell's ordinary pad input path takes an allowlisted button tap; another app or a
+  running game in front refuses it. The response identifies whether the input pipeline consumed the press, not a
+  guarantee that a particular screen changed. Log the command name and outcome, not pairing secrets.
+  The complete design in #927 adds selectable network interfaces/port, optional remembered pairings with revocation and
+  configurable timeout, individually enabled diagnostic capabilities (analog pad input, focus/state and app-log
+  observations), and a separate Windowcast host for display streams and time-stamped changeset captures. Any ADB
+  handoff must use Android's authorized debugging mechanism, not expose an unauthenticated raw shell. Pairing secrets
+  do not enter backups; only preferences do.
 - **Sound > Probe per-app audio** (mytop-project/tracker#836, slice 0 of per-app volume and EQ). It answers that design's
   device questions before anything is built on them, and runs only when pressed (`AudioProbe`):
   - whether the build has DynamicsProcessing;
