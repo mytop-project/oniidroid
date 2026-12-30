@@ -11,14 +11,14 @@ import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The nonpublishing Carabiner review lane has one managed compositor.
+/** The qualified Carabiner lane has one managed compositor.
  * Its verified native APKs and temporary package trust are carried by the
- * signed Android review APK; there is no network download or Sway fallback.
+ * signed Android APK; there is no network download or Sway fallback.
  */
 internal object CarabinerReviewPackage {
     private val sources = mapOf(
-        "3.23" to "4903146a7fae2e972397b9f003981fdc07035d50",
-        "3.24" to "22cb30f9ace2951ee26114facb4cd3b213a74d23",
+        "3.23" to "189bbca55925d2129a2a6caeeaf8ce2ce058a7de",
+        "3.24" to "189bbca55925d2129a2a6caeeaf8ce2ce058a7de",
     )
     private val basename = Regex("[A-Za-z0-9._-]+")
     private val digest = Regex("[a-f0-9]{64}")
