@@ -284,16 +284,23 @@ object ContainerLayout {
         }
         if (provisioning.requiresPrivateHost) {
             val series = provisioning.carabinerAlpineSeries
-            if (series == null || series !in CompositorProvisioning.carabinerReviewSeries) {
-                appendLine("echo 'OniiDroid: no qualified Alpine series selected; no system changes made' >&2")
+            val debian = provisioning.carabinerDebianMajor
+            if (debian == "13" && series == null) {
+                appendLine("if ! grep -Eq '^ID=(debian|\"debian\")$' /etc/os-release || ! grep -Eq '^VERSION_ID=(13|\"13\")$' /etc/os-release; then")
+                appendLine("  echo 'OniiDroid: the Carabiner package does not match this Debian system; no system changes made' >&2")
+                appendLine("  exit 1")
+                appendLine("fi")
+            } else if (debian == null && series != null && series in CompositorProvisioning.carabinerReviewSeries) {
+                val releasePattern = series.replace(".", "[.]")
+                appendLine("if ! grep -Eq '^$releasePattern[.][0-9]+$' /etc/alpine-release; then")
+                appendLine("  echo 'OniiDroid: the Carabiner package does not match this Alpine system; no system changes made' >&2")
+                appendLine("  exit 1")
+                appendLine("fi")
+            } else {
+                appendLine("echo 'OniiDroid: no qualified guest release selected; no system changes made' >&2")
                 appendLine("exit 1")
                 return@buildString
             }
-            val releasePattern = series.replace(".", "[.]")
-            appendLine("if ! grep -Eq '^$releasePattern[.][0-9]+$' /etc/alpine-release; then")
-            appendLine("  echo 'OniiDroid: the Carabiner package does not match this Alpine system; no system changes made' >&2")
-            appendLine("  exit 1")
-            appendLine("fi")
         }
         appendLine("if ! grep -qx $plan $PROVISIONED_MARKER 2>/dev/null; then")
         appendLine("  if [ -f $PROVISIONED_MARKER ]; then")

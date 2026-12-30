@@ -496,7 +496,7 @@ class DesktopSessionService : Service() {
         // The page names the phase in plain words; the repository's path ("library/alpine") is for the log.
         _stateHolder.value = DesktopSessionState.Connecting(firstStart = true, downloading = true)
         val resolver = CraneImageCatalogResolver(applicationContext)
-        val image = if (provisioning.requiresPrivateHost) resolver.resolve(repository, checkNotNull(provisioning.carabinerAlpineSeries))
+        val image = if (provisioning.requiresPrivateHost) resolver.resolve(repository, checkNotNull(provisioning.carabinerImageTag))
             else resolver.resolveCurrent(repository)
         android.util.Log.i(
             TAG,
@@ -532,16 +532,19 @@ class DesktopSessionService : Service() {
     private suspend fun provisioningFor(repository: KnownImageRepository, runtime: ContainerRuntime): PrimaryProvisioning {
         if (CarabinerReviewPackage.enabled(applicationContext)) {
             val existing = runtime.listContainers().firstOrNull { it.container.role == ContainerRole.PRIMARY }?.container
-            val series = if (existing == null) {
-                // The user selected Alpine; resolve a fresh qualified stable series, not an arbitrary latest tag.
-                "3.24"
-            } else {
-                check(DesktopSetupPrefs.primaryCreatedFrom(applicationContext) == repository.id) {
-                    "The existing Linux system belongs to another selection; it has not been replaced."
+            if (existing != null) check(DesktopSetupPrefs.primaryCreatedFrom(applicationContext) == repository.id) {
+                "The existing Linux system belongs to another selection; it has not been replaced."
+            }
+            val series = when (repository.os) {
+                "debian" -> if (existing == null) "13" else checkNotNull(
+                    CompositorProvisioning.carabinerDebianSeriesOf(runtime.primaryDebianRelease(existing).orEmpty())) {
+                    "The existing Linux system is not qualified Debian 13; it has not been replaced."
                 }
-                checkNotNull(CompositorProvisioning.carabinerSeriesOf(runtime.primaryAlpineRelease(existing).orEmpty())) {
+                "alpine" -> if (existing == null) "3.24" else checkNotNull(
+                    CompositorProvisioning.carabinerSeriesOf(runtime.primaryAlpineRelease(existing).orEmpty())) {
                     "The existing Linux system is not a qualified Alpine series; it has not been replaced."
                 }
+                else -> error("The selected Linux system has no qualified Carabiner package.")
             }
             return CarabinerReviewPackage.prepare(applicationContext, repository, series)
         }

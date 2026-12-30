@@ -34,6 +34,52 @@ class CarabinerInstallTest {
     }
 
     @Test
+    fun `Debian package must match architecture and bytes before normal apt installation`() {
+        val root = Files.createTempDirectory("carabiner-debian-install-test").toFile()
+        try {
+            val assets = File(root, "assets").apply { mkdir() }
+            val bin = File(root, "bin").apply { mkdir() }
+            val calls = File(root, "calls")
+            File(bin, "dpkg").apply {
+                writeText("#!/bin/sh\nprintf '%s\\n' \"\$ARCH\"\n")
+                check(setExecutable(true))
+            }
+            File(bin, "apt-get").apply {
+                writeText("#!/bin/sh\nprintf '%s\\n' \"\$*\" >> \"\$CALLS\"\n")
+                check(setExecutable(true))
+            }
+            val packageBytes = "native Debian package fixture".toByteArray()
+            val file = File(assets, "package.deb")
+            val command = CompositorProvisioning.carabinerDebianInstallCommand(
+                assets.absolutePath, "arm64", file.name, sha(packageBytes), "foot", "true")
+            fun run(arch: String, good: Boolean): Pair<Int, String> {
+                file.writeBytes(if (good) packageBytes else "changed".toByteArray())
+                calls.delete()
+                val process = ProcessBuilder("sh", "-c", "if ! { $command; }; then exit 11; fi; echo marker >> '${calls.path}'")
+                    .redirectErrorStream(true).apply {
+                        environment()["PATH"] = "${bin.path}:${environment()["PATH"]}"
+                        environment()["ARCH"] = arch
+                        environment()["CALLS"] = calls.path
+                    }.start()
+                process.inputStream.bufferedReader().use { it.readText() }
+                return process.waitFor() to if (calls.exists()) calls.readText() else ""
+            }
+            for ((code, log) in listOf(run("amd64", true), run("arm64", false))) {
+                assertEquals(11, code)
+                assertTrue(log.isEmpty())
+            }
+            val (code, log) = run("arm64", true)
+            assertEquals(0, code)
+            assertTrue(log.contains("update"))
+            assertTrue(log.contains("install -y --no-install-recommends"))
+            assertTrue(log.contains("marker"))
+            assertFalse(log.contains(assets.absolutePath))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the tested boot command cannot pass wrong architecture hash or signature`() {
         val root = Files.createTempDirectory("carabiner-install-test").toFile()
         try {

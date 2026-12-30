@@ -187,6 +187,9 @@ interface ContainerRuntime {
     /** Read the existing primary's actual Alpine release without starting or changing it. */
     suspend fun primaryAlpineRelease(container: Container): String? = null
 
+    /** Existing Debian identity and major release, read without starting or changing the guest. */
+    suspend fun primaryDebianRelease(container: Container): String? = null
+
     /**
      * Ends everything running in [container]: for the PRIMARY its
      * compositor and every program on the desktop, for a sibling every

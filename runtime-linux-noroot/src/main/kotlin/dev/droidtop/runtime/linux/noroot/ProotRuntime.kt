@@ -214,12 +214,21 @@ class ProotRuntime(
         runCatching { File(container.rootfsPath, "etc/alpine-release").readText() }.getOrNull()
     }
 
+    override suspend fun primaryDebianRelease(container: Container): String? = withContext(Dispatchers.IO) {
+        runCatching { File(container.rootfsPath, "etc/os-release").readText() }.getOrNull()
+    }
+
     override suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) {
         if (provisioning.requiresPrivateHost) {
-            check(dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(
-                primaryAlpineRelease(container).orEmpty(), provisioning.carabinerAlpineSeries)) {
-                "The native Carabiner package does not match the existing Alpine system; no changes made."
+            val supported = when {
+                provisioning.carabinerDebianMajor == "13" && provisioning.carabinerAlpineSeries == null ->
+                    dev.droidtop.runtime.CompositorProvisioning.carabinerDebianSeriesOf(primaryDebianRelease(container).orEmpty()) == "13"
+                provisioning.carabinerDebianMajor == null ->
+                    dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(
+                        primaryAlpineRelease(container).orEmpty(), provisioning.carabinerAlpineSeries)
+                else -> false
             }
+            check(supported) { "The native Carabiner package does not match the existing Linux system; no changes made." }
             provisioning.privateAssetsUnder(context.cacheDir)
         }
     }
@@ -518,6 +527,7 @@ class ProotRuntime(
                     remove(KEY_COMPOSITOR)
                     remove(KEY_DAEMONS)
                     remove(KEY_CARABINER_SERIES)
+                    remove(KEY_CARABINER_DEBIAN)
                     remove(KEY_CARABINER_ASSETS)
                 }
                 configOf(id).outputStream().use { config.store(it, "OniiDroid proot container") }
@@ -993,6 +1003,7 @@ class ProotRuntime(
         config[KEY_COMPOSITOR] = provisioning.compositorCommand
         config[KEY_DAEMONS] = provisioning.daemons.joinToString("\n")
         provisioning.carabinerAlpineSeries?.let { config[KEY_CARABINER_SERIES] = it } ?: config.remove(KEY_CARABINER_SERIES)
+        provisioning.carabinerDebianMajor?.let { config[KEY_CARABINER_DEBIAN] = it } ?: config.remove(KEY_CARABINER_DEBIAN)
         provisioning.carabinerAssetDirectory?.let { config[KEY_CARABINER_ASSETS] = it } ?: config.remove(KEY_CARABINER_ASSETS)
         configOf(name).outputStream().use { config.store(it, "OniiDroid proot container") }
     }
@@ -1003,7 +1014,7 @@ class ProotRuntime(
         val compositor = config.getProperty(KEY_COMPOSITOR) ?: return@withContext null
         val daemons = config.getProperty(KEY_DAEMONS).orEmpty().lines().filter { it.isNotBlank() }
         PrimaryProvisioning(install, compositor, daemons,
-            config.getProperty(KEY_CARABINER_SERIES), config.getProperty(KEY_CARABINER_ASSETS))
+            config.getProperty(KEY_CARABINER_SERIES), config.getProperty(KEY_CARABINER_ASSETS), config.getProperty(KEY_CARABINER_DEBIAN))
     }
 
     private fun requireRootfs(container: Container) {
@@ -1132,6 +1143,7 @@ class ProotRuntime(
         private const val KEY_COMPOSITOR = "provision.compositor"
         private const val KEY_DAEMONS = "provision.daemons"
         private const val KEY_CARABINER_SERIES = "provision.carabiner.series"
+        private const val KEY_CARABINER_DEBIAN = "provision.carabiner.debian"
         private const val KEY_CARABINER_ASSETS = "provision.carabiner.assets"
         private const val KEY_SOCKET_WAYLAND = "socket.wayland"
         private const val KEY_SOCKET_AUDIO = "socket.audio"
