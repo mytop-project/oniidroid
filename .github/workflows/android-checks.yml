@@ -82,6 +82,8 @@ jobs:
       - name: Embed qualified Carabiner review package
         if: inputs.embed_carabiner || (!inputs.source_sha && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/unstable'))
         run: |
+          python3 -m unittest discover -s build-scripts -p 'test_fetch_carabiner_review.py'
+          python3 -m unittest discover -s build-scripts -p 'test_verify_unstable_artifact.py'
           python3 build-scripts/fetch-carabiner-review.py app/build/generated/carabinereview/carabinereview
           echo CARABINER_REVIEW=1 >> "$GITHUB_ENV"
 

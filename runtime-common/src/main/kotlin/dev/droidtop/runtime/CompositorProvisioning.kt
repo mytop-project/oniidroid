@@ -206,8 +206,8 @@ object CompositorProvisioning {
     }
 
     /**
-     * A signed native review package for Alpine 3.23. The Android review
-     * APK carries both the package and its disposable key; check both again
+     * A signed native package for Alpine 3.23/3.24. The Android APK
+     * carries both the package and its exact repository key; check both again
      * from inside the guest before making changes. Trust the key only for
      * this invocation, never install it into the system key directory.
      */
