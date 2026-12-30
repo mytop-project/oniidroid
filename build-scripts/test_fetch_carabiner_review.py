@@ -50,5 +50,31 @@ class RepositoryPackageTests(unittest.TestCase):
                 self.assertFalse(list(dest.rglob("*")))
 
 
+class DebianPackageTests(unittest.TestCase):
+    def test_exact_raw_debian_snapshot_and_tampering(self):
+        previous = pins.DEBIAN_PINS.copy()
+        raw = b"synthetic debian package"
+        try:
+            pins.DEBIAN_PINS["arm64-v8a"] = ("arm64", pins.sha(raw))
+            expected = pins.debian_manifest_for("arm64-v8a")
+            lane = f"unstable/snapshots/{expected['source']}/arm64/"
+            files = {lane + "manifest.json": json.dumps(expected).encode(),
+                     lane + expected["package"]: raw}
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                pins.embed_debian(files.__getitem__, "arm64-v8a", out)
+                directory = out / "debian13" / "arm64-v8a"
+                self.assertEqual(raw, (directory / expected["package"]).read_bytes())
+                self.assertEqual(expected, json.loads((directory / "manifest.json").read_text()))
+            for change in ({lane + "manifest.json": json.dumps(dict(expected, source="other")).encode()},
+                           {lane + expected["package"]: b"tampered"}):
+                with tempfile.TemporaryDirectory() as tmp:
+                    with self.assertRaises(ValueError):
+                        pins.embed_debian((files | change).__getitem__, "arm64-v8a", Path(tmp))
+                    self.assertFalse(list(Path(tmp).rglob("*")))
+        finally:
+            pins.DEBIAN_PINS = previous
+
+
 if __name__ == "__main__":
     unittest.main()

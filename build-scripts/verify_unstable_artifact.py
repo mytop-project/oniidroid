@@ -115,6 +115,13 @@ def verify_apk(apk, expected_digest, version, version_name, build_tools, pins, m
                                  (expected["key"], expected["keySha256"])):
                 require(hashlib.sha256(z.read(prefix + name)).hexdigest() == digest,
                         "Wrong embedded Carabiner package or key")
+        for abi in pins.DEBIAN_PINS:
+            prefix = f"assets/carabinereview/debian13/{abi}/"
+            expected = pins.debian_manifest_for(abi)
+            require(json.loads(z.read(prefix + "manifest.json")) == expected,
+                    "Wrong embedded Carabiner Debian manifest")
+            require(hashlib.sha256(z.read(prefix + expected["package"])).hexdigest() == expected["packageSha256"],
+                    "Wrong embedded Carabiner Debian package")
         require(z.read("assets/changelog.json") == manifest, "Embedded changelog differs from release metadata")
 
 
