@@ -1563,6 +1563,46 @@ class RemoteInputTest {
     }
 
     @Test
+    fun `stopping a fixed listener closes its accepted socket without waiting for the command handler`() {
+        val address = InetAddress.getByName("127.0.0.1")
+        val port = java.net.ServerSocket(0, 1, address).use { it.localPort }
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val completed = java.util.concurrent.CountDownLatch(1)
+        val endpoint = object : HandoffEndpoint {
+            override fun isLive() = true
+            override fun handle(method: String, target: String, body: String, peer: String): HandoffReply {
+                entered.countDown()
+                try {
+                    check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    return HandoffReply(200, "test")
+                } finally {
+                    completed.countDown()
+                }
+            }
+        }
+        val first = HandoffServer(endpoint, "127.0.0.1", fixedPort = port)
+        val second = HandoffServer(endpoint, "127.0.0.1", fixedPort = port)
+        try {
+            assertEquals(port, first.start())
+            Socket(address, port).use { client ->
+                client.soTimeout = 2000
+                client.getOutputStream().write("GET /test HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+                assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                first.stop()
+                assertEquals(-1, client.getInputStream().read())
+                assertEquals(1L, completed.count)
+                assertEquals(port, second.start())
+            }
+        } finally {
+            release.countDown()
+            first.stop()
+            second.stop()
+        }
+        assertTrue(completed.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    @Test
     fun `truncated fixed-port request never reaches command endpoint`() {
         val address = InetAddress.getByName("127.0.0.1")
         val port = java.net.ServerSocket(0, 1, address).use { it.localPort }

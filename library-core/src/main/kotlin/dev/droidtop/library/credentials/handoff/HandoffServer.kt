@@ -80,7 +80,10 @@ class HandoffServer(
 ) : HandoffListener {
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var thread: Thread? = null
-    @Volatile private var fixedClient: Socket? = null
+    // Fixed-port ownership includes the interval between accept() returning and publishing the client.
+    // stop() closes the listener before taking this lock, so it wakes a pending accept without waiting for a handler.
+    private val fixedClientLock = Any()
+    private var fixedClient: Socket? = null
 
     init {
         require(fixedPort == null || bindHost != null) { "A fixed port needs a bind address" }
@@ -90,7 +93,7 @@ class HandoffServer(
 
     @Synchronized
     override fun start(): Int {
-        socket?.let { return it.localPort }
+        socket?.takeUnless { it.isClosed }?.let { return it.localPort }
         val bound = bind()
         bound.soTimeout = 1_000
         socket = bound
@@ -101,7 +104,10 @@ class HandoffServer(
     @Synchronized
     override fun stop() {
         socket?.runCatching { close() }
-        fixedClient?.runCatching { close() }
+        if (fixedPort != null) synchronized(fixedClientLock) {
+            fixedClient?.runCatching { close() }
+            fixedClient = null
+        }
         socket = null
     }
 
@@ -137,16 +143,24 @@ class HandoffServer(
         try {
             while (!bound.isClosed && endpoint.isLive()) {
                 val client = try {
-                    bound.accept()
+                    if (fixedPort == null) bound.accept() else synchronized(fixedClientLock) {
+                        if (bound.isClosed) null else bound.accept().also { fixedClient = it }
+                    } ?: break
                 } catch (e: SocketTimeoutException) {
                     continue
                 }
-                client.use {
-                    if (fixedPort != null) fixedClient = it
+                if (fixedPort == null) {
+                    client.use { if (!bound.isClosed) handle(it) }
+                } else {
                     try {
-                        if (!bound.isClosed) handle(it)
+                        if (!bound.isClosed) handle(client)
                     } finally {
-                        if (fixedClient === it) fixedClient = null
+                        // Never publish a release before the accepted socket is actually closed. A restarted
+                        // listener may already own another client, so retire only this connection's identity.
+                        synchronized(fixedClientLock) {
+                            client.runCatching { close() }
+                            if (fixedClient === client) fixedClient = null
+                        }
                     }
                 }
             }
