@@ -13627,9 +13627,11 @@ pattern and ABIs only where a file name was read, the project's page), and an
 engine row's `runners.enginehost` names the Enginehost core the engine needs
 and Enginehost's own source (droidtop-platforms docs/FORMAT.md, "Install
 sources"). A source nobody could confirm is left out, so absence means "not
-confirmed", never "not available". droidtop does not read these fields yet:
-the Install and Get offers built on them are the Plugins lane's, after the
-data lands. Recommended per-emulator settings are `setup.config` ("Emulator setup helper" below),
+confirmed", never "not available". The Enginehost install action reads the engine's official GitHub install descriptor
+and opens its canonical release page (historical owner aliases resolve to the
+same official application repository; signed core origins remain unchanged).
+It does not download or install an APK. Other emulator install fields are not
+yet used by the Install and Get offers. Recommended per-emulator settings are `setup.config` ("Emulator setup helper" below),
 filled emulator by emulator with every key cited to the emulator's source.
 
 **A failed launch is a focused dialog, not a dead end (2026-10-02,

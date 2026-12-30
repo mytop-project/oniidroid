@@ -52,6 +52,20 @@ class CompatibilityModelTest {
         assertEquals(reason, installed.reason)
     }
 
+    @Test fun `known incompatible recommendation follows usable emulator choices`() {
+        val wrongDevice = evidence.copy(minAndroidApi = 29)
+        val rows = CompatibilityProjection.rom(listOf(
+            RomCompatibilityCandidate("modern", "emulator.modern", "Modern", false, wrongDevice,
+                wrongDevice.deviceRequirementMismatch(28, true)),
+            RomCompatibilityCandidate("available", "emulator.available", "Available", true),
+            RomCompatibilityCandidate("catalog", "emulator.catalog", "Catalogued", false, evidence),
+        ), null)
+        assertEquals(listOf("catalog", "available", "modern"), rows.map { it.id })
+        assertEquals(CompatibilityAvailability.NOT_ON_DEVICE, rows.last().availability)
+        assertEquals(wrongDevice, rows.last().recommendation)
+        assertNotNull(rows.last().reason)
+    }
+
     @Test fun `unsupported PC enginehost cannot become a recommended or setup action`() {
         val rows = CompatibilityProjection.pc(listOf(
             RunnerOption(GameLaunchStrategy.ENGINEHOST, RunnerState.NOT_FOR_THIS_GAME),
