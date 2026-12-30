@@ -31,6 +31,8 @@ class DownloadsNavigationTest {
         assertNull(header.downloads)
         assertEquals("No active transfers", header.byline)
         assertEquals(1, items.count { it.id == PluginJobsScreen.UPDATES_LINK_ID })
+        assertEquals(PluginJobsScreen.UPDATES_LINK_ID, items[1].id)
+        assertTrue(items.indexOfFirst { it.id == PluginJobsScreen.UPDATES_LINK_ID } < items.indexOfFirst { it.id == "plugin_jobs_older" })
         assertEquals(1, items.count { it.id == "plugin_jobs_older" })
         assertEquals(1, items.count { it.id == "plugin_jobs_rules_link" })
         assertEquals(0, gets)
