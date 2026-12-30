@@ -126,6 +126,16 @@ object GameNaming {
     }
 
     /**
+     * Read a folder below its closest configured games root. A shorter
+     * relative path means a more specific containing root, regardless of
+     * the order in which roots were added. An unrelated root cannot match.
+     */
+    fun relativeToClosestRoot(roots: Collection<String>, path: String): String = roots.asSequence()
+        .map { root -> relativeTo(root, path) }
+        .filter { it != path }
+        .minByOrNull { it.length } ?: path
+
+    /**
      * Pythia's `_is_generic_part_leaf`, split into the two answers droidtop
      * needs from it: a leaf that is a bare dotted version
      * (`BeingADik/Chap3+/10.0-sancho`) is another VERSION of the game its
@@ -324,10 +334,8 @@ object GameNaming {
         val own = entryTitle.trim()
         val plain = override ?: own
         if (groupingPath == null) return plain
-        val root = roots.map { it.trimEnd('/') }
-            .filter { groupingPath.startsWith("$it/") }
-            .maxByOrNull { it.length }
-        val namePath = if (root != null) relativeTo(root, groupingPath) else groupingPath.split('/', '\\').lastOrNull { it.isNotEmpty() }.orEmpty()
+        val relative = relativeToClosestRoot(roots, groupingPath)
+        val namePath = relative.takeIf { it != groupingPath } ?: groupingPath.split('/', '\\').lastOrNull { it.isNotEmpty() }.orEmpty()
         val derived = derive(namePath, override)
         val segment = derived.segment ?: return plain
         val parent = when {
