@@ -1,7 +1,5 @@
 package dev.droidtop.app
 
-import dev.droidtop.pluginhost.SignInCredentialOrigin
-
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.library.settings.NoticePlacement
 import dev.droidtop.library.settings.NoticeTone
@@ -209,7 +207,11 @@ class StoreSignInActivity : AppCompatActivity() {
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
-            webViewClient = object : WebViewClient() {
+            webViewClient = object : LoginAutofillWebViewClient(
+                origin = signIn.url,
+                current = { attempts.accepts(attempt) },
+                eligible = { !signIn.isReturnPage(it) },
+            ) {
                 // True once retry or close has replaced this page: its view stays inert and out of Autofill.
                 private fun stale(view: WebView?): Boolean {
                     if (attempts.isCurrent(attempt)) return false
@@ -219,7 +221,7 @@ class StoreSignInActivity : AppCompatActivity() {
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     if (stale(view)) return true
-                    if (request?.isForMainFrame == true) view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    super.shouldOverrideUrlLoading(view, request)
                     return request?.url?.toString()?.let { codeFromAddress(attempt, store, it) } == true
                 }
 
@@ -229,27 +231,13 @@ class StoreSignInActivity : AppCompatActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     if (stale(view)) return
-                    view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                     if (url != null && codeFromAddress(attempt, store, url)) view?.stopLoading()
-                }
-
-                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                    super.doUpdateVisitedHistory(view, url, isReload)
-                    if (stale(view)) return
-                    if (url == null || signIn.isReturnPage(url) || !SignInCredentialOrigin.sameOrigin(signIn.url, url)) {
-                        view?.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (url == null || view == null || stale(view) || !attempts.accepts(attempt)) return
                     if (codeFromAddress(attempt, store, url)) return
-                    // Only the exact configured HTTPS origin and not a token-return page. Redirects remain usable,
-                    // but do not opt another origin into this app's credential surface.
-                    view.importantForAutofill = if (url == view.url && !signIn.isReturnPage(url) &&
-                        SignInCredentialOrigin.sameOrigin(signIn.url, url)) View.IMPORTANT_FOR_AUTOFILL_YES
-                    else View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                     signIn.codeInScript?.let { script ->
                         // The store keeps its session in the page's storage (Ubisoft): the script's answer is the sign-in.
                         if (signIn.isReturnPage(url)) view.evaluateJavascript(script) { result -> scriptString(result)?.let { finishWith(attempt, store, it) } }
