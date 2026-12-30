@@ -118,7 +118,7 @@
 	url = https://github.com/mytop-project/mytop-runners
 [submodule "vendor/droiddeck"]
 	path = vendor/droiddeck
-	url = https://github.com/Droid-Deck/DroidDeck
+	url = https://gitlab.com/droiddeck/DroidDeck.git
 	shallow = true
 	update = none
 [submodule "vendor/mytop-naming"]
