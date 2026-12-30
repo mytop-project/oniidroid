@@ -139,7 +139,7 @@ object PcRunnerOptions {
         onLaunch: () -> Unit,
         onStatus: (String) -> Unit = {},
     ): String? = when (action) {
-        RunnerAction.INSTALL_ENGINEHOST -> openStorePage(context, EngineHost.PACKAGE_NAME)
+        RunnerAction.INSTALL_ENGINEHOST -> openEnginehostReleasePage(context, entry)
         RunnerAction.INSTALL_KIRIKIROID2 -> openStorePage(context, Kirikiroid2.PACKAGE_NAME)
         RunnerAction.INSTALL_ENGINEHOST_PLUGIN -> {
             onLaunch()
@@ -231,6 +231,22 @@ object PcRunnerOptions {
         null
     } catch (t: Throwable) {
         "No app store on this device could open $packageName."
+    }
+
+    private fun openEnginehostReleasePage(context: Context, entry: LibraryEntry): String? {
+        val folder = gameFolderFor(entry) ?: return "This game has no folder on this device yet."
+        val detected = detectGame(context, folder) ?: return "OniiDroid can't tell which engine this game uses."
+        val source = EnginesDatabase.defFor(context, detected.engine)?.enginehostInstall
+            ?: return "No confirmed Enginehost download source for this engine. Refresh the platforms database."
+        return try {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(source.releasesPage))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            null
+        } catch (t: Throwable) {
+            "No browser on this device could open the Enginehost releases page."
+        }
     }
 
     private fun configureWithEnginehost(context: Context, entry: LibraryEntry): String? {

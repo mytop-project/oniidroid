@@ -30,6 +30,7 @@ data class EngineDef(
     val enginehost: EnginehostTarget?,
     /** The row's optional `saves` object: where the engine keeps a game's saves (docs/SPEC.md 7o "Saves"). */
     val saves: dev.droidtop.library.saves.EngineSaves? = null,
+    val enginehostInstall: EnginehostInstallSource? = null,
 )
 
 object EngineRegistryParser {
@@ -86,6 +87,7 @@ object EngineRegistryParser {
                 strategies = parseStrategies(row),
                 enginehost = parseEnginehost(row),
                 saves = dev.droidtop.library.saves.EngineSaves.parse(row.optJSONObject("saves")),
+                enginehostInstall = EnginehostInstallSource.parse(row),
             )
         }
         return result

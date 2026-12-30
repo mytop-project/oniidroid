@@ -70,6 +70,7 @@ object CompatibilityProjection {
                 recommendation = evidence?.recommendation,
             )
         }.sortedWith(compareByDescending<CompatibilityRow> { it.selected }
+            .thenBy { it.availability == CompatibilityAvailability.NOT_ON_DEVICE }
             .thenByDescending { it.recommendation != null }.thenBy { it.availability != CompatibilityAvailability.INSTALLED }
             .thenBy { it.label.lowercase() }.thenBy { it.id })
 
