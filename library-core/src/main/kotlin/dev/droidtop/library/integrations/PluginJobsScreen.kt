@@ -6,6 +6,7 @@ import dev.droidtop.library.consoles.RomDatabase
 import dev.droidtop.library.identity.MatchQueue
 import dev.droidtop.library.scraper.LibraryScrapeJob
 import dev.droidtop.library.scraper.PcScraper
+import dev.droidtop.library.scraper.isPcOrEngineGame
 import dev.droidtop.library.settings.ActionItem
 import dev.droidtop.library.settings.AsyncActionItem
 import dev.droidtop.library.settings.CatalogGroup
