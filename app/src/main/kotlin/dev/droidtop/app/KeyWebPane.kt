@@ -1,7 +1,5 @@
 package dev.droidtop.app
 
-import dev.droidtop.pluginhost.SignInCredentialOrigin
-
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
@@ -155,6 +153,8 @@ internal fun KeyWebPane(
     DisposableEffect(Unit) {
         onDispose {
             webView?.let {
+                (it.webViewClient as? LoginAutofillWebViewClient)?.disable(it)
+                webView = null
                 it.stopLoading()
                 it.webViewClient = WebViewClient()
                 (it.parent as? ViewGroup)?.removeView(it)
@@ -193,47 +193,35 @@ internal fun KeyWebPane(
                         isFocusableInTouchMode = true
                         // The page's fields type on the companion when it has the keyboard (docs/SPEC.md 4c).
                         WebViewKeys.attach(this)
-                        webViewClient = object : WebViewClient() {
+                        val loginView = this
+                        webViewClient = object : LoginAutofillWebViewClient(
+                            origin = page.startUrl,
+                            current = { bound && webView === loginView },
+                            eligible = { KeyPages.canLoad(page, it) && !KeyPages.captureAllowed(page, it) },
+                        ) {
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                 if (request == null || !request.isForMainFrame) return false
-                                view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                                super.shouldOverrideUrlLoading(view, request)
                                 if (KeyPages.canLoad(page, request.url.toString())) return false
                                 // Another provider's sign-in (or any other site) does not load in this pane.
                                 notice = PaneNotice.BLOCKED
                                 return true
                             }
 
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                if (view != null && url != null && view.url == url && bound &&
-                                    KeyPages.canLoad(page, url) && !KeyPages.captureAllowed(page, url) &&
-                                    SignInCredentialOrigin.sameOrigin(page.startUrl, url)) {
-                                    view.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES
-                                } else {
-                                    view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                                }
-                            }
-
                             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                                if (url == null || KeyPages.captureAllowed(page, url) || !SignInCredentialOrigin.sameOrigin(page.startUrl, url)) {
-                                    view?.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                                }
+                                super.doUpdateVisitedHistory(view, url, isReload)
                                 currentUrl = url
                                 step = KeyPages.stepIndex(page, url, step)
                             }
 
                             override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                                super.onReceivedHttpError(view, request, errorResponse)
                                 if (request?.isForMainFrame == true && errorResponse?.statusCode == 403) notice = PaneNotice.REFUSED
                             }
                         }
                         if (bound) {
-                            loadUrl(page.startUrl)
                             webView = this
+                            loadUrl(page.startUrl)
                         } else {
                             notice = PaneNotice.BLOCKED
                         }
