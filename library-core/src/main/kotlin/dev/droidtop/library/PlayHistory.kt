@@ -94,7 +94,7 @@ object NoOpFavoritesStore : FavoritesStore {
 data class GameLinks(
     /** The game the user made this folder part of; null is the name the folder derives. */
     val gameName: String? = null,
-    /** The sources' records the user linked this game to, one per source, by source key. */
+    /** One record per source on each copy; a group may retain different exact records from that source. */
     val sources: List<SourceLink> = emptyList(),
     /**
      * The store row this folder is the same game as (docs/SPEC.md 7m, "A store's copy and a local copy",
@@ -110,8 +110,22 @@ data class GameLinks(
         const val NOT_THE_SAME = "none"
     }
 
-    /** The link to [source], when there is one. */
-    fun link(source: String): SourceLink? = sources.firstOrNull { it.source == source }
+    /** The exact records at [source]. Different records on separate copies are not interchangeable. */
+    fun linksAt(source: String): List<SourceLink> = sources.filter { it.source == source }.distinctBy { it.key }
+
+    /** A source is unambiguous only when the copies name one exact record. */
+    fun link(source: String): SourceLink? = linksAt(source).singleOrNull()
+
+    /** Display the selected copy's record when a game's copies disagree; never fall back to a different record. */
+    fun forCopy(own: List<SourceLink>): GameLinks = copy(
+        sources = (sources + own).map { it.source }.distinct().mapNotNull { source ->
+            val ownLinks = own.filter { it.source == source }.distinctBy { it.key }
+            when {
+                ownLinks.isNotEmpty() -> ownLinks.singleOrNull()
+                else -> link(source)
+            }
+        },
+    )
 
     /**
      * The newest version a linked source gives, when one has one to give: a
@@ -125,15 +139,17 @@ data class GameLinks(
             .reduceOrNull { best, next -> if (dev.droidtop.shared.version.Versions.compareLoose(GameUpdates.normalize(next), GameUpdates.normalize(best)) > 0) next else best }
 
     /**
-     * The link whose record gives [latestKnown], the one an update row shows the downloads of (mytop-project/tracker#639);
-     * the first link when none answered a version. A computer's (`computer:<id>`) has no record page and is passed
-     * over. Pure.
+     * The unique record whose answer gives [latestKnown], if there is one. A computer's
+     * (`computer:<id>`) has no record page. Multiple providers or conflicting copy records
+     * have no implicit choice; the game page offers the individual exact records instead.
      */
     val updateLink: SourceLink?
         get() {
-            val pages = sources.filter { !it.source.startsWith("computer:") }
+            val pages = sources.map { it.source }.distinct()
+                .filterNot { it.startsWith("computer:") }.mapNotNull(::link)
             val newest = latestKnown
-            return pages.firstOrNull { newest != null && it.answer?.takeUnless { a -> a.gone }?.version == newest } ?: pages.firstOrNull()
+            val matching = pages.filter { newest != null && it.answer?.takeUnless { a -> a.gone }?.version == newest }
+            return if (matching.isNotEmpty()) matching.singleOrNull() else pages.singleOrNull()
         }
 }
 

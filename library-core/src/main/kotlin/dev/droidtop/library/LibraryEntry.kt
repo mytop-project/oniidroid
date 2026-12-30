@@ -1042,15 +1042,15 @@ class Library(
 
     /**
      * What the user said about the game [ids] are the folders of, and what
-     * its sources last answered: each source's link from whichever folder
-     * holds it (a link is the game's, written to every folder at once).
+     * its sources last answered: preserve exact provider records across every folder.
+     * A selected copy can edit its own record when the grouped folders disagree.
      */
     suspend fun gameLinks(ids: Collection<String>): GameLinks? = withContext(Dispatchers.IO) {
         val all = links.getAll(ids)
         if (all.isEmpty()) return@withContext null
         GameLinks(
             gameName = all.values.firstNotNullOfOrNull { it.gameName },
-            sources = all.values.flatMap { it.sources }.distinctBy { it.source },
+            sources = all.values.flatMap { it.sources }.distinctBy { it.key },
         )
     }
 
