@@ -82,6 +82,10 @@ class WebSessionActivity : Activity() {
         }
         request = asked
         val browse = asked.mode == WebSessionRequest.Mode.BROWSE
+        // For a sign-in selected within another view, only the person's explicit button enables the real login origin.
+        var autofillOrigin = asked.url.takeIf {
+            asked.mode == WebSessionRequest.Mode.SIGN_IN && WebSessions.domainFor(it, asked.domains) != null
+        }
         val cookies = CookieManager.getInstance()
         WebSessionCookies.putIn(cookies, asked, siteCookies[id])
 
@@ -132,7 +136,10 @@ class WebSessionActivity : Activity() {
         if (signIn != null) {
             bar.addView(Button(this).apply {
                 text = "Sign in"
-                setOnClickListener { webView?.loadUrl(signIn) }
+                setOnClickListener {
+                    autofillOrigin = signIn.takeIf { WebSessions.domainFor(it, asked.domains) != null }
+                    webView?.let { silenceAutofill(it); it.loadUrl(signIn) }
+                }
             })
         }
         bar.addView(Button(this).apply {
@@ -152,7 +159,7 @@ class WebSessionActivity : Activity() {
         }
 
         val view = WebView(this).apply {
-            // The caller can be an arbitrary plugin, not an app-owned relying party.
+            // Native Autofill is disabled until the actual sign-in origin is committed; never for download/check/browse.
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             // The keyboard placement droidtop's own pages follow (docs/SPEC.md 4c), installed by :app.
             webViewSetup?.invoke(this)
@@ -174,9 +181,12 @@ class WebSessionActivity : Activity() {
             }
             webViewClient = object : WebViewClient() {
                 private var failedPage: String? = null
+                private var autofillFailed = false
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     failedPage = null
+                    autofillFailed = false
+                    silenceAutofill(view)
                     location?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
                     retryPage.visibility = View.GONE
                     location?.text = url?.let { NetScope.hostOf(it) }.orEmpty()
@@ -193,6 +203,7 @@ class WebSessionActivity : Activity() {
                     // Only web pages: an intent:, market: or other app link never leaves droidtop from here. A store's
                     // pages, where people pay, load only over https.
                     val scheme = request.url.scheme?.lowercase()
+                    if (request.isForMainFrame) silenceAutofill(view)
                     // A page that leads to a file host droidtop has an API for (a masked link the person just unmasked,
                     // mytop-project/tracker#650) closes there: the host's resolvers serve the link, through the person's
                     // account or a debrid one, where its own page would build the file where no download can reach it.
@@ -211,6 +222,10 @@ class WebSessionActivity : Activity() {
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (response.statusCode >= 400) {
+                        if (request.isForMainFrame) {
+                            autofillFailed = true
+                            silenceAutofill(view)
+                        }
                         val kind = if (request.isForMainFrame) "page" else "request"
                         Log.w(LOG_TAG, "$kind ${request.method} ${NetScope.hostOf(request.url.toString())} answered ${response.statusCode}")
                     }
@@ -218,6 +233,8 @@ class WebSessionActivity : Activity() {
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
+                        autofillFailed = true
+                        silenceAutofill(view)
                         failedPage = request.url.toString()
                         location?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                         val scheme = request.url.scheme?.lowercase()
@@ -238,6 +255,26 @@ class WebSessionActivity : Activity() {
                     }
                     val kind = if (request.isForMainFrame) "page" else "request"
                     Log.w(LOG_TAG, "$kind ${request.method} ${NetScope.hostOf(request.url.toString())} failed (${error.errorCode})")
+                }
+
+                override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                    autofillFailed = true
+                    silenceAutofill(view)
+                    handler.cancel()
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    if (url == null || autofillOrigin?.let { SignInCredentialOrigin.sameOrigin(it, url) } != true) silenceAutofill(view)
+                }
+
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    // WebView supplies the real form origin to Android's own Autofill service. No plugin gets form data.
+                    val origin = autofillOrigin
+                    if (!answered && origin != null && SignInCredentialOrigin.visibleLogin(true, origin, url, view.url, autofillFailed)) {
+                        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                    } else {
+                        silenceAutofill(view)
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -340,9 +377,17 @@ class WebSessionActivity : Activity() {
         finish()
     }
 
+    private fun silenceAutofill(view: WebView) {
+        if (view.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_YES) {
+            view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel()
+        }
+    }
+
     private fun destroyWebView(rendererGone: Boolean = false) {
         val view = webView ?: return
         webView = null
+        silenceAutofill(view)
         if (!rendererGone) view.stopLoading()
         (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()

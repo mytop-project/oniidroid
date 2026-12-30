@@ -1,5 +1,7 @@
 package dev.droidtop.app
 
+import dev.droidtop.pluginhost.SignInCredentialOrigin
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

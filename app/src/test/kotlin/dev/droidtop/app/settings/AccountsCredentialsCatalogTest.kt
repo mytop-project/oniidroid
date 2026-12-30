@@ -60,6 +60,13 @@ class AccountsCredentialsCatalogTest {
     }
 
     @Test
+    fun `plugin site account advertises native password manager but not a passkey`() {
+        val record = AccountsCredentialsProjection.plugins(listOf(plugin())).single()
+        assertTrue(LoginMethod.OS_PASSWORD_AUTOFILL in record.methods)
+        assertFalse(LoginMethod.BROWSER_PASSKEY in record.methods)
+    }
+
+    @Test
     fun `no record claims a native passkey`() {
         val all = AccountsCredentialsProjection.builtIns(StoreSignInKind.entries.map { store("s_$it", it) }) +
             AccountsCredentialsProjection.plugins(listOf(plugin()))
