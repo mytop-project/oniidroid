@@ -22,6 +22,26 @@ class ContainerLayoutTest {
     }
 
     @Test
+    fun `Debian primary selection admits only exact Debian 13 identity and native ABI`() {
+        assertEquals("13", CompositorProvisioning.carabinerDebianSeriesOf("ID=debian\nVERSION_ID=\"13\"\n"))
+        assertEquals("13", CompositorProvisioning.carabinerDebianSeriesOf("ID=debian\nVERSION_ID=13"))
+        for (release in listOf("ID=ubuntu\nVERSION_ID=13", "ID=debian\nVERSION_ID=12",
+            "ID=debian\nVERSION_ID=testing", "ID=debian\nID=ubuntu\nVERSION_ID=13", "")) {
+            assertEquals(null, CompositorProvisioning.carabinerDebianSeriesOf(release))
+        }
+        val plan = CompositorProvisioning.carabinerDebianPlan("/cache/carabinereview", "13", "arm64",
+            "mytop-compositor-headless_0.1.0+git-1_arm64.deb", "a".repeat(64))
+        assertEquals("13", plan.carabinerImageTag)
+        assertTrue(plan.requiresPrivateHost)
+        assertTrue(plan.installCommand.contains("dpkg --print-architecture"))
+        val script = ContainerLayout.primaryInitScript(plan, 10234, 567)
+        assertTrue(script.indexOf("/etc/os-release") in 0 until script.indexOf("if ! grep -qx"))
+        assertFalse(script.contains("/etc/alpine-release"))
+        assertFalse(script.contains("--allow-unauthenticated"))
+        assertEquals("exec mytop-host-attach /run/oniidroid-host/broker 10234 567", script.trimEnd().lines().last())
+    }
+
+    @Test
     fun `review plan copies before hashing and installs only private verified copies`() {
         val pin = "a".repeat(64)
         val keyPin = "b".repeat(64)

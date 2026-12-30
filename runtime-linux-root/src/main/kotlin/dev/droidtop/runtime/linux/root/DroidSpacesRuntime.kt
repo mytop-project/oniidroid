@@ -294,12 +294,22 @@ class DroidSpacesRuntime(
         return release.stdout.takeIf { release.succeeded }
     }
 
+    override suspend fun primaryDebianRelease(container: Container): String? {
+        val release = RootProcess.run("/system/bin/cat", "${container.rootfsPath}/etc/os-release")
+        return release.stdout.takeIf { release.succeeded }
+    }
+
     override suspend fun validatePrimaryProvisioning(container: Container, provisioning: PrimaryProvisioning) {
         if (provisioning.requiresPrivateHost) {
-            check(dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(
-                primaryAlpineRelease(container).orEmpty(), provisioning.carabinerAlpineSeries)) {
-                "The native Carabiner package does not match the existing Alpine system; no changes made."
+            val supported = when {
+                provisioning.carabinerDebianMajor == "13" && provisioning.carabinerAlpineSeries == null ->
+                    dev.droidtop.runtime.CompositorProvisioning.carabinerDebianSeriesOf(primaryDebianRelease(container).orEmpty()) == "13"
+                provisioning.carabinerDebianMajor == null ->
+                    dev.droidtop.runtime.CompositorProvisioning.carabinerReviewSupports(
+                        primaryAlpineRelease(container).orEmpty(), provisioning.carabinerAlpineSeries)
+                else -> false
             }
+            check(supported) { "The native Carabiner package does not match the existing Linux system; no changes made." }
             provisioning.privateAssetsUnder(context.cacheDir)
         }
     }
@@ -789,7 +799,8 @@ class DroidSpacesRuntime(
                     provisioning.compositorCommand + "\u0000" +
                     provisioning.daemons.joinToString(";") + "\u0000" +
                     provisioning.carabinerAlpineSeries.orEmpty() + "\u0000" +
-                    provisioning.carabinerAssetDirectory.orEmpty(),
+                    provisioning.carabinerAssetDirectory.orEmpty() + "\u0000" +
+                    provisioning.carabinerDebianMajor.orEmpty(),
             )
     }
 
@@ -799,7 +810,7 @@ class DroidSpacesRuntime(
         if (parts.size < 2) return null
         val daemons = parts.getOrElse(2) { "" }.split(";").filter { it.isNotBlank() }
         return PrimaryProvisioning(parts[0], parts[1], daemons,
-            parts.getOrNull(3)?.ifBlank { null }, parts.getOrNull(4)?.ifBlank { null })
+            parts.getOrNull(3)?.ifBlank { null }, parts.getOrNull(4)?.ifBlank { null }, parts.getOrNull(5)?.ifBlank { null })
     }
 
     override fun hostStorageToContainerPath(hostPath: File): String =

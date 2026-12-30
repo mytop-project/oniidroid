@@ -24,9 +24,18 @@ data class PrimaryProvisioning(
     val carabinerAlpineSeries: String? = null,
     /** Host-only asset directory; it is bound into the primary and never a sibling. */
     val carabinerAssetDirectory: String? = null,
+    /** Exact qualified Debian major release, mutually exclusive with Alpine. */
+    val carabinerDebianMajor: String? = null,
 ) {
     /** The managed Carabiner plan may only use a private host connection. */
     val requiresPrivateHost: Boolean get() = compositorCommand == "mytop-compositor"
+    /** Explicit stock OCI tag for the exact native package series. */
+    val carabinerImageTag: String? get() = when {
+        carabinerAlpineSeries != null && carabinerDebianMajor == null -> carabinerAlpineSeries
+        carabinerDebianMajor == "13" && carabinerAlpineSeries == null -> carabinerDebianMajor
+        else -> null
+    }
+
 
     fun privateAssetsUnder(cacheDir: java.io.File): java.io.File? {
         if (!requiresPrivateHost) return null
@@ -210,6 +219,48 @@ object CompositorProvisioning {
 
     fun carabinerReviewSupports(alpineRelease: String, series: String?): Boolean =
         series != null && series == carabinerSeriesOf(alpineRelease)
+
+    /** Read only the actual Debian ID/version; os-release is data and is never sourced as shell. */
+    fun carabinerDebianSeriesOf(osRelease: String): String? {
+        val lines = osRelease.lineSequence().map { it.trim() }.toList()
+        fun field(name: String): String? = lines.mapNotNull { line ->
+            line.takeIf { it.startsWith("$name=") }?.substringAfter('=')?.removeSurrounding("\"")
+        }.singleOrNull()
+        return "13".takeIf { field("ID") == "debian" && field("VERSION_ID") == it }
+    }
+
+    fun carabinerDebianPlan(
+        hostAssetDirectory: String, major: String, arch: String,
+        pkg: String, pkgSha: String, printing: Boolean = false,
+    ): PrimaryProvisioning {
+        require(hostAssetDirectory.startsWith("/"))
+        require(major == "13")
+        require(arch == "amd64" || arch == "arm64")
+        require(pkg.matches(Regex("[A-Za-z0-9.+_-]+[.]deb")))
+        require(pkgSha.matches(Regex("[0-9a-f]{64}")))
+        val packages = "${ContainerTerminal.PACKAGE} $FILE_MANAGER_PACKAGE $ICON_THEME_PACKAGE " +
+            "${KeyboardLayouts.CLI_PACKAGES["debian"].orEmpty()} $SESSION_BUS_PACKAGE fonts-dejavu-core xwayland" +
+            if (printing) " $PRINTING_PACKAGE" else ""
+        val install = carabinerDebianInstallCommand(PrimaryHostBroker.ASSET_DIRECTORY, arch, pkg, pkgSha, packages, DEBIAN_NO_SERVICE_STARTS) +
+            if (printing) " && $CUPS_CONFIGURE" else ""
+        return PrimaryProvisioning(install, "mytop-compositor",
+            listOf(SESSION_BUS_DAEMON) + if (printing) listOf(PRINTING_DAEMON) else emptyList(),
+            carabinerAssetDirectory = hostAssetDirectory, carabinerDebianMajor = major)
+    }
+
+    /** Verify the APK-embedded exact local .deb before ordinary APT resolves its distribution dependencies. */
+    internal fun carabinerDebianInstallCommand(
+        guestDirectory: String, arch: String, pkg: String, pkgSha: String, packages: String,
+        preventServices: String,
+    ): String = buildString {
+        val file = "$guestDirectory/$pkg"
+        append("( test \"\$(dpkg --print-architecture)\" = $arch && ")
+        append("d=\$(mktemp -d) && trap 'rm -rf \"\$d\"' EXIT && chmod 700 \"\$d\" && ")
+        append("cp $file \"\$d/$pkg\" && ")
+        append("printf '%s  %s\\n' $pkgSha \"\$d/$pkg\" | sha256sum -c - && ")
+        append("$preventServices && export DEBIAN_FRONTEND=noninteractive && apt-get update && ")
+        append("apt-get install -y --no-install-recommends \"\$d/$pkg\" $packages )")
+    }
 
     fun carabinerReviewPlan(
         hostAssetDirectory: String, series: String, arch: String, pkg: String, pkgSha: String, key: String, keySha: String,
