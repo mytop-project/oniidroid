@@ -11584,7 +11584,9 @@ catalog (no second settings system):
   remembering, etc)". It is off by default and uses the existing HandoffServer/RemoteInput pairing and foreground
   service, not a second server. The paired debugging mode is separate from remote typing: no clipboard/files, no
   arbitrary shell or externally assigned key codes. The initial port is 49327; bind a specific selected tunnel address,
-  never silently fall back to LAN, wildcard or another port. A unique CGNAT IPv4 on a tunnel interface is a candidate,
+  never silently fall back to LAN, wildcard or another port. Fixing its listener stop closes both the bound socket
+  and its accepted connection before returning; re-pairing may reuse that exact port immediately, without waiting
+  for a command handler or falling back to a different port. A unique CGNAT IPv4 on a tunnel interface is a candidate,
   not proof of VPN ownership; the pairing screen shows the address. One peer, a fresh unguessable session token and
   six-digit confirmation on the console; refusal rotates the token even on the fixed port. A visible ongoing
   notification offers Disconnect and is required while listening. Default session expiry is after ten idle minutes or
