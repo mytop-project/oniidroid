@@ -67,9 +67,24 @@ class HandoffReply(
  * its body handed on as it arrives, never held; a reply may be a file streamed out ([HandoffDownload]). All decisions about tokens,
  * devices and codes are the [endpoint]'s; this class only moves bytes. Run [start] off the main thread.
  */
-class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost: String? = null) : HandoffListener {
+class HandoffServer(
+    private val endpoint: HandoffEndpoint,
+    private val bindHost: String? = null,
+    /**
+     * When set, the one port to bind (Remote debug, mytop-project/tracker#927): [start] fails with an IOException when it
+     * is taken, and never tries another. Needs a [bindHost], so a fixed port is never on every interface.
+     */
+    private val fixedPort: Int? = null,
+    /** Which peers are served; the rest are dropped before a byte is read. */
+    private val admit: (InetAddress?) -> Boolean = { isLocalPeer(it) },
+) : HandoffListener {
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var thread: Thread? = null
+    @Volatile private var fixedClient: Socket? = null
+
+    init {
+        require(fixedPort == null || bindHost != null) { "A fixed port needs a bind address" }
+    }
 
     internal val boundSocket: ServerSocket? get() = socket
 
@@ -86,12 +101,27 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
     @Synchronized
     override fun stop() {
         socket?.runCatching { close() }
+        fixedClient?.runCatching { close() }
         socket = null
     }
 
     /** A random port in the dynamic range, so a restarted listener does not come back on the one just closed. */
     private fun bind(): ServerSocket {
         val address = bindHost?.let { InetAddress.getByName(it) }
+        // One port, no fallback: a collision is the caller's to report.
+        if (fixedPort != null) {
+            require(address != null && !address.isAnyLocalAddress && fixedPort in 1..65535) { "Fixed port needs a specific address and valid port" }
+            val fixed = ServerSocket()
+            try {
+                // Re-pairing on the same port must work after the previous connection closed.
+                fixed.reuseAddress = true
+                fixed.bind(java.net.InetSocketAddress(address, fixedPort), 4)
+                return fixed
+            } catch (e: Exception) {
+                fixed.close()
+                throw e
+            }
+        }
         repeat(BIND_TRIES) {
             val port = Random.nextInt(FIRST_PORT, LAST_PORT + 1)
             try {
@@ -111,7 +141,14 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
                 } catch (e: SocketTimeoutException) {
                     continue
                 }
-                client.use { handle(it) }
+                client.use {
+                    if (fixedPort != null) fixedClient = it
+                    try {
+                        if (!bound.isClosed) handle(it)
+                    } finally {
+                        if (fixedClient === it) fixedClient = null
+                    }
+                }
             }
         } catch (e: java.io.IOException) {
             // closed by stop()
@@ -121,13 +158,15 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
     }
 
     private fun handle(client: Socket) {
-        if (!isLocalPeer(client.inetAddress)) return
+        if (!admit(client.inetAddress)) return
         client.soTimeout = 5_000
         try {
             val out = client.getOutputStream()
             val answer = try {
                 val input = client.getInputStream()
-                val head = readHead(input) ?: return reply(out, HandoffReply(400, ""))
+                // A debug command has a total read budget too, so a trickle keeps neither pairing nor an expiring listener open.
+                val deadline = if (fixedPort != null) System.nanoTime() + 5_000_000_000L else null
+                val head = readHead(input, deadline) ?: return reply(out, HandoffReply(400, ""))
                 val lines = head.split("\r\n")
                 val parts = lines.first().split(' ')
                 if (parts.size < 2) return reply(out, HandoffReply(400, ""))
@@ -143,7 +182,9 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
                 } else {
                     val length = declared ?: 0L
                     if (length < 0 || length > endpoint.maxBody(parts[1])) return reply(out, HandoffReply(413, ""))
-                    val body = String(readBody(input, length.toInt()), Charsets.UTF_8)
+                    val bytes = readBody(input, length.toInt(), deadline)
+                    if (deadline != null && (bytes.size.toLong() != length || !endpoint.isLive())) return reply(out, HandoffReply(400, ""))
+                    val body = String(bytes, Charsets.UTF_8)
                     endpoint.handle(parts[0], parts[1], body, peer)
                 }
             } catch (e: java.io.IOException) {
@@ -222,10 +263,11 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
         else -> "Error"
     }
 
-    private fun readHead(input: InputStream): String? {
+    private fun readHead(input: InputStream, deadline: Long? = null): String? {
         val buffer = ByteArrayOutputStream()
         var matched = 0
         while (buffer.size() < MAX_HEAD) {
+            if (deadline != null && System.nanoTime() - deadline >= 0L) return null
             val b = input.read()
             if (b < 0) return null
             buffer.write(b)
@@ -235,10 +277,11 @@ class HandoffServer(private val endpoint: HandoffEndpoint, private val bindHost:
         return null
     }
 
-    private fun readBody(input: InputStream, length: Int): ByteArray {
+    private fun readBody(input: InputStream, length: Int, deadline: Long? = null): ByteArray {
         val body = ByteArray(length)
         var read = 0
         while (read < length) {
+            if (deadline != null && System.nanoTime() - deadline >= 0L) break
             val n = input.read(body, read, length - read)
             if (n < 0) break
             read += n

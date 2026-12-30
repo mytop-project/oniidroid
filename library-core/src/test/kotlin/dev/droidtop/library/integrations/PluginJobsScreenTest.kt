@@ -96,6 +96,27 @@ class PluginJobsScreenTest {
     }
 
     @Test
+    fun `picture jobs of the same part under different parents read apart in active and recent rows`() {
+        val kind = "test_ui_picture_parts"
+        PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
+        val roots = listOf("/games")
+        val a = dev.droidtop.library.scraper.PluginImages.pictureTitle("Series A", null, "/games/a/Series A/Part2", roots)
+        val b = dev.droidtop.library.scraper.PluginImages.pictureTitle("Series B", null, "/games/b/Series B/Part2", roots)
+        val named = dev.droidtop.library.scraper.PluginImages.pictureTitle("Unidentified folder", "Series C", "/games/Part2", roots)
+        val orphan = dev.droidtop.library.scraper.PluginImages.pictureTitle("Unidentified folder", null, "/games/Part2", roots)
+        val active = listOf(job("a", 10).copy(title = a, nativeKind = kind), job("b", 20).copy(title = b, nativeKind = kind))
+        val recent = listOf(
+            job("c", 100, done = true).copy(title = named, nativeKind = kind, finishedAtMs = 2L),
+            job("o", 100, done = true).copy(title = orphan, nativeKind = kind, finishedAtMs = 1L),
+        )
+        val groups = PluginJobsScreen.groupsFor(active + recent, nowMs = 0L)
+        fun titles(group: String) = groups.first { it.title == group }.items.map { it.title }
+        assertEquals(listOf("Picture: Series A · Part 2", "Picture: Series B · Part 2"), titles("In progress (2)"))
+        assertEquals(listOf("Picture: Series C · Part 2", "Picture: Unidentified folder · Part 2"), titles("Recently completed"))
+        assertEquals("Picture: Series C · Part 2", PluginJobsScreen.jobRow(recent[0], nowMs = 0L).title)
+    }
+
+    @Test
     fun `recent preview is bounded and background completion belongs in History`() {
         val kind = "test_ui_preview"
         PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }

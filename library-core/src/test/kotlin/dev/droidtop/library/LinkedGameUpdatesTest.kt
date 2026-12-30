@@ -20,6 +20,19 @@ class LinkedGameUpdatesTest {
         assertEquals(SourceKey("forum", "2"), offer.sourceKey)
         assertEquals("1.0", offer.installedVersion)
         assertEquals("2.0", offer.offeredVersion)
+        assertEquals("Part 2", offer.segmentLabel)
+    }
+
+    @Test fun `an explicitly named root chapter retains its own update target and version`() {
+        val first = "/synthetic/Chapter_1/v5.0/windows"
+        val second = "/synthetic/Chapter_2/v1.0/windows"
+        val entries = listOf(first, second).map { LibraryEntry(id = it, title = "Part", kind = LibraryEntryKind.RENPY, gameName = "Series A") }
+        val grouped = LibraryGrouping.group(entries, roots = listOf("/synthetic")).single()
+        val offers = grouped.linkedSourceUpdates(mapOf(first to listOf(link("1", "5.0")), second to listOf(link("2", "2.0")))).offers
+        assertEquals(second, offers.single().targetEntryId)
+        assertEquals("Chapter 2", offers.single().segmentLabel)
+        assertEquals("1.0", offers.single().installedVersion)
+        assertEquals(SourceKey("forum", "2"), offers.single().sourceKey)
     }
 
     @Test fun `shared record across parts is ambiguous, not a guessed update`() {

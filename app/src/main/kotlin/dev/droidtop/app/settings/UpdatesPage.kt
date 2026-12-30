@@ -882,7 +882,7 @@ object UpdatesPage {
     private suspend fun games(context: Context): List<Update> {
         val library = LibraryCore.library(context)
         val published = library.backgroundScanState(LibraryKinds.GAMES).value ?: return emptyList()
-        val groups = LibraryGrouping.group(published)
+        val groups = LibraryGrouping.group(published, roots = dev.droidtop.library.GamesRoots.current(context).map { it.absolutePath })
         val linkedOffers = library.gameUpdateLinks(groups.flatMap { it.entriesByPath.keys }.distinct())
         val sources = library.updateSources().associateBy { it.key }
         return buildList {

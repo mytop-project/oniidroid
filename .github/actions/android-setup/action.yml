@@ -5,6 +5,12 @@ description: >-
   cross-compiled vendor deps and the Gradle cache. One definition, so the two
   workflows cannot drift apart. Needs a checkout with submodules first.
 
+inputs:
+  gradle-cache-write:
+    description: Allow this trusted exact-source job to save its project Gradle cache.
+    required: false
+    default: "false"
+
 runs:
   using: composite
   steps:
@@ -60,13 +66,17 @@ runs:
       # every downloaded dependency, and the local build cache that
       # gradle.properties turns on (org.gradle.caching), so a push that
       # touches one module reuses the other modules' task outputs instead of
-      # recompiling all of them. Entries are written only by runs on main
-      # (the action's default) and read by every run, pull requests included;
-      # entries unused by a successful run are pruned so the cache does not
-      # grow without bound against the repository's cache quota.
+      # recompiling all of them. Only callers building trusted current
+      # project source without production signing credentials may write.
+      # The Gradle action keeps repository/branch-scoped cache keys and
+      # Gradle's own task-input fingerprints; other jobs only read. Entries
+      # unused by a successful run are pruned within the repository quota.
       uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       with:
         cache-cleanup: on-success
+        # Configuration cache remains disabled and no encryption key is
+        # supplied. The production keystore is outside Gradle User Home.
+        cache-read-only: ${{ inputs.gradle-cache-write != 'true' }}
         # Validated by the step below instead, which can allow one checksum.
         validate-wrappers: false
 

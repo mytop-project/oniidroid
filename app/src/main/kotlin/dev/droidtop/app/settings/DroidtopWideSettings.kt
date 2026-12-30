@@ -667,6 +667,29 @@ object DroidtopWideSettings {
                         ),
                     ),
                 ),
+                // Remote debug (mytop-project/tracker#927, first slice): off until this row is opened, and then only for the
+                // session the person confirms on the console. Nothing starts at boot, on install or when this screen opens.
+                CatalogGroup(
+                    id = "developer_remote_debug",
+                    title = "Remote debug",
+                    items = listOf(
+                        dev.droidtop.library.settings.AsyncActionItem(
+                            id = "developer_remote_debug_open",
+                            title = "Remote debug",
+                            subtitle = "Opens a session that lets one browser on your Tailscale network press pad buttons in the " +
+                                "Gaming shell, after you confirm its code here. No typing, files or clipboard. " +
+                                "Needs Tailscale connected; uses port ${dev.droidtop.library.credentials.handoff.RemoteDebugNet.PORT}",
+                            run = { ctx, _ ->
+                                if (dev.droidtop.app.RemoteInputs.runsOtherKind(debug = true)) {
+                                    "Close the typing session first, from its notification or screen"
+                                } else {
+                                    dev.droidtop.app.RemoteInputActivity.openDebug(ctx)
+                                    "Opening Remote debug"
+                                }
+                            },
+                        ),
+                    ),
+                ),
                 // Per-app volume and EQ's open questions, answered on a device (mytop-project/tracker#836, slice 0).
                 CatalogGroup(
                     id = "developer_audio",

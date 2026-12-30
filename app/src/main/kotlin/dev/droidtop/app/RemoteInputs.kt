@@ -10,6 +10,7 @@ import dev.droidtop.library.credentials.handoff.ClipRead
 import dev.droidtop.library.credentials.handoff.ClipRules
 import dev.droidtop.library.credentials.handoff.ConsoleClipboard
 import dev.droidtop.library.credentials.handoff.HandoffServer
+import dev.droidtop.library.credentials.handoff.RemoteDebugNet
 import dev.droidtop.library.credentials.handoff.RemoteInput
 import dev.droidtop.library.credentials.handoff.RemoteInputEnd
 import dev.droidtop.library.credentials.handoff.RemoteInputState
@@ -35,24 +36,58 @@ object RemoteInputs {
     @Volatile
     private var session: RemoteInput? = null
 
-    val running: Boolean get() = current.value.let { it !is RemoteInputState.Idle && it !is RemoteInputState.Closed }
+    // Include startup and shutdown until onDestroy, so a second mode cannot race the pending service.
+    @Volatile private var serviceRequested = false
+    val running: Boolean get() = serviceRequested
 
-    /** Starts the foreground service that runs the session, unless one runs already. Main thread, with droidtop in front. */
-    fun start(context: Context) {
+    private val debugFlag = MutableStateFlow(false)
+
+    /**
+     * True while the session is a Remote debug one (mytop-project/tracker#927): pad button taps from a browser on the
+     * Tailscale network, no typing. Set when the session is started, so the screen and the notification say so from
+     * the first moment; the next start sets it again.
+     */
+    val debug: StateFlow<Boolean> = debugFlag
+
+    /**
+     * Starts the foreground service that runs the session, unless one runs already (then it is the session that
+     * runs, whichever kind it is, and [debug] says which). Main thread, with droidtop in front. [debug]: Remote debug.
+     */
+    @Synchronized
+    fun start(context: Context, debug: Boolean = false) {
         if (running) return
+        debugFlag.value = debug
+        if (debug && !RemoteInputService.canShowDebugIndicator(context)) {
+            current.value = RemoteInputState.Closed(RemoteInputEnd.NOTIFICATIONS_DISABLED)
+            return
+        }
+        serviceRequested = true
         current.value = RemoteInputState.Idle
-        context.startForegroundService(Intent(context, RemoteInputService::class.java).setAction(RemoteInputService.ACTION_START))
+        runCatching {
+            context.startForegroundService(
+                Intent(context, RemoteInputService::class.java)
+                    .setAction(RemoteInputService.ACTION_START)
+                    .putExtra(RemoteInputService.EXTRA_DEBUG, debug),
+            )
+        }.onFailure {
+            serviceRequested = false
+            current.value = RemoteInputState.Closed(RemoteInputEnd.START_FAILED)
+        }
     }
 
-    /** Binds the LAN address and starts listening. Off the main thread, from the service. */
-    fun begin(context: Context) {
+    /** True when a session of the other kind than [debug] runs, so a row that wants [debug] must not start into it. */
+    fun runsOtherKind(debug: Boolean): Boolean = running && debugFlag.value != debug
+
+    /** Binds the address and starts listening. Off the main thread, from the service. [debug]: Remote debug, Tailscale only. */
+    fun begin(context: Context, debug: Boolean = false, alive: () -> Boolean = { true }) {
+        if (debug) return beginDebug(context.applicationContext, alive)
         val host = HandoffServer.lanAddress()
         if (host == null) {
-            current.value = RemoteInputState.Closed(RemoteInputEnd.NO_NETWORK)
+            failStart(RemoteInputEnd.NO_NETWORK, alive)
             return
         }
         val input = RemoteInput(
-            clock = System::currentTimeMillis,
+            clock = android.os.SystemClock::elapsedRealtime,
             router = RemoteTyping.router(),
             listen = { endpoint -> HandoffServer(endpoint, host) },
             host = host,
@@ -60,8 +95,33 @@ object RemoteInputs {
             clipboard = AndroidClipboard(context.applicationContext),
             files = AndroidConsoleFiles(context.applicationContext),
         )
-        session = input
-        input.start()
+        install(input, alive)
+    }
+
+    /**
+     * Remote debug's session: the device's Tailscale address on [RemoteDebugNet.PORT] only, peers in Tailscale's range
+     * only, taps to the Gaming shell ([RemoteDebugPad]). No clipboard, no folder and no keyboard route is given to it.
+     * Without a Tailscale address it ends in words; with the port taken it ends saying so ([RemoteInputEnd.PORT_IN_USE]).
+     */
+    private fun beginDebug(context: Context, alive: () -> Boolean) {
+        val host = RemoteDebugNet.localAddress()
+        if (host == null) {
+            failStart(RemoteInputEnd.NO_TAILSCALE, alive)
+            return
+        }
+        val input = RemoteInput(
+            clock = android.os.SystemClock::elapsedRealtime,
+            router = RemoteTyping.router(),
+            listen = { endpoint ->
+                HandoffServer(endpoint, host, fixedPort = RemoteDebugNet.PORT, admit = RemoteDebugNet::admitPeer)
+            },
+            host = host,
+            state = current,
+            debugPad = RemoteDebugPad,
+            log = { android.util.Log.i("droidtop.RemoteDebug", it) },
+            debugAllowed = { alive() && RemoteInputService.canShowDebugIndicator(context) },
+        )
+        install(input, alive)
     }
 
     /**
@@ -87,10 +147,40 @@ object RemoteInputs {
         session?.refuse()
     }
 
-    /** Ends the session and its listener. Safe from any thread, and when none runs. */
+    /**
+     * Makes [input] the session and starts it, unless the service that asked for it is already gone ([alive] false): the
+     * service starts it from a thread, and its destruction may have come first, which must not leave a listener behind.
+     * Exclusive with [close], so one of them always comes second and sees the other.
+     */
+    @Synchronized
+    private fun install(input: RemoteInput, alive: () -> Boolean) {
+        if (!alive() || !serviceRequested || current.value is RemoteInputState.Closed) return
+        session = input
+        input.start()
+    }
+
+    @Synchronized
+    private fun failStart(reason: RemoteInputEnd, alive: () -> Boolean) {
+        if (alive() && serviceRequested && current.value !is RemoteInputState.Closed) {
+            current.value = RemoteInputState.Closed(reason)
+        }
+    }
+
+    /** Ends the session and its listener, including a pending start. */
+    @Synchronized
     fun close() {
         session?.close()
         session = null
+        if (serviceRequested && current.value !is RemoteInputState.Closed) {
+            current.value = RemoteInputState.Closed(RemoteInputEnd.PERSON)
+        }
+    }
+
+    /** Only the service destruction clears its slot; earlier closes must not allow a competing start. */
+    @Synchronized
+    fun serviceEnded() {
+        close()
+        serviceRequested = false
     }
 }
 

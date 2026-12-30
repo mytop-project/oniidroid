@@ -1008,7 +1008,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the local-network page that lets another device type into this one, while the person has it open" />
+                android:value="Keeps the explicitly opened and locally confirmed remote typing or gamepad debug session visible until it ends" />
         </service>
 
         <!-- Plugin schedules (docs/plugin-api.md 3 E9): a periodic system job, scheduled only while one is on. -->

@@ -60,6 +60,62 @@ class MultipartNamingRegressionTest {
         assertEquals(GameNaming.nameKey("Some Game"), GameNaming.nameKey(derived.name))
     }
 
+    @Test fun `a root-level part marker is a part of the parent the person gave, else of an unidentified game`() {
+        val named = GameNaming.derive("Part2", "Series A")
+        assertEquals("Series A", named.name)
+        assertFalse(named.unidentified)
+        assertEquals("part2", GameNaming.segmentKey(named.segment!!))
+        assertEquals(2, named.segment.order)
+        val orphan = GameNaming.derive("Part2")
+        assertTrue(orphan.unidentified)
+        assertEquals("Part2", orphan.name)
+        assertEquals(2, orphan.segment?.order)
+        // A titled folder above the marker is still what names the game; the parent given never replaces it.
+        assertEquals("Series", GameNaming.derive("Series/Part_2", "Other").name)
+        // Not a marker: an ordinary title is untouched by a parent.
+        assertEquals("Some Game", GameNaming.derive("Some Game", "Other").name)
+        assertEquals("Series", GameNaming.derive("Series/Part_2/v1.2/windows", "Series").name)
+    }
+
+    @Test fun `root-level parts retain the independent version through a platform or stage subfolder`() {
+        for (leaf in listOf("Part_2/v1.2", "Part_2/v1.2/windows", "Part_2/v1.2/REC")) {
+            val named = GameNaming.derive(leaf, "Series A")
+            assertEquals("Series A", named.name)
+            assertEquals("1.2", named.version)
+            assertEquals("part2", GameNaming.segmentKey(named.segment!!))
+            assertFalse(named.unidentified)
+            val orphan = GameNaming.derive(leaf)
+            assertTrue(orphan.unidentified)
+            assertEquals("1.2", orphan.version)
+            assertEquals("part2", GameNaming.segmentKey(orphan.segment!!))
+        }
+    }
+
+    @Test fun `part labels are spaced for display only`() {
+        for (raw in listOf("Part2", "Part_02", "part 2", "Part-2", "PART2", "Pt II")) {
+            val segment = GameNaming.derive("Series/$raw").segment!!
+            assertEquals("Part 2", GameNaming.partLabel(segment))
+        }
+        assertEquals("Chapter 3", GameNaming.partLabel(GameNaming.derive("Series/Chapter3").segment!!))
+        assertEquals("Chapter 3", GameNaming.partLabel(GameNaming.derive("Series/Chap_03").segment!!))
+        assertEquals("Part 2", GameNaming.partLabel(GameNaming.derive("Series/Part II").segment!!))
+        // The raw label and the grouping key are unchanged.
+        assertEquals("Part2", GameNaming.derive("Series/Part2").segment!!.label)
+        // More than a marker and a number is kept as written.
+        assertEquals("Part 2 Deluxe", GameNaming.partLabel(GameNaming.Segment("Part 2 Deluxe", 2)))
+    }
+
+    @Test fun `entry display names distinguish subsets without confusing filing paths with games`() {
+        val roots = listOf("/synthetic", "/synthetic/library")
+        assertEquals("Series A · Part 2", GameNaming.entryDisplayTitle("Part2", null, "/synthetic/Series A/Part2", roots))
+        assertEquals("Series B · Part 2", GameNaming.entryDisplayTitle("Part2", null, "/synthetic/Series B/Part2", roots))
+        assertEquals("Named series · Chapter 2", GameNaming.entryDisplayTitle("windows", "Named series", "/synthetic/library/Chapter_2/v1.2/windows", roots))
+        assertEquals("Unidentified folder · Part 2", GameNaming.entryDisplayTitle("Part2", null, "/synthetic/library/Part2", roots))
+        assertEquals("Unidentified folder · Part 2", GameNaming.entryDisplayTitle("Part2", null, "/unrelated/title/Part2", roots))
+        assertEquals("Game 2", GameNaming.entryDisplayTitle("Game 2", null, "/synthetic/Game 2", roots))
+        assertEquals("Store title", GameNaming.entryDisplayTitle("Store title", null, null, roots))
+    }
+
     @Test fun `ordinary title words ending in a marker must not merge unrelated sequels`() {
         for (title in listOf("Counterpart 2", "Escape 2", "Summerday 1", "V1", "Part Time Job", "Name_book1")) {
             assertNull(title, GameNaming.derive(title).segment)

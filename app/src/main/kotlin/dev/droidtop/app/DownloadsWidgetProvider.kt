@@ -68,7 +68,10 @@ class DownloadsWidgetProvider : AppWidgetProvider() {
                     progress = if (job.paused) job.shownPercent.coerceAtLeast(0) else job.shownPercent,
                 )
             }
-            val games = dev.droidtop.library.LibraryGrouping.group(DroidtopWidgets.libraryGames(context))
+            val games = dev.droidtop.library.LibraryGrouping.group(
+                DroidtopWidgets.libraryGames(context),
+                roots = dev.droidtop.library.GamesRoots.current(context).map { it.absolutePath },
+            )
             val library = LibraryCore.library(context)
             val links = library.gameUpdateLinks(games.flatMap { it.entriesByPath.keys }.distinct())
             val updates = games.filterNot { it.displayEntry.hidden }.sumOf { game ->
