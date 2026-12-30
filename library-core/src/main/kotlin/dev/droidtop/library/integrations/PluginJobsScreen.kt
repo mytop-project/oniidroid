@@ -92,25 +92,8 @@ object PluginJobsScreen {
                 }
                 val reviewed = reviewedGames(context)
                 val dashboard = dashboard(snapshot, reviewed)
-                val bytes = dashboard.activeTransferBytes
-                val label = bytes?.let { "${ValueFormat.size(it.done)} of ${ValueFormat.size(it.total)} transferred" }
-                val counts = listOf(
-                    DownloadPhase.ACTIVE to "In progress",
-                    DownloadPhase.WAITING to "Waiting",
-                    DownloadPhase.PAUSED to "Paused",
-                    DownloadPhase.NEEDS_ATTENTION to "Attention",
-                ).mapNotNull { (phase, name) ->
-                    dashboard.inPhase(phase).size.takeIf { it > 0 }?.let { DownloadSummaryCount(phase, name, it) }
-                }
-                val byline = summary(dashboard).takeUnless { bytes != null }
-                val header = if (bytes != null || counts.isNotEmpty()) PageHeader(
-                    title = Place.DOWNLOADS.title,
-                    byline = byline,
-                    icon = CatalogIcon.DOWNLOADS,
-                    downloads = DownloadsHeader(bytes, label, counts = counts),
-                ) else PageHeader(title = Place.DOWNLOADS.title, byline = byline, icon = CatalogIcon.DOWNLOADS)
                 CatalogPage(
-                    header = header,
+                    header = dashboardHeader(dashboard),
                     groups = groupsFor(snapshot, now, art = art, reviewed = reviewed) + updatesGroup() +
                         CatalogGroup(
                             id = "plugin_jobs_navigation",
@@ -457,6 +440,27 @@ object PluginJobsScreen {
             1 -> "1 active transfer"
             else -> "$count active transfers"
         }
+
+    /** Only measured, nonzero counters; idle pages do not reserve room for a rich transfer summary. */
+    internal fun dashboardHeader(dashboard: DownloadsDashboard<PluginJobsCenter.Entry>): PageHeader {
+        val bytes = dashboard.activeTransferBytes
+        val label = bytes?.let { "${ValueFormat.size(it.done)} of ${ValueFormat.size(it.total)} transferred" }
+        val counts = listOf(
+            DownloadPhase.ACTIVE to "In progress",
+            DownloadPhase.WAITING to "Waiting",
+            DownloadPhase.PAUSED to "Paused",
+            DownloadPhase.NEEDS_ATTENTION to "Attention",
+        ).mapNotNull { (phase, name) ->
+            dashboard.inPhase(phase).size.takeIf { it > 0 }?.let { DownloadSummaryCount(phase, name, it) }
+        }
+        val byline = summary(dashboard).takeUnless { bytes != null }
+        return if (bytes != null || counts.isNotEmpty()) PageHeader(
+            title = Place.DOWNLOADS.title,
+            byline = byline,
+            icon = CatalogIcon.DOWNLOADS,
+            downloads = DownloadsHeader(bytes, label, counts = counts),
+        ) else PageHeader(title = Place.DOWNLOADS.title, byline = byline, icon = CatalogIcon.DOWNLOADS)
+    }
 
     /** One live row per real job; successful recent transfers only as a small preview, with complete history one level down. */
     internal fun groupsFor(
