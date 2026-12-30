@@ -100,7 +100,7 @@ object UpdatesPage {
         title = "Downloads",
         groups = { context ->
             UpdatesWaiting.refresh?.invoke(context)
-            PluginJobsScreen.quickGroups()
+            PluginJobsScreen.quickGroups(PluginJobsScreen.reviewedGames(context))
         },
         live = kotlinx.coroutines.flow.combine(UpdatesWaiting.count, dev.droidtop.pluginhost.PluginJobsCenter.entries(), dev.droidtop.pluginhost.JobHistory.count) { _, _, _ -> },
     )

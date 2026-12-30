@@ -257,4 +257,60 @@ class PluginJobsScreenTest {
         assertEquals("${PluginJobsScreen.iconSign(PluginJobsScreen.iconOf(bytes))} 1.2/3.4 GB", PluginJobsScreen.oneLine(bytes, nowMs = 0L))
         assertEquals("↓", PluginJobsScreen.iconSign(dev.droidtop.library.settings.JobIcon.DOWNLOAD))
     }
+
+    private fun scrape(id: String, vararg items: dev.droidtop.pluginhost.ReportItem, kind: String = "library_scrape") =
+        job(id, 100, done = true).copy(nativeKind = kind, finishedAtMs = 1L, report = dev.droidtop.pluginhost.JobReport(items.toList()))
+
+    private fun pick(title: String, game: String?) = dev.droidtop.pluginhost.ReportItem(
+        title, dev.droidtop.pluginhost.Outcome.NEEDS_PICK, open = game?.let { dev.droidtop.pluginhost.OpenTarget.Game(it) },
+    )
+
+    @Test
+    fun `four duplicate scans give one neutral review row per game id`() {
+        val scans = (1..4).map { scrape("s$it", pick("Same", "g1"), pick("Same", "g2")) }
+        assertEquals(listOf("Needs attention (4)", null), PluginJobsScreen.groupsFor(scans, 0L).map { it.title })
+        val reviewed = listOf(
+            MetadataReviewGame("g1", "Same"), MetadataReviewGame("g2", "Same"), MetadataReviewGame("g1", "Same"),
+        )
+        val groups = PluginJobsScreen.groupsFor(scans, 0L, reviewed = reviewed)
+        assertEquals(listOf("Review matches (2)", null), groups.map { it.title })
+        val ids = groups.flatMap { it.items }.map { it.id }
+        assertEquals(listOf("plugin_review_g1", "plugin_review_g2", "plugin_jobs_older"), ids)
+        assertTrue(PluginJobsScreen.dashboard(scans, reviewed).inPhase(dev.droidtop.library.settings.DownloadPhase.NEEDS_ATTENTION).isEmpty())
+    }
+
+    @Test
+    fun `stale resolved scans stop being attention and leave no empty review group`() {
+        val groups = PluginJobsScreen.groupsFor(listOf(scrape("s", pick("Gone", "g9"))), 0L, reviewed = emptyList())
+        assertEquals(listOf("plugin_jobs_none", "plugin_jobs_older"), groups.flatMap { it.items }.map { it.id })
+    }
+
+    @Test
+    fun `unknown targets failures and other kinds stay attention`() {
+        val other = dev.droidtop.pluginhost.ReportItem("Y", dev.droidtop.pluginhost.Outcome.NEEDS_PICK, open = dev.droidtop.pluginhost.OpenTarget.Place("downloads"))
+        val failedItem = dev.droidtop.pluginhost.ReportItem("Z", dev.droidtop.pluginhost.Outcome.FAILED, open = dev.droidtop.pluginhost.OpenTarget.Game("g1"))
+        val snapshot = listOf(
+            scrape("unknown", pick("X", null)),
+            scrape("place", other),
+            scrape("failed_item", failedItem),
+            scrape("failed_job", pick("A", "g1")).copy(result = dev.droidtop.pluginhost.PluginResult.failure("boom")),
+            scrape("other_kind", pick("A", "g1"), kind = "other_scan"),
+            scrape("settled", pick("A", "g1")),
+        )
+        val reviewed = listOf(MetadataReviewGame("g1", "A"))
+        val groups = PluginJobsScreen.groupsFor(snapshot, 0L, reviewed = reviewed)
+        assertEquals(listOf("Needs attention (5)", "Review matches (1)", null), groups.map { it.title })
+        assertTrue(groups.first().items.none { it.id == "plugin_job_settled" })
+    }
+
+    @Test
+    fun `history rows stay truthful without the review projection`() {
+        val entry = scrape("h", pick("A", "g1"))
+        val said = PluginJobsScreen.jobRow(entry, 0L).subtitle
+        assertEquals(dev.droidtop.library.settings.StatusMark.ATTENTION, PluginJobsScreen.jobRow(entry, 0L).statusMark)
+        assertTrue(said!!.endsWith("1 need your pick"))
+        assertEquals(dev.droidtop.library.settings.DownloadPhase.FINISHED, PluginJobsScreen.phaseOf(entry, emptyList()))
+        assertEquals(said, PluginJobsScreen.jobRow(entry, 0L).subtitle)
+        assertEquals(dev.droidtop.pluginhost.Outcome.NEEDS_PICK, entry.report!!.items.single().outcome)
+    }
 }
