@@ -313,4 +313,20 @@ class PluginJobsScreenTest {
         assertEquals(said, PluginJobsScreen.jobRow(entry, 0L).subtitle)
         assertEquals(dev.droidtop.pluginhost.Outcome.NEEDS_PICK, entry.report!!.items.single().outcome)
     }
+    @Test
+    fun `idle header has no empty transfer panel and active header has no zero counters`() {
+        val idle = PluginJobsScreen.dashboardHeader(PluginJobsScreen.dashboard(emptyList()))
+        assertNull(idle.downloads)
+        assertEquals("No active transfers", idle.byline)
+        val kind = "test_ui_review_header"
+        PluginJobsCenter.registerNative(kind, download = true) { _, _, _ -> "fixture" }
+        val transfer = job("transfer", 25).copy(nativeKind = kind, numbers = dev.droidtop.pluginhost.JobNumbers(bytesDone = 25, bytesTotal = 100))
+        val review = scrape("scan", pick("Needs metadata", "game1"))
+        val header = PluginJobsScreen.dashboardHeader(PluginJobsScreen.dashboard(listOf(transfer, review), listOf(MetadataReviewGame("game1", "Needs metadata"))))
+        assertNull(header.byline)
+        assertEquals(listOf(dev.droidtop.library.settings.DownloadPhase.ACTIVE), header.downloads!!.counts.map { it.phase })
+        assertEquals(listOf(1), header.downloads!!.counts.map { it.count })
+        assertEquals(25L, header.downloads!!.transferBytes!!.done)
+    }
+
 }

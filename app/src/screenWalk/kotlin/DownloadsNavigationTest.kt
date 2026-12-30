@@ -27,7 +27,9 @@ class DownloadsNavigationTest {
         )
         val items = screen.groups(context).flatMap { it.items }
         assertTrue(items.first() is PageHeaderItem)
-        assertNotNull((items.first() as PageHeaderItem).header.downloads)
+        val header = (items.first() as PageHeaderItem).header
+        assertNull(header.downloads)
+        assertEquals("No active transfers", header.byline)
         assertEquals(1, items.count { it.id == PluginJobsScreen.UPDATES_LINK_ID })
         assertEquals(1, items.count { it.id == "plugin_jobs_older" })
         assertEquals(1, items.count { it.id == "plugin_jobs_rules_link" })
