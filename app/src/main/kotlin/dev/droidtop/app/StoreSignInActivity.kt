@@ -1,5 +1,7 @@
 package dev.droidtop.app
 
+import dev.droidtop.pluginhost.SignInCredentialOrigin
+
 import androidx.compose.ui.res.stringResource
 import dev.droidtop.library.settings.NoticePlacement
 import dev.droidtop.library.settings.NoticeTone

@@ -91,7 +91,8 @@ internal object AccountsCredentialsProjection {
                     // The plugin may tell a name for the account; that is its claim, so it is not shown here.
                     accountDisplay = null,
                     state = state,
-                    methods = setOf(LoginMethod.HOST_WEB_FORM),
+                    // Native visible sign-in uses the actual verified site origin; plugin declarations cannot invent this capability.
+                    methods = setOf(LoginMethod.HOST_WEB_FORM, LoginMethod.OS_PASSWORD_AUTOFILL),
                     actions = buildSet {
                         if (state == LoginState.SIGNED_OUT) add(LoginAction.SIGN_IN)
                         // Forgetting what the host kept is the owner's, whatever the permission says now.
