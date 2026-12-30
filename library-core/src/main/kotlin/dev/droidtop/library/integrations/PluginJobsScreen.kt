@@ -95,7 +95,7 @@ object PluginJobsScreen {
                 val dashboard = dashboard(snapshot, reviewed)
                 CatalogPage(
                     header = dashboardHeader(dashboard),
-                    groups = groupsFor(snapshot, now, art = art, reviewed = reviewed) + updatesGroup() +
+                    groups = listOf(updatesGroup()) + groupsFor(snapshot, now, art = art, reviewed = reviewed) +
                         CatalogGroup(
                             id = "plugin_jobs_navigation",
                             title = "Manage",

@@ -111,6 +111,62 @@ class GamingScreenWalkTest {
     @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-notnight-hdpi")
     fun light() = walk("light")
 
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
+    fun populatedDownloadsDark() = populatedDownloads("dark")
+
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-notnight-hdpi")
+    fun populatedDownloadsLight() = populatedDownloads("light")
+
+    /** Real Downloads destination with typed values from the ordinary native job center. No network or real downloads. */
+    private fun populatedDownloads(theme: String) {
+        val jobs = dev.droidtop.pluginhost.PluginJobsCenter
+        val kind = "screenwalk_transfer_$theme"
+        val ids = mutableListOf<String>()
+        AppSettingsCatalogs.ensureRegistered()
+        GamingTheme.setAppearance(theme == "light")
+        jobs.registerNative(kind, download = true) { args, _, report ->
+            val done = args.getValue("done").toLong()
+            val total = args.getValue("total").toLong()
+            report((done * 100 / total).toInt(), "Downloading", null)
+            requireNotNull(dev.droidtop.pluginhost.JobHandle.current()).numbers(
+                dev.droidtop.pluginhost.JobNumbers(bytesDone = done, bytesTotal = total),
+            )
+            kotlinx.coroutines.awaitCancellation()
+        }
+        try {
+            ids += requireNotNull(jobs.startNative(null, kind, "Fixture transfer A", mapOf("done" to "2000000000", "total" to "5000000000"), owner = "Fixture source"))
+            ids += requireNotNull(jobs.startNative(null, kind, "Fixture transfer B", mapOf("done" to "1200000000", "total" to "3000000000"), owner = "Fixture source"))
+            runBlocking { kotlinx.coroutines.withTimeout(10_000) {
+                while (!ids.all { jobs.find(it)?.numbers?.bytesTotal != null }) kotlinx.coroutines.delay(20)
+            } }
+            compose.setContent {
+                GamingTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        OverlayLayerHost(Modifier.fillMaxSize()) {
+                            PlaceCatalogView(requireNotNull(GamingSection.DOWNLOADS.placeScreenId), {})
+                        }
+                    }
+                }
+            }
+            compose.waitUntil(15000) {
+                compose.onAllNodesWithText("Fixture transfer A").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("Fixture transfer B").fetchSemanticsNodes().isNotEmpty()
+            }
+            val updates = compose.onNodeWithText("Updates").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+            val first = compose.onNodeWithText("Fixture transfer A").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+            val second = compose.onNodeWithText("Fixture transfer B").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+            check(updates < minOf(first, second)) { "Updates must be above active jobs, not below history" }
+            compose.onNodeWithText("In progress (2)").assertIsDisplayed()
+            compose.onAllNodesWithText("transferred", substring = true).onFirst().assertIsDisplayed()
+            val output = File("build/screen-walk/downloads-active").apply { mkdirs() }
+            val image = File(output, "$theme.png")
+            captureScreenRoboImage(image)
+            check(image.length() > 0)
+        } finally {
+            ids.forEach { jobs.cancel(it) }
+        }
+    }
+
     /** Drive the actual shared GamepadShell entry, rather than mounting the page in isolation. */
     @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
     fun shellRouteDoesNotCarryRunnerPickerAcrossLibraryRefresh() {
