@@ -24259,6 +24259,8 @@ stored by entry id, so rescans keep them. Separate sequels stay separate.
 `resources`, `lib`, `renpy`, `Contents` and the platform folders
 (`EngineFolderNames`) take their title from the game above them; names at
 or above a games root are never read as a title (`GameNaming.relativeTo`).
+For nested configured roots, grouping and artwork job labels use the closest
+containing root in either configured order (`GameNaming.relativeToClosestRoot`).
 A stand-alone one with nothing above it is titled "Unidentified folder",
 the game page shows its full path, and two of them are never one game.
 A name made of nothing but such words (`win64 build`, `Windows_Release`)

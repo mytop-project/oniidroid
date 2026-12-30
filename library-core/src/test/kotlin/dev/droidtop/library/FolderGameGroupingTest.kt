@@ -140,6 +140,23 @@ class FolderGameGroupingTest {
         assertEquals("games", without.single().game.name)
     }
 
+    @Test
+    fun `nested configured roots do not masquerade as a game parent`() {
+        val roots = listOf("/games", "/games/Visual Novels", "/games/Visual Novels 2")
+        val entries = listOf(
+            folderGame(1, "/games/Visual Novels/Part2"),
+            folderGame(2, "/games/Visual Novels 2/Part2"),
+            folderGame(3, "/games/Visual Novels/Part3", gameName = "Known Game"),
+            folderGame(4, "/games/Visual Novels/Actual Game/Chapter 2"),
+        )
+        val grouped = LibraryGrouping.group(entries, roots = roots)
+        assertEquals(grouped, LibraryGrouping.group(entries, roots = roots.reversed()))
+        assertEquals(listOf("Actual Game", "Known Game", "Part2", "Part2"), grouped.map { it.game.name })
+        assertTrue(grouped.all { it.folders == 1 })
+        assertEquals(3, grouped.single { it.game.name == "Known Game" }.game.segments.single().order)
+        assertEquals(2, grouped.single { it.game.name == "Actual Game" }.game.segments.single().order)
+    }
+
     // --- the person's own say ---------------------------------------------
 
     @Test

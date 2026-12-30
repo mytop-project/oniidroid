@@ -150,7 +150,7 @@ object LibraryGrouping {
                     // installer's row is named as its file names it, which is the folder Install unpacks it into, so
                     // the game it installs is the same card (docs/SPEC.md 7g, "Installers in a games folder").
                     name = entry.gameName ?: entry.title.takeIf { PcSource.of(entry) is PcSource.Store || entry.pcInfo?.installer != null },
-                    namePath = roots.firstNotNullOfOrNull { root -> GameNaming.relativeTo(root, path).takeIf { it != path } } ?: path,
+                    namePath = GameNaming.relativeToClosestRoot(roots, path),
                     filesVersion = entry.filesVersion,
                 )
             },

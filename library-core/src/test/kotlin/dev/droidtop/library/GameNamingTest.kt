@@ -26,6 +26,35 @@ class GameNamingTest {
         assertEquals("Far Cry 5", GameNaming.displayName("Far Cry 5"))
     }
 
+    @Test
+    fun `nearest root is the boundary in either configured order`() {
+        val roots = listOf("/games", "/games/Visual Novels/")
+        val path = "/games/Visual Novels/Part2"
+        for (ordered in listOf(roots, roots.reversed())) {
+            val relative = GameNaming.relativeToClosestRoot(ordered, path)
+            assertEquals("Part2", relative)
+            val orphan = GameNaming.derive(relative)
+            assertTrue(orphan.unidentified)
+            assertEquals(2, orphan.segment?.order)
+            val named = GameNaming.derive(relative, "Known Game")
+            assertEquals("Known Game", named.name)
+            assertFalse(named.unidentified)
+            assertEquals("Unidentified folder · Part 2", GameNaming.entryDisplayTitle("Part2", null, path, ordered))
+            assertEquals("Known Game · Part 2", GameNaming.entryDisplayTitle("Part2", "Known Game", path, ordered))
+        }
+        val chapter = GameNaming.derive(GameNaming.relativeToClosestRoot(roots, "/games/Visual Novels/Some Game/Part2"))
+        assertEquals("Some Game", chapter.name)
+        assertEquals(2, chapter.segment?.order)
+    }
+
+    @Test
+    fun `closest root preserves unrelated and relative paths`() {
+        assertEquals("Part2", GameNaming.relativeToClosestRoot(listOf("games", "games/Visual Novels"), "games/Visual Novels/Part2"))
+        assertEquals("Visual Novels 2/Part2", GameNaming.relativeToClosestRoot(listOf("/games", "/games/Visual Novels"), "/games/Visual Novels 2/Part2"))
+        assertEquals("/elsewhere/Part2", GameNaming.relativeToClosestRoot(listOf("/games", "/games/Visual Novels"), "/elsewhere/Part2"))
+        assertEquals("relative/Part2", GameNaming.relativeToClosestRoot(emptyList(), "relative/Part2"))
+    }
+
     // --- what one folder name says --------------------------------------
 
     @Test
