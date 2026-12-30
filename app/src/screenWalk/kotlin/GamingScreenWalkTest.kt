@@ -221,6 +221,53 @@ class GamingScreenWalkTest {
 
     /** Drive the actual shared GamepadShell entry, rather than mounting the page in isolation. */
     @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
+    fun homeActivityDark() = homeActivity("dark")
+
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-notnight-hdpi")
+    fun homeActivityLight() = homeActivity("light")
+
+    private fun homeActivity(theme: String) {
+        val context = RuntimeEnvironment.getApplication()
+        AppSettingsCatalogs.ensureRegistered()
+        GameInfoPrefs.setLookups(context, false)
+        GamingTheme.setAppearance(theme == "light")
+        val output = File("build/screen-walk/home-activity/$theme").apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        val titles = listOf("Starfall Atlas", "Glass Forest", "Ember Circuit", "Moonbound", "Terra Relay")
+        val entries = AndroidScreenWalkFixtures.artwork(context, titles.mapIndexed { index, title ->
+            val folder = File(context.cacheDir, title).apply { mkdirs() }
+            LibraryEntry(id = folder.absolutePath, title = title, kind = LibraryEntryKind.WINE_PROFILE,
+                pcInfo = PcInfo(installed = true, installPath = folder.absolutePath),
+                filesVersion = "1.4.2", lastPlayedEpochMs = now - (index + 1) * 60_000L)
+        })
+        val feed = object : GamingLibraryFeed<LibraryEntry> {
+            override val games = MutableStateFlow<List<LibraryEntry>?>(entries)
+            override val apps = MutableStateFlow<List<LibraryEntry>?>(emptyList())
+            override suspend fun observeGames(rescan: Boolean) = Unit
+            override suspend fun observeApps(rescan: Boolean) = Unit
+        }
+        var launches = 0
+        compose.setContent {
+            GamepadShell(library = library, launcher = GameLauncher { launches++; Unit },
+                libraryFeed = feed, startSectionName = GamingSection.HOME.name)
+        }
+        val card = (hasText(titles.first()) or hasAnyDescendant(hasText(titles.first()))) and isSelected()
+        compose.waitUntil(15000) { compose.onAllNodes(card).fetchSemanticsNodes().isNotEmpty() }
+        val empty = compose.onNodeWithText("Nothing new here").assertIsDisplayed()
+        val height = empty.fetchSemanticsNode().boundsInRoot.height
+        check(height < 80 * context.resources.displayMetrics.density) { "Empty activity reserved a full card" }
+        captureScreenRoboImage(File(output, "empty.png"))
+        compose.onNode(card).performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText("Nothing new here").performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNode(card).assertIsDisplayed()
+        feed.games.value = entries.map { it.copy(firstSeenEpochMs = now) }
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Nothing new here").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("5 games added to PC Games").assertIsDisplayed()
+        captureScreenRoboImage(File(output, "added.png"))
+        check(launches == 0)
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h720dp-land-night-hdpi")
     fun shellRouteDoesNotCarryRunnerPickerAcrossLibraryRefresh() {
         val context = RuntimeEnvironment.getApplication()
         AppSettingsCatalogs.ensureRegistered()
