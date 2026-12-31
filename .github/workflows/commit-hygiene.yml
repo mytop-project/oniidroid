@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   hygiene:
-    uses: mytop-project/oniidroid-platforms/.github/workflows/commit-hygiene.yml@0d931db42f484004b9ca7438500b725f60f2e3fc
+    uses: mytop-project/oniidroid-platforms/.github/workflows/commit-hygiene.yml@2f79446caab655a243998d02aca2b93822615c7d
 
   # droidtop's own: the commit convention its changelog is made from (docs/SPEC.md 10b, "Every build carries its
   # changelog"; changelog.d/README.md). Every commit carries a well-formed Changelog trailer, the line a person reads
