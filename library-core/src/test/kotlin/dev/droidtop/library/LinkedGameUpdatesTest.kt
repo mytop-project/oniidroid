@@ -48,13 +48,20 @@ class LinkedGameUpdatesTest {
     }
 
     @Test fun `one record linked from two version folders of the same scope is one offer, not ambiguous`() {
-        val older = "/synthetic/Game/v1.0"
-        val newer = "/synthetic/Game/v1.5"
-        val result = group(older, newer).linkedSourceUpdates(mapOf(older to listOf(link("7", "2.0")), newer to listOf(link("7", "2.0"))))
+        // The engine's generic "game" folder is deliberately not a title. Use a real
+        // synthetic title so these are two known versions of one whole-game scope.
+        val older = "/synthetic/Series/v1.0"
+        val newer = "/synthetic/Series/v1.5"
+        val grouped = group(older, newer)
+        assertEquals(setOf(older, newer), grouped.entriesByPath.keys)
+        assertEquals(setOf("1.0", "1.5"), grouped.game.versions.map { it.version }.toSet())
+        val result = grouped.linkedSourceUpdates(mapOf(older to listOf(link("7", "2.0")), newer to listOf(link("7", "2.0"))))
         assertTrue(result.ambiguousKeys.isEmpty())
         val offer = result.offers.single()
         assertEquals(SourceKey("forum", "7"), offer.sourceKey)
         assertEquals("whole", offer.scope)
+        assertEquals(newer, offer.targetEntryId)
+        assertEquals("1.5", offer.installedVersion)
         assertEquals("2.0", offer.offeredVersion)
     }
 
