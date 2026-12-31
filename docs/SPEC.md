@@ -16687,11 +16687,12 @@ data, and any index can be rebuilt from them.
   uses, so "low thread priority" is a property of the thread the walk
   work itself runs on, not just whichever coroutine collects the
   result. "A root that is not mounted is skipped, never emptied" is a
-  real check (`EngineGameProvider`'s new `rootMounted` parameter,
-  `scanRootsByFolder`) that only the slow pass supplies -- an
-  ordinary scan/rescan keeps its pre-existing behavior (an unmounted
-  root there already reads as zero folders) since changing that was
-  out of this step's scope.
+  real check (`GamesRoots.walkable`, the root listing) that every walk of
+  the engine and ROM providers makes, the slow pass, an ordinary scan and
+  a rescan alike (2026-12-31; before, only the slow pass checked, and only
+  `isDirectory`, so a scan or rescan read a card that was out, or a folder
+  whose access was taken away, as zero folders and its root's end marked
+  every game on it missing).
 - A launch by id reads the record first (2026-09-24). A caller that
   holds only an id (a pinned game icon through `GameLaunchActivity`, the
   Desktop's Start menu) calls `Library.launch(id)`, which finds the game
@@ -18230,7 +18231,12 @@ identity line.
   a rescan exactly as the slow pass skips it, so pulling an SD card
   marks nothing missing; a `MEDIA_MOUNTED`/`MEDIA_UNMOUNTED` broadcast
   for a volume a root lives on restarts the walk the way a roots change
-  does.
+  does. "Rescan library" ends by naming the games folders it could not
+  read and saying their games were kept as they were (`LibraryRescan.finishedLine`,
+  2026-12-31, the owner's item 10: "strengthen incremental library scanning
+  for moved folders, permission loss, cancellation and interrupted metadata
+  fetches"), because a rescan that quietly skipped a folder read as one that
+  found nothing there.
 - **All files access is the library's floor on API 30+.** A SAF tree
   grant alone is not a games root: every runner droidtop launches needs a
   real path, so the scanner reads `java.io.File` and nothing else, and

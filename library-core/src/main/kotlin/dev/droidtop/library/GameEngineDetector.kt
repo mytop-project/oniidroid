@@ -1293,7 +1293,6 @@ class EngineGameProvider(
                 known != null && known != 0L && stamp != 0L && stamp == known
             },
             pauseMs = pauseMs,
-            rootMounted = { root -> root.isDirectory },
         )
     }
 
@@ -1379,16 +1378,14 @@ class EngineGameProvider(
         // call site before step 4 existed -- are unchanged.
         skip: (root: File, folder: File, stamp: Long) -> Boolean = { _, _, _ -> false },
         pauseMs: Long = 0L,
-        // "A root that is not mounted is skipped, never emptied"
-        // (docs/SPEC.md 7g, step 4): defaulted to "always mounted" so
-        // scan()/scanProgressive()/rescanProgressive() keep their exact
-        // existing behavior (an unmounted root there already reads as
-        // zero folders -- out of scope to change here). The slow pass is
-        // the one caller that supplies a real check, because it is also
-        // the one caller allowed to run unattended for a long time, when
-        // a removable root going away and coming back is a real event
-        // rather than a one-off "look now" the user is present for.
-        rootMounted: (root: File) -> Boolean = { true },
+        // "An unmounted root is skipped by every walk, never emptied"
+        // (docs/SPEC.md 7g): a root that cannot be listed is left as the
+        // index holds it, for every walk. It used to default to "always
+        // mounted" for scan()/scanProgressive()/rescanProgressive(), and
+        // the slow pass checked only isDirectory, so a card that was out
+        // or a folder whose access was taken away read as zero folders
+        // and the root's RootDone marked every game on it missing.
+        rootMounted: (root: File) -> Boolean = { root -> GamesRoots.walkable(listOf(root), "engine").isNotEmpty() },
         // "Rescan library": every engine question is asked of the disk again, and the answers replace what was kept
         // (PcFolderScan.EngineVerdicts.fresh).
         fresh: Boolean = false,
@@ -1431,10 +1428,7 @@ class EngineGameProvider(
         try {
             showProgress()
             for (root in roots) {
-                if (!rootMounted(root)) {
-                    ScanLog.write("engine root ${root.absolutePath}: not mounted right now, left as-is")
-                    continue
-                }
+                if (!rootMounted(root)) continue
                 val rootStartedAt = System.currentTimeMillis()
                 val top = GameEngineDetector.topLevelFolders(root, systemsById)
                 val rootSkips = ScanSkips().apply { addAll(top.skipped) }

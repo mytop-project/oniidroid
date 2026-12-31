@@ -174,7 +174,10 @@ class SettingsCatalogInitProvider : ContentProvider() {
             onStatus("Games done, looking at apps\u2026")
             val apps = library.rescanNow(dev.droidtop.library.LibraryKinds.APPS)
             val seconds = (android.os.SystemClock.elapsedRealtime() - started + 500) / 1000
-            "Rescan finished in $seconds s: $games game folders and store entries, $apps apps."
+            val unavailable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.droidtop.library.GamesRoots.unavailable(ctx).map { it.absolutePath }
+            }
+            dev.droidtop.library.settings.LibraryRescan.finishedLine(seconds, games, apps, unavailable)
         }
         // "Rescan PC game folders" (docs/SPEC.md 7j "Places", mytop-project/tracker#397 slice E): the PC and engine
         // walks only, never the ROM walk, and the answer says how many games it found that were not listed.

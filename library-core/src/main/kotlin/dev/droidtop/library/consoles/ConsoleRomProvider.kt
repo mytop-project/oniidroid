@@ -410,7 +410,8 @@ class ConsoleRomProvider(
     // folder still running -- a fast folder never waits on a slow or
     // stuck one, for the UI *or* for persistence.
     override fun scanProgressive(): Flow<ScanStep> = channelFlow {
-        val romsRoots = GamesRoots.current(context)
+        // A root that cannot be listed is left as the index holds it, never walked as empty (docs/SPEC.md 7g).
+        val romsRoots = GamesRoots.walkable(GamesRoots.current(context), "roms")
         val systemsById = ConsoleSystemsRepository.allSystems(context).associateBy { it.id }
         streamRootsProgressively(romsRoots, systemsById, emptySet())
     }
@@ -448,7 +449,8 @@ class ConsoleRomProvider(
      * from being saved too.
      */
     override fun rescanProgressive(): Flow<ScanStep> = channelFlow {
-        val romsRoots = GamesRoots.current(context)
+        // A root that cannot be listed is left as the index holds it, never walked as empty (docs/SPEC.md 7g).
+        val romsRoots = GamesRoots.walkable(GamesRoots.current(context), "roms")
         val systemsById = ConsoleSystemsRepository.allSystems(context).associateBy { it.id }
         streamRootsProgressively(romsRoots, systemsById, emptySet())
     }
@@ -467,11 +469,7 @@ class ConsoleRomProvider(
      * changed.
      */
     override fun slowRebuildProgressive(knownMtimes: Map<PartRef, Long>, pauseMs: Long): Flow<ScanStep> = channelFlow {
-        val romsRoots = GamesRoots.current(context).filter { root ->
-            root.isDirectory.also { mounted ->
-                if (!mounted) ScanLog.write("roms root ${root.absolutePath}: not mounted right now, left as-is")
-            }
-        }
+        val romsRoots = GamesRoots.walkable(GamesRoots.current(context), "roms")
         val systemsById = ConsoleSystemsRepository.allSystems(context).associateBy { it.id }
         streamRootsProgressively(romsRoots, systemsById, scannedFolders = emptySet(), known = knownMtimes, pauseMs = pauseMs)
     }
