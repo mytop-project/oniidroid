@@ -107,11 +107,7 @@ internal data class PcStore(val key: String) {
     /** The store's own sign-out; a failure carries the reason. */
     suspend fun signOut(context: Context): Result<Unit> {
         val store = own ?: return Result.failure(IllegalStateException("This build has no $label store"))
-        return store.signOut(context).onSuccess {
-            StoreChanges.announce(context)
-            // The store's own pages leave their sign-in in droidtop's web view; signing out of the store ends it too.
-            StoreWeb.forget(store)
-        }
+        return dev.droidtop.library.stores.StoreSignOut.run(context, store)
     }
 
     /**
@@ -135,6 +131,9 @@ internal data class PcStore(val key: String) {
 
     /** When this store's library was last read, or null. */
     fun lastSynced(context: Context): Long? = StoreSyncs.lastSynced(context, key)
+
+    /** The last read that failed with none working since, or null ([StoreSyncs.lastFailure]). */
+    fun lastSyncFailure(context: Context): StoreSyncs.Failure? = StoreSyncs.lastFailure(context, key)
 }
 
 /** Reads every signed-in store's library again, one after the other; one line naming each store's outcome. */
@@ -190,6 +189,10 @@ internal fun sourceValue(signedIn: Boolean, games: Int): String = when {
 }
 
 /** "Synced 5 min ago": when the library was last read, in the coarsest unit that is honest. */
+/** A signed-in store page's sync chip: a failed read with none working since says so, else when it was last read. */
+internal fun syncChipLabel(nowMs: Long, lastSynced: Long?, failure: StoreSyncs.Failure?): String =
+    if (failure != null) "Last sync failed" else syncedAgo(nowMs, lastSynced)
+
 internal fun syncedAgo(nowMs: Long, thenMs: Long?): String {
     if (thenMs == null) return "Not synced yet"
     val minutes = (nowMs - thenMs).coerceAtLeast(0L) / 60_000L
@@ -593,7 +596,7 @@ internal object StoresCatalog {
                 CatalogChip("Not signed in")
             },
         )
-        if (signedIn) add(CatalogChip(syncedAgo(System.currentTimeMillis(), store.lastSynced(context))))
+        if (signedIn) add(CatalogChip(syncChipLabel(System.currentTimeMillis(), store.lastSynced(context), store.lastSyncFailure(context))))
         val running = jobs.count { !it.paused }
         if (running > 0) add(CatalogChip("$running downloading"))
         val paused = jobs.size - running
@@ -663,6 +666,8 @@ internal object StoresCatalog {
                     AsyncActionItem(
                         id = "store_${store.key}_sync",
                         title = "Sync library",
+                        // Why the last read failed, until one works: after a restart the row's own answer is gone.
+                        subtitle = store.lastSyncFailure(context)?.let { "Last sync failed: ${it.reason}" },
                         run = { ctx, _ -> store.requestSync(ctx) },
                     ),
                 )

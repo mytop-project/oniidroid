@@ -115,4 +115,13 @@ class StoresCatalogTest {
         assertEquals("E", storeInitial("Epic Games"))
         assertEquals(null, storeInitial(" "))
     }
+
+    @Test
+    fun `a signed-in store whose last read failed says so instead of how long ago it synced`() {
+        val now = 10_000_000_000L
+        val failure = dev.droidtop.library.stores.StoreSyncs.Failure(now - 60_000L, "No longer accepted")
+        assertEquals("Last sync failed", syncChipLabel(now, now - 3 * 3_600_000L, failure))
+        assertEquals("Synced 3 h ago", syncChipLabel(now, now - 3 * 3_600_000L, null))
+        assertEquals("Not synced yet", syncChipLabel(now, null, null))
+    }
 }

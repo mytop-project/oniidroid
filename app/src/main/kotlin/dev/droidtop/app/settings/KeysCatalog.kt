@@ -8,7 +8,6 @@ import dev.droidtop.library.settings.CatalogGroup
 import dev.droidtop.library.settings.CatalogItem
 import dev.droidtop.library.settings.CatalogScreen
 import dev.droidtop.library.settings.NestedScreenItem
-import dev.droidtop.library.stores.StoreChanges
 import dev.droidtop.library.stores.StoreLibraries
 import dev.droidtop.library.stores.StoreSignInKind
 import dev.droidtop.net.GitHubTokenStore
@@ -75,11 +74,8 @@ internal fun AppSettingsCatalogs.heldKeys(context: Context): List<Pair<String, H
         val what = if (store.signInKind == StoreSignInKind.API_KEY) "${store.label} API key" else "${store.label} sign-in"
         add(
             "Game sources" to HeldKey("store_${store.id}", what, "${store.label}: your library, installs and what the store keeps for you") { ctx ->
-                store.signOut(ctx).fold(
-                    onSuccess = {
-                        StoreChanges.announce(ctx)
-                        "Signed out of ${store.label}"
-                    },
+                dev.droidtop.library.stores.StoreSignOut.run(ctx, store).fold(
+                    onSuccess = { "Signed out of ${store.label}" },
                     onFailure = { "${store.label} would not sign out: ${it.message ?: it.javaClass.simpleName}" },
                 )
             },

@@ -17911,6 +17911,17 @@ and Rockstar games without their own launchers. droidtop takes it as follows:
 - **One mechanism per job.** Each store moved onto the engines deletes the GameNative code it replaces.
 - **Library refresh order.** `StoreSyncs` finishes the library and its before-and-after count before starting
   another refresh of the same store. Different stores can refresh independently.
+- **A read that failed is kept until one works (2026-12-31, the owner's item 11: "Close confirmed gaps in expired
+  sessions, revoked consent, account switching and sign-out cleanup ... Verify that the UI accurately reflects
+  connection state after process recreation").** `StoreSyncs` writes a failed read's time and line beside the last
+  good read's time, and a read that works removes them. A signed-in store page shows "Last sync failed" in place of
+  "Synced 3 h ago" and the Sync library row says why, so a sign-in the store stopped accepting (expired, or taken back
+  on the store's site) reads the same after a restart as in the row that ran it. The device still holds the sign-in,
+  so the page still says "Signed in".
+- **One sign-out (`StoreSignOut`).** The store's page, Settings > Accounts and Settings > Keys all sign out through it:
+  the store forgets its sign-in and its games that are not installed, then droidtop forgets the store's read times and
+  failure (the next account starts with none) and the store's sign-in in its own web view, and the library reads the
+  store part again. Settings > Keys used to call the store's own sign-out alone and left the web view signed in.
 - **Ubisoft session renewal.** An HTTP 401 can fall back to the remember-me ticket. Temporary service errors and invalid renewal responses keep the saved session and library so the person can retry.
 - **Ubisoft account changes.** A refresh publishes its renewed session and library only while its original
   account is current. Signing in to another account clears the prior library snapshot.
