@@ -67,7 +67,10 @@ interface UpdateSources {
     /** The record a person's pasted text names (a link, a number), or null when it names none. */
     suspend fun resolve(source: String, text: String): Found?
 
-    /** Records that may be the game called [title] with [versions], best first, for a person to pick from. */
+    /**
+     * Records that may be the game called [title] with [versions], best first, for a person to pick from. An empty list
+     * is a source that knows none; a source that could not be asked throws [IOException].
+     */
     suspend fun match(source: String, title: String, versions: List<String>): List<Found>
 
     /**

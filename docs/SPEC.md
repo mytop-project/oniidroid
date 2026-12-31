@@ -16049,16 +16049,40 @@ been linked to. Adding the folder or file itself stays Add a game (`AddGame`).
 3. **Search or paste.** Picking a source begins matching automatically; **Search** retries or uses the edited query. It calls `Library.sourceMatches` (the existing `match` operation) with the entry's title
    (editable) and its version only. A folder path is never sent to a provider. A pasted link or id goes through
    `Library.resolveSourceText` and also becomes a candidate. Neither links anything.
+3a. **Find matches for many games (the automatic pass).** With no game picked, the screen's first group lists the
+   sources; the person chooses one, then presses **Find matches** (`LocalGameIdentify.findMatches`). Nothing runs
+   until that press. One press is one bounded, sequential pass over up to 20 cached local entries (`BATCH_SIZE`)
+   that pass the filter box, that the pass has not asked about, and that the source has no link for (those are skipped and
+   counted as already linked; at most 500 entries are looked at to find the 20). Each is asked through
+   `Library.sourceMatchesChecked` (the existing `match` operation) with its title and version only, never its path, and its
+   answer is staged under its own entry id: two parts sharing a title or a thread are two rows, never merged. Each call has
+   its own budget (the plugin's 15 s plus a margin, `ENTRY_TIMEOUT_MS`); three failures in a row stop the pass early
+   (`MAX_FAILURES_IN_A_ROW`) rather than wait out the rest.
+   - **Failed is not none.** `PluginUpdateSources.match` now throws `IOException` for no reply or an `ok: false` reply;
+     only an `ok` reply with no candidates is "none". `Library.sourceMatches` keeps its old behaviour (an empty list for
+     any failure, rethrowing cancellation) for the link rows. Rows read "N possible", "None" or "Failed" with the reason.
+   - **Rows.** A status line (matched, none, failed, already linked, up to N not asked yet), **Find matches** / **Next
+     batch** (hidden when nothing is left), **Retry the N that failed** (asks only the failed ones; every other staged
+     result is kept), and one row per staged entry (100 shown, the filter narrows).
+   - **Cancelling and stale screens.** Results are staged as each call finishes, so a cancelled pass keeps what finished
+     and is marked as stopped early. Every pass writes under a session token (`State.generation`); resetting, leaving
+     the screen, picking another game or source, or reviewing an entry replaces it, and a pass still running then writes nothing.
+   - **Review, then confirm.** Opening a result (`LocalGameIdentify.review`) revalidates that the entry is still in the
+     library and the provider still available, then selects that entry with its staged candidates, to be confirmed by step 4.
+     It works for a result with none or a failure too: the search and paste of step 3 are the manual fallback. Confirming
+     moves that one entry from the results to "already linked". No link is written by the pass or by opening a result.
 4. **Confirm one candidate, for that entry only.** Each candidate row asks for an explicit yes naming the entry (and the
    record it replaces, if the entry already has a link at that source), then calls `Library.linkSource` with the single
    entry id (`LocalGameIdentify.confirm`). A sibling part or version is never linked by it. Nothing is written when the
    entry left the library, the provider is gone, the record is not a shown candidate, or the work was cancelled.
 5. **Retry.** The query and the candidates stay across a retry; a search that returns nothing keeps the earlier
-   candidates, because a source that failed cannot be told from one that knows none (`sourceMatches` returns an empty
-   list for both). Leaving the screen drops the selection and candidates and writes nothing.
+   candidates, because this single lookup still uses `sourceMatches`, which returns an empty list for a failure and for
+   none alike (the automatic pass of 3a tells them apart). Leaving the screen drops the selection and candidates and writes nothing.
 
-Tests: `LocalGameIdentifyTest` (library-core). Not tested here: the rendered screen and its confirmation dialog, a real
-provider's `match`/`resolve` answers, and what `linkSource`'s immediate check does against a live source. Those need
+Tests: `LocalGameIdentifyTest`, `PluginUpdateSourcesMatchTest` (library-core). Not tested here: the 20 s per-entry timeout
+(not run in virtual time), the rendered screen and its confirmation dialog (the pass cannot be cancelled from a button:
+the catalog renderer re-reads the screen only when a press returns, so it ends by leaving the screen or by its early stop),
+a real provider's `match`/`resolve` answers, and what `linkSource`'s immediate check does against a live source. Those need
 the **Needs a rig check** steps of the commit that lands this.
 
 ### Where an update comes from (2026-09-25)

@@ -2693,6 +2693,9 @@ Risk —.
   - `match {title, versions}` → `{candidates: [{id, title?, version?,
     url?, note?}]}`: records that may be the game, best first, at most 20
     shown (15 s). `note` says why one is offered ("on your watch list").
+    No new field: droidtop reads `{ok: true, candidates: []}` as "knows none" and a missing or `ok: false` reply as a
+    failed call (docs/SPEC.md 7g, "Identifying a local game", step 3a), so a source should answer an empty list
+    only when it really found nothing.
   - `check`'s answers may also carry `facts {status?, tags?, rating?,
     votes?}` (2026-10-17): what the PC Games filter offers for linked games
     (docs/SPEC.md 7i, "What a linked source knows about a game"). `status`

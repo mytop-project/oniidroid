@@ -443,7 +443,7 @@ internal object StoresCatalog {
             items = sources + NestedScreenItem(
                 id = "stores_discovery_add_game",
                 title = "Add a game yourself",
-                subtitle = "When no source or store finds it. Pick its folder or file; nothing is downloaded",
+                subtitle = "When no source or store finds it. Pick its folder or file. Nothing is downloaded",
                 inline = addGameScreen(),
                 icon = CatalogIcon.LIBRARY,
             ),
@@ -610,7 +610,7 @@ internal object StoresCatalog {
                     ActionItem(
                         id = "stores_add_later",
                         title = "Link a source after adding",
-                        subtitle = "Adding only lists the game where it is. To get its updates from a source, open the game and link the source's record to it",
+                        subtitle = "Open the added game to link its source and check for updates.",
                     ),
                 ),
             ),

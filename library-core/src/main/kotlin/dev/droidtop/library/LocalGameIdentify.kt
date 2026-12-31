@@ -27,6 +27,9 @@ data class LocalGame(
             append(" · ").append(path)
         }
 
+    /** True when [filter] is empty or appears in [name] (title, version, part or path). */
+    fun matches(filter: String): Boolean = filter.isEmpty() || name.contains(filter, ignoreCase = true)
+
     companion object {
         /**
          * The real local entries among [entries] (those with a [groupingPath], not a store row, an app or a game
@@ -57,6 +60,9 @@ interface IdentifyBackend {
 
     suspend fun matches(source: String, title: String, versions: List<String>): List<UpdateSources.Found>
 
+    /** [matches] that throws [java.io.IOException] when the source could not be asked, so a failure is not "no match". */
+    suspend fun matchesChecked(source: String, title: String, versions: List<String>): List<UpdateSources.Found>
+
     suspend fun resolve(source: String, text: String): UpdateSources.Found?
 
     /** The record [entryId] is linked to at [source], if any. */
@@ -75,6 +81,9 @@ class LibraryIdentifyBackend(private val library: Library) : IdentifyBackend {
     override suspend fun matches(source: String, title: String, versions: List<String>) =
         library.sourceMatches(source, title, versions)
 
+    override suspend fun matchesChecked(source: String, title: String, versions: List<String>) =
+        library.sourceMatchesChecked(source, title, versions)
+
     override suspend fun resolve(source: String, text: String) = library.resolveSourceText(source, text)
 
     override suspend fun linkedRecord(entryId: String, source: String): String? =
@@ -90,7 +99,7 @@ class LibraryIdentifyBackend(private val library: Library) : IdentifyBackend {
  * a link is written by [confirm] alone, for the one selected entry, after the person picked that candidate.
  * Query and candidates survive a retry; [reset] clears them when the screen is left.
  */
-class LocalGameIdentify(private val backend: IdentifyBackend) {
+class LocalGameIdentify(private val backend: IdentifyBackend, private val passChanged: () -> Unit = {}) {
 
     data class Candidate(val found: UpdateSources.Found, val fromTypedLink: Boolean)
 
@@ -103,7 +112,60 @@ class LocalGameIdentify(private val backend: IdentifyBackend) {
         val note: String? = null,
         /** The filter typed over the game list. */
         val filter: String = "",
+        /** The automatic pass's staged results for one source; kept while one entry is reviewed. Null before a pass. */
+        val batch: Batch? = null,
+        /** The session token a pass writes under; a new one (see [next]) makes a pass still running write nothing. */
+        val generation: Long = 0,
     )
+
+    /** What one source said about one entry. [MATCHED] has [Result.matches], [NONE] is a clean "knows none", [FAILED] is a call that did not answer. */
+    enum class Outcome { MATCHED, NONE, FAILED }
+
+    /**
+     * One entry's staged answer, keyed by its stable [LocalGame.entryId]. Staged only: nothing is linked until the
+     * entry is reviewed and one candidate confirmed.
+     */
+    data class Result(
+        val game: LocalGame,
+        val outcome: Outcome,
+        val matches: List<UpdateSources.Found> = emptyList(),
+        val error: String? = null,
+    )
+
+    /** The automatic pass over [source]: [results] in the order asked, and the entries skipped because the source already has a link for them. */
+    data class Batch(
+        val source: UpdateSources.Source,
+        val results: Map<String, Result> = emptyMap(),
+        val linked: Set<String> = emptySet(),
+        /** The last pass was cancelled or stopped before it finished; what it completed is kept. */
+        val interrupted: Boolean = false,
+    )
+
+    /** What the screen shows of the pass: counts, with [remaining] the entries not yet asked about (at most; some may turn out already linked). */
+    data class Summary(
+        val source: UpdateSources.Source,
+        val matched: Int,
+        val none: Int,
+        val failed: Int,
+        val linked: Int,
+        val remaining: Int,
+        val interrupted: Boolean,
+    )
+
+    private val counter = java.util.concurrent.atomic.AtomicLong()
+    private val running = java.util.concurrent.atomic.AtomicBoolean()
+    private val stopRequested = java.util.concurrent.atomic.AtomicBoolean()
+    val batchRunning: Boolean get() = running.get()
+
+    /** End after the current bounded request; previously staged results remain available. */
+    fun stopMatching(): String {
+        if (!batchRunning) return "No matching pass is running"
+        stopRequested.set(true)
+        return "Stopping after the current request"
+    }
+
+    /** A fresh session token. */
+    private fun next(): Long = counter.incrementAndGet()
 
     @Volatile
     var state: State = State()
@@ -111,7 +173,7 @@ class LocalGameIdentify(private val backend: IdentifyBackend) {
 
     private fun update(change: (State) -> State) = synchronized(this) { state = change(state) }
 
-    fun reset() = update { State() }
+    fun reset() = update { State(generation = next()) }
 
     fun filter(text: String) = update { it.copy(filter = text.trim()) }
 
@@ -127,20 +189,31 @@ class LocalGameIdentify(private val backend: IdentifyBackend) {
     suspend fun select(entryId: String): String {
         val game = games()?.firstOrNull { it.entryId == entryId } ?: return "That game is no longer in the library"
         update { old ->
-            if (old.game?.entryId == entryId) old else State(game = game, query = game.title, filter = old.filter)
+            if (old.game?.entryId == entryId) old
+            else State(game = game, query = game.title, filter = old.filter, batch = old.batch, generation = next())
         }
         return "Selected ${game.name}"
     }
 
-    fun clearGame() = update { State(filter = it.filter) }
+    /** Back to the list; the pass's staged results and its source stay. */
+    fun clearGame() = update { State(filter = it.filter, source = it.batch?.source, batch = it.batch, generation = next()) }
 
     /** Picks [sourceKey] when it is still available; another source starts with no candidates. */
     suspend fun chooseSource(sourceKey: String): String {
         val source = backend.sources().firstOrNull { it.key == sourceKey } ?: run {
-            update { it.copy(source = null, candidates = emptyList()) }
+            update { it.copy(source = null, candidates = emptyList(), batch = null, generation = next()) }
             return "That source is no longer available"
         }
-        update { old -> if (old.source?.key == sourceKey) old else old.copy(source = source, candidates = emptyList()) }
+        update { old ->
+            if (old.source?.key == sourceKey) old
+            else old.copy(
+                source = source,
+                candidates = emptyList(),
+                // A pass belongs to its source; another source with no game picked starts a new pass.
+                batch = old.batch.takeIf { old.game != null || it?.source?.key == sourceKey },
+                generation = next(),
+            )
+        }
         return "Chose ${source.label}"
     }
 
@@ -151,7 +224,7 @@ class LocalGameIdentify(private val backend: IdentifyBackend) {
     suspend fun checkSource(available: List<UpdateSources.Source>): Boolean {
         val chosen = state.source ?: return true
         if (available.any { it.key == chosen.key }) return true
-        update { it.copy(source = null, candidates = emptyList(), note = "${chosen.label} is no longer available") }
+        update { it.copy(source = null, candidates = emptyList(), batch = null, generation = next(), note = "${chosen.label} is no longer available") }
         return false
     }
 
@@ -242,7 +315,185 @@ class LocalGameIdentify(private val backend: IdentifyBackend) {
         val name = candidate.found.title ?: "#${candidate.found.externalId}"
         val failure = backend.link(game.entryId, chosen.key, candidate.found.externalId)
         val line = if (failure != null) "Linked $name to ${game.name}, but checking it failed: $failure" else "Linked $name to ${game.name}"
-        update { it.copy(candidates = emptyList(), note = line) }
+        update { old ->
+            // The entry now has a link at this source: it leaves the staged results and is counted as linked.
+            val batch = old.batch?.takeIf { it.source.key == chosen.key }?.let {
+                it.copy(results = it.results - game.entryId, linked = it.linked + game.entryId)
+            } ?: old.batch
+            old.copy(candidates = emptyList(), note = line, batch = batch)
+        }
         return line
+    }
+
+    // ---- The automatic pass (docs/SPEC.md 7g, "Identifying a local game", step 3a) ----
+
+    /** The counts the screen shows for the pass over the games in the cache that pass the filter; null before a pass. */
+    suspend fun summary(): Summary? {
+        val batch = state.batch ?: return null
+        val filter = state.filter
+        val games = games().orEmpty().filter { it.matches(filter) }
+        val shown = games.mapTo(HashSet()) { it.entryId }
+        val results = batch.results.values.filter { it.game.entryId in shown }
+        val seen = HashSet<String>().apply { addAll(batch.results.keys); addAll(batch.linked) }
+        return Summary(
+            source = batch.source,
+            matched = results.count { it.outcome == Outcome.MATCHED },
+            none = results.count { it.outcome == Outcome.NONE },
+            failed = results.count { it.outcome == Outcome.FAILED },
+            linked = batch.linked.size,
+            remaining = games.count { it.entryId !in seen },
+            interrupted = batch.interrupted,
+        )
+    }
+
+    /**
+     * One bounded pass: asks the chosen source about up to [BATCH_SIZE] more cached local entries (those passing the
+     * filter that the pass has not asked about and the source has no link for), one after another, each with its
+     * title and version and no path. Each answer is staged as it arrives, so a cancellation keeps what finished. Press
+     * again for the next batch. Nothing is linked.
+     */
+    suspend fun findMatches(onStatus: (String) -> Unit = {}): String = runPass(retryFailed = false, onStatus)
+
+    /** The same pass over the entries whose last call failed (up to [BATCH_SIZE]); earlier matches are kept if a retry fails again. */
+    suspend fun retryFailed(onStatus: (String) -> Unit = {}): String = runPass(retryFailed = true, onStatus)
+
+    private suspend fun runPass(retryFailed: Boolean, onStatus: (String) -> Unit): String {
+        if (!running.compareAndSet(false, true)) return "A matching pass is already running"
+        stopRequested.set(false)
+        passChanged()
+        try {
+            return runPassImpl(retryFailed, onStatus)
+        } finally {
+            running.set(false)
+            passChanged()
+        }
+    }
+
+    private suspend fun runPassImpl(retryFailed: Boolean, onStatus: (String) -> Unit): String {
+        if (state.game != null) return "Go back to the list first"
+        val chosen = state.source ?: return "Choose a source first"
+        val source = backend.sources().firstOrNull { it.key == chosen.key } ?: run {
+            update { it.copy(source = null, candidates = emptyList(), batch = null, generation = next()) }
+            return "${chosen.label} is no longer available"
+        }
+        val games = games() ?: return "Your games have not been read yet. Read them again, then retry"
+        val filter = state.filter
+        val token = next()
+        update { old ->
+            val batch = old.batch?.takeIf { it.source.key == source.key } ?: Batch(source)
+            old.copy(generation = token, source = source, batch = batch.copy(interrupted = false))
+        }
+        val batch = state.batch ?: return "The results were cleared. Find matches again"
+        val targets = if (retryFailed) {
+            val live = games.associateBy { it.entryId }
+            batch.results.values.filter { it.outcome == Outcome.FAILED }.mapNotNull { live[it.game.entryId] }.take(BATCH_SIZE)
+        } else {
+            val seen = HashSet<String>().apply { addAll(batch.results.keys); addAll(batch.linked) }
+            val picked = ArrayList<LocalGame>()
+            val alreadyLinked = ArrayList<String>()
+            var inspected = 0
+            for (game in games) {
+                if (picked.size >= BATCH_SIZE || inspected >= MAX_INSPECT) break
+                if (game.entryId in seen || !game.matches(filter)) continue
+                inspected++
+                currentCoroutineContext().ensureActive()
+                if (backend.linkedRecord(game.entryId, source.key) != null) alreadyLinked += game.entryId else picked += game
+            }
+            if (alreadyLinked.isNotEmpty()) update { old ->
+                if (old.generation != token) old else old.copy(batch = old.batch?.let { it.copy(linked = it.linked + alreadyLinked) })
+            }
+            picked
+        }
+        if (targets.isEmpty()) {
+            val line = if (retryFailed) "No failed entry to retry" else "Nothing more to ask ${source.label} about"
+            return line
+        }
+        var asked = 0
+        var failuresInARow = 0
+        try {
+            for (game in targets) {
+                currentCoroutineContext().ensureActive()
+                if (state.generation != token) return "Stopped. ${asked} of ${targets.size} asked; what finished is kept"
+                if (stopRequested.get()) {
+                    update { old -> if (old.generation != token) old else old.copy(batch = old.batch?.copy(interrupted = true)) }
+                    return "Stopped after $asked of ${targets.size}. Completed matches are kept"
+                }
+                onStatus("Asking ${source.label} ${asked + 1}/${targets.size}...")
+                val result = ask(source, game)
+                asked++
+                failuresInARow = if (result.outcome == Outcome.FAILED) failuresInARow + 1 else 0
+                stage(token, result)
+                if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+                    update { old -> if (old.generation != token) old else old.copy(batch = old.batch?.copy(interrupted = true)) }
+                    return "${source.label} is not answering ($failuresInARow in a row). Stopped after $asked of ${targets.size}; retry the failed ones later"
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            update { old -> if (old.generation != token) old else old.copy(batch = old.batch?.copy(interrupted = true)) }
+            throw e
+        }
+        return "Asked ${source.label} about $asked ${if (asked == 1) "game" else "games"}. Nothing is linked until you review one"
+    }
+
+    /** One call under its own budget: title and versions only. A failure or a timeout is [Outcome.FAILED], never [Outcome.NONE]. */
+    private suspend fun ask(source: UpdateSources.Source, game: LocalGame): Result = try {
+        val found = kotlinx.coroutines.withTimeout(ENTRY_TIMEOUT_MS) { backend.matchesChecked(source.key, game.title, game.versions) }
+        if (found.isEmpty()) Result(game, Outcome.NONE) else Result(game, Outcome.MATCHED, found)
+    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        Result(game, Outcome.FAILED, error = "${source.label} did not answer in time")
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result(game, Outcome.FAILED, error = e.message ?: "${source.label} did not answer")
+    }
+
+    /**
+     * Writes [result] only under [token]. A retry asks only entries that failed, so a failed retry never replaces a
+     * staged match: every other entry's result, and this one's error, stay as they were.
+     */
+    private fun stage(token: Long, result: Result) = update { old ->
+        val batch = old.batch
+        if (old.generation != token || batch == null) old
+        else old.copy(batch = batch.copy(results = batch.results + (result.game.entryId to result)))
+    }
+
+    /**
+     * Opens one staged entry for review: revalidates that it is still in the library and the source still available,
+     * then makes it the selected game with its staged candidates, to confirm one with [confirm] or to search or paste by
+     * hand. Allowed for any outcome, so a no match or a failure leads to the manual fallback. Links nothing.
+     */
+    suspend fun review(entryId: String): String {
+        val batch = state.batch ?: return "No results to review. Find matches first"
+        val staged = batch.results[entryId] ?: return "That game is not in the results"
+        val game = games()?.firstOrNull { it.entryId == entryId } ?: return "${staged.game.title} is no longer in the library"
+        val source = backend.sources().firstOrNull { it.key == batch.source.key } ?: run {
+            update { it.copy(source = null, candidates = emptyList(), batch = null, generation = next()) }
+            return "${batch.source.label} is no longer available"
+        }
+        val candidates = staged.matches.map { Candidate(it, false) }
+        val line = when (staged.outcome) {
+            Outcome.MATCHED -> "${candidates.size} possible ${if (candidates.size == 1) "match" else "matches"} from ${source.label}. Nothing is linked until you pick one"
+            Outcome.NONE -> "${source.label} offered no match. Search by hand or paste a link"
+            Outcome.FAILED -> "${source.label} did not answer for this game. Search by hand or paste a link"
+        }
+        update { old ->
+            State(game = game, source = source, query = game.title, candidates = candidates, note = line,
+                filter = old.filter, batch = old.batch, generation = next())
+        }
+        return line
+    }
+
+    companion object {
+        /** Entries one pass asks about. */
+        const val BATCH_SIZE = 20
+
+        /** Entries one pass looks at to find [BATCH_SIZE] unlinked ones; the rest wait for the next pass. */
+        const val MAX_INSPECT = 500
+
+        /** One entry's budget: the plugin's own quick-call budget (15 s) plus a margin. */
+        const val ENTRY_TIMEOUT_MS = 20_000L
+
+        /** A source that fails this many entries in a row is not answering: the pass stops rather than wait out the rest. */
+        const val MAX_FAILURES_IN_A_ROW = 3
     }
 }

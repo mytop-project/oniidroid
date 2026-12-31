@@ -27,20 +27,23 @@ internal object LocalGameIdentifyScreen {
     /** Rows of the game list drawn at once; the filter row narrows the rest. A library can hold thousands of folders. */
     internal const val MAX_GAME_ROWS = 100
 
+    private val passChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     @Volatile
     private var session: LocalGameIdentify? = null
 
     private fun session(context: Context): LocalGameIdentify =
         session ?: synchronized(this) {
-            session ?: LocalGameIdentify(LibraryIdentifyBackend(LibraryCore.library(context))).also { session = it }
+            session ?: LocalGameIdentify(LibraryIdentifyBackend(LibraryCore.library(context))) { passChanges.value++ }.also { session = it }
         }
 
     fun screen() = CatalogScreen(
         id = ID,
         title = "Identify a local game",
-        subtitle = "Ask a source about one game already on this device",
+        subtitle = "Find source records for games already on this device",
         groups = { context -> groups(session(context)) },
         indexGroups = { emptyList() },
+        live = passChanges,
         // Leaving the screen drops what was picked and offered; nothing was linked by leaving.
         onLeave = { session?.reset() },
         needsNetwork = true,
@@ -52,6 +55,8 @@ internal object LocalGameIdentifyScreen {
         val state = identify.state
         val game = state.game
         return buildList {
+            // With no game picked, the automatic pass comes first; a picked game (by hand or from a result) is looked up alone.
+            if (game == null) add(automaticGroup(identify, state, available))
             add(gameGroup(identify, state, game))
             if (game != null) {
                 add(sourceGroup(identify, state, available))
@@ -60,13 +65,98 @@ internal object LocalGameIdentifyScreen {
         }
     }
 
+    /**
+     * Find matches for many games at once: one chosen source, up to [LocalGameIdentify.BATCH_SIZE] cached entries a
+     * press, the answers staged as rows. Pressing a row reviews that one entry (candidates to confirm, or the manual
+     * search and link); nothing is linked here.
+     */
+    private suspend fun automaticGroup(
+        identify: LocalGameIdentify,
+        state: LocalGameIdentify.State,
+        available: List<UpdateSources.Source>,
+    ): CatalogGroup {
+        val items = mutableListOf<CatalogItem>()
+        if (available.isEmpty()) {
+            items += TextBlockItem(id = "identify_auto_no_source", text = "No update source is ready. Install or allow one in Plugins, then look again.")
+            items += AsyncActionItem(id = "identify_auto_retry_sources", title = "Look for sources again", run = { _, _ ->
+                if (identify.sources().isEmpty()) "Still no source" else "Sources found"
+            })
+            return CatalogGroup(id = "identify_auto_group", title = "Find matches for many games", items = items)
+        }
+        items += TextBlockItem(id = "identify_auto_help", text = "Choose a source, then press Find matches. It asks about up to ${LocalGameIdentify.BATCH_SIZE} games at a time, with the game's title and version only (never a folder path). The box under Local game narrows which games. Nothing is linked until you open one result and confirm it; you can always pick a game below and search or paste a link yourself.")
+        available.forEach { source ->
+            items += AsyncActionItem(
+                id = "identify_auto_source_${source.key}",
+                title = source.label,
+                value = if (state.source?.key == source.key) "Chosen" else null,
+                run = { _, _ -> identify.chooseSource(source.key) },
+            )
+        }
+        val chosen = state.source ?: return CatalogGroup(id = "identify_auto_group", title = "Find matches for many games", items = items)
+        val summary = identify.summary()
+        if (summary != null) {
+            items += TextBlockItem(
+                id = "identify_auto_status",
+                text = "${chosen.label}: ${summary.matched} with matches, ${summary.none} with none, ${summary.failed} failed, " +
+                    "${summary.linked} already linked, up to ${summary.remaining} not asked yet." +
+                    (if (summary.interrupted) " The last pass stopped early; what finished is kept." else ""),
+            )
+        }
+        if (identify.batchRunning) {
+            items += ActionItem(
+                id = "identify_stop_matches",
+                title = "Stop matching",
+                subtitle = "Finish the current request and keep completed results",
+                run = { identify.stopMatching() },
+            )
+        } else if (summary == null || summary.remaining > 0) {
+            items += AsyncActionItem(
+                id = "identify_auto_find",
+                title = if (summary == null || summary.matched + summary.none + summary.failed == 0) "Find matches" else "Next batch",
+                subtitle = "Asks ${chosen.label} about up to ${LocalGameIdentify.BATCH_SIZE} games, one after another",
+                run = { _, onStatus -> identify.findMatches(onStatus) },
+            )
+        }
+        if (!identify.batchRunning && summary != null && summary.failed > 0) {
+            items += AsyncActionItem(
+                id = "identify_auto_retry",
+                title = "Retry the ${summary.failed} that failed",
+                subtitle = "Earlier matches are kept if it fails again",
+                run = { _, onStatus -> identify.retryFailed(onStatus) },
+            )
+        }
+        val batch = state.batch?.takeIf { it.source.key == chosen.key }
+        val listed = batch?.results?.values?.filter { it.game.matches(state.filter) }.orEmpty()
+        listed.take(MAX_GAME_ROWS).forEach { result ->
+            items += AsyncActionItem(
+                id = "identify_result_${result.game.entryId}",
+                title = result.game.name,
+                subtitle = when (result.outcome) {
+                    LocalGameIdentify.Outcome.MATCHED -> result.matches.mapNotNull { it.title }.take(3).joinToString(" · ").ifEmpty { null }
+                    LocalGameIdentify.Outcome.NONE -> "No match. Open to search or paste a link yourself"
+                    LocalGameIdentify.Outcome.FAILED -> "Did not answer: ${result.error ?: "unknown"}. Open to search yourself, or retry"
+                },
+                value = when (result.outcome) {
+                    LocalGameIdentify.Outcome.MATCHED -> "${result.matches.size} possible"
+                    LocalGameIdentify.Outcome.NONE -> "None"
+                    LocalGameIdentify.Outcome.FAILED -> "Failed"
+                },
+                run = { _, _ -> identify.review(result.game.entryId) },
+            )
+        }
+        if (listed.size > MAX_GAME_ROWS) {
+            items += TextBlockItem(id = "identify_auto_more", text = "${listed.size - MAX_GAME_ROWS} more results are kept but not listed. Narrow the games with the box below.")
+        }
+        return CatalogGroup(id = "identify_auto_group", title = "Find matches for many games", items = items)
+    }
+
     private suspend fun gameGroup(identify: LocalGameIdentify, state: LocalGameIdentify.State, game: LocalGame?): CatalogGroup {
         val items = mutableListOf<CatalogItem>()
         if (game != null) {
             items += ActionItem(id = "identify_selected", title = game.name, subtitle = "The one game this will link", icon = CatalogIcon.LIBRARY)
             items += AsyncActionItem(
                 id = "identify_change_game",
-                title = "Choose a different game",
+                title = if (state.batch != null) "Back to the list and results" else "Choose a different game",
                 run = { _, _ -> identify.clearGame(); "Pick another game" },
             )
         } else {
@@ -149,7 +239,7 @@ internal object LocalGameIdentifyScreen {
         items += AsyncActionItem(
             id = "identify_search",
             title = "Search $sourceLabel",
-            subtitle = if (state.candidates.isEmpty()) "Nothing is linked by searching" else "Press again to retry; what is shown stays until an answer replaces it",
+            subtitle = if (state.candidates.isEmpty()) "Nothing is linked by searching" else "Retry. The earlier matches stay until the source answers again",
             run = { _, onStatus -> onStatus("Asking $sourceLabel..."); identify.search() },
         )
         items += TextInputItem(
@@ -180,7 +270,4 @@ internal object LocalGameIdentifyScreen {
         }
         return CatalogGroup(id = "identify_candidate_group", title = "Possible matches", items = items)
     }
-
-    private fun LocalGame.matches(filter: String): Boolean =
-        filter.isEmpty() || name.contains(filter, ignoreCase = true)
 }

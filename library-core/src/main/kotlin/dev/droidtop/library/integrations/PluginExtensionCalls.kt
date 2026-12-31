@@ -525,8 +525,7 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
 
     override suspend fun match(source: String, title: String, versions: List<String>): List<dev.droidtop.library.UpdateSources.Found> {
         val args = JSONObject().put("title", title).put("versions", org.json.JSONArray(versions))
-        val reply = call(source, "match", args, QUICK_BUDGET_MS, userInitiated = true) ?: return emptyList()
-        if (!reply.ok) return emptyList()
+        val reply = matchReply(source, call(source, "match", args, QUICK_BUDGET_MS, userInitiated = true))
         val rows = reply.data.optJSONArray("candidates") ?: return emptyList()
         return (0 until minOf(rows.length(), MAX_CANDIDATES)).mapNotNull { rows.optJSONObject(it)?.let(::found) }
     }
@@ -868,6 +867,16 @@ class PluginUpdateSources(context: Context) : dev.droidtop.library.UpdateSources
         const val RECORD_BUDGET_MS = 45_000L
 
         const val MAX_CANDIDATES = 20
+
+        /**
+         * A `match` reply that answered. Throws [java.io.IOException] for no reply or a failed one, so a source that could
+         * not be asked is told from one that knows no record (an ok reply with an empty list). Pure, for the tests.
+         */
+        fun matchReply(source: String, reply: dev.droidtop.pluginhost.PluginReply?): dev.droidtop.pluginhost.PluginReply {
+            if (reply == null) throw java.io.IOException("The source $source is not installed or not running")
+            if (!reply.ok) throw java.io.IOException(reply.message ?: "The source did not answer")
+            return reply
+        }
 
         /**
          * A `check` reply (docs/plugin-api.md 3 A6, `{answers: [{id, version?, url?, gone?}]}`) as answers by id, for

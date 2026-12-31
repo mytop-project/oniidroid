@@ -1066,7 +1066,21 @@ class Library(
      * failing source offers none).
      */
     suspend fun sourceMatches(source: String, title: String, versions: List<String>): List<UpdateSources.Found> =
-        withContext(Dispatchers.IO) { runCatching { updateSources.match(source, title, versions) }.getOrDefault(emptyList()) }
+        try {
+            sourceMatchesChecked(source, title, versions)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+    /**
+     * [sourceMatches] that says when the source could not be asked: an empty list is a source that knows none, and a
+     * failure (not installed, a failed reply, a timeout) throws [java.io.IOException] with its reason. Used where a
+     * clean "no match" must not be mistaken for a failed call (the automatic pass of "Identify a local game").
+     */
+    suspend fun sourceMatchesChecked(source: String, title: String, versions: List<String>): List<UpdateSources.Found> =
+        withContext(Dispatchers.IO) { updateSources.match(source, title, versions) }
 
     /** The page of [source]'s record [externalId] (docs/SPEC.md 7g, "Getting an update"), or why there is none. */
     suspend fun sourceRecord(source: String, externalId: String): UpdateSources.RecordAnswer = withContext(Dispatchers.IO) {

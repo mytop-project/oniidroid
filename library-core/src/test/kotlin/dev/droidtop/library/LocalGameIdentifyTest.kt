@@ -47,6 +47,13 @@ class LocalGameIdentifyTest {
             asked += Triple(source, title, versions)
             return matchAnswer
         }
+        /** What the automatic pass asks, per call; defaults to [matchAnswer]. Throw to fail the call. */
+        var checkedHandler: suspend (String, String, List<String>) -> List<UpdateSources.Found> = { _, _, _ -> matchAnswer }
+        val checkedAsked = mutableListOf<Triple<String, String, List<String>>>()
+        override suspend fun matchesChecked(source: String, title: String, versions: List<String>): List<UpdateSources.Found> {
+            checkedAsked += Triple(source, title, versions)
+            return checkedHandler(source, title, versions)
+        }
         override suspend fun resolve(source: String, text: String): UpdateSources.Found? {
             resolved += source to text
             return resolveAnswer
@@ -228,6 +235,200 @@ class LocalGameIdentifyTest {
         identify.select(week2.id)
         assertTrue(identify.state.candidates.isEmpty())
         assertNotEquals(week1.id, identify.state.game?.entryId)
+    }
+
+    // ---- The automatic pass ----
+
+    private fun many(n: Int) = (1..n).map { LibraryEntry(id = "/games/Game %03d".format(it), title = "Game %03d".format(it), kind = LibraryEntryKind.RENPY) }
+
+    private fun passFake(n: Int) = Fake(many(n), listOf(forum)).apply { matchAnswer = listOf(found) }
+
+    private suspend fun ready(fake: Fake): LocalGameIdentify = LocalGameIdentify(fake).also { it.chooseSource("forum") }
+
+    @Test
+    fun `a pass asks a bounded batch with title and version only, then the next batch, and links nothing`() = runBlocking {
+        val fake = passFake(25)
+        val identify = ready(fake)
+        identify.findMatches()
+        assertEquals(LocalGameIdentify.BATCH_SIZE, fake.checkedAsked.size)
+        assertEquals(20, identify.state.batch!!.results.size)
+        assertTrue(fake.checkedAsked.all { (source, title, versions) -> source == "forum" && !title.contains("/") && versions.none { it.contains("/") } })
+        assertEquals(5, identify.summary()!!.remaining)
+        identify.findMatches()
+        assertEquals(25, fake.checkedAsked.size)
+        assertEquals(25, fake.checkedAsked.map { it.second }.distinct().size)
+        assertEquals(0, identify.summary()!!.remaining)
+        assertEquals("Nothing more to ask Forum about", identify.findMatches())
+        assertEquals(25, fake.checkedAsked.size)
+        assertTrue(fake.linked.isEmpty())
+        assertTrue(fake.asked.isEmpty())
+    }
+
+    @Test
+    fun `entries the source already links are skipped and counted, and the filter narrows the pass`() = runBlocking {
+        val fake = passFake(6).apply { existing["/games/Game 002@forum"] = "9" }
+        val identify = ready(fake)
+        identify.filter("Game 00")
+        identify.findMatches()
+        assertEquals(5, fake.checkedAsked.size)
+        assertFalse(fake.checkedAsked.any { it.second == "Game 002" })
+        assertEquals(1, identify.summary()!!.linked)
+        val narrow = passFake(6)
+        val other = ready(narrow)
+        other.filter("Game 004")
+        other.findMatches()
+        assertEquals(listOf("Game 004"), narrow.checkedAsked.map { it.second })
+    }
+
+    @Test
+    fun `several matches are staged for review and two parts of one thread stay two entries with no writes`() = runBlocking {
+        val fake = backend().apply { matchAnswer = listOf(found, other) }
+        val identify = ready(fake)
+        identify.findMatches()
+        val results = identify.state.batch!!.results
+        assertEquals(setOf(week1.id, week2.id), results.keys)
+        assertEquals(listOf("42", "43"), results.getValue(week1.id).matches.map { it.externalId })
+        assertEquals(listOf("42", "43"), results.getValue(week2.id).matches.map { it.externalId })
+        assertTrue(fake.linked.isEmpty())
+        assertNull(identify.state.game)
+        // Reviewing one entry stages its candidates; only a confirmation for that entry writes, and only for it.
+        identify.review(week2.id)
+        assertEquals(week2.id, identify.state.game?.entryId)
+        assertEquals(listOf("42", "43"), identify.state.candidates.map { it.found.externalId })
+        assertTrue(fake.linked.isEmpty())
+        identify.confirm("42", week2.id, "forum")
+        assertEquals(listOf(Triple(week2.id, "forum", "42")), fake.linked)
+        identify.clearGame()
+        assertEquals(setOf(week1.id), identify.state.batch!!.results.keys)
+        assertEquals(1, identify.summary()!!.linked)
+        assertEquals("forum", identify.state.source?.key)
+    }
+
+    @Test
+    fun `a failed call is told from a clean no match and a retry asks only the failures`() = runBlocking {
+        val fake = passFake(3)
+        fake.checkedHandler = { _, title, _ ->
+            when (title) {
+                "Game 002" -> throw java.io.IOException("the site is down")
+                "Game 003" -> emptyList()
+                else -> listOf(found)
+            }
+        }
+        val identify = ready(fake)
+        identify.findMatches()
+        val results = identify.state.batch!!.results
+        assertEquals(LocalGameIdentify.Outcome.MATCHED, results.getValue("/games/Game 001").outcome)
+        assertEquals(LocalGameIdentify.Outcome.FAILED, results.getValue("/games/Game 002").outcome)
+        assertEquals("the site is down", results.getValue("/games/Game 002").error)
+        assertEquals(LocalGameIdentify.Outcome.NONE, results.getValue("/games/Game 003").outcome)
+        val summary = identify.summary()!!
+        assertEquals(1, summary.matched); assertEquals(1, summary.none); assertEquals(1, summary.failed)
+        // A retry that fails again changes nothing else.
+        fake.checkedAsked.clear()
+        identify.retryFailed()
+        assertEquals(listOf("Game 002"), fake.checkedAsked.map { it.second })
+        assertEquals(LocalGameIdentify.Outcome.FAILED, identify.state.batch!!.results.getValue("/games/Game 002").outcome)
+        assertEquals(listOf("42"), identify.state.batch!!.results.getValue("/games/Game 001").matches.map { it.externalId })
+        // Once the source answers, the retry stages its matches.
+        fake.checkedHandler = { _, _, _ -> listOf(found, other) }
+        fake.checkedAsked.clear()
+        identify.retryFailed()
+        assertEquals(listOf("Game 002"), fake.checkedAsked.map { it.second })
+        assertEquals(2, identify.state.batch!!.results.getValue("/games/Game 002").matches.size)
+        assertEquals("No failed entry to retry", identify.retryFailed())
+        assertTrue(fake.linked.isEmpty())
+    }
+
+    @Test
+    fun `a source that keeps failing stops the pass instead of waiting out every entry`() = runBlocking {
+        val fake = passFake(10)
+        fake.checkedHandler = { _, _, _ -> throw java.io.IOException("down") }
+        val identify = ready(fake)
+        identify.findMatches()
+        assertEquals(LocalGameIdentify.MAX_FAILURES_IN_A_ROW, fake.checkedAsked.size)
+        assertTrue(identify.state.batch!!.interrupted)
+        assertEquals(LocalGameIdentify.MAX_FAILURES_IN_A_ROW, identify.summary()!!.failed)
+    }
+
+    @Test
+    fun `cancelling a pass keeps the entries it finished and a later pass continues`() = runBlocking {
+        val fake = passFake(5)
+        val gate = CompletableDeferred<Unit>()
+        fake.checkedHandler = { _, title, _ -> if (title == "Game 003") gate.await(); listOf(found) }
+        val identify = ready(fake)
+        val job = async(start = CoroutineStart.UNDISPATCHED) { identify.findMatches() }
+        job.cancel()
+        runCatching { job.await() }
+        assertTrue(job.isCancelled)
+        assertEquals(listOf("/games/Game 001", "/games/Game 002"), identify.state.batch!!.results.keys.toList())
+        assertTrue(identify.state.batch!!.interrupted)
+        assertEquals(3, identify.summary()!!.remaining)
+        assertTrue(fake.linked.isEmpty())
+        gate.complete(Unit)
+        identify.findMatches()
+        assertEquals(5, identify.state.batch!!.results.size)
+        assertFalse(identify.state.batch!!.interrupted)
+    }
+
+    @Test
+    fun `stop matching retains completed results and stops before another request`() = runBlocking {
+        val fake = passFake(5)
+        val gate = CompletableDeferred<Unit>()
+        fake.checkedHandler = { _, title, _ -> if (title == "Game 002") gate.await(); listOf(found) }
+        val identify = ready(fake)
+        val job = async(start = CoroutineStart.UNDISPATCHED) { identify.findMatches() }
+        assertTrue(identify.batchRunning)
+        identify.stopMatching()
+        gate.complete(Unit)
+        job.await()
+        assertFalse(identify.batchRunning)
+        assertEquals(2, fake.checkedAsked.size)
+        assertEquals(2, identify.state.batch!!.results.size)
+        assertTrue(identify.state.batch!!.interrupted)
+        assertTrue(fake.linked.isEmpty())
+    }
+
+    @Test
+    fun `a pass of a screen that was left or changed writes nothing`() = runBlocking {
+        val fake = passFake(3)
+        val gate = CompletableDeferred<Unit>()
+        fake.checkedHandler = { _, title, _ -> if (title == "Game 002") gate.await(); listOf(found) }
+        val identify = ready(fake)
+        val job = async(start = CoroutineStart.UNDISPATCHED) { identify.findMatches() }
+        identify.reset()
+        gate.complete(Unit)
+        job.await()
+        assertNull(identify.state.batch)
+        assertNull(identify.state.source)
+        assertEquals(2, fake.checkedAsked.size)
+        assertTrue(fake.linked.isEmpty())
+    }
+
+    @Test
+    fun `review revalidates the provider and the entry, and a no match still opens the manual fallback`() = runBlocking {
+        val fake = backend()
+        fake.checkedHandler = { _, title, _ -> if (title == "Fetish Locator") emptyList() else listOf(found) }
+        val identify = ready(fake)
+        identify.findMatches()
+        assertEquals(LocalGameIdentify.Outcome.NONE, identify.state.batch!!.results.getValue(week1.id).outcome)
+        // The manual fallback: no candidates, but a pasted link works and one confirmation links this entry only.
+        fake.resolveAnswer = found
+        identify.review(week1.id)
+        assertEquals(week1.id, identify.state.game?.entryId)
+        assertTrue(identify.state.candidates.isEmpty())
+        identify.resolveText("https://forum/42")
+        identify.confirm("42", week1.id, "forum")
+        assertEquals(listOf(Triple(week1.id, "forum", "42")), fake.linked)
+        // An entry that left the library, or a provider that went away, is not reviewed.
+        identify.clearGame()
+        fake.entries = listOf(app)
+        assertTrue(identify.review(week2.id).contains("no longer in the library"))
+        fake.entries = listOf(week1, week2)
+        fake.sources = emptyList()
+        assertTrue(identify.review(week2.id).contains("no longer available"))
+        assertNull(identify.state.game)
+        assertNull(identify.state.batch)
+        assertEquals(1, fake.linked.size)
     }
 
     @Test
