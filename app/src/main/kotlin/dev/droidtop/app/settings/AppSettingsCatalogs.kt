@@ -726,7 +726,15 @@ object AppSettingsCatalogs {
         }
     }
 
-    private fun enginehostScreen() = CatalogScreen(
+    /**
+     * [installSource] is where Install Enginehost's verified page comes from: the engines database, any row
+     * ([dev.droidtop.library.EnginehostInstallSource.of]); a parameter so a test can hand the real screen a synthetic one.
+     */
+    internal fun enginehostScreen(
+        installSource: (android.content.Context) -> dev.droidtop.library.EnginehostInstallSource? = { ctx ->
+            dev.droidtop.library.EnginehostInstallSource.of(dev.droidtop.library.EnginesDatabase.defs(ctx), null)
+        },
+    ) = CatalogScreen(
         id = SCREEN_ENGINEHOST,
         title = "Enginehost",
         groups = { context ->
@@ -741,11 +749,17 @@ object AppSettingsCatalogs {
                     title = null,
                     items = buildList {
                         if (!installed) {
+                            // The same hand-off as a PC game's Install Enginehost: the official release page, never a
+                            // store guess, and a line saying why when it cannot open (offline, no browser, no source).
                             add(
-                                ActionItem(
+                                AsyncActionItem(
                                     id = "enginehost_missing",
-                                    title = "Enginehost isn't installed",
-                                    subtitle = "Needed for engine games",
+                                    title = "Install Enginehost",
+                                    subtitle = "Enginehost isn't installed. Needed for engine games",
+                                    run = { ctx, _ ->
+                                        val source = withContext(Dispatchers.IO) { installSource(ctx) }
+                                        dev.droidtop.library.EnginehostInstallHandoff.open(ctx, source).line
+                                    },
                                 ),
                             )
                             return@buildList
