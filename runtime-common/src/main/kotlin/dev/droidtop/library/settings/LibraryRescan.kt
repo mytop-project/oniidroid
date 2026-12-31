@@ -78,6 +78,21 @@ object LibraryRescan {
     private val detached = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
+     * The sentence a finished "Rescan library" ends on. [unavailable] names the games folders it could not read (a
+     * card that is out, access taken away): every walk leaves those as the library held them (docs/SPEC.md 7g), and
+     * the line says so, because a rescan that quietly skipped a folder reads as one that found its games gone.
+     */
+    fun finishedLine(seconds: Long, games: Int, apps: Int, unavailable: List<String>): String {
+        val done = "Rescan finished in $seconds s: $games game folders and store entries, $apps apps."
+        val names = unavailable.map { it.trimEnd('/').substringAfterLast('/').ifEmpty { it } }
+        return when (names.size) {
+            0 -> done
+            1 -> "$done Couldn't read the games folder ${names[0]}, so its games were kept as they were."
+            else -> "$done Couldn't read ${names.size} games folders (${names.joinToString(", ")}), so their games were kept as they were."
+        }
+    }
+
+    /**
      * A rescan that belongs to the library and not to any screen: returns at
      * once, and the walk runs to its end whether or not the caller's screen
      * is still there. For a change nobody can name the files of (a store's

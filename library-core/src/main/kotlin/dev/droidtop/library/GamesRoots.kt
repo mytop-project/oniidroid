@@ -111,6 +111,21 @@ object GamesRoots {
     fun isAvailable(root: File): Boolean = root.isDirectory && root.list() != null
 
     /**
+     * The roots of [roots] a walk may read now, each one it may not written to the scan log as left as it was. Every
+     * walk that ends a root with "these are all its parts" asks this first: a root that cannot be listed (a card that
+     * is out, access taken away) read as one with no folders, and that end marked every game on it missing
+     * (docs/SPEC.md 7g, "An unmounted root is skipped by every walk, never emptied"). Reads the disk: off the main thread.
+     */
+    fun walkable(roots: List<File>, walk: String): List<File> = roots.filter { root ->
+        isAvailable(root).also { available ->
+            if (!available) ScanLog.write("$walk root ${root.absolutePath}: not available right now, left as it was")
+        }
+    }
+
+    /** The games folders the person named that cannot be read now: what a finished rescan says it left alone. */
+    fun unavailable(context: Context): List<File> = configured(context).filterNot(::isAvailable)
+
+    /**
      * Whether the set of roots has changed since the last scan that was
      * told about it -- in which case an ordinary scan has to re-walk
      * instead of serving what a provider cached.
