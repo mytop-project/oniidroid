@@ -26,8 +26,9 @@ import org.json.JSONObject
  * previous database stays exactly as it was.
  *
  * The index is also how this survives an older app meeting a newer repo:
- * a collection this app has no consumer for (controllers) is
- * cached and ignored rather than treated as an error, and a repo with no
+ * a collection this app has no consumer for (controllers, the cross-platform
+ * `emulators` and `systems` maps) is neither downloaded nor treated as an
+ * error ([consumedFiles]), and a repo with no
  * index at all falls back to the legacy whole-file URLs
  * ([PlatformDatabases.refresh]).
  */
@@ -108,7 +109,7 @@ object PlatformDatabaseIndex {
         var downloaded = 0
         var unchanged = 0
         val contents = LinkedHashMap<String, String>()
-        for (entry in index.files) {
+        for (entry in consumedFiles(index)) {
             val cached = File(cache, entry.path)
             val onDisk = cached.takeIf { it.isFile }?.readText()
             val text = if (onDisk != null && PlatformDatabaseTransport.sha256(onDisk) == entry.sha256) {
@@ -153,6 +154,17 @@ object PlatformDatabaseIndex {
         for ((path, text) in contents) PlatformDatabaseTransport.write(File(cache, path), text)
         PlatformDatabaseTransport.write(File(cache, INDEX_FILE_NAME), indexText)
         return Refreshed(downloaded, unchanged, counts)
+    }
+
+    /**
+     * The files of the collections this build composes into a database it reads. Every other collection is left on
+     * the server: a refresh used to download every file the index named, so the 521 files of the `emulators` and
+     * `systems` maps (oniidroid-platforms 141b2c4, mytop-project/tracker#1027) would have reached every device
+     * unused. Nothing reads the per-file cache but this refresh.
+     */
+    fun consumedFiles(index: Index, consumed: Set<String> = CONSUMERS.keys): List<Entry> {
+        val wanted = index.collections.values.filter { collection -> collection.legacy?.let { it in consumed } == true }.mapTo(HashSet()) { it.name }
+        return index.files.filter { it.collection in wanted }
     }
 
     /** Rebuilds a monolithic document from the per-file tree. */
