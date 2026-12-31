@@ -198,7 +198,7 @@ object RunnerAvailability {
     private fun enginehost(facts: RunnerFacts): RunnerOption {
         val strategy = GameLaunchStrategy.ENGINEHOST
         if (facts.engine == null || !facts.enginehostSupported) {
-            return RunnerOption(strategy, RunnerState.NOT_FOR_THIS_GAME, "No Enginehost plugin covers this game's engine")
+            return RunnerOption(strategy, RunnerState.NOT_FOR_THIS_GAME, "No Enginehost core covers this game's engine")
         }
         if (!facts.enginehostInstalled) {
             return RunnerOption(
@@ -233,7 +233,7 @@ object RunnerAvailability {
                 strategy,
                 RunnerState.NEEDS_SETUP,
                 // The same versioned name as the button, so the line under it says which version too.
-                "Install the ${facts.enginehostCoreLabel ?: facts.engine.displayName()} plugin",
+                "Install the ${facts.enginehostCoreLabel ?: facts.engine.displayName()} core",
                 RunnerAction.INSTALL_ENGINEHOST_PLUGIN,
                 actionLabel = "Get ${facts.enginehostCoreLabel ?: facts.engine.displayName()} support",
             )

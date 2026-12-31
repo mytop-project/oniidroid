@@ -20545,7 +20545,7 @@ different `PcInfo`.
 first-class vocabulary the user sees, not an implementation detail. There
 are four: Wine (via the vendored gamenative engine, never root — the
 `sealed` `WineEngine` makes that structural, §5b), a native Linux process
-inside a container (§3), an enginehost plugin for the game's engine (§7d),
+inside a container (§3), an Enginehost core for the game's engine (§7d),
 and Kirikiroid2. Kirikiroid2's row must state its real limitation — it
 opens the app, not the game — wherever it is offered.
 
@@ -20554,7 +20554,7 @@ states, and the last two are different things:
 
 - **Ready** — it can run this game now.
 - **Needs setup** — possible on this device, one named action away. The
-  row shows the action ("Install the Ren'Py plugin", "Set up Windows
+  row shows the action ("Install the Ren'Py core", "Set up Windows
   games", "Sign in to GOG"), never a failure. On the game page the
   primary button names what the step gets ("Install Enginehost", "Get
   Ren'Py support", "Install Kirikiroid2", `RunnerOption.actionLabel`), never
@@ -20604,7 +20604,7 @@ carries the engine where the engine is what it means — "enginehost
 (Ren'Py) — the default for this engine" — because enginehost runs a
 Ren'Py game through one plugin and an RPG Maker game through another, and
 "enginehost" alone does not say which. One engine-naming table serves
-that row, the picker and "Install the … plugin".
+that row, the picker and "Install the … core". Enginehost's engines are cores in every line a person reads, never plugins (the owner: engines are "cores", never "plugins"; 2026-12-31 wording pass).
 
 **Overrides.** Per-game runner choice is an override over that stated
 default, editable where the game is (`PcGameMenu`) and clearable back to
@@ -20631,7 +20631,7 @@ choice the menu wrote (`LaunchStrategyOverridePrefs`), so its "Runs with" line f
 reopening the page. A game no runner can take is never a dead end that only says
 "no runner": the line names what is missing (`PcRunners.noRunnerLine`:
 no engine, Windows or Linux build found in the folder; or that no
-Enginehost plugin covers the engine yet), and ends with the one step that
+Enginehost core covers the engine yet), and ends with the one step that
 always exists: the page's Engine row, which pins the engine when the
 detection is missing or wrong (7e2b). A game whose engine has an
 Enginehost plugin always has a setup row instead ("Install the HTML
