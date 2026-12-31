@@ -62,6 +62,7 @@ jobs:
         run: |
           python3 build-scripts/test_verify_platform_release.py
           python3 build-scripts/test_auxiliary_release_branches.py
+          python3 build-scripts/test_release_channel.py
 
       - name: Fetch the vendored sources
         # Recursive, minus two dead Droidspaces submodules; see the script.
