@@ -16102,6 +16102,27 @@ the catalog renderer re-reads the screen only when a press returns, so it ends b
 a real provider's `match`/`resolve` answers, and what `linkSource`'s immediate check does against a live source. Those need
 the **Needs a rig check** steps of the commit that lands this.
 
+#### One thread, several parts (request, 2026-12-31)
+
+A single source thread may represent several seasons (for example, Being a DIK). When the selected entry is one part of a multi-part game, each candidate in step 4
+gets a second row, **<record> covers every part** (`LocalGameIdentify.confirmAllParts`).
+
+- **Which parts.** `LocalGame.partsOfSameGame` asks the library's own grouping (`LibraryGrouping.group`, with the games
+  roots) for the game the entry belongs to; it returns every entry of every part, in part order, and nothing when the
+  game has fewer than two parts. No title or name matching is done here, and no provider-specific code.
+- **What is written.** The one record is linked to each part's own entry, one `Library.linkSource` call per entry, after
+  the same checks as step 4 and an explicit yes naming the game and the part count. No entry is merged into another,
+  copied or removed: the library still lists each part, and each has its own link.
+- **Nothing is replaced.** An entry that already has a different link at that source keeps it and is named in the answer;
+  an entry already linked to the same record is counted and not rewritten. Replacing a link stays step 4's per-entry yes.
+- **Updates are unchanged.** A record shared by parts is still ambiguous for update offers (`ScopedReleaseOffers.project`,
+  `linkedSourceUpdates`): the thread's one version is not guessed to belong to one season. Whether a provider should say
+  which part its version is for is an open question for the owner; until decided, linking only records where each part came from.
+
+Tests: `LocalGameIdentifyTest` (parts found from any one of them, one thread linked to every season once, a different
+link kept, stale or non-multipart selections write nothing). Not verified here: the rendered row and its confirmation
+dialog, and the real `linkSource` check against a live source (**Needs a rig check**).
+
 ### Where an update comes from (2026-09-25)
 
 `GameVersion.latestKnown` / "an update is available" (7m) comes, for a

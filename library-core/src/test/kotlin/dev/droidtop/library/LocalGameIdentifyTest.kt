@@ -156,6 +156,94 @@ class LocalGameIdentifyTest {
         assertEquals(listOf(Triple(week1.id, "forum", "42"), Triple(week2.id, "forum", "42")), fake.linked)
     }
 
+    private val dikS1 = LibraryEntry(id = "/games/Being a DIK/Season 1/v0.9", title = "Being a DIK", kind = LibraryEntryKind.RENPY)
+    private val dikS2 = LibraryEntry(id = "/games/Being a DIK/Season 2/v0.3", title = "Being a DIK", kind = LibraryEntryKind.RENPY)
+    private val dikS3 = LibraryEntry(id = "/games/Being a DIK/Season 3/v0.1", title = "Being a DIK", kind = LibraryEntryKind.RENPY)
+    private val dikIds = listOf(dikS1.id, dikS2.id, dikS3.id)
+
+    private fun dikBackend() = Fake(listOf(dikS1, dikS2, dikS3, week1, store), listOf(forum)).apply { matchAnswer = listOf(found) }
+
+    @Test
+    fun `parts of one game are found from any one of them and a single entry or other game has none`() {
+        val entries = listOf(dikS1, dikS2, dikS3, week1, store)
+        for (id in dikIds) {
+            assertEquals(dikIds.toSet(), LocalGame.partsOfSameGame(entries, id).map { it.entryId }.toSet())
+        }
+        assertEquals(listOf("Season 1", "Season 2", "Season 3"), LocalGame.partsOfSameGame(entries, dikS1.id).map { it.part })
+        assertTrue(LocalGame.partsOfSameGame(entries, week1.id).isEmpty())
+        assertTrue(LocalGame.partsOfSameGame(entries, store.id).isEmpty())
+        assertTrue(LocalGame.partsOfSameGame(entries, "/games/nothing").isEmpty())
+    }
+
+    @Test
+    fun `parts follow numeric library order rather than alphabetical labels`() {
+        val season10 = dikS3.copy(id = "/games/Being a DIK/Season 10/v0.1")
+        val season2 = dikS2
+        assertEquals(listOf("Season 2", "Season 10"),
+            LocalGame.partsOfSameGame(listOf(season10, season2), season10.id).map { it.part })
+    }
+
+    @Test
+    fun `one thread for every season links each part's own entry once and keeps them separate`() = runBlocking {
+        val fake = dikBackend()
+        val identify = LocalGameIdentify(fake)
+        identify.select(dikS2.id)
+        identify.chooseSource("forum")
+        identify.search()
+        assertEquals(3, identify.partsOfSelected().size)
+        val line = identify.confirmAllParts("42", dikS2.id, "forum")
+        assertEquals(dikIds.map { Triple(it, "forum", "42") }.toSet(), fake.linked.toSet())
+        assertEquals(3, fake.linked.size)
+        assertTrue(line, line.startsWith("Linked Fetish Locator to 3 of 3 parts"))
+        // The library still has three entries: nothing was merged, copied or dropped.
+        assertEquals(3, LocalGame.from(fake.entries!!).count { it.entryId in dikIds })
+        assertTrue(identify.state.candidates.isEmpty())
+    }
+
+    @Test
+    fun `a part with a different link keeps it and the others are still linked`() = runBlocking {
+        val fake = dikBackend()
+        fake.existing[dikS1.id + "@forum"] = "7"
+        fake.existing[dikS3.id + "@forum"] = "42"
+        val identify = LocalGameIdentify(fake)
+        identify.select(dikS2.id)
+        identify.chooseSource("forum")
+        identify.search()
+        val line = identify.confirmAllParts("42", dikS2.id, "forum")
+        assertEquals(listOf(Triple(dikS2.id, "forum", "42")), fake.linked)
+        assertTrue(line, line.startsWith("Linked Fetish Locator to 2 of 3 parts"))
+        assertTrue(line, line.contains("Season 1"))
+    }
+
+    @Test
+    fun `linking every part writes nothing for a game that is not one part of several or a stale match`() = runBlocking {
+        val fake = dikBackend()
+        val identify = LocalGameIdentify(fake)
+        identify.select(week1.id)
+        identify.chooseSource("forum")
+        identify.search()
+        assertTrue(identify.confirmAllParts("42", week1.id, "forum").contains("Nothing was linked"))
+        identify.select(dikS1.id)
+        identify.chooseSource("forum")
+        identify.search()
+        assertTrue(identify.confirmAllParts("999", dikS1.id, "forum").contains("no longer offered"))
+        assertTrue(identify.confirmAllParts("42", dikS2.id, "forum").contains("Nothing was linked"))
+        assertTrue(fake.linked.isEmpty())
+    }
+
+    @Test
+    fun `linking every part writes nothing when the provider is gone`() = runBlocking {
+        val fake = dikBackend()
+        val identify = LocalGameIdentify(fake)
+        identify.select(dikS1.id)
+        identify.chooseSource("forum")
+        identify.search()
+        fake.sources = emptyList()
+        identify.confirmAllParts("42", dikS1.id, "forum")
+        assertTrue(fake.linked.isEmpty())
+        assertNull(identify.state.source)
+    }
+
     @Test
     fun `only a candidate that was shown can be confirmed`() = runBlocking {
         val fake = backend()

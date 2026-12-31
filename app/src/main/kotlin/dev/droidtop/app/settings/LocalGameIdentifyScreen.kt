@@ -34,7 +34,7 @@ internal object LocalGameIdentifyScreen {
 
     private fun session(context: Context): LocalGameIdentify =
         session ?: synchronized(this) {
-            session ?: LocalGameIdentify(LibraryIdentifyBackend(LibraryCore.library(context))) { passChanges.value++ }.also { session = it }
+            session ?: LocalGameIdentify(LibraryIdentifyBackend(LibraryCore.library(context), dev.droidtop.library.GamesRoots.current(context).map { it.absolutePath })) { passChanges.value++ }.also { session = it }
         }
 
     fun screen() = CatalogScreen(
@@ -250,6 +250,7 @@ internal object LocalGameIdentifyScreen {
             onChange = { _, text -> identify.resolveText(text) },
         )
         state.note?.let { items += TextBlockItem(id = "identify_note", text = it) }
+        val parts = identify.partsOfSelected()
         for (candidate in state.candidates) {
             val found = candidate.found
             val name = found.title ?: "#${found.externalId}"
@@ -265,6 +266,19 @@ internal object LocalGameIdentifyScreen {
                 run = { _, onStatus ->
                     onStatus("Linking...")
                     identify.confirm(found.externalId, game.entryId, state.source?.key)
+                },
+            )
+            // One thread for a whole series: each part keeps its own entry and its own link (docs/SPEC.md 7g).
+            if (parts.size > 1) items += AsyncActionItem(
+                id = "identify_candidate_all_${found.externalId}",
+                title = "$name covers every part",
+                subtitle = "Link it to each of the ${parts.size} parts of ${game.title}. Each part stays its own game",
+                confirmTitle = "Link $name to all ${parts.size} parts of ${game.title}?" +
+                    " A part that already has a different link at $sourceLabel keeps it.",
+                confirmKeep = "Do not link",
+                run = { _, onStatus ->
+                    onStatus("Linking...")
+                    identify.confirmAllParts(found.externalId, game.entryId, state.source?.key)
                 },
             )
         }

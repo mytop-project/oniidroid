@@ -47,6 +47,23 @@ data class LocalGame(
                 part = derived.segment?.let(GameNaming::partLabel),
             )
         }.distinctBy { it.entryId }.sortedWith(compareBy({ it.title.lowercase() }, { it.path }))
+
+        /**
+         * Every real local entry of the one game [entryId] belongs to, when that game has several parts (seasons,
+         * chapters, books): the same grouping the library itself uses ([LibraryGrouping.group]), so a source thread that
+         * covers a whole series reaches each part and nothing is guessed from names here. Empty when the entry is not
+         * a part of a multi-part game. Each entry (a part's versions too) stays its own row; none is merged.
+         * Pure; [roots] are the games roots, as for the library.
+         */
+        fun partsOfSameGame(entries: List<LibraryEntry>, entryId: String, roots: Collection<String> = emptyList()): List<LocalGame> {
+            val group = LibraryGrouping.group(entries, roots = roots).firstOrNull { entryId in it.entriesByPath } ?: return emptyList()
+            if (group.game.segments.size < 2) return emptyList()
+            val inParts = group.game.segments.flatMap { it.versions }.flatMap { it.copies }.mapTo(LinkedHashSet()) { it.path }
+            if (entryId !in inParts) return emptyList()
+            val local = from(inParts.mapNotNull { group.entriesByPath[it] }).associateBy { it.entryId }
+            // Preserve the library grouping order (Season 2 before Season 10).
+            return inParts.mapNotNull { local[it] }
+        }
     }
 }
 
@@ -65,6 +82,9 @@ interface IdentifyBackend {
 
     suspend fun resolve(source: String, text: String): UpdateSources.Found?
 
+    /** The games roots, so grouping parts reads titles the way the library does. */
+    fun roots(): Collection<String> = emptyList()
+
     /** The record [entryId] is linked to at [source], if any. */
     suspend fun linkedRecord(entryId: String, source: String): String?
 
@@ -73,7 +93,9 @@ interface IdentifyBackend {
 }
 
 /** The one [IdentifyBackend]: the library's own calls, with no provider-specific mechanism of its own. */
-class LibraryIdentifyBackend(private val library: Library) : IdentifyBackend {
+class LibraryIdentifyBackend(private val library: Library, private val roots: Collection<String> = emptyList()) : IdentifyBackend {
+    override fun roots(): Collection<String> = roots
+
     override suspend fun entries(): List<LibraryEntry>? = library.backgroundScanState(LibraryKinds.GAMES).value
 
     override suspend fun sources(): List<UpdateSources.Source> = library.updateSources()
@@ -319,6 +341,70 @@ class LocalGameIdentify(private val backend: IdentifyBackend, private val passCh
             // The entry now has a link at this source: it leaves the staged results and is counted as linked.
             val batch = old.batch?.takeIf { it.source.key == chosen.key }?.let {
                 it.copy(results = it.results - game.entryId, linked = it.linked + game.entryId)
+            } ?: old.batch
+            old.copy(candidates = emptyList(), note = line, batch = batch)
+        }
+        return line
+    }
+
+    /**
+     * The entries of every part of the selected game (a source thread that covers several seasons), the selected one
+     * included, in part order; empty when the selected game is not one part of several (docs/SPEC.md 7g, "One thread,
+     * several parts"). Reads the cached scan only.
+     */
+    suspend fun partsOfSelected(): List<LocalGame> {
+        val game = state.game ?: return emptyList()
+        val entries = backend.entries() ?: return emptyList()
+        return LocalGame.partsOfSameGame(entries, game.entryId, backend.roots())
+    }
+
+    /**
+     * The person's explicit confirmation of the candidate [externalId] for every part of the selected game: the one
+     * record is linked to each part's own entry, one entry at a time, so no part is merged into another or dropped.
+     * An entry that already has a link at this source to a different record keeps it and is named, never replaced
+     * (replacing is [confirm]'s explicit, per-entry step). The checks of [confirm] apply first.
+     */
+    suspend fun confirmAllParts(externalId: String, expectedEntryId: String? = null, expectedSource: String? = null): String {
+        val now = state
+        val game = now.game ?: return "Pick a game first"
+        val chosen = now.source ?: return "Choose a source first"
+        if ((expectedEntryId != null && game.entryId != expectedEntryId) ||
+            (expectedSource != null && chosen.key != expectedSource)) return "The selected game or source changed. Nothing was linked"
+        val candidate = now.candidates.firstOrNull { it.found.externalId == externalId }
+            ?: return "That match is no longer offered. Search again"
+        val parts = partsOfSelected()
+        if (parts.none { it.entryId == game.entryId }) return "${game.title} is not one part of several. Nothing was linked"
+        if (backend.sources().none { it.key == chosen.key }) {
+            update { it.copy(source = null, candidates = emptyList()) }
+            return "${chosen.label} is no longer available. Nothing was linked"
+        }
+        currentCoroutineContext().ensureActive()
+        if (state.game?.entryId != game.entryId || state.source?.key != chosen.key ||
+            state.candidates.none { it == candidate }) return "The selected game or match changed. Nothing was linked"
+        val name = candidate.found.title ?: "#${candidate.found.externalId}"
+        val linked = ArrayList<String>()
+        val kept = ArrayList<LocalGame>()
+        val failures = ArrayList<String>()
+        for (part in parts) {
+            currentCoroutineContext().ensureActive()
+            val existing = backend.linkedRecord(part.entryId, chosen.key)
+            when {
+                existing == externalId -> linked += part.entryId
+                existing != null -> kept += part
+                else -> {
+                    backend.link(part.entryId, chosen.key, externalId)?.let { failures += it }
+                    linked += part.entryId
+                }
+            }
+        }
+        val line = buildString {
+            append("Linked $name to ${linked.size} of ${parts.size} parts")
+            if (kept.isNotEmpty()) append(". Kept their own links: ").append(kept.joinToString { it.name })
+            if (failures.isNotEmpty()) append(". Checking it failed: ").append(failures.distinct().joinToString())
+        }
+        update { old ->
+            val batch = old.batch?.takeIf { it.source.key == chosen.key }?.let {
+                it.copy(results = it.results - linked.toSet(), linked = it.linked + linked)
             } ?: old.batch
             old.copy(candidates = emptyList(), note = line, batch = batch)
         }
