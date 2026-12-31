@@ -12983,6 +12983,23 @@ schedule (§ Software updates) as well as from the manual "Update
 platform databases" button — the same call, so the two cannot diverge —
 and in enginehost inside `PluginUpdateCheck`'s existing pass.
 
+**The schema 2 index comes first** (2026-12-31, mytop-project/tracker#1032, the repository's
+docs/FORMAT.md "The index"; the schema 1 `index.json` is frozen). Refresh fetches `index/v2.json` first
+(`PlatformDataIndexV2`, following the reference client `tools/platform_index.py` step for step): for each
+collection this build reads (engines 5, platforms 1, players 2, bios 1, hardware 1) a digest equal to the
+stored one costs nothing more; with no stored copy it takes the collection's bundle and its manifest; when
+it changed it takes the manifest and only the changed rows, or the bundle when more than half changed. A
+collection at a version this build does not parse, or one with no reader here, is never fetched. Every
+manifest, bundle and row is checked against the hash the index or manifest gives; the rows compose into
+the same monolithic documents and go through the same validate-then-replace as above, all or none. Each
+collection's rows and digest are stored under `filesDir/platform-db/v2/`; a stored state whose installed
+document is gone counts as no copy. A source with no v2 index falls back to the schema 1 index, then the
+whole files. The row says what it is doing in the decided words: "Checking platform data…", "Platform
+data is up to date", "Updating platforms, players (12 files)", and on failure "Couldn't update platform
+data. Using the copy from <date>." (the seed's own date when nothing was ever downloaded: "Using the copy
+this app came with."). The row's subtitle carries the data's date ("data from <date>"), from the stamp of
+the installed copy or the seed.
+
 **Generation, not hand-maintenance**: the platform-db repo's generator
 builds the console entries programmatically from other frontends' own
 real, maintained databases — ES-DE mobile's `es_systems.xml` +

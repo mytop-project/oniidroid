@@ -195,9 +195,9 @@ object PlatformDatabaseIndex {
      * The documents this build reads, each with its database's own
      * validation (no write) and validate-then-replace install.
      */
-    private class Consumer(val validate: (String) -> Int, val install: (Context, String) -> Int)
+    internal class Consumer(val validate: (String) -> Int, val install: (Context, String) -> Int)
 
-    private val CONSUMERS: Map<String, Consumer> by lazy {
+    internal val CONSUMERS: Map<String, Consumer> by lazy {
         mapOf(
             "engines-database.json" to Consumer(EnginesDatabase::validate, EnginesDatabase::install),
             "platforms-database.json" to Consumer(PlatformsDatabase::validate, PlatformsDatabase::install),
