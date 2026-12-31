@@ -13632,7 +13632,14 @@ sources"). A source nobody could confirm is left out, so absence means "not
 confirmed", never "not available". The Enginehost install action reads the engine's official GitHub install descriptor
 and opens its canonical release page (historical owner aliases resolve to the
 same official application repository; signed core origins remain unchanged).
-It does not download or install an APK. Other emulator install fields are not
+It does not download or install an APK. One hand-off serves every Install Enginehost (`EnginehostInstallHandoff`,
+2026-12-31, the owner's item 09: "Use the verified official release route ... Cover missing handler, offline and
+already-installed states through the real settings entry point"): a PC game's runner row and Settings > Enginehost,
+whose row reads Install Enginehost while Enginehost is missing. The page comes from the game's engine row, else from
+any verified row, because every descriptor names the same application. An installed Enginehost gets "already
+installed" and no page, a database with no verified descriptor gets no page and asks for a platforms refresh, an
+offline device is told so instead of opening a browser error, and a device with no browser is told so instead of
+crashing. Other emulator install fields are not
 yet used by the Install and Get offers. Recommended per-emulator settings are `setup.config` ("Emulator setup helper" below),
 filled emulator by emulator with every key cited to the emulator's source.
 

@@ -17,6 +17,15 @@ class EnginehostInstallSource private constructor(val repository: String) {
             REPOSITORY.lowercase(), "droidtop/enginehost", "mytop-project/enginehost",
         )
 
+        /**
+         * The verified source for [engine]'s row, else the first verified row in [defs]. Every row's descriptor names
+         * the same application (the Enginehost app, not a core), so Settings (no engine at all) and an engine whose row
+         * lacks a descriptor (an older or partial database) get the one official page instead of a dead button.
+         */
+        fun of(defs: List<EngineDef>, engine: GameEngine?): EnginehostInstallSource? =
+            defs.firstOrNull { engine != null && it.engine == engine }?.enginehostInstall
+                ?: defs.firstNotNullOfOrNull { it.enginehostInstall }
+
         fun parse(engineRow: JSONObject): EnginehostInstallSource? {
             val runners = engineRow.optJSONObject("runners") ?: return null
             if (runners.opt("v") != 1) return null

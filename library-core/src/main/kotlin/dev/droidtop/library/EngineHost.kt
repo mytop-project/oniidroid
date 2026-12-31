@@ -86,7 +86,8 @@ object EngineHost {
      * [PACKAGE_NAME] is what stops another installed app from claiming
      * it and receiving a game path meant for enginehost.
      */
-    private fun launchIntent(): Intent = Intent(ACTION_LAUNCH).setPackage(PACKAGE_NAME)
+    /** The launch action [isInstalled] resolves: Enginehost is installed exactly when something answers it. */
+    fun launchIntent(): Intent = Intent(ACTION_LAUNCH).setPackage(PACKAGE_NAME)
 
     /**
      * Whether enginehost can open [gameFolder] *as a filesystem path*,
