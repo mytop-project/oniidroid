@@ -32,7 +32,12 @@ object StoreSyncs {
         syncLocks.getOrPut(store.id) { Mutex() }.withLock {
             val before = rowKeys(context, store)
             ensureActive()
-            store.sync(context).map { count ->
+            store.sync(context).onFailure { failure ->
+                // Kept on disk: a store that no longer accepts its sign-in reads that way after droidtop restarts too.
+                if (failure !is kotlinx.coroutines.CancellationException) {
+                    recordFailure(context, store.id, dev.droidtop.library.userFacingErrorMessage(failure))
+                }
+            }.map { count ->
                 ensureActive()
                 record(context, store.id)
                 // The store's own groupings follow its library; a failure here never fails the read.
@@ -82,6 +87,56 @@ object StoreSyncs {
     }
 
     private fun record(context: Context, storeId: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(storeId, System.currentTimeMillis()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(storeId, System.currentTimeMillis())
+            .remove(storeId + FAILED_AT).remove(storeId + FAILURE)
+            .apply()
+    }
+
+    private const val FAILED_AT = "#failed_at"
+    private const val FAILURE = "#failure"
+
+    /** A read of the store's library that failed after the last one that worked: when, and the line that said why. */
+    data class Failure(val atMs: Long, val reason: String)
+
+    private fun recordFailure(context: Context, storeId: String, reason: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(storeId + FAILED_AT, System.currentTimeMillis())
+            .putString(storeId + FAILURE, reason)
+            .apply()
+    }
+
+    /**
+     * [storeId]'s last failed read when no read has worked since, else null. Kept in preferences rather than in the
+     * row that ran it, so a sign-in the store stopped accepting (expired, or taken back on the store's site) is not
+     * shown as "Signed in, synced 3 h ago" once droidtop has restarted. A preferences read.
+     */
+    fun lastFailure(context: Context, storeId: String): Failure? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = prefs.getLong(storeId + FAILED_AT, 0L).takeIf { it > 0 } ?: return null
+        if (at < (lastSynced(context, storeId) ?: 0L)) return null
+        return Failure(at, prefs.getString(storeId + FAILURE, null) ?: "Unknown error")
+    }
+
+    /** Forgets [storeId]'s read history, what a sign-out leaves: the next account does not show the last one's times or failure. */
+    fun forget(context: Context, storeId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(storeId).remove(storeId + FAILED_AT).remove(storeId + FAILURE)
+            .apply()
+    }
+}
+
+/**
+ * The one sign-out of a store, whichever row runs it (the store's page, Settings > Accounts, Settings > Keys): the
+ * store forgets its sign-in and its games that are not installed, then droidtop forgets what it kept beside them (when
+ * the library was last read and why a read failed, [StoreSyncs.forget]) and the store's sign-in in its own web view
+ * ([StoreWeb.forget]), and the library reads the store part again. Settings > Keys used to call the store's own
+ * sign-out alone, so the web view kept the account signed in after the row said "Signed out".
+ */
+object StoreSignOut {
+    suspend fun run(context: Context, store: StoreLibrary): Result<Unit> = store.signOut(context).onSuccess {
+        StoreSyncs.forget(context, store.id)
+        StoreWeb.forget(store)
+        StoreChanges.announce(context)
     }
 }
