@@ -7785,7 +7785,9 @@ states"; a game's detail may list slots and times; loading, switching, backing u
 
 ## 4e. Jobs and downloads
 
-The full Downloads place is a dedicated transfer dashboard (owner, 2026-12-28: the old settings page was not the approved redesign). It uses a single scrollable landing with the real transfer summary, active, waiting, paused, attention and recent-success sections. Job cards show actual artwork where available and no progress bar when the amount is unknown; the jobs center remains the sole source of actions and state. No settings-category rail, and no duplicate history; Updates, acquisition and download settings are separate destinations. The quick-menu projection stays compact.
+The full Downloads place is a dedicated transfer dashboard (owner, 2026-12-28: the old settings page was not the approved redesign). It uses a single scrollable landing with the real transfer summary, active, waiting, paused, attention and recent-success sections. Job cards show actual artwork where available and no progress bar when the amount is unknown; the jobs center remains the sole source of actions and state. No settings-category rail, and no duplicate history; Updates, acquisition and download settings are separate destinations. The quick-menu projection stays compact. On the full Downloads landing the bar remains accessible, but the old
+right-edge progress value is not repeated (owner, 2026-12-31: "downloads in OniiDroid show the under-bar progress,
+but also the old one all the way to the right"). Open a job for its detailed transfer figures.
 
 The one jobs center, and how its jobs are shown on every surface.
 
