@@ -447,6 +447,14 @@ internal object StoresCatalog {
                 inline = addGameScreen(),
                 icon = CatalogIcon.LIBRARY,
             ),
+            // A game already listed: ask a source about that one entry and confirm what it offers (docs/SPEC.md 7g).
+            NestedScreenItem(
+                id = "stores_discovery_identify",
+                title = "Identify a local game",
+                subtitle = "Ask a source which game one of your folders is, then confirm it",
+                inline = LocalGameIdentifyScreen.screen(),
+                icon = CatalogIcon.SEARCH,
+            ),
         )
     }
 

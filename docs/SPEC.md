@@ -16032,6 +16032,35 @@ Sources lists the same rows, built from the registry the one search already read
   versions sharing one record are not guessed at (a record shared by two parts is ambiguous), and two records that share
   only a page address stay two records. Tests: `LinkedGameUpdatesTest`, `SourceOfferTest`, `DiscoverySourcesTest`.
 
+#### Identifying a local game (request, 2026-12-31)
+
+Owner direction: use plugin-provided discovery mechanisms for an existing local game; allow manual registration when
+detection fails, and preserve each multipart game entry even when it shares a source link. The Find games group has one more row,
+**Identify a local game** (`LocalGameIdentifyScreen`, a `CatalogScreen`), for a game already listed that a source has not
+been linked to. Adding the folder or file itself stays Add a game (`AddGame`).
+
+1. **Pick one concrete entry.** The list is the cached games scan (`Library.backgroundScanState(LibraryKinds.GAMES)`)
+   filtered to real local folders and files: `groupingPath()` not null, not missing. A store row, an app or a game the
+   scan no longer finds is not offered. Each row is named by title, version, part and its path (`LocalGame.name`), so two
+   parts or copies of one title read differently. The list is capped at 100 rows with a filter row; nothing walks a folder.
+   When the cache has not been read the screen says so and offers **Read my games again**; it never waits.
+2. **Pick a source.** One row per `library.updates` provider from `Library.updateSources()`. With none, the screen says so
+   and offers **Look for sources again**. No provider-specific code lives here: store mechanisms stay the sources' own.
+3. **Search or paste.** Picking a source begins matching automatically; **Search** retries or uses the edited query. It calls `Library.sourceMatches` (the existing `match` operation) with the entry's title
+   (editable) and its version only. A folder path is never sent to a provider. A pasted link or id goes through
+   `Library.resolveSourceText` and also becomes a candidate. Neither links anything.
+4. **Confirm one candidate, for that entry only.** Each candidate row asks for an explicit yes naming the entry (and the
+   record it replaces, if the entry already has a link at that source), then calls `Library.linkSource` with the single
+   entry id (`LocalGameIdentify.confirm`). A sibling part or version is never linked by it. Nothing is written when the
+   entry left the library, the provider is gone, the record is not a shown candidate, or the work was cancelled.
+5. **Retry.** The query and the candidates stay across a retry; a search that returns nothing keeps the earlier
+   candidates, because a source that failed cannot be told from one that knows none (`sourceMatches` returns an empty
+   list for both). Leaving the screen drops the selection and candidates and writes nothing.
+
+Tests: `LocalGameIdentifyTest` (library-core). Not tested here: the rendered screen and its confirmation dialog, a real
+provider's `match`/`resolve` answers, and what `linkSource`'s immediate check does against a live source. Those need
+the **Needs a rig check** steps of the commit that lands this.
+
 ### Where an update comes from (2026-09-25)
 
 `GameVersion.latestKnown` / "an update is available" (7m) comes, for a
