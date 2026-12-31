@@ -156,6 +156,36 @@ object CompanionState {
      * that has none of that orchestration state of its own.
      */
     val dualScreenBroken = MutableStateFlow(false)
+
+    /**
+     * Takes back the focus a Gaming shell published, when that shell leaves: switched to Desktop or Mobile, or gone.
+     * Only [published] is cleared, so a shell that moved screens (the new instance publishes before the old one is
+     * destroyed) keeps the focus its new instance set. Without this the companion beside Desktop or Mobile kept
+     * showing the game last focused in Gaming, with its Play button.
+     */
+    fun releaseFocus(published: LibraryEntry?) {
+        if (published != null) focusedEntry.compareAndSet(published, null)
+    }
+}
+
+/**
+ * Hosts a Gaming shell's focus feed: [content] gets the callback that publishes the focused game into
+ * [CompanionState.focusedEntry], and what it last published is released when it leaves composition
+ * ([CompanionState.releaseFocus]), which a mode switch, a moved shell and a destroyed Activity all do.
+ */
+@Composable
+internal fun GamingFocusPublisher(content: @Composable (publish: (LibraryEntry?) -> Unit) -> Unit) {
+    val published = androidx.compose.runtime.remember { java.util.concurrent.atomic.AtomicReference<LibraryEntry?>(null) }
+    androidx.compose.runtime.DisposableEffect(published) {
+        onDispose { CompanionState.releaseFocus(published.getAndSet(null)) }
+    }
+    val publish = androidx.compose.runtime.remember(published) {
+        { entry: LibraryEntry? ->
+            published.set(entry)
+            CompanionState.focusedEntry.value = entry
+        }
+    }
+    content(publish)
 }
 
 /**
