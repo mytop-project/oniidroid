@@ -244,6 +244,12 @@ jobs:
 
       # droidtop's native library (native/, docs/SPEC.md 7o): format, lints and its tests on the runner,
       # including the mesh test against droidtop-agent's real service. The Android builds are android-setup's.
+      - name: Stage libonii-windowcast for the native library's tests
+        # mytop-project/tracker#1035: from mytop-sync 0.6.0 on, the native library links the shared libonii-windowcast.
+        # Builds it for this runner at the commit native/Cargo.lock resolves and sets ONII_WINDOWCAST_LIB_DIR; a no-op
+        # while native/Cargo.lock has no onii-windowcast-sys.
+        if: always()
+        run: bash build-scripts/stage-windowcast-lib.sh
       - name: Native library checks
         if: always()
         working-directory: native

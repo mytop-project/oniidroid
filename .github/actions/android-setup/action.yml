@@ -349,7 +349,7 @@ runs:
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: net-core/agent
-        key: agent-lib-${{ hashFiles('native/Cargo.toml', 'native/Cargo.lock', 'native/src/**', 'build-scripts/build-agent-lib.sh') }}-ndk-${{ env.NDK_VERSION }}
+        key: agent-lib-${{ hashFiles('native/Cargo.toml', 'native/Cargo.lock', 'native/src/**', 'build-scripts/build-agent-lib.sh', 'build-scripts/stage-windowcast-lib.sh') }}-ndk-${{ env.NDK_VERSION }}
 
     - name: Build droidtop's native library
       # libdroidtop_agent.so for both ABIs, from native/ over the shared libraries (mytop-project/tracker#867);

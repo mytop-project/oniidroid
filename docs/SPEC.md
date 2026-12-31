@@ -24463,7 +24463,14 @@ streamed by windowcast's host, which the agent embeds (Stream from
   library versions. It replaced fetching droidtop-agent's prebuilt release
   against `net-core/agent-lib.pin` (last build-130). Its tests, including the
   mesh test that runs droidtop-agent's real service (a dev-dependency pinned to the exact
-  qualified shared source family), run in `android-checks.yml`. `AgentNative` in
+  qualified shared source family), run in `android-checks.yml`. From mytop-sync 0.6.0
+  on, identity and pairing are the shared C library `libonii-windowcast`
+  (mytop-project/tracker#1035, owner 2026-12-31: "I definitely wanna do dynamic linking
+  from now on"): `build-scripts/stage-windowcast-lib.sh` builds it at the Windowcast
+  commit `native/Cargo.lock` resolves, for the runner before the tests and for each ABI
+  before the native build, and the APK carries `libonii_windowcast.so` beside
+  `libdroidtop_agent.so` (Android gives an app no shared copy). While the lock has no
+  `onii-windowcast-sys` it builds nothing. `AgentNative` in
   `:net-core` is the one JNI entry point: an operation and its arguments as
   JSON, a JSON reply, blocking, called on `Dispatchers.IO` only.
 - **The device key** (`DeviceIdentity`, `:net-core`) is an Ed25519 key made on

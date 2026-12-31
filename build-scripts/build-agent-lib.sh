@@ -17,8 +17,18 @@ export AR_aarch64_linux_android="$bin/llvm-ar"
 export AR_x86_64_linux_android="$bin/llvm-ar"
 for pair in aarch64-linux-android:arm64-v8a x86_64-linux-android:x86_64; do
     target=${pair%%:*}; abi=${pair#*:}
-    cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target "$target"
     mkdir -p "$DEST/$abi"
+    # From mytop-sync 0.6.0 on, identity and pairing are the shared libonii-windowcast (mytop-project/tracker#1035):
+    # built for this ABI first, linked against, and carried in the APK beside libdroidtop_agent.so. Nothing to
+    # build while native/Cargo.lock has no onii-windowcast-sys.
+    lib=$(bash "$ROOT/build-scripts/stage-windowcast-lib.sh" "$target")
+    rm -f "$DEST/$abi/libonii_windowcast.so"
+    if [ -n "$lib" ]; then
+        ONII_WINDOWCAST_LIB_DIR="$lib" cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target "$target"
+        cp "$lib/libonii_windowcast.so" "$DEST/$abi/"
+    else
+        cargo build --locked --release --manifest-path "$ROOT/native/Cargo.toml" --target "$target"
+    fi
     cp "$ROOT/native/target/$target/release/libdroidtop_agent.so" "$DEST/$abi/"
 done
-ls -l "$DEST"/*/libdroidtop_agent.so
+ls -l "$DEST"/*/*.so
