@@ -76,7 +76,7 @@ object PlatformDataIndexV2 {
      * none), [stored] is this device's copy of a collection. Returns null when the source publishes no v2 index. Any
      * hash that does not match throws, and nothing has been written.
      */
-    fun checkIndex(fetch: (String) -> String?, stored: (String) -> State?, reads: Map<String, Read> = READS): Update? {
+    internal fun checkIndex(fetch: (String) -> String?, stored: (String) -> State?, reads: Map<String, Read> = READS): Update? {
         val rootText = fetch(ROOT) ?: return null
         val root = JSONObject(rootText)
         check(root.optInt("schemaVersion") == SCHEMA) { "$ROOT has schemaVersion ${root.opt("schemaVersion")}" }
