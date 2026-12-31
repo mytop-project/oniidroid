@@ -38,9 +38,48 @@ class LinkedGameUpdatesTest {
     @Test fun `shared record across parts is ambiguous, not a guessed update`() {
         val first = "/synthetic/Series/Part_1/v1.0"
         val second = "/synthetic/Series/Part_2/v1.0"
-        val result = group(first, second).linkedSourceUpdates(mapOf(first to listOf(link("same", "2.0")), second to listOf(link("same", "2.0"))))
+        val grouped = group(first, second)
+        assertEquals(setOf(first, second), grouped.entriesByPath.keys)
+        assertEquals(2, grouped.game.segments.size)
+        assertEquals(setOf(first, second), grouped.game.segments.flatMap { it.versions }.flatMap { it.copies }.map { it.path }.toSet())
+        val result = grouped.linkedSourceUpdates(mapOf(first to listOf(link("same", "2.0")), second to listOf(link("same", "2.0"))))
         assertTrue(result.offers.isEmpty())
         assertEquals(setOf(SourceKey("forum", "same")), result.ambiguousKeys)
+    }
+
+    @Test fun `one record linked from two version folders of the same scope is one offer, not ambiguous`() {
+        val older = "/synthetic/Game/v1.0"
+        val newer = "/synthetic/Game/v1.5"
+        val result = group(older, newer).linkedSourceUpdates(mapOf(older to listOf(link("7", "2.0")), newer to listOf(link("7", "2.0"))))
+        assertTrue(result.ambiguousKeys.isEmpty())
+        val offer = result.offers.single()
+        assertEquals(SourceKey("forum", "7"), offer.sourceKey)
+        assertEquals("whole", offer.scope)
+        assertEquals("2.0", offer.offeredVersion)
+    }
+
+    @Test fun `parts whose records share only an address are not merged`() {
+        val first = "/synthetic/Series/Part_1/v1.0"
+        val second = "/synthetic/Series/Part_2/v1.0"
+        val sameAddress = "https://example.org/threads/series"
+        fun at(id: String, version: String) = SourceLink("forum", id, SourceAnswer(version, 1, url = sameAddress))
+        val result = group(first, second).linkedSourceUpdates(mapOf(first to listOf(at("1", "2.0")), second to listOf(at("2", "3.0"))))
+        assertTrue(result.ambiguousKeys.isEmpty())
+        val byTarget = result.offers.associateBy { it.targetEntryId }
+        assertEquals(setOf(first, second), byTarget.keys)
+        assertEquals(SourceKey("forum", "1"), byTarget.getValue(first).sourceKey)
+        assertEquals("2.0", byTarget.getValue(first).offeredVersion)
+        assertEquals(SourceKey("forum", "2"), byTarget.getValue(second).sourceKey)
+        assertEquals("3.0", byTarget.getValue(second).offeredVersion)
+    }
+
+    @Test fun `a part without its own link gets no offer from a sibling part's record`() {
+        val first = "/synthetic/Series/Part_1/v1.0"
+        val second = "/synthetic/Series/Part_2/v1.0"
+        val result = group(first, second).linkedSourceUpdates(mapOf(first to listOf(link("1", "2.0"))))
+        val offer = result.offers.single()
+        assertEquals(first, offer.targetEntryId)
+        assertTrue(result.offers.none { it.targetEntryId == second })
     }
 
     @Test fun `cached part version cannot become the whole series scalar badge`() {

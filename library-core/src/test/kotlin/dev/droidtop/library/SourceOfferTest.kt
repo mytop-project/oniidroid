@@ -56,6 +56,19 @@ class SourceOfferTest {
     }
 
     @Test
+    fun `two records with the same page address stay two records, picked only by their key`() {
+        val address = "https://example.org/threads/shared"
+        val links = listOf(
+            SourceLink("forum", "1", SourceAnswer("2.0", 1, url = address)),
+            SourceLink("forum", "2", SourceAnswer("2.0", 2, url = address)),
+        )
+        assertEquals(SourceKey("forum", "1"), GameUpdates.sourceLinkFor("2.0", links, setOf("forum"), SourceKey("forum", "1"))?.key)
+        assertEquals(SourceKey("forum", "2"), GameUpdates.sourceLinkFor("2.0", links, setOf("forum"), SourceKey("forum", "2"))?.key)
+        // A key that no link has is no match, though both links carry that very address.
+        assertNull(GameUpdates.sourceLinkFor("2.0", links, setOf("forum"), SourceKey("forum", "3")))
+    }
+
+    @Test
     fun `unavailable exact link remains reviewable and equivalent live provider can be picked deliberately`() {
         val links = listOf(link("absent", "1", "2.0", 3), link("active", "2", "v2.0", 1))
         assertEquals(SourceKey("absent", "1"), GameUpdates.sourceLinkFor("2.0", links, emptySet())?.key)

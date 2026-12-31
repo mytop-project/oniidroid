@@ -16010,6 +16010,28 @@ files: droidtop records where the game is.
   game there (buying, claiming) is what makes it a library row: the store is
   synced and the new game is named.
 
+### Finding games to add (request, 2026-12-31)
+
+The owner wants sources registered by plugins shown in the list, discovery through those sources, and manual game
+registration when a plugin cannot find a game. Game sources (`StoresCatalog`) now has a **Find games** group, and Downloads and Updates'
+Sources lists the same rows, built from the registry the one search already reads (`AcquireContentSources.listings`,
+`DiscoverySources.rows`); no new detection exists.
+
+- **One row per installed search plugin**, by plugin id, in label order. A ready, allowed source opens the one Get games search, with the existing Sources filter to choose it; a source that is not (waiting for approval, denied, disabled, turned off, or ready but
+  not yet allowed `library.sources`) opens `AcquireContentSources.blockedScreen`: the reason and the one way on, never an
+  empty search. Its value column and status mark say which (attention while it waits for the person, error when it
+  cannot run). Status, permission and the route are the existing ones; the group changes none of them.
+- **No duplicates for plugin stores.** A plugin that provides a `library.stores` store (7g "Stores", plugin-api.md 3 A13)
+  keeps its store row among the stores. If it is also a search source it has this one row, whose value ends "also a
+  store"; a plugin that is only a store has no row here. Folders, stores and imports are unchanged.
+- **Add a game yourself** (the Add a game screen above) is in the group for a game no source or store finds. It is the
+  existing folder and file import and lists where the game is; nothing is downloaded, and no store or source is
+  claimed to have given it. The screen says that linking an update source is a later step, on the game's own page.
+- **Links stay exact.** An update source's record is linked per game and read per installed scope
+  (`linkedSourceUpdates`, `ScopedReleaseOffers`): the key is `(source, externalId)`, never a page address. Two parts or
+  versions sharing one record are not guessed at (a record shared by two parts is ambiguous), and two records that share
+  only a page address stay two records. Tests: `LinkedGameUpdatesTest`, `SourceOfferTest`, `DiscoverySourcesTest`.
+
 ### Where an update comes from (2026-09-25)
 
 `GameVersion.latestKnown` / "an update is available" (7m) comes, for a

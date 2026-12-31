@@ -73,14 +73,18 @@ data class SourceListing(val record: PluginRecord, val state: SourceState) {
     val pluginId: String get() = record.manifest.id
 
     /** The row's value: a person's word for the state. */
-    val stateLabel: String
-        get() = when (state) {
+    val stateLabel: String get() = labelOf(state)
+
+    companion object {
+        /** A person's word for [state]: the one wording every list of sources uses. */
+        fun labelOf(state: SourceState): String = when (state) {
             SourceState.READY -> "Ready"
             SourceState.WAITING_FOR_APPROVAL -> "Waiting for your approval"
             SourceState.DENIED -> "Denied"
             SourceState.DISABLED -> "Disabled"
             SourceState.TURNED_OFF -> "Turned off"
         }
+    }
 }
 
 /**

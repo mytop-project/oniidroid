@@ -307,6 +307,9 @@ internal object StoresCatalog {
                     }
                 },
             ),
+            // Search sources and adding a game by hand (docs/SPEC.md 7g, "Finding games to add"); counted only, as it
+            // reads the plugins and the systems, which settings search does not need.
+            discoveryGroup(context, withEntries = counted),
             // Storage is Library's (Settings > Library > Storage) since mytop-project/tracker#964 step 9.
             CatalogGroup(
                 id = "stores_links_group",
@@ -380,6 +383,74 @@ internal object StoresCatalog {
     }
 
     /**
+     * The discovery sources, one row per installed plugin that can search for games, from the one registry the search
+     * reads ([AcquireContentSources.listings], [DiscoverySources.rows]): a ready one opens the single Get games search; one that is not
+     * (waiting for approval, denied, off, or not yet allowed to give games) opens the page that says why and the one way on
+     * ([AcquireContentSources.blockedScreen]), never an empty search. A plugin that is also a store is the one row, saying
+     * so; its store row stays among the stores. [withEntries] false (settings search, which must not read the device's
+     * systems) leaves out ready rows. Disk; off the main thread.
+     */
+    private suspend fun discoveryItems(context: Context, withEntries: Boolean, idPrefix: String = "discovery_source_"): List<CatalogItem> {
+        val listings = dev.droidtop.library.integrations.AcquireContentSources.listings(context)
+        if (listings.isEmpty()) return emptyList()
+        val storePlugins = StoreLibraries.all()
+            .filterIsInstance<dev.droidtop.library.integrations.PluginStoreLibrary>()
+            .associate { it.id to it.pluginId }
+        val rows = dev.droidtop.library.integrations.DiscoverySources.rows(listings, storePlugins)
+        return rows.mapNotNull { row ->
+            val listing = listings.first { it.pluginId == row.pluginId }
+            val blocked = dev.droidtop.library.integrations.AcquireContentSources.blockedScreen(context, listing)
+            if (blocked == null) {
+                if (!withEntries) return@mapNotNull null
+                // Keep the one discovery search. The source filter offers this provider alongside the others.
+                ActionItem(
+                    id = "$idPrefix${row.pluginId}",
+                    title = row.label,
+                    subtitle = "Find games and choose ${row.label} in Sources",
+                    value = row.value,
+                    icon = CatalogIcon.SEARCH,
+                    run = { ctx -> ctx.startActivity(dev.droidtop.app.LauncherSearchActivity.getGamesIntent(ctx)) },
+                )
+            } else {
+                NestedScreenItem(
+                    id = "$idPrefix${row.pluginId}",
+                    title = row.label,
+                    subtitle = "Not ready to give games",
+                    inline = blocked,
+                    valueLabel = { if (row.ready) "Not allowed yet" else row.value },
+                    icon = CatalogIcon.SEARCH,
+                    statusMark = when (row.state) {
+                        dev.droidtop.library.integrations.SourceState.DENIED,
+                        dev.droidtop.library.integrations.SourceState.DISABLED,
+                        dev.droidtop.library.integrations.SourceState.TURNED_OFF -> StatusMark.ERROR
+                        else -> StatusMark.ATTENTION
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Game sources' "Find games" group: the search sources ([discoveryItems]) and Add a game, for a game none of them
+     * or no store finds. Adding one by hand lists where the game is and nothing more: no source or store is claimed to
+     * have given it, and linking an update source is a later step on the game's own page (docs/SPEC.md 7g).
+     */
+    private suspend fun discoveryGroup(context: Context, withEntries: Boolean): CatalogGroup {
+        val sources = discoveryItems(context, withEntries)
+        return CatalogGroup(
+            id = "stores_discovery_group",
+            title = "Find games",
+            items = sources + NestedScreenItem(
+                id = "stores_discovery_add_game",
+                title = "Add a game yourself",
+                subtitle = "When no source or store finds it. Pick its folder or file; nothing is downloaded",
+                inline = addGameScreen(),
+                icon = CatalogIcon.LIBRARY,
+            ),
+        )
+    }
+
+    /**
      * Downloads and Updates' Get games, after its Updates row (mytop-project/tracker#644 slice 3): one Get games row, the one
      * search over every source at once with its source filter (owner, 2026-10-30, mytop-project/tracker#825: "Why do we have
      * plugin-specific searches? We want a single get games section, and a filter to choose where it searches"). It
@@ -434,7 +505,8 @@ internal object StoresCatalog {
     /**
      * Downloads and Updates' Sources: where games come from, one row each with one status glyph and nothing to set up
      * (mytop-project/tracker#644 slice 3). The signed-in stores (a turning ring while one installs), then each game folder
-     * ("Not available", with the circled "!", when it cannot be read: a card that is out). Setting a source up is
+     * ("Not available", with the circled "!", when it cannot be read: a card that is out), then the search sources, ready
+     * or blocked with the reason ([discoveryItems]). Setting a source up is
      * Game sources, its last row, the page Settings > Accounts and sources opens. Off the main thread.
      */
     suspend fun sourcesGroups(context: Context): List<CatalogGroup> = withContext(Dispatchers.IO) {
@@ -464,6 +536,8 @@ internal object StoresCatalog {
                             ),
                         )
                     }
+                    // The search sources, ready or blocked, from the same registry as Game sources' Find games group.
+                    addAll(discoveryItems(context, withEntries = true, idPrefix = "downloads_source_search_"))
                     add(
                         NestedScreenItem(
                             id = "downloads_sources_setup",
@@ -522,6 +596,13 @@ internal object StoresCatalog {
                                 ?: return@DocumentPickItem "OniiDroid cannot reach that file. Pick a file on this device's storage"
                             AddGame.add(ctx, file)
                         },
+                    ),
+                    // What adding by hand does and does not do: it lists the game where it is. No store or source is
+                    // claimed to have given it; an update source is linked afterwards, on the game's own page.
+                    ActionItem(
+                        id = "stores_add_later",
+                        title = "Link a source after adding",
+                        subtitle = "Adding only lists the game where it is. To get its updates from a source, open the game and link the source's record to it",
                     ),
                 ),
             ),
