@@ -244,14 +244,33 @@ def release_or_none(tag):
 
 
 def point_tag(channel, commit):
-    # Moving a ref is one atomic write; the release follows its tag by name.
-    exists = gh("api", f"repos/{REPO}/git/ref/tags/{channel}", check=False).returncode == 0
-    if exists:
-        gh("api", "-X", "PATCH", f"repos/{REPO}/git/refs/tags/{channel}",
-           "-f", f"sha={commit}", "-F", "force=true")
-    else:
+    # Only the named updater pointers can advance. Versioned history is immutable.
+    # The API's non-forced update additionally rejects a raced divergent change.
+    if channel not in {"testing", "stable", "oniidroid-testing", "oniidroid-stable"}:
+        sys.exit(f"Not an updater channel tag: {channel}")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        sys.exit("Channel publication requires an exact commit SHA")
+    result = gh("api", f"repos/{REPO}/git/ref/tags/{channel}", check=False)
+    if result.returncode != 0:
+        if "HTTP 404" not in result.stderr:
+            sys.exit(f"Could not read the {channel} tag:\n{result.stderr}")
         gh("api", "-X", "POST", f"repos/{REPO}/git/refs",
            "-f", f"ref=refs/tags/{channel}", "-f", f"sha={commit}")
+        return
+
+    current = json.loads(result.stdout)["object"]
+    old = current.get("sha", "")
+    if current.get("type") != "commit" or not re.fullmatch(r"[0-9a-f]{40}", old):
+        sys.exit(f"Refusing to replace a non-commit {channel} tag")
+    if old == commit:
+        return
+    comparison = gh_json(f"repos/{REPO}/compare/{old}...{commit}")
+    if (comparison.get("status") != "ahead" or comparison.get("behind_by") != 0
+            or comparison.get("base_commit", {}).get("sha") != old
+            or comparison.get("merge_base_commit", {}).get("sha") != old):
+        sys.exit(f"Refusing to move {channel}: {old} is not an ancestor of {commit}")
+    gh("api", "-X", "PATCH", f"repos/{REPO}/git/refs/tags/{channel}",
+       "-f", f"sha={commit}", "-F", "force=false")
 
 
 def publish(channel, outputs):
