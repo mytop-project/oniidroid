@@ -345,6 +345,6 @@ data class PcRunners(val engine: GameEngine?, val options: List<RunnerOption>) {
         get() = when {
             options.isEmpty() -> "This game's folder isn't on this device"
             engine == null -> "No game engine, Windows or Linux build found in this folder. If it is a game, pick its engine under Engine"
-            else -> "No Enginehost plugin covers ${engine.displayName()} yet. If that is wrong, pick another engine under Engine"
+            else -> "No Enginehost core covers ${engine.displayName()} yet. If that is wrong, pick another engine under Engine"
         }
 }
