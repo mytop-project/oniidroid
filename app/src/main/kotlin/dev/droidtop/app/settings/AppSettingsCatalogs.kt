@@ -379,10 +379,16 @@ object AppSettingsCatalogs {
                         title = "Update platform databases",
                         subtitle = "Players, platforms, engine routing and BIOS files. Built from " +
                             (PlatformDatabaseSnapshot.shortCommit(context)
-                                ?.let { "snapshot $it" } ?: "an unrecorded snapshot"),
+                                ?.let { "snapshot $it" } ?: "an unrecorded snapshot") +
+                            (PlatformDatabaseSnapshot.dataDate(context)?.let { "; data from $it" } ?: ""),
                         run = { ctx, onStatus ->
                             withContext(Dispatchers.IO) {
-                                PlatformDatabases.refresh(ctx, onStatus)
+                                // A failed check keeps the databases it had, and says which copy that is (tracker#1032).
+                                dev.droidtop.runtime.util.runCatchingCancellable { PlatformDatabases.refresh(ctx, onStatus) }.getOrElse {
+                                    val date = PlatformDatabaseSnapshot.dataDate(ctx)
+                                    "Couldn't update platform data. " +
+                                        (date?.let { "Using the copy from $it." } ?: "Using the copy this app came with.")
+                                }
                             }
                         },
                     ),

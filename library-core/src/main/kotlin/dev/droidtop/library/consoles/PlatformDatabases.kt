@@ -22,6 +22,13 @@ object PlatformDatabases {
     /** Runs a refresh and returns the one-line summary the settings row shows. Throws on failure. */
     fun refresh(context: Context, onStatus: (String) -> Unit = {}): String {
         val baseUrl = PlatformDatabaseSource.baseUrl(context)
+        // The schema 2 index first (mytop-project/tracker#1032): only the collections this build reads, and nothing
+        // beyond one small file when none of them changed.
+        PlatformDataIndexV2.refresh(context, baseUrl, onStatus)?.let { result ->
+            if (result.counts.isEmpty()) return "Platform data is up to date"
+            val counts = result.counts.entries.joinToString(", ") { (name, count) -> "$count $name" }
+            return "Updated: $counts (${result.downloaded} files)"
+        }
         PlatformDatabaseIndex.refresh(context, baseUrl, onStatus)?.let { result ->
             val counts = result.counts.entries.joinToString(", ") { (name, count) -> "$count $name" }
             return "Updated: " + counts + " (" + result.downloaded + " files changed, " +
@@ -85,6 +92,18 @@ object PlatformDatabaseSnapshot {
 
     @Volatile
     private var useRefreshed: Boolean? = null
+
+    /**
+     * The publish date (YYYY-MM-DD) of the platform data in use: the last refresh's when the databases read it, else
+     * this build's seed's; null when neither is known. What the Update row and a failed refresh name (mytop-project/tracker#1032).
+     */
+    fun dataDate(context: Context): String? {
+        val marker = File(context.filesDir, REFRESHED_MARKER).takeIf { it.isFile }
+            ?.let { runCatching { it.readText().trim() }.getOrNull() }
+        val seed = seedGeneratedAt(context)
+        val inUse = if (!marker.isNullOrEmpty() && refreshedIsCurrent(marker, seed)) marker else seed
+        return inUse.take(10).takeIf { it.length == 10 }
+    }
 
     /**
      * The downloaded copy of [fileName] in filesDir, when it is at least as new as this build's
