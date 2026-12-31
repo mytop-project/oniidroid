@@ -446,7 +446,7 @@ internal object StoresCatalog {
                 subtitle = "When no source or store finds it. Pick its folder or file. Nothing is downloaded",
                 inline = addGameScreen(),
                 icon = CatalogIcon.LIBRARY,
-            ),
+            ) +
             // A game already listed: ask a source about that one entry and confirm what it offers (docs/SPEC.md 7g).
             NestedScreenItem(
                 id = "stores_discovery_identify",
