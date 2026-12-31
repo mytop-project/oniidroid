@@ -12863,7 +12863,13 @@ What holds that role is the companion (§4d, `CompanionActivity` and the
 - **The focused-entry reflection** (the role this section first called
   `FocusCompanion`) is `CompanionState.focusedEntry`, written by the shell
   that owns primary-screen focus and read, settled, by every companion
-  host; with nothing focused the companion shows its idle rotation.
+  host; with nothing focused the companion shows its idle rotation. The
+  Gaming shell's focus is released when the shell leaves, on a switch to
+  Desktop or Mobile included (`GamingFocusPublisher`, `CompanionState.releaseFocus`;
+  2026-12-31, the owner's item 12: "avoid stale surfaces"): before, the
+  companion beside Desktop or Mobile kept the game last focused in Gaming,
+  with its Play button. Only what that shell published is released, so a
+  shell moved to the other screen keeps the focus its new instance set.
 - **Routed notifications** are the platform's own, shown by the
   companion's notifications layer: Discord already posts DMs and mentions,
   and a media app posts its persistent now-playing notification, so

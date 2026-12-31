@@ -405,9 +405,11 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
             androidx.compose.runtime.CompositionLocalProvider(LocalOverlayKeys provides padGate.overlays) {
             Box(modifier = Modifier.fillMaxSize()) {
             when (mode) {
-                Mode.GAMING -> GamepadShell(
+                // The focus feed is released when Gaming leaves, so the companion beside Desktop or Mobile does
+                // not keep the last focused game (GamingFocusPublisher).
+                Mode.GAMING -> GamingFocusPublisher { publishFocus -> GamepadShell(
                     library = library,
-                    onFocusedEntryChanged = { CompanionState.focusedEntry.value = it },
+                    onFocusedEntryChanged = publishFocus,
                     // The companion's idle rotation draws from this
                     // (docs/SPEC.md section 4d). Published here rather
                     // than scanned there: the companion renders on a
@@ -423,7 +425,7 @@ class MainActivity : AppCompatActivity(), SecondScreenHost {
                     triggerBrowseThemes = gamingTriggerBrowseThemes,
                     launcher = remember(library) { gamingLauncher(library) },
                     libraryFeed = remember(library) { LibraryGamingFeed(applicationContext, library) },
-                )
+                ) }
                 Mode.DESKTOP -> {
                     val sessionState by DesktopSessionService.state.collectAsState()
                     val desktopLaunchFailure by DesktopSessionService.launchFailure.collectAsState()
