@@ -58,4 +58,31 @@ class PlatformDatabaseIndexTest {
             }.map { it.path },
         )
     }
+
+    @Test
+    fun `a refresh fetches only the collections this build reads`() {
+        // The shape oniidroid-platforms 141b2c4 publishes: two consumed databases beside the cross-platform maps.
+        val index = PlatformDatabaseIndex.parse("""
+            {"schemaVersion":1,"generatedAt":"2026-12-31T00:00:00Z",
+             "collections":{
+               "engines":{"version":5,"key":"engines","form":"array","legacy":"engines-database.json"},
+               "players":{"version":1,"key":"players","form":"array","legacy":"players-database.json"},
+               "emulators":{"version":1,"key":"emulators","form":"object"},
+               "systems":{"version":1,"key":"systems","form":"object"},
+               "controllers":{"version":1,"key":"controllers","form":"array"}},
+             "files":[
+               {"path":"engines/renpy.json","collection":"engines","sha256":"a"},
+               {"path":"emulators/duckstation.json","collection":"emulators","sha256":"b"},
+               {"path":"systems/psx.json","collection":"systems","sha256":"c"},
+               {"path":"players/psx-duckstation.json","collection":"players","sha256":"d"},
+               {"path":"controllers/xbox.json","collection":"controllers","sha256":"e"}]}
+        """.trimIndent())
+        assertEquals(
+            listOf("engines/renpy.json", "players/psx-duckstation.json"),
+            PlatformDatabaseIndex.consumedFiles(index, setOf("engines-database.json", "players-database.json")).map { it.path },
+        )
+        // The build's own reader list: every consumed database, and nothing from the maps.
+        val built = PlatformDatabaseIndex.consumedFiles(index).map { it.path }
+        assertEquals(listOf("engines/renpy.json", "players/psx-duckstation.json"), built)
+    }
 }

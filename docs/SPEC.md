@@ -12967,7 +12967,10 @@ copies are deprecated and go when no supported build fetches them.
 
 **Refresh** fetches `index.json`, compares each entry's sha256 against
 the per-file cache under `filesDir/platform-db/`, downloads only what
-changed, composes the monolithic documents the parsers read, and hands
+changed in the collections this build composes into a database it reads
+(`PlatformDatabaseIndex.consumedFiles`; a collection with no reader here,
+such as controllers or the cross-platform `emulators` and `systems` maps,
+is not downloaded at all, 2026-12-31, mytop-project/tracker#1027), composes the monolithic documents the parsers read, and hands
 each to its database's own validate-then-atomically-replace
 (`PlatformDatabaseIndex` → `EnginesDatabase.install` and friends). A
 one-engine fix costs a few hundred bytes; a check with nothing new costs
