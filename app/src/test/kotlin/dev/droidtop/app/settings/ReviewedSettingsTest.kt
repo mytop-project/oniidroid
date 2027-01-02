@@ -18,8 +18,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class, manifest = Config.NONE)
+@Config(sdk = [34], application = android.app.Application::class)
 class ReviewedSettingsTest {
+    @Config(manifest = Config.NONE)
     @Test fun descriptionsDefaultToRowsButRespectSavedChoice() {
         val context = RuntimeEnvironment.getApplication()
         CatalogPrefs.prefs(context).edit().remove(ReadingPrefs.KEY_INFO_TEXT).commit()
@@ -41,6 +42,7 @@ class ReviewedSettingsTest {
         assertEquals(5, groups.flatMap { it.items }.count { it is dev.droidtop.library.settings.SubScreenItem })
     }
 
+    @Config(manifest = Config.NONE)
     @Test fun unavailableChoiceCannotWrite() {
         val context = RuntimeEnvironment.getApplication()
         var writes = 0
