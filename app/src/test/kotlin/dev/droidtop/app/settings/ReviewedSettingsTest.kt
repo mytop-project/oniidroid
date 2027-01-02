@@ -6,6 +6,7 @@ import dev.droidtop.library.settings.ChoiceOption
 import dev.droidtop.library.settings.GamingSettingsCatalog
 import dev.droidtop.library.settings.NestedScreenItem
 import dev.droidtop.library.settings.ReadingPrefs
+import dev.droidtop.library.settings.WordsForTests
 import dev.droidtop.shell.gamepad.adjustCatalogItem
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -18,9 +19,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(sdk = [34], application = android.app.Application::class, manifest = Config.NONE)
 class ReviewedSettingsTest {
-    @Config(manifest = Config.NONE)
     @Test fun descriptionsDefaultToRowsButRespectSavedChoice() {
         val context = RuntimeEnvironment.getApplication()
         CatalogPrefs.prefs(context).edit().remove(ReadingPrefs.KEY_INFO_TEXT).commit()
@@ -31,10 +31,11 @@ class ReviewedSettingsTest {
 
     @Test fun mobileModeOpensCatalogWithNativeLauncherLinks() {
         val context = RuntimeEnvironment.getApplication()
-        dev.droidtop.library.settings.Words.init(context)
+        WordsForTests.install()
         val row = GamingSettingsCatalog.settingsGroups(context).flatMap { it.items }
             .filterIsInstance<NestedScreenItem>().single { it.id == GamingSettingsCatalog.ID_STANDARD_SETTINGS }
         assertEquals(DroidtopWideSettings.SCREEN_STANDARD, row.registryId)
+        assertEquals("Configure the mobile home screen and app drawer.", row.subtitle)
         val screen = DroidtopWideSettings.standardScreen()
         assertFalse(screen.merged)
         val groups = runBlocking { screen.groups(context) }
@@ -42,7 +43,6 @@ class ReviewedSettingsTest {
         assertEquals(5, groups.flatMap { it.items }.count { it is dev.droidtop.library.settings.SubScreenItem })
     }
 
-    @Config(manifest = Config.NONE)
     @Test fun unavailableChoiceCannotWrite() {
         val context = RuntimeEnvironment.getApplication()
         var writes = 0
