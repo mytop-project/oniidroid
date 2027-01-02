@@ -30,6 +30,7 @@ class ReviewedSettingsTest {
 
     @Test fun mobileModeOpensCatalogWithNativeLauncherLinks() {
         val context = RuntimeEnvironment.getApplication()
+        dev.droidtop.library.settings.Words.init(context)
         val row = GamingSettingsCatalog.settingsGroups(context).flatMap { it.items }
             .filterIsInstance<NestedScreenItem>().single { it.id == GamingSettingsCatalog.ID_STANDARD_SETTINGS }
         assertEquals(DroidtopWideSettings.SCREEN_STANDARD, row.registryId)

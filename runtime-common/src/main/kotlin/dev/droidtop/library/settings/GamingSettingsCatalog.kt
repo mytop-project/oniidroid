@@ -382,7 +382,7 @@ object GamingSettingsCatalog {
                         ActionItem(
                             id = ControlAccess.ID_UI_MODE_PASSKEY_REMOVE,
                             title = words(R.string.settings_copy_remove_passkey_ab4be252_title),
-                            subtitle = "Leaving restricted modes will no longer require a passkey.",
+                            subtitle = words(R.string.settings_copy_review_restricted_mode_passkey_subtitle),
                             confirmTitle = "Remove the passkey? Leaving Kid, Kiosk and Guest will take one press.",
                             run = { ctx -> UiModePasskey.set(ctx, "") },
                         ),
@@ -759,7 +759,7 @@ object GamingSettingsCatalog {
                     ActionItem(
                         id = ID_BROWSE_THEMES,
                         title = words(R.string.gaming_browse_themes),
-                        subtitle = "View available themes.",
+                        subtitle = words(R.string.settings_copy_review_themes_view_subtitle),
                         // Default fulfillment: deep-link into the shell's
                         // ThemeBrowserScreen. The in-shell renderer opens
                         // the browser inline instead (by id).
@@ -939,7 +939,7 @@ object GamingSettingsCatalog {
                         ActionItem(
                             id = ID_SYSTEM_DND_GRANT,
                             title = words(R.string.settings_copy_pref_gaming_system_dnd_grant_title),
-                            subtitle = "Grant Do Not Disturb access in Android Settings.",
+                            subtitle = words(R.string.settings_copy_review_dnd_grant_subtitle),
                             value = "Needs Do Not Disturb access",
                             run = { ctx -> SettingsLaunch.start(ctx, controls.dndGrantIntent()) },
                         ),
@@ -950,7 +950,7 @@ object GamingSettingsCatalog {
                         ToggleItem(
                             id = ID_SYSTEM_ADAPTIVE,
                             title = words(R.string.gaming_adaptive_brightness),
-                            subtitle = "Adjust brightness automatically.",
+                            subtitle = words(R.string.settings_copy_review_brightness_auto_subtitle),
                             current = controls.adaptiveBrightness(context),
                             onToggle = { ctx, on -> controls.setAdaptiveBrightness(ctx, on) },
                         ),
@@ -959,7 +959,7 @@ object GamingSettingsCatalog {
                         ToggleItem(
                             id = ID_SYSTEM_ROTATE,
                             title = words(R.string.gaming_auto_rotate),
-                            subtitle = "Rotate the screen when the device turns.",
+                            subtitle = words(R.string.settings_copy_review_rotation_subtitle),
                             current = controls.autoRotate(context),
                             onToggle = { ctx, on -> controls.setAutoRotate(ctx, on) },
                         ),
@@ -969,7 +969,7 @@ object GamingSettingsCatalog {
                         ChoiceItem(
                             id = ID_SYSTEM_TIMEOUT,
                             title = words(R.string.gaming_screen_timeout),
-                            subtitle = "Choose when the screen turns off.",
+                            subtitle = words(R.string.settings_copy_review_screen_timeout_subtitle),
                             // The device's own value is offered too when it is not one of ours, named in words
                             // ("Never" for Android's largest value), never as raw milliseconds.
                             options = (TIMEOUT_OPTIONS.map { it.first } + listOfNotNull(controls.screenTimeoutMs(context)))
@@ -1184,7 +1184,7 @@ object GamingSettingsCatalog {
                 NestedScreenItem(
                     id = ID_STANDARD_SETTINGS,
                     title = words(R.string.gaming_mobile_mode),
-                    subtitle = "Configure the mobile home screen and app drawer.",
+                    subtitle = words(R.string.settings_copy_review_mobile_mode_subtitle),
                     registryId = "standard_settings",
                     icon = CatalogIcon.STANDARD,
                 ),
@@ -1195,7 +1195,7 @@ object GamingSettingsCatalog {
     private fun defaultSectionItem(context: Context) = ChoiceItem(
         id = ID_DEFAULT_SECTION,
         title = words(R.string.gaming_default_section),
-        subtitle = "Choose the section shown when Gaming mode opens.",
+        subtitle = words(R.string.settings_copy_review_gaming_start_section_subtitle),
         // Home, Gaming's two game tabs (docs/SPEC.md 7i, 2026-10-01) and Apps.
         options = listOf(
             ChoiceOption("home", "Home"), ChoiceOption("pc", "PC Games"),
@@ -1824,7 +1824,7 @@ object GamingSettingsCatalog {
             ChoiceItem(
                 id = ID_SCREENSAVER_CONTENT,
                 title = words(R.string.settings_copy_pref_gaming_screensaver_content_title),
-                subtitle = "Choose what the screensaver displays.",
+                subtitle = words(R.string.settings_copy_review_screensaver_content_subtitle),
                 options = ScreensaverContent.entries.map { ChoiceOption(it.name, it.label) },
                 current = look.content.name,
                 onSelect = { ctx, value ->
@@ -2018,7 +2018,7 @@ object GamingSettingsCatalog {
     private fun displayGameLaunchTargetItem(context: Context) = ChoiceItem(
         id = ID_DISPLAY_GAME_LAUNCH_TARGET,
         title = words(R.string.settings_copy_pref_display_game_launch_target_title),
-        subtitle = "Choose which screen games open on.",
+        subtitle = words(R.string.settings_copy_review_game_display_subtitle),
         options = listOf(
             ChoiceOption("ASK", "Ask every time (default)"),
             ChoiceOption("FOLLOW_SHELL", "Same display as the shell"),
@@ -2048,7 +2048,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME,
             title = words(R.string.gaming_theme),
-            subtitle = "Choose a theme for Gaming mode.",
+            subtitle = words(R.string.settings_copy_review_gaming_theme_subtitle),
             options = themes.map { ChoiceOption(it.name, ThemeAssets.displayName(context, it)) },
             current = ThemeAssets.activeThemeName(context),
             onSelect = { ctx, value -> ThemePrefs.set(ctx, value) },
@@ -2069,7 +2069,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME_COLOR_SCHEME,
             title = words(R.string.gaming_theme_color_scheme),
-            subtitle = "Choose a color scheme supported by the theme.",
+            subtitle = words(R.string.settings_copy_review_theme_color_scheme_subtitle),
             options = listOf(ChoiceOption(SCHEME_AUTOMATIC, "Automatic (matches Light or dark)")) +
                 schemes.map { ChoiceOption(it, caps.colorSchemeLabels[it] ?: it) },
             current = ThemePrefs.colorScheme(context, themeName) ?: SCHEME_AUTOMATIC,
@@ -2085,7 +2085,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME_VARIANT,
             title = words(R.string.gaming_theme_variant),
-            subtitle = "Choose a variant of the current theme.",
+            subtitle = words(R.string.settings_copy_review_theme_variant_subtitle),
             options = variants.map { ChoiceOption(it, caps.variantLabels[it] ?: it) },
             current = ThemePrefs.variant(context, themeName) ?: variants.first(),
             onSelect = { ctx, value -> ThemePrefs.setVariant(ctx, themeName, value) },

@@ -69,4 +69,17 @@
     <string name="settings_copy_pref_type_from_device_subtitle">Use a phone on this network to enter text.</string>
     <string name="settings_copy_remove_passkey_ab4be252_title">Remove passkey</string>
     <string name="settings_copy_screen_help_subtitle">Learn about navigation, badges, access restrictions, and controller buttons.</string>
+    <string name="settings_copy_review_restricted_mode_passkey_subtitle">Leaving restricted modes will no longer require a passkey.</string>
+    <string name="settings_copy_review_themes_view_subtitle">View available themes.</string>
+    <string name="settings_copy_review_dnd_grant_subtitle">Grant Do Not Disturb access in Android Settings.</string>
+    <string name="settings_copy_review_brightness_auto_subtitle">Adjust brightness automatically.</string>
+    <string name="settings_copy_review_rotation_subtitle">Rotate the screen when the device turns.</string>
+    <string name="settings_copy_review_screen_timeout_subtitle">Choose when the screen turns off.</string>
+    <string name="settings_copy_review_mobile_mode_subtitle">Configure the mobile home screen and app drawer.</string>
+    <string name="settings_copy_review_gaming_start_section_subtitle">Choose the section shown when Gaming mode opens.</string>
+    <string name="settings_copy_review_screensaver_content_subtitle">Choose what the screensaver displays.</string>
+    <string name="settings_copy_review_game_display_subtitle">Choose which screen games open on.</string>
+    <string name="settings_copy_review_gaming_theme_subtitle">Choose a theme for Gaming mode.</string>
+    <string name="settings_copy_review_theme_color_scheme_subtitle">Choose a color scheme supported by the theme.</string>
+    <string name="settings_copy_review_theme_variant_subtitle">Choose a variant of the current theme.</string>
 </resources>

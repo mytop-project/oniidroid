@@ -196,7 +196,7 @@ object DroidtopWideSettings {
                         // The emergency option for a lost signing key (owner, 2026-12-11, docs/SPEC.md "Moving to OniiDroid").
                         ActionItem(
                             id = "pref_global_app_migration_different_key",
-                            title = "Allow transfer with a different signing key",
+                            title = "Transfer with a different key",
                             subtitle = "Use only if the original signing key was lost. This option turns off after 10 minutes.",
                             run = { ctx ->
                                 ctx.startActivity(
@@ -709,7 +709,7 @@ object DroidtopWideSettings {
                         dev.droidtop.library.settings.AsyncActionItem(
                             id = "developer_audio_probe",
                             title = "Test per-app audio",
-                            subtitle = "Play a game first. The test briefly changes each app’s audio and saves Android audio diagnostics.",
+                            subtitle = "Play a game first. The test briefly changes each app’s audio and saves diagnostics.",
                             run = { ctx, _ -> AudioProbe.run(ctx).lineSequence().last() },
                         ),
                     ),
