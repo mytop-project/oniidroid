@@ -266,7 +266,7 @@ object GamingSettingsCatalog {
     fun vpnItem(status: dev.droidtop.runtime.systemstatus.SystemStatusSnapshot): CatalogItem = ActionItem(
         id = ID_SYSTEM_VPN,
         title = words(R.string.gaming_vpn),
-        subtitle = words(R.string.gaming_opens_the_system_vpn_screen_to),
+        subtitle = words(R.string.settings_copy_pref_gaming_system_vpn_subtitle),
         state = status.vpnActive,
         run = { ctx ->
             ctx.startActivity(
@@ -315,7 +315,7 @@ object GamingSettingsCatalog {
                     NestedScreenItem(
                         id = "pref_gaming_quick_menu_order",
                         title = words(R.string.gaming_quick_menu_order),
-                        subtitle = words(R.string.gaming_which_section_comes_where_on_the),
+                        subtitle = words(R.string.settings_copy_pref_gaming_quick_menu_order_subtitle),
                         inline = QuickMenuOrder.screen(),
                     ),
                 )
@@ -324,7 +324,7 @@ object GamingSettingsCatalog {
                     NestedScreenItem(
                         id = "pref_gaming_home_rows",
                         title = words(R.string.gaming_home_rows),
-                        subtitle = words(R.string.gaming_pin_rows_to_the_top_of),
+                        subtitle = words(R.string.settings_copy_pref_gaming_home_rows_subtitle),
                         inline = HomeRows.screen(),
                     ),
                 )
@@ -347,7 +347,7 @@ object GamingSettingsCatalog {
                 add(
                     ChoiceItem(
                         id = ID_UI_MODE,
-                        title = words(R.string.gaming_ui_mode),
+                        title = words(R.string.settings_copy_pref_gaming_ui_mode_title),
                         subtitle = UiMode.entries.filter { it != UiMode.FULL }.joinToString(". ") { "${it.label} hides ${it.hides.lowercase()}" },
                         options = UiMode.entries.map { ChoiceOption(it.name, it.label) },
                         current = UiModePrefs.get(context).name,
@@ -362,7 +362,7 @@ object GamingSettingsCatalog {
                 add(
                     TextInputItem(
                         id = ControlAccess.ID_UI_MODE_PASSKEY,
-                        title = words(R.string.gaming_passkey_to_leave_kid_kiosk_and),
+                        title = words(R.string.settings_copy_passkey_for_restricted_modes_30047ae1_title),
                         subtitle = (
                             if (passkeySet) {
                                 "Set: leaving asks for it. "
@@ -381,7 +381,8 @@ object GamingSettingsCatalog {
                     add(
                         ActionItem(
                             id = ControlAccess.ID_UI_MODE_PASSKEY_REMOVE,
-                            title = words(R.string.gaming_remove_the_passkey),
+                            title = words(R.string.settings_copy_remove_passkey_ab4be252_title),
+                            subtitle = "Leaving restricted modes will no longer require a passkey.",
                             confirmTitle = "Remove the passkey? Leaving Kid, Kiosk and Guest will take one press.",
                             run = { ctx -> UiModePasskey.set(ctx, "") },
                         ),
@@ -392,8 +393,8 @@ object GamingSettingsCatalog {
                 add(
                     ChoiceItem(
                         id = ControlAccess.ID_KID_VOLUME_CAP,
-                        title = words(R.string.gaming_kid_mode_s_highest_volume),
-                        subtitle = words(R.string.gaming_in_kid_mode_no_slider_or),
+                        title = words(R.string.settings_copy_maximum_volume_in_kid_mode_7ea386ab_title),
+                        subtitle = words(R.string.settings_copy_maximum_volume_in_kid_mode_7ea386ab_subtitle),
                         options = listOf(ChoiceOption("0", "No limit (default)")) + listOf(30, 50, 70).map { ChoiceOption(it.toString(), "$it%") },
                         current = dev.droidtop.runtime.systemstatus.VolumeControl.kidCapPercent.toString(),
                         onSelect = { ctx, value -> dev.droidtop.runtime.systemstatus.VolumeControl.setKidCap(ctx, value.toIntOrNull() ?: 0) },
@@ -412,8 +413,8 @@ object GamingSettingsCatalog {
                 add(
                     NestedScreenItem(
                         id = ID_SCRAPER,
-                        title = words(R.string.gaming_scraper),
-                        subtitle = words(R.string.gaming_artwork_and_metadata),
+                        title = words(R.string.settings_copy_pref_gaming_scraper_title),
+                        subtitle = words(R.string.settings_copy_pref_gaming_scraper_subtitle),
                         registryId = "rom_scraper",
                         icon = CatalogIcon.SCRAPER,
                     ),
@@ -422,8 +423,8 @@ object GamingSettingsCatalog {
                 add(
                     NestedScreenItem(
                         id = ID_LIBRARY_STORAGE,
-                        title = words(R.string.gaming_storage),
-                        subtitle = words(R.string.gaming_storage_summary),
+                        title = words(R.string.settings_copy_pref_gaming_library_storage_title),
+                        subtitle = words(R.string.settings_copy_pref_gaming_library_storage_subtitle),
                         registryId = "stores_storage",
                         icon = CatalogIcon.DATA,
                     ),
@@ -432,8 +433,8 @@ object GamingSettingsCatalog {
                 add(
                     NestedScreenItem(
                         id = "pref_gaming_frontend_import",
-                        title = words(R.string.gaming_import_from_another_frontend),
-                        subtitle = words(R.string.gaming_import_from_another_frontend_subtitle),
+                        title = words(R.string.settings_copy_pref_gaming_frontend_import_title),
+                        subtitle = words(R.string.settings_copy_pref_gaming_frontend_import_subtitle),
                         registryId = "frontend_import",
                     ),
                 )
@@ -441,7 +442,7 @@ object GamingSettingsCatalog {
                     NestedScreenItem(
                         id = ID_CONSOLE_SYSTEMS,
                         title = words(R.string.gaming_console_systems),
-                        subtitle = words(R.string.gaming_systems_and_folders),
+                        subtitle = words(R.string.settings_copy_pref_gaming_console_systems_subtitle),
                         registryId = "console_systems",
                         icon = CatalogIcon.CONSOLE_SYSTEMS,
                     ),
@@ -451,8 +452,8 @@ object GamingSettingsCatalog {
                 add(
                     NestedScreenItem(
                         id = ID_DOWNLOADS,
-                        title = words(R.string.gaming_downloads_and_updates),
-                        subtitle = words(R.string.gaming_active_and_recent_and_what_has),
+                        title = words(R.string.settings_copy_pref_gaming_downloads_title),
+                        subtitle = words(R.string.settings_copy_pref_gaming_downloads_subtitle),
                         registryId = "plugin_jobs",
                         icon = CatalogIcon.INTEGRATIONS,
                     ),
@@ -461,7 +462,7 @@ object GamingSettingsCatalog {
                     NestedScreenItem(
                         id = ID_GAME_FOLDERS,
                         title = words(R.string.gaming_game_folders),
-                        subtitle = words(R.string.gaming_add_or_remove_the_folders_droidtop),
+                        subtitle = words(R.string.settings_copy_pref_gaming_game_folders_subtitle),
                         registryId = GAME_FOLDERS_SCREEN,
                         icon = CatalogIcon.GAME_FOLDERS,
                     ),
@@ -473,7 +474,7 @@ object GamingSettingsCatalog {
                         // This is the destination launchWindows's own
                         // "isn't set up yet" error names, so the title
                         // there and here must stay in step.
-                        subtitle = words(R.string.gaming_set_up_the_wine_environment_windows),
+                        subtitle = words(R.string.settings_copy_pref_gaming_windows_games_subtitle),
                         registryId = "windows_games",
                         icon = CatalogIcon.WINDOWS_GAMES,
                     ),
@@ -569,8 +570,8 @@ object GamingSettingsCatalog {
             items = listOf(
                 NestedScreenItem(
                     id = ID_MORE_CONTROLS,
-                    title = words(R.string.gaming_more_controls),
-                    subtitle = words(R.string.gaming_more_controls_summary),
+                    title = words(R.string.settings_copy_pref_gaming_more_controls_title),
+                    subtitle = words(R.string.settings_copy_pref_gaming_more_controls_subtitle),
                     registryId = MORE_CONTROLS_SCREEN_ID,
                     icon = CatalogIcon.ANDROID_SETTINGS,
                 ),
@@ -586,7 +587,7 @@ object GamingSettingsCatalog {
                 NestedScreenItem(
                     id = ID_HELP,
                     title = words(R.string.help_title),
-                    subtitle = words(R.string.help_summary),
+                    subtitle = words(R.string.settings_copy_screen_help_subtitle),
                     registryId = HELP_SCREEN_ID,
                 ),
             ),
@@ -599,7 +600,7 @@ object GamingSettingsCatalog {
                 NestedScreenItem(
                     id = ID_SYSTEM_ANDROID_LINKS,
                     title = words(R.string.gaming_android_settings),
-                    subtitle = words(R.string.gaming_system_settings),
+                    subtitle = words(R.string.settings_copy_pref_gaming_system_android_links_subtitle),
                     registryId = "android_settings",
                     icon = CatalogIcon.ANDROID_SETTINGS,
                 ),
@@ -667,8 +668,8 @@ object GamingSettingsCatalog {
                 add(
                     ActionItem(
                         id = ID_CONTROLLER,
-                        title = words(R.string.gaming_controller),
-                        subtitle = words(R.string.gaming_controller_setup),
+                        title = words(R.string.settings_copy_pref_gaming_controller_title),
+                        subtitle = words(R.string.settings_copy_pref_gaming_controller_subtitle),
                         run = launchComponent(
                             "dev.droidtop.app.OnboardingActivity",
                             "dev.droidtop.app.EXTRA_START_STEP" to "CONTROLLER",
@@ -681,7 +682,7 @@ object GamingSettingsCatalog {
                 add(
                     AsyncActionItem(
                         id = ID_HOME_CHORDS,
-                        title = words(R.string.gaming_home_button_combos_over_games),
+                        title = words(R.string.settings_copy_pref_gaming_home_chords_title),
                         subtitle = chordsLine,
                         value = if (chordsOn) "On" else "Off",
                         statusMark = if (chordsOn) null else StatusMark.ATTENTION,
@@ -709,7 +710,7 @@ object GamingSettingsCatalog {
                 add(
                     ActionItem(
                         id = ID_KEYBOARD_PICK,
-                        title = words(R.string.gaming_keyboard),
+                        title = words(R.string.settings_copy_action_keyboard_pick_title),
                         subtitle = keyboardSubtitle(context),
                         value = Keyboards.enabled(context).firstOrNull { it.isCurrent }?.label,
                         run = { ctx -> Keyboards.showPicker(ctx) },
@@ -722,7 +723,7 @@ object GamingSettingsCatalog {
                     ActionItem(
                         id = ID_KEYBOARD_SETTINGS,
                         title = words(R.string.gaming_keyboard_settings),
-                        subtitle = words(R.string.gaming_keyboard_settings_summary),
+                        subtitle = words(R.string.settings_copy_pref_gaming_keyboard_settings_subtitle),
                         run = { ctx ->
                             ctx.startActivity(
                                 android.content.Intent(KEYBOARD_SETTINGS_ACTION)
@@ -736,7 +737,7 @@ object GamingSettingsCatalog {
                     add(
                         ActionItem(
                             id = ID_KEYBOARD_ENABLE,
-                            title = words(R.string.gaming_turn_on_hacker_s_keyboard),
+                            title = words(R.string.settings_copy_action_keyboard_enable_title),
                             subtitle = Keyboards.WHY,
                             run = { ctx -> Keyboards.openSystemSettings(ctx) },
                         ),
@@ -758,6 +759,7 @@ object GamingSettingsCatalog {
                     ActionItem(
                         id = ID_BROWSE_THEMES,
                         title = words(R.string.gaming_browse_themes),
+                        subtitle = "View available themes.",
                         // Default fulfillment: deep-link into the shell's
                         // ThemeBrowserScreen. The in-shell renderer opens
                         // the browser inline instead (by id).
@@ -790,7 +792,7 @@ object GamingSettingsCatalog {
                     ActionItem(
                         id = ID_SYSTEM_SWITCH_MODE,
                         title = words(R.string.gaming_switch_mode),
-                        subtitle = words(R.string.gaming_home_screen),
+                        subtitle = words(R.string.settings_copy_pref_gaming_system_switch_mode_subtitle),
                         run = launchComponent("dev.droidtop.app.ModeSwitcherActivity"),
                     ),
                 )
@@ -801,7 +803,7 @@ object GamingSettingsCatalog {
                     AsyncActionItem(
                         id = ID_DISPLAY_SWAP,
                         title = words(R.string.gaming_swap_screens),
-                        subtitle = words(R.string.gaming_puts_the_menus_on_the_companion),
+                        subtitle = words(R.string.settings_copy_action_display_swap_subtitle),
                         run = { ctx, _ -> dev.droidtop.runtime.ScreenRoles.swap(ctx) },
                     ),
                 )
@@ -837,8 +839,8 @@ object GamingSettingsCatalog {
                 add(
                     AsyncActionItem(
                         id = ID_SCREENSHOT,
-                        title = words(R.string.gaming_screenshot),
-                        subtitle = words(R.string.gaming_saves_a_picture_of_the_main),
+                        title = words(R.string.settings_copy_pref_screenshot_title),
+                        subtitle = words(R.string.settings_copy_pref_screenshot_subtitle),
                         run = { ctx, _ -> dev.droidtop.runtime.Capture.take(ctx.applicationContext, android.view.Display.DEFAULT_DISPLAY).message },
                     ),
                 )
@@ -848,7 +850,7 @@ object GamingSettingsCatalog {
                     ActionItem(
                         id = ID_TYPE_FROM_DEVICE,
                         title = words(R.string.gaming_type_from_another_device),
-                        subtitle = words(R.string.gaming_scan_a_qr_code_with_a),
+                        subtitle = words(R.string.settings_copy_pref_type_from_device_subtitle),
                         run = launchComponent("dev.droidtop.app.RemoteInputActivity"),
                     ),
                 )
@@ -858,8 +860,8 @@ object GamingSettingsCatalog {
                     add(
                         AsyncActionItem(
                             id = ID_STOP_FOREGROUND,
-                            title = words(R.string.gaming_stop_the_app_in_front),
-                            subtitle = words(R.string.gaming_ends_the_app_on_the_main),
+                            title = words(R.string.settings_copy_pref_stop_foreground_app_title),
+                            subtitle = words(R.string.settings_copy_pref_stop_foreground_app_subtitle),
                             confirmTitle = if (CompanionPrefs.settings.value.askBeforeStopping) "Stop the app in front? Anything not saved in it is lost." else null,
                             run = { ctx, _ ->
                                 val pkg = dev.droidtop.runtime.tasks.AppsInsights.foreground(ctx) ?: return@AsyncActionItem "Nothing in front"
@@ -876,8 +878,8 @@ object GamingSettingsCatalog {
                     add(
                         ActionItem(
                             id = ID_COMPANION_WAKE,
-                            title = words(R.string.gaming_companion_screen),
-                            subtitle = words(R.string.gaming_turns_the_companion_screen_back_on),
+                            title = words(R.string.settings_copy_pref_companion_screen_wake_title),
+                            subtitle = words(R.string.settings_copy_pref_companion_screen_wake_subtitle),
                             run = { _ -> CompanionPrefs.requestWake() },
                         ),
                     )
@@ -911,8 +913,8 @@ object GamingSettingsCatalog {
                             // itself rather than as the permission behind
                             // it; what is missing goes in the value column
                             // like any other state (ui-polish item 15).
-                            title = words(R.string.gaming_brightness),
-                            subtitle = words(R.string.gaming_opens_the_system_screen_where_droidtop),
+                            title = words(R.string.settings_copy_pref_gaming_system_brightness_grant_title),
+                            subtitle = words(R.string.settings_copy_pref_gaming_system_brightness_grant_subtitle),
                             // Which grant, by Android's own name for it: "Needs permission" said nothing of what A would
                             // open (UI review, mytop-project/tracker#954 item 11).
                             value = "Needs Modify system settings",
@@ -936,7 +938,8 @@ object GamingSettingsCatalog {
                     add(
                         ActionItem(
                             id = ID_SYSTEM_DND_GRANT,
-                            title = words(R.string.gaming_do_not_disturb),
+                            title = words(R.string.settings_copy_pref_gaming_system_dnd_grant_title),
+                            subtitle = "Grant Do Not Disturb access in Android Settings.",
                             value = "Needs Do Not Disturb access",
                             run = { ctx -> SettingsLaunch.start(ctx, controls.dndGrantIntent()) },
                         ),
@@ -947,6 +950,7 @@ object GamingSettingsCatalog {
                         ToggleItem(
                             id = ID_SYSTEM_ADAPTIVE,
                             title = words(R.string.gaming_adaptive_brightness),
+                            subtitle = "Adjust brightness automatically.",
                             current = controls.adaptiveBrightness(context),
                             onToggle = { ctx, on -> controls.setAdaptiveBrightness(ctx, on) },
                         ),
@@ -955,6 +959,7 @@ object GamingSettingsCatalog {
                         ToggleItem(
                             id = ID_SYSTEM_ROTATE,
                             title = words(R.string.gaming_auto_rotate),
+                            subtitle = "Rotate the screen when the device turns.",
                             current = controls.autoRotate(context),
                             onToggle = { ctx, on -> controls.setAutoRotate(ctx, on) },
                         ),
@@ -964,6 +969,7 @@ object GamingSettingsCatalog {
                         ChoiceItem(
                             id = ID_SYSTEM_TIMEOUT,
                             title = words(R.string.gaming_screen_timeout),
+                            subtitle = "Choose when the screen turns off.",
                             // The device's own value is offered too when it is not one of ours, named in words
                             // ("Never" for Android's largest value), never as raw milliseconds.
                             options = (TIMEOUT_OPTIONS.map { it.first } + listOfNotNull(controls.screenTimeoutMs(context)))
@@ -1047,7 +1053,7 @@ object GamingSettingsCatalog {
                     ToggleItem(
                         id = ID_SYSTEM_MIC_MUTE,
                         title = words(R.string.gaming_mute_microphone),
-                        subtitle = words(R.string.gaming_every_app_hears_silence_from_the),
+                        subtitle = words(R.string.settings_copy_pref_gaming_system_mic_mute_subtitle),
                         current = controls.micMuted(context),
                         onToggle = { ctx, on -> controls.setMicMuted(ctx, on) },
                     ),
@@ -1058,7 +1064,7 @@ object GamingSettingsCatalog {
                         ToggleItem(
                             id = ID_SYSTEM_FLASHLIGHT,
                             title = words(R.string.gaming_flashlight),
-                            subtitle = words(R.string.gaming_the_light_beside_the_camera),
+                            subtitle = words(R.string.settings_copy_pref_gaming_system_flashlight_subtitle),
                             current = controls.flashlightOn(),
                             onToggle = { ctx, on -> controls.setFlashlight(ctx, on) },
                         ),
@@ -1073,7 +1079,7 @@ object GamingSettingsCatalog {
                         ActionItem(
                             id = ID_SYSTEM_AIRPLANE,
                             title = words(R.string.gaming_airplane_mode),
-                            subtitle = words(R.string.gaming_opens_the_system_screen_android_does),
+                            subtitle = words(R.string.settings_copy_pref_gaming_system_airplane_subtitle),
                             state = controls.airplaneModeOn(context),
                             run = { ctx -> SettingsLaunch.start(ctx, controls.airplaneModeSettingsIntent()) },
                         ),
@@ -1143,7 +1149,7 @@ object GamingSettingsCatalog {
                     ActionItem(
                         id = ID_AUDIO_OUTPUT,
                         title = words(R.string.gaming_audio_output),
-                        subtitle = words(R.string.gaming_opens_android_s_output_switcher),
+                        subtitle = words(R.string.settings_copy_pref_gaming_audio_output_subtitle),
                         run = { ctx -> SettingsLaunch.start(ctx, controls.audioOutputIntent()) },
                     ),
                 )
@@ -1171,17 +1177,15 @@ object GamingSettingsCatalog {
                 NestedScreenItem(
                     id = ID_DESKTOP_SETTINGS,
                     title = words(R.string.gaming_desktop_mode),
-                    subtitle = words(R.string.gaming_settings_for_the_desktop_shell),
+                    subtitle = words(R.string.settings_copy_pref_gaming_desktop_settings_subtitle),
                     registryId = "desktop_settings",
                     icon = CatalogIcon.DESKTOP,
                 ),
-                SubScreenItem(
+                NestedScreenItem(
                     id = ID_STANDARD_SETTINGS,
-                    // Named for its mode, as Desktop's row beside it is; the page it opens is titled Settings
-                    // (mytop-project/tracker#827 F0: "Home settings" is renamed Settings).
                     title = words(R.string.gaming_mobile_mode),
-                    subtitle = words(R.string.gaming_mobile_mode_s_home_screen_icons),
-                    fragmentClassName = "app.murinelauncher.settings.SettingsRootFragment",
+                    subtitle = "Configure the mobile home screen and app drawer.",
+                    registryId = "standard_settings",
                     icon = CatalogIcon.STANDARD,
                 ),
             ),
@@ -1191,6 +1195,7 @@ object GamingSettingsCatalog {
     private fun defaultSectionItem(context: Context) = ChoiceItem(
         id = ID_DEFAULT_SECTION,
         title = words(R.string.gaming_default_section),
+        subtitle = "Choose the section shown when Gaming mode opens.",
         // Home, Gaming's two game tabs (docs/SPEC.md 7i, 2026-10-01) and Apps.
         options = listOf(
             ChoiceOption("home", "Home"), ChoiceOption("pc", "PC Games"),
@@ -1205,7 +1210,7 @@ object GamingSettingsCatalog {
     private fun showHintsItem(context: Context) = ToggleItem(
         id = ID_SHOW_HINTS,
         title = words(R.string.gaming_show_button_hints),
-        subtitle = words(R.string.gaming_show_the_a_b_y_button),
+        subtitle = words(R.string.settings_copy_pref_gaming_show_hints_subtitle),
         current = CatalogPrefs.prefs(context).getBoolean(ID_SHOW_HINTS, true),
         onToggle = { ctx, value ->
             CatalogPrefs.prefs(ctx).edit().putBoolean(ID_SHOW_HINTS, value).apply()
@@ -1220,7 +1225,7 @@ object GamingSettingsCatalog {
     private fun animationsItem(context: Context) = ToggleItem(
         id = ID_ANIMATIONS,
         title = words(R.string.gaming_animations),
-        subtitle = words(R.string.gaming_focus_panels_and_pages_move_off),
+        subtitle = words(R.string.settings_copy_pref_gaming_animations_subtitle),
         current = animationsOn(context),
         onToggle = { ctx, value ->
             CatalogPrefs.prefs(ctx).edit().putBoolean(ID_ANIMATIONS, value).apply()
@@ -1239,7 +1244,7 @@ object GamingSettingsCatalog {
     fun navigationSoundsItem(context: Context) = SliderItem(
         id = ID_NAVIGATION_SOUNDS,
         title = words(R.string.gaming_navigation_sounds),
-        subtitle = words(R.string.gaming_sounds_for_moving_choosing_going_back),
+        subtitle = words(R.string.settings_copy_pref_gaming_navigation_sounds_volume_subtitle),
         min = 0,
         max = NAVIGATION_SOUNDS_MAX,
         current = navigationSoundsVolume(context),
@@ -1264,7 +1269,7 @@ object GamingSettingsCatalog {
     fun backgroundMusicItem(context: Context) = SliderItem(
         id = ID_BACKGROUND_MUSIC,
         title = words(R.string.gaming_background_music),
-        subtitle = words(R.string.gaming_background_music_subtitle),
+        subtitle = words(R.string.settings_copy_pref_gaming_background_music_subtitle),
         min = 0,
         max = NAVIGATION_SOUNDS_MAX,
         current = backgroundMusicVolume(context),
@@ -1468,7 +1473,7 @@ object GamingSettingsCatalog {
     fun privacyDashboardItem(): ActionItem = ActionItem(
         id = ID_PRIVACY_DASHBOARD,
         title = words(R.string.gaming_privacy_dashboard),
-        subtitle = words(R.string.gaming_which_apps_used_the_camera_microphone),
+        subtitle = words(R.string.settings_copy_action_privacy_dashboard_subtitle),
         run = { ctx ->
             val dashboard = Intent("android.intent.action.REVIEW_PERMISSION_USAGE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val fallback = Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1802,11 +1807,11 @@ object GamingSettingsCatalog {
         return listOf(
             ChoiceItem(
                 id = ID_SCREENSAVER,
-                title = words(R.string.gaming_screensaver_when),
+                title = words(R.string.settings_copy_pref_gaming_screensaver_title),
                 // Android's own screen timeout still turns the
                 // panel off, and it wins when it is the shorter
                 // (docs/SPEC.md 7f, "Screensaver").
-                subtitle = words(R.string.gaming_screensaver_when_subtitle),
+                subtitle = words(R.string.settings_copy_pref_gaming_screensaver_subtitle),
                 options = ScreensaverMode.entries.map { ChoiceOption(it.name, it.label) },
                 current = ScreensaverPrefs.mode(context).name,
                 onSelect = { ctx, value ->
@@ -1818,7 +1823,8 @@ object GamingSettingsCatalog {
             ),
             ChoiceItem(
                 id = ID_SCREENSAVER_CONTENT,
-                title = words(R.string.gaming_screensaver_shows),
+                title = words(R.string.settings_copy_pref_gaming_screensaver_content_title),
+                subtitle = "Choose what the screensaver displays.",
                 options = ScreensaverContent.entries.map { ChoiceOption(it.name, it.label) },
                 current = look.content.name,
                 onSelect = { ctx, value ->
@@ -1846,7 +1852,7 @@ object GamingSettingsCatalog {
     // on its own while a game runs, unless the person asks for Android's timer.
     private fun gameAwakeItem(context: Context) = ChoiceItem(
         id = ID_GAME_AWAKE,
-        title = words(R.string.gaming_while_a_game_runs),
+        title = words(R.string.settings_copy_pref_gaming_game_awake_title),
         subtitle = null,
         options = GameAwakeMode.entries.map { ChoiceOption(it.name, it.label) },
         current = GameAwakePrefs.mode(context).name,
@@ -2011,7 +2017,8 @@ object GamingSettingsCatalog {
 
     private fun displayGameLaunchTargetItem(context: Context) = ChoiceItem(
         id = ID_DISPLAY_GAME_LAUNCH_TARGET,
-        title = words(R.string.gaming_games_launch_on),
+        title = words(R.string.settings_copy_pref_display_game_launch_target_title),
+        subtitle = "Choose which screen games open on.",
         options = listOf(
             ChoiceOption("ASK", "Ask every time (default)"),
             ChoiceOption("FOLLOW_SHELL", "Same display as the shell"),
@@ -2041,6 +2048,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME,
             title = words(R.string.gaming_theme),
+            subtitle = "Choose a theme for Gaming mode.",
             options = themes.map { ChoiceOption(it.name, ThemeAssets.displayName(context, it)) },
             current = ThemeAssets.activeThemeName(context),
             onSelect = { ctx, value -> ThemePrefs.set(ctx, value) },
@@ -2061,6 +2069,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME_COLOR_SCHEME,
             title = words(R.string.gaming_theme_color_scheme),
+            subtitle = "Choose a color scheme supported by the theme.",
             options = listOf(ChoiceOption(SCHEME_AUTOMATIC, "Automatic (matches Light or dark)")) +
                 schemes.map { ChoiceOption(it, caps.colorSchemeLabels[it] ?: it) },
             current = ThemePrefs.colorScheme(context, themeName) ?: SCHEME_AUTOMATIC,
@@ -2076,6 +2085,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME_VARIANT,
             title = words(R.string.gaming_theme_variant),
+            subtitle = "Choose a variant of the current theme.",
             options = variants.map { ChoiceOption(it, caps.variantLabels[it] ?: it) },
             current = ThemePrefs.variant(context, themeName) ?: variants.first(),
             onSelect = { ctx, value -> ThemePrefs.setVariant(ctx, themeName, value) },
@@ -2103,7 +2113,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_THEME_ASPECT_RATIO,
             title = words(R.string.gaming_theme_aspect_ratio),
-            subtitle = words(R.string.gaming_automatic_follows_the_screen_the_app),
+            subtitle = words(R.string.settings_copy_pref_gaming_theme_aspect_ratio_subtitle),
             options = ratios.map { ChoiceOption(it, EsDeAspectRatio.labelFor(it)) },
             current = ThemePrefs.aspectRatio(context, themeName) ?: ratios.first(),
             onSelect = { ctx, value -> ThemePrefs.setAspectRatio(ctx, themeName, value) },
@@ -2121,7 +2131,7 @@ object GamingSettingsCatalog {
         return ChoiceItem(
             id = ID_ICON_PACK,
             title = words(R.string.gaming_icon_pack),
-            subtitle = words(R.string.gaming_app_icons_in_apps_and_on),
+            subtitle = words(R.string.settings_copy_pref_gaming_icon_pack_subtitle),
             options = packs.map { (pack, label) -> ChoiceOption(pack, label) },
             current = source.selected(context),
             onSelect = { ctx, pack -> source.select(ctx, pack) },
@@ -2131,7 +2141,7 @@ object GamingSettingsCatalog {
     private fun appsGridColumnsItem(context: Context) = SliderItem(
         id = ID_APPS_GRID_COLUMNS,
         title = words(R.string.gaming_apps_grid_columns),
-        subtitle = words(R.string.gaming_icon_density_for_the_apps_tab),
+        subtitle = words(R.string.settings_copy_pref_gaming_apps_grid_columns_subtitle),
         min = MIN_APPS_GRID_COLUMNS,
         max = MAX_APPS_GRID_COLUMNS,
         current = CatalogPrefs.prefs(context).getInt(ID_APPS_GRID_COLUMNS, DEFAULT_APPS_GRID_COLUMNS),
@@ -2152,7 +2162,7 @@ object GamingSettingsCatalog {
     fun rescanLibraryItem(): AsyncActionItem = AsyncActionItem(
         id = ID_RESCAN_LIBRARY,
         title = words(R.string.gaming_rescan_library),
-        subtitle = words(R.string.gaming_look_for_new_or_changed_games),
+        subtitle = words(R.string.settings_copy_pref_gaming_rescan_library_subtitle),
         // One action wherever the row is: it says it started, how far it
         // is, and what it found when it finished (LibraryRescan). Selected
         // again while it runs, it stops the rescan instead of starting a

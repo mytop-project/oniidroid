@@ -42,19 +42,19 @@ object ComponentSourcesCatalog {
                 add(
                     TextInputItem(
                         id = "wine_build_link",
-                        title = "Link to a Wine build",
-                        subtitle = "A Winlator or GameNative .wcp package, x86_64 or arm64ec",
+                        title = "Wine build link",
+                        subtitle = "Enter a link to a Winlator or GameNative .wcp package for x86_64 or arm64ec.",
                         value = link,
                         onChange = { _, text -> link = text.trim() },
                     ),
                 )
                 if (link.isNotEmpty()) {
-                    add(ActionItem(id = "wine_build_link_clear", title = "Clear the link", run = { link = "" }))
+                    add(ActionItem(id = "wine_build_link_clear", title = "Clear link", run = { link = "" }))
                 }
                 add(
                     AsyncActionItem(
                         id = "wine_build_add_link",
-                        title = "Add from the link",
+                        title = "Add from link",
                         run = { ctx, onStatus ->
                             if (link.isEmpty()) "Type the link first" else WineBuilds.addFromUrl(ctx, link, onStatus).also {
                                 if (it.startsWith("Added")) link = ""
@@ -65,8 +65,8 @@ object ComponentSourcesCatalog {
                 add(
                     DocumentPickItem(
                         id = "wine_build_add_file",
-                        title = "Add from a file",
-                        subtitle = "A .wcp package on this device",
+                        title = "Add from file",
+                        subtitle = "Choose a .wcp package on this device.",
                         mimeType = "*/*",
                         onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); WineBuilds.addFromFile(ctx, uri) },
                     ),

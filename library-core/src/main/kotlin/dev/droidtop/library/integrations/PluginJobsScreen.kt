@@ -103,14 +103,14 @@ object PluginJobsScreen {
                                 NestedScreenItem(
                                     id = "plugin_jobs_get_content",
                                     title = "Get content",
-                                    subtitle = "Games, apps, download links and sources",
+                                    subtitle = "Find games, apps, download links, and sources.",
                                     icon = CatalogIcon.LIBRARY,
                                     inline = contentScreen(lead, trail),
                                 ),
                                 NestedScreenItem(
                                     id = "plugin_jobs_rules_link",
                                     title = "Download settings",
-                                    subtitle = "Networks, simultaneous downloads and history",
+                                    subtitle = "Choose networks, download limits, and history retention.",
                                     icon = CatalogIcon.GLOBAL,
                                     registryId = RULES_SCREEN_ID,
                                 ),
@@ -190,7 +190,7 @@ object PluginJobsScreen {
             title = title,
             items = listOf(ActionItem(
                 id = "plugin_jobs_sources_retry",
-                title = "Retry",
+                title = "Retry loading sources",
                 subtitle = "Could not read $title",
                 run = { refresh.value++ },
             )),
@@ -252,7 +252,7 @@ object PluginJobsScreen {
     private fun historyItem(): CatalogItem = NestedScreenItem(
         id = "plugin_jobs_older",
         title = "History",
-        subtitle = "Completed jobs, failures and older activity",
+        subtitle = "Review completed and failed downloads.",
         icon = CatalogIcon.LIBRARY,
         inline = historyScreen(),
     )
@@ -320,7 +320,7 @@ object PluginJobsScreen {
                                 ))
                             }
                             if (total > fetched.size) {
-                                add(ActionItem(id = "plugin_jobs_history_more", title = "Show more", value = "${total - fetched.size} more", run = { historyLimit.value = limit + HISTORY_PAGE }))
+                                add(ActionItem(id = "plugin_jobs_history_more", title = "Show older jobs", value = "${total - fetched.size} more", run = { historyLimit.value = limit + HISTORY_PAGE }))
                             }
                             if (total > 0) {
                                 add(AsyncActionItem(

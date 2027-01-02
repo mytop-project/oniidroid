@@ -34,7 +34,7 @@ object RiskyActionsCatalog {
     fun linkRow(id: String) = NestedScreenItem(
         id = id,
         title = "Risky actions",
-        subtitle = "Let OniiDroid give emulators access or write their files, instead of you doing it by hand",
+        subtitle = "Allow OniiDroid to change emulator permissions or files for you.",
         registryId = SCREEN_ID,
         valueLabel = { if (RiskyActions.masterOn()) "On" else "Off" },
         icon = CatalogIcon.ANDROID_SETTINGS,

@@ -333,8 +333,8 @@ object LinkRouter {
                 add(
                     TextInputItem(
                         id = "links_handlers_pattern",
-                        title = "Links like",
-                        subtitle = "A scheme such as magnet: or a site such as https://example.org",
+                        title = "Link or URL scheme",
+                        subtitle = "Enter a scheme such as magnet: or a site address.",
                         value = draftPattern,
                         onChange = { _, value -> draftPattern = value.trim() },
                     ),

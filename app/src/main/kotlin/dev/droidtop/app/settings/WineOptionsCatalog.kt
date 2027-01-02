@@ -120,6 +120,7 @@ object WineOptionsCatalog {
                 NestedScreenItem(
                     id = "wine_component_sources",
                     title = "Wine builds and sources",
+                    subtitle = "Add or update Wine builds.",
                     inline = ComponentSourcesCatalog.screen(),
                 ),
             )
@@ -165,7 +166,7 @@ object WineOptionsCatalog {
             add(
                 ActionItem(
                     id = "wine_options_sources",
-                    title = "Where these come from",
+                    title = "Wine component sources",
                     subtitle = "Wine, DXVK, VKD3D, FEXCore, Box64 and drivers from OniiDroid's component catalog " +
                         "(github.com/mytop-project/droidtop-components): re-hosted unmodified, or linked where their makers publish them, " +
                         "each download checked against its SHA-256; software Vulkan and the x86_64 libraries built by OniiDroid's CI",

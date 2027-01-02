@@ -47,8 +47,8 @@ object DownloadRulesCatalog {
                 items = listOf(
                     ChoiceItem(
                         id = "download_rules_network_rule",
-                        title = "Download over",
-                        subtitle = "Which networks downloads may use",
+                        title = "Download on",
+                        subtitle = "Choose which connections downloads may use.",
                         searchAliases = listOf("Wi-Fi only", "WiFi only", "Cellular downloads", "Metered downloads", "Mobile data"),
                         options = NetworkRule.values().map { ChoiceOption(it.key, it.label) },
                         current = s.network.key,
@@ -81,6 +81,7 @@ object DownloadRulesCatalog {
                     dev.droidtop.library.settings.NestedScreenItem(
                         id = "download_rules_network_open",
                         title = "Networks",
+                        subtitle = "Choose which connections downloads can use.",
                         registryId = AppSettingsCatalogs.SCREEN_NETWORK,
                         valueLabel = { s.network.label },
                     ),
@@ -112,8 +113,8 @@ object DownloadRulesCatalog {
                 items = listOf(
                     ToggleItem(
                         id = "download_rules_engine_isolation",
-                        title = "Isolate the download engine with Android",
-                        subtitle = "Android 11 and later",
+                        title = "Isolate the download engine",
+                        subtitle = "Use Android isolation for the download engine. Requires Android 11 or later.",
                         current = isolated,
                         onToggle = { ctx, value -> withContext(Dispatchers.IO) { EnginePrefs.setAndroidIsolation(ctx, value) } },
                     ),
@@ -125,7 +126,8 @@ object DownloadRulesCatalog {
                 items = listOf(
                     dev.droidtop.library.settings.NestedScreenItem(
                         id = "download_rules_host_order",
-                        title = "Host order",
+                        title = "Host priority",
+                        subtitle = "Choose which download hosts to try first.",
                         inline = HostOrderCatalog.screen(),
                     ),
                 ),
@@ -139,8 +141,8 @@ object DownloadRulesCatalog {
                 items = listOf(
                     ChoiceItem(
                         id = "download_rules_keep_history",
-                        title = "Keep finished jobs",
-                        subtitle = "Older ones are in Downloads' Older jobs",
+                        title = "Keep finished downloads",
+                        subtitle = "Choose how long to keep completed downloads in history.",
                         options = listOf(ChoiceOption("0", "Until cleared"), ChoiceOption("90", "90 days"), ChoiceOption("30", "30 days")),
                         current = keepDays.toString(),
                         // Written off the main thread, as the other rows here are.

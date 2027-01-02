@@ -23,6 +23,6 @@ internal object PhantomBreakdownRow {
         }
         if (breakdown.isEmpty()) return null
         Log.i("droidtop.ChildProcesses", breakdown.joinToString(", ") { (name, count) -> "$name $count" })
-        return ActionItem(id = id, title = "What they are", subtitle = PhantomProcesses.describe(breakdown))
+        return ActionItem(id = id, title = "View processes", subtitle = PhantomProcesses.describe(breakdown))
     }
 }

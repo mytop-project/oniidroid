@@ -78,7 +78,7 @@ internal object LocalGameIdentifyScreen {
         val items = mutableListOf<CatalogItem>()
         if (available.isEmpty()) {
             items += TextBlockItem(id = "identify_auto_no_source", text = "No update source is ready. Install or allow one in Plugins, then look again.")
-            items += AsyncActionItem(id = "identify_auto_retry_sources", title = "Look for sources again", run = { _, _ ->
+            items += AsyncActionItem(id = "identify_auto_retry_sources", title = "Check sources again", run = { _, _ ->
                 if (identify.sources().isEmpty()) "Still no source" else "Sources found"
             })
             return CatalogGroup(id = "identify_auto_group", title = "Find matches for many games", items = items)
@@ -106,7 +106,7 @@ internal object LocalGameIdentifyScreen {
             items += ActionItem(
                 id = "identify_stop_matches",
                 title = "Stop matching",
-                subtitle = "Finish the current request and keep completed results",
+                subtitle = "Finish the current request and keep completed matches.",
                 run = { identify.stopMatching() },
             )
         } else if (summary == null || summary.remaining > 0) {
@@ -163,15 +163,15 @@ internal object LocalGameIdentifyScreen {
             val games = identify.games()
             if (games == null) {
                 items += TextBlockItem(id = "identify_not_read", text = "Your games have not been read yet. Nothing is waiting: press the button to look again.")
-                items += AsyncActionItem(id = "identify_retry_games", title = "Read my games again", run = { _, _ ->
+                items += AsyncActionItem(id = "identify_retry_games", title = "Scan for local games", run = { _, _ ->
                     if (identify.games() == null) "Still not read. Try again in a moment" else "Games read"
                 })
             } else {
                 val shown = games.filter { it.matches(state.filter) }
                 items += TextInputItem(
                     id = "identify_filter",
-                    title = "Find a game here",
-                    subtitle = "Narrows the list by name or folder",
+                    title = "Filter local games",
+                    subtitle = "Filter by game name or folder.",
                     value = state.filter,
                     search = true,
                     onChange = { _, text -> identify.filter(text) },
@@ -231,7 +231,7 @@ internal object LocalGameIdentifyScreen {
         val items = mutableListOf<CatalogItem>()
         items += TextInputItem(
             id = "identify_query",
-            title = "Search for",
+            title = "Game title and version",
             subtitle = "What $sourceLabel is asked. Only this text and the version are sent, never a folder path",
             value = state.query,
             onChange = { _, text -> identify.setQuery(text) },
@@ -244,7 +244,7 @@ internal object LocalGameIdentifyScreen {
         )
         items += TextInputItem(
             id = "identify_link",
-            title = "Or paste a link or id",
+            title = "Paste a link or ID",
             subtitle = "$sourceLabel reads it and shows the record to confirm. Nothing is linked until you pick it",
             value = "",
             onChange = { _, text -> identify.resolveText(text) },

@@ -75,7 +75,7 @@ object UpdatesPage {
         val update = AppSelfUpdate
         return ToggleItem(
             id = "updates_debug_builds",
-            title = "Install debug builds",
+            title = "Include debug builds in updates",
             // A device can be ON a debug build while this stays Off: both variants are signed with the same
             // key, so Check now finds and installs the faster release build either way.
             subtitle = when {
@@ -1029,7 +1029,7 @@ object UpdatesPage {
                             ChoiceItem(
                                 id = "updates_frequency",
                                 title = "Check for updates",
-                                subtitle = "Nothing about you is sent",
+                                subtitle = "Choose how often to check automatically.",
                                 options = AppSelfUpdate.Frequency.entries.map { ChoiceOption(it.name, it.label) },
                                 current = update.frequency(context).name,
                                 onSelect = { ctx, value ->
@@ -1040,7 +1040,7 @@ object UpdatesPage {
                             ChoiceItem(
                                 id = "updates_channel",
                                 title = "Build channel",
-                                subtitle = "Unstable gets every build first",
+                                subtitle = "Choose a release channel. Unstable receives every build.",
                                 options = AppSelfUpdate.Channel.entries.map { ChoiceOption(it.name, it.label) },
                                 current = update.channel(context).name,
                                 onSelect = { ctx, value -> update.setChannel(ctx, AppSelfUpdate.Channel.valueOf(value)) },
@@ -1048,7 +1048,7 @@ object UpdatesPage {
                             ToggleItem(
                                 id = "updates_apps_silent",
                                 title = "Update apps without asking",
-                                subtitle = "Android 12 and later",
+                                subtitle = "Allow supported app updates without a prompt on Android 12 or later.",
                                 current = dev.droidtop.app.apps.ApkInstaller.silentUpdates(context),
                                 onToggle = { ctx, value -> dev.droidtop.app.apps.ApkInstaller.setSilentUpdates(ctx, value) },
                             ),
@@ -1070,36 +1070,40 @@ object UpdatesPage {
             add(
                 ToggleItem(
                     id = "download_rules_window_on",
-                    title = "Update only during a set time",
+                    title = "Use an update schedule",
+                    subtitle = "Limit automatic updates to the hours below.",
                     current = s.windowEnabled,
                     onToggle = { ctx, value -> dev.droidtop.net.DownloadPolicy.update(ctx) { it.copy(windowEnabled = value) } },
                 ),
             )
-            if (s.windowEnabled) {
-                add(
-                    ChoiceItem(
-                        id = "download_rules_window_start",
-                        title = "From",
-                        options = HOURS,
-                        current = (s.windowStartMinute / 60).toString(),
-                        onSelect = { ctx, value -> dev.droidtop.net.DownloadPolicy.update(ctx) { it.copy(windowStartMinute = value.toInt() * 60) } },
-                    ),
-                )
-                add(
-                    ChoiceItem(
-                        id = "download_rules_window_end",
-                        title = "Until",
-                        options = HOURS,
-                        current = (s.windowEndMinute / 60).toString(),
-                        onSelect = { ctx, value -> dev.droidtop.net.DownloadPolicy.update(ctx) { it.copy(windowEndMinute = value.toInt() * 60) } },
-                    ),
-                )
-            }
+            val timeHint = if (s.windowEnabled) null else "Turn on the update schedule to change this time."
+            add(
+                ChoiceItem(
+                    id = "download_rules_window_start",
+                    title = "Start time",
+                    subtitle = timeHint,
+                    options = HOURS,
+                    current = (s.windowStartMinute / 60).toString(),
+                    enabled = s.windowEnabled,
+                    onSelect = { ctx, value -> dev.droidtop.net.DownloadPolicy.update(ctx) { it.copy(windowStartMinute = value.toInt() * 60) } },
+                ),
+            )
+            add(
+                ChoiceItem(
+                    id = "download_rules_window_end",
+                    title = "End time",
+                    subtitle = timeHint,
+                    options = HOURS,
+                    current = (s.windowEndMinute / 60).toString(),
+                    enabled = s.windowEnabled,
+                    onSelect = { ctx, value -> dev.droidtop.net.DownloadPolicy.update(ctx) { it.copy(windowEndMinute = value.toInt() * 60) } },
+                ),
+            )
             add(
                 ToggleItem(
                     id = "download_rules_while_playing",
                     title = "Update while a game is running",
-                    subtitle = "Off: updates wait until you stop",
+                    subtitle = "If off, updates wait until you stop playing.",
                     current = s.whilePlaying,
                     onToggle = { ctx, value -> dev.droidtop.net.DownloadPolicy.update(ctx) { it.copy(whilePlaying = value) } },
                 ),

@@ -204,7 +204,7 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                     add(
                         TextInputItem(
                             id = "plugins_search",
-                            title = "Search",
+                            title = "Search plugins",
                             value = pluginSearch,
                             search = true,
                             onChange = { _, value -> pluginSearch = value.trim() },
@@ -254,7 +254,8 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                 add(
                     ChoiceItem(
                         id = "plugins_filter",
-                        title = "Show",
+                        title = "Show plugins",
+                        subtitle = "Filter the installed plugin list.",
                         options = PluginListFilter.entries.map { ChoiceOption(it.name, it.label) },
                         current = pluginFilter.name,
                         onSelect = { _, value -> pluginFilter = PluginListFilter.entries.firstOrNull { it.name == value } ?: PluginListFilter.ALL },
@@ -267,7 +268,8 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                     add(
                         ChoiceItem(
                             id = "plugins_kind",
-                            title = "Kind",
+                            title = "Plugin type",
+                            subtitle = "Filter by the capabilities a plugin provides.",
                             options = listOf(ChoiceOption(ALL_KINDS, "All")) +
                                 kinds.map { ChoiceOption(it, dev.droidtop.pluginhost.PluginPresentation.CATEGORY_LABELS.getValue(it)) },
                             current = pluginKind.takeIf { it in kinds } ?: ALL_KINDS,
@@ -301,21 +303,21 @@ internal suspend fun AppSettingsCatalogs.pluginsGroups(context: Context): List<C
                 NestedScreenItem(
                     id = "plugins_storage_overview",
                     title = "Plugin storage",
-                    subtitle = "See how much space each installed plugin uses",
+                    subtitle = "See how much space each plugin uses.",
                     inline = pluginStorageOverview(),
                 ),
                 // Which plugin or app opens which kind of link (docs/SPEC.md 12a "Links").
                 NestedScreenItem(
                     id = "plugins_link_handlers",
                     title = "Link handlers",
-                    subtitle = "Which app opens which link",
+                    subtitle = "Choose which app opens each type of link.",
                     registryId = dev.droidtop.library.integrations.LinkRouter.HANDLERS_ID,
                 ),
                 // One place for where plugins come from (#513): catalogs, repositories and keys, side by side.
                 NestedScreenItem(
                     id = "plugins_sources",
-                    title = "Where plugins come from",
-                    subtitle = "Catalogs and trusted keys",
+                    title = "Plugin sources",
+                    subtitle = "Manage catalogs and trusted signing keys.",
                     inline = pluginSourcesScreen(),
                     valueLabel = { if (userKeys.isEmpty()) "Official only" else "Official + ${userKeys.size} more" },
                 ),
@@ -512,20 +514,20 @@ internal fun AppSettingsCatalogs.getPluginsGroup(catalogsSummary: String?) = Cat
         NestedScreenItem(
             id = "plugins_add_official",
             title = "OniiDroid plugins",
-            subtitle = "Official",
+            subtitle = "Browse the official catalog.",
             inline = PluginCatalogScreen.officialScreen(),
         ),
         NestedScreenItem(
             id = "plugins_add_catalog",
-            title = "More catalogs",
-            subtitle = "Unofficial",
+            title = "Other catalogs",
+            subtitle = "Add a catalog from another publisher.",
             inline = PluginCatalogScreen.screen(),
             valueLabel = { catalogsSummary },
         ),
         DocumentPickItem(
             id = "plugins_add_file",
             title = "Install plugin file",
-            subtitle = ".droidplugin.tar.xz",
+            subtitle = "Choose a .droidplugin.tar.xz file.",
             mimeType = "*/*",
             // A downloaded bundle is in Downloads; the picker otherwise opened on an empty Documents (rig, build 1535).
             startIn = "Download",
@@ -1955,7 +1957,8 @@ internal fun AppSettingsCatalogs.pluginPermissionReviewScreen(): CatalogScreen {
             val selected = filter.value
             val groups = mutableListOf<CatalogGroup>()
             groups += CatalogGroup("permissions_filter", null, listOf(
-                ChoiceItem(id = "permissions_scope", title = "Access scope",
+                ChoiceItem(id = "permissions_scope", title = "Show access for",
+                subtitle = "Choose which permissions to review.",
                     options = listOf(ChoiceOption("all", "All access"), ChoiceOption("plugins", "Plugins"), ChoiceOption("apps", "Apps")),
                     current = selected, permissionReviewFilter = true,
                     onSelect = { _, value -> filter.value = value }),
@@ -2543,7 +2546,7 @@ internal suspend fun AppSettingsCatalogs.appKeysGroup(context: Context): Catalog
         id = "plugin_keys_apps",
         title = "Apps you trust",
         items = if (apps.isEmpty()) {
-            listOf(ActionItem(id = "plugin_keys_apps_none", title = "No app keys added by you", subtitle = "One signed by its maker's official key needs none"))
+            listOf(ActionItem(id = "plugin_keys_apps_none", title = "No app keys added", subtitle = "Add a key only for an app whose plugin you trust."))
         } else {
             apps.entries.sortedBy { it.key }.flatMap { (packageName, cert) ->
                 listOf(
@@ -2611,8 +2614,8 @@ internal fun AppSettingsCatalogs.pluginKeysScreen() = CatalogScreen(
                         add(
                             ActionItem(
                                 id = "plugin_keys_none",
-                                title = "No keys added by you",
-                                subtitle = "Only the official origin is trusted. Add a source below to fetch its key, or paste one",
+                                title = "No keys added",
+                                subtitle = "Add a source to look up its key, or enter a key below.",
                             ),
                         )
                     }

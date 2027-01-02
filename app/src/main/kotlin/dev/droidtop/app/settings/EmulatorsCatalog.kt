@@ -284,7 +284,7 @@ object EmulatorsCatalog {
                     ActionItem(
                         id = "emulators_no_systems",
                         title = "No game folders yet",
-                        subtitle = "Add a games folder first",
+                        subtitle = "Add a game folder to see its systems here.",
                     ),
                 )
             } else {
@@ -293,7 +293,8 @@ object EmulatorsCatalog {
                 }.distinctBy { it.packageName to it.core }
                 val retroArchCores = AsyncActionItem(
                     id = "emulators_retroarch_cores",
-                    title = "Set up cores in RetroArch",
+                    title = "Set up RetroArch cores",
+                    subtitle = "Install cores for the systems in your library.",
                     run = { ctx, _ -> RetroArchCores.ensureForLibrary(ctx, withGames) },
                 )
                 val usesRetroArch = needs.isNotEmpty()

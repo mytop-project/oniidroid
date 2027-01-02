@@ -442,16 +442,16 @@ internal object StoresCatalog {
             title = "Find games",
             items = sources + NestedScreenItem(
                 id = "stores_discovery_add_game",
-                title = "Add a game yourself",
-                subtitle = "When no source or store finds it. Pick its folder or file. Nothing is downloaded",
+                title = "Add a local game",
+                subtitle = "Add a game that wasn’t found automatically. You can link a source afterward.",
                 inline = addGameScreen(),
                 icon = CatalogIcon.LIBRARY,
             ) +
             // A game already listed: ask a source about that one entry and confirm what it offers (docs/SPEC.md 7g).
             NestedScreenItem(
                 id = "stores_discovery_identify",
-                title = "Identify a local game",
-                subtitle = "Ask a source which game one of your folders is, then confirm it",
+                title = "Find matches for local games",
+                subtitle = "Check local games against your sources, then review the matches.",
                 inline = LocalGameIdentifyScreen.screen(),
                 icon = CatalogIcon.SEARCH,
             ),
@@ -595,8 +595,8 @@ internal object StoresCatalog {
                     ),
                     DocumentPickItem(
                         id = "stores_add_file",
-                        title = "A game's file",
-                        subtitle = "A Windows program (.exe), an HTML game's page or a ROM",
+                        title = "Choose a game file",
+                        subtitle = "Select a Windows executable, HTML game page, or ROM.",
                         mimeType = "*/*",
                         onPicked = { ctx, catalogUri ->
                             val uri = catalogUri.toUri()
@@ -610,7 +610,7 @@ internal object StoresCatalog {
                     ActionItem(
                         id = "stores_add_later",
                         title = "Link a source after adding",
-                        subtitle = "Open the added game to link its source and check for updates.",
+                        subtitle = "Open the game’s page to link a source and check for updates.",
                     ),
                 ),
             ),
@@ -620,7 +620,7 @@ internal object StoresCatalog {
                 items = listOf(
                     TextInputItem(
                         id = "stores_add_link",
-                        title = "A store page's address",
+                        title = "Store page address",
                         subtitle = linkNote ?: "Opens the page in that store's own view, where you can get the game",
                         value = "",
                         onChange = { ctx, text ->

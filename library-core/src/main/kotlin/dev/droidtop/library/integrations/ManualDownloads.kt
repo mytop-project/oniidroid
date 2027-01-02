@@ -190,8 +190,8 @@ object ManualDownloads {
                     items = listOf(
                         TextInputItem(
                             id = "downloads_add_link",
-                            title = "A link or a magnet",
-                            subtitle = "https://… or magnet:?xt=urn:btih:…",
+                            title = "Link or magnet",
+                            subtitle = "Enter a download URL or magnet link.",
                             value = "",
                             onChange = { ctx, text ->
                                 offerText(text)?.let { dev.droidtop.library.settings.Notices.flash(it, context = ctx) }
@@ -199,8 +199,8 @@ object ManualDownloads {
                         ),
                         DocumentPickItem(
                             id = "downloads_add_file",
-                            title = "A .torrent or .metalink file",
-                            subtitle = "From this device",
+                            title = "Torrent or metalink file",
+                            subtitle = "Choose a .torrent or .metalink file on this device.",
                             mimeType = "*/*",
                             onPicked = { ctx, catalogUri ->
                                 val uri = catalogUri.toUri()
@@ -226,7 +226,7 @@ object ManualDownloads {
                 add(
                     AsyncActionItem(
                         id = "downloads_add_to_games",
-                        title = "Download into the PC games folder",
+                        title = "Download to PC games",
                         subtitle = "It becomes a game in your library${if (offer is Offer.Link) "" else ", as one folder"}. ${pc.absolutePath}",
                         run = { ctx, _ -> start(ctx, offer, pc, toGames = true) },
                     ),
@@ -235,12 +235,12 @@ object ManualDownloads {
             add(
                 AsyncActionItem(
                     id = "downloads_add_to_saved",
-                    title = "Download to OniiDroid's Downloads folder",
+                    title = "Download to OniiDroid’s Downloads folder",
                     subtitle = "Only saved, not added to the library. ${savedFolder().absolutePath}",
                     run = { ctx, _ -> start(ctx, offer, savedFolder(), toGames = false) },
                 ),
             )
-            add(ActionItem(id = "downloads_add_forget", title = "Don't download it", run = { forget() }))
+            add(ActionItem(id = "downloads_add_forget", title = "Cancel download", run = { forget() }))
         }
         return CatalogGroup(id = "downloads_add_place", title = "$kind: ${offer.label}", items = items)
     }

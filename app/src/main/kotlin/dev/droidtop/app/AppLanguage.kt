@@ -52,7 +52,7 @@ object AppLanguage {
     fun item(context: Context): ChoiceItem = ChoiceItem(
         id = KEY,
         title = words(R.string.language_title),
-        subtitle = words(R.string.language_subtitle),
+        subtitle = words(R.string.settings_copy_pref_global_language_subtitle),
         options = listOf(ChoiceOption(FOLLOW, words(R.string.language_follow_android))) +
             shipped(context).map { ChoiceOption(it, nameOf(it)) },
         current = current(),

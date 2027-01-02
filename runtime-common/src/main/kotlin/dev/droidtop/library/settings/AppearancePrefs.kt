@@ -122,8 +122,8 @@ object AppearancePrefs {
         val palette = dev.droidtop.library.theme.OutsideGamingColors.devicePalette(context) != null
         return ChoiceItem(
             id = KEY_OUTSIDE_GAMING,
-            title = words(R.string.appearance_colour_source),
-            subtitle = words(R.string.appearance_colour_source_explained),
+            title = words(R.string.settings_copy_pref_global_outside_gaming_colours_title),
+            subtitle = words(R.string.settings_copy_pref_global_outside_gaming_colours_subtitle),
             options = listOfNotNull(
                 if (palette) ChoiceOption(DEVICE, words(R.string.appearance_device_colours)) else null,
                 ChoiceOption(GAMING_THEME, words(R.string.appearance_gaming_theme)),
@@ -137,8 +137,8 @@ object AppearancePrefs {
     /** The Settings row that picks the Custom droidtop theme's accent. */
     fun customAccentItem(context: Context): ChoiceItem = ChoiceItem(
         id = KEY_CUSTOM_ACCENT,
-        title = words(R.string.appearance_custom_accent),
-        subtitle = words(R.string.appearance_custom_accent_explained),
+        title = words(R.string.settings_copy_pref_global_custom_accent_title),
+        subtitle = words(R.string.settings_copy_pref_global_custom_accent_subtitle),
         options = dev.droidtop.library.theme.OutsideGamingColors.ACCENTS.map { ChoiceOption(it.id, words(it.label)) },
         current = dev.droidtop.library.theme.OutsideGamingColors.accentOf(customAccent(context)).id,
         onSelect = { ctx, value -> CatalogPrefs.prefs(ctx).edit().putString(KEY_CUSTOM_ACCENT, value).apply() },
@@ -150,7 +150,7 @@ object AppearancePrefs {
      */
     fun tintThemesItem(context: Context): ToggleItem = ToggleItem(
         id = KEY_TINT_THEMES,
-        title = words(R.string.appearance_tint_themes),
+        title = words(R.string.settings_copy_pref_global_tint_themes_title),
         subtitle = words(
             if (colourSource(context) == GAMING_THEME) R.string.appearance_tint_themes_off_with_gaming_theme
             else R.string.appearance_tint_themes_explained,

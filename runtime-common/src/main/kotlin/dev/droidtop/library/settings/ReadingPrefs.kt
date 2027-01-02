@@ -15,8 +15,8 @@ object ReadingPrefs {
     const val INFO_BOTTOM = "bottom"
     const val INFO_UNDER_ROWS = "rows"
 
-    /** The default: the focus line (the final design on tracker#485, C.9). */
-    const val INFO_DEFAULT = INFO_BOTTOM
+    /** Show descriptions beside settings by default; preserve an explicitly saved preference. */
+    const val INFO_DEFAULT = INFO_UNDER_ROWS
 
     fun infoText(context: Context): String =
         CatalogPrefs.prefs(context).getString(KEY_INFO_TEXT, INFO_DEFAULT)?.takeIf { it == INFO_BOTTOM || it == INFO_UNDER_ROWS } ?: INFO_DEFAULT
@@ -52,7 +52,7 @@ object ReadingPrefs {
     fun highContrastItem(context: Context): ToggleItem = ToggleItem(
         id = KEY_HIGH_CONTRAST,
         title = words(R.string.reading_high_contrast),
-        subtitle = words(R.string.reading_solid_backgrounds_behind_text_stronger),
+        subtitle = words(R.string.settings_copy_pref_global_high_contrast_subtitle),
         current = highContrast(context),
         onToggle = { ctx, on -> CatalogPrefs.prefs(ctx).edit().putBoolean(KEY_HIGH_CONTRAST, on).apply() },
     )
@@ -60,7 +60,7 @@ object ReadingPrefs {
     fun sentenceCaseItem(context: Context): ToggleItem = ToggleItem(
         id = KEY_SENTENCE_CASE,
         title = words(R.string.reading_sentence_case_labels),
-        subtitle = words(R.string.reading_section_labels_and_tabs_as),
+        subtitle = words(R.string.settings_copy_pref_global_sentence_case_subtitle),
         current = sentenceCase(context),
         onToggle = { ctx, on -> CatalogPrefs.prefs(ctx).edit().putBoolean(KEY_SENTENCE_CASE, on).apply() },
     )
@@ -68,8 +68,8 @@ object ReadingPrefs {
     /** The Settings row that chooses it, for the Accessibility group. */
     fun infoTextItem(context: Context): ChoiceItem = ChoiceItem(
         id = KEY_INFO_TEXT,
-        title = words(R.string.reading_info_text),
-        subtitle = words(R.string.reading_where_a_setting_s_explanation),
+        title = words(R.string.settings_copy_pref_global_info_text_title),
+        subtitle = words(R.string.settings_copy_pref_global_info_text_subtitle),
         options = listOf(ChoiceOption(INFO_BOTTOM, "Bottom line"), ChoiceOption(INFO_UNDER_ROWS, "Under each row")),
         current = infoText(context),
         onSelect = { ctx, value -> CatalogPrefs.prefs(ctx).edit().putString(KEY_INFO_TEXT, value).apply() },

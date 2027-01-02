@@ -80,7 +80,7 @@ object ComputersCatalog {
     fun devicesRow(paired: Int) = ActionItem(
         id = "network_devices_open",
         title = "Devices",
-        subtitle = "Pair a computer or handheld, or forget one",
+        subtitle = "Pair or remove a computer or handheld.",
         value = if (paired == 0) "None" else "$paired paired",
         icon = CatalogIcon.DESKTOP,
         searchAliases = listOf("Pair a computer", "Pair a handheld", "Pair Pythia", "Pair PC", "Computers", "Handhelds", "Forget a device"),

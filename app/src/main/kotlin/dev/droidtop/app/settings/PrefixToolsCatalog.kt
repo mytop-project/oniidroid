@@ -148,14 +148,14 @@ object PrefixToolsCatalog {
                     items = listOf(
                         AsyncActionItem(
                             id = "wine_prefix_kill",
-                            title = "Stop every Wine process",
-                            subtitle = "Ends every Windows program",
+                            title = "Stop all Wine processes",
+                            subtitle = "Closes every running Windows program.",
                             confirmTitle = "Stop every Wine process?",
                             run = { _, _ -> WinePrefixTools.killAll() },
                         ),
                         AsyncActionItem(
                             id = "wine_prefix_reset",
-                            title = "Reset the prefix",
+                            title = "Reset the Wine environment",
                             subtitle = "Makes $where new. Every program installed in it, its registry and the saves a game keeps inside it are deleted. " +
                                 "Its settings stay, and the next start sets it up again. Game folders are not touched",
                             confirmTitle = "Reset the prefix? What is installed in it and the saves inside it are deleted",

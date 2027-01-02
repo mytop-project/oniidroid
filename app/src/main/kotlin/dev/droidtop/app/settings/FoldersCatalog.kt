@@ -213,7 +213,7 @@ internal object FoldersCatalog {
                         icon = dev.droidtop.library.settings.CatalogIcon.GAME_FOLDERS,
                     )
                 }.ifEmpty {
-                    listOf(ActionItem(id = "folders_none", title = "No game folders yet", subtitle = "Add the folder your games are in"))
+                    listOf(ActionItem(id = "folders_none", title = "No game folders yet", subtitle = "Add a folder to start scanning for games."))
                 } + TextBlockItem(id = "folders_note", text = "New games appear after Rescan or a store sync."),
             ),
             actionsGroup(counts.shortcuts),
@@ -260,7 +260,7 @@ internal object FoldersCatalog {
             ),
             AsyncActionItem(
                 id = "folders_path_add",
-                title = "Add this folder",
+                title = "Add folder",
                 subtitle = null,
                 run = { ctx, _ ->
                     val typed = pendingPath

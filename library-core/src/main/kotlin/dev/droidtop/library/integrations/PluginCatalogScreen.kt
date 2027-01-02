@@ -226,13 +226,14 @@ object PluginCatalogScreen {
                     TextInputItem(
                         id = "plugins_catalogs_add_address",
                         title = "Catalog address",
-                        subtitle = "GitHub repository or index.json address",
+                        subtitle = "Enter a GitHub repository or index.json address.",
                         value = pendingAddress,
                         onChange = { _, v -> pendingAddress = v.trim() },
                     ),
                     AsyncActionItem(
                         id = "plugins_catalogs_add_fetch",
-                        title = "Fetch this catalog",
+                        title = "Fetch catalog",
+                        subtitle = "Review the catalog before adding it.",
                         run = { ctx, onStatus -> fetch(ctx, pendingAddress, onStatus) },
                     ),
                     DocumentPickItem(

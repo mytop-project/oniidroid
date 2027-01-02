@@ -23388,6 +23388,15 @@ and type.
 
 ### Settings layout (owner direction, 2026-10-02, mytop-project/tracker#294)
 
+**Reviewed settings presentation (owner, 2027-01-01: “get a new build with this UI up”).**
+Settings uses the existing catalog and its write paths. Descriptions appear under rows by default; an explicitly saved
+Info text preference is retained. Desktop has Display, Windows and input, and Desktop session sections. Mobile mode
+opens a catalog page with its display and launcher sections; the launcher’s own preference screens remain the only
+writers of launcher preferences. Update schedule times remain visible but disabled until the schedule is enabled.
+Disabled rows explain the prerequisite and cannot be changed by touch or controller. Dynamic account and plugin
+facets still come from their providers, not hardcoded site names.
+
+
 The owner, on the console: "the settings app has some weird dead space on
 the bottom, it cuts off too early. We also really still need to lay it out
 a lot better. A bare list isn't ideal", and "I also don't like too many

@@ -289,7 +289,7 @@ object ContainersCatalog {
                             valueLabel = { dev.droidtop.lib.ui.format.ValueFormat.size(row.entry.sizeBytes) },
                         )
                     }.ifEmpty {
-                        listOf(ActionItem(id = "images_none", title = "No images", subtitle = "Creating a container downloads its image"))
+                        listOf(ActionItem(id = "images_none", title = "No images yet", subtitle = "Creating a container downloads its image."))
                     }
                 },
                 onFailure = { error ->
@@ -1636,7 +1636,7 @@ object ContainersCatalog {
             items = listOf(
                 ChoiceItem(
                     id = "network_vpn_through",
-                    title = "Carry traffic through",
+                    title = "VPN container",
                     subtitle = if (serving != null) describe(state) else "A container's SOCKS5 proxy, as the device's VPN",
                     options = listOf(ChoiceOption(VPN_OFF, "Off")) + containers.map { ChoiceOption(it.container.id, it.displayName) },
                     current = serving ?: VPN_OFF,
@@ -1657,13 +1657,15 @@ object ContainersCatalog {
                 ),
                 NestedScreenItem(
                     id = "container_vpn_apps",
-                    title = "Apps it carries",
+                    title = "Apps using the VPN",
+                    subtitle = "Choose which apps send traffic through the VPN.",
                     inline = vpnAppsScreen(),
                     valueLabel = { if (apps.isEmpty()) "Every app" else "${apps.size} app${if (apps.size == 1) "" else "s"}" },
                 ),
                 ActionItem(
                     id = "container_vpn_always_on",
-                    title = "Always-on in Android",
+                    title = "Always-on VPN",
+                    subtitle = "Open Android’s always-on VPN settings.",
                     run = { ctx -> SettingsLaunch.start(ctx, Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                 ),
             ),

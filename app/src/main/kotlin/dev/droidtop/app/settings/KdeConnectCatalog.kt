@@ -42,6 +42,7 @@ object KdeConnectCatalog {
     fun linkRow(on: Boolean) = NestedScreenItem(
         id = "accounts_kdeconnect_link",
         title = "KDE Connect",
+        subtitle = "Manage the KDE Connect integration.",
         registryId = SCREEN_ID,
         valueLabel = { if (on) "On" else "Off" },
         icon = CatalogIcon.DESKTOP,

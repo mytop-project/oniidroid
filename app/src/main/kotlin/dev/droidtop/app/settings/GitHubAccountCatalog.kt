@@ -347,7 +347,7 @@ object GitHubAccountCatalog {
                 )
             }
             if (isEmpty()) {
-                add(ActionItem(id = "repos_found_none", title = "Nothing found yet", subtitle = "Repositories you can access with the topic ${PluginRepoDetection.TOPIC}, or a plugin name and a published key, show up here"))
+                add(ActionItem(id = "repos_found_none", title = "No repositories found", subtitle = "Repositories you can access with the topic ${PluginRepoDetection.TOPIC}, or a plugin name and a published key, show up here"))
             }
             add(
                 AsyncActionItem(

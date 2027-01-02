@@ -86,7 +86,7 @@ object DroidtopWideSettings {
                         // screen, the only place that choice is made.
                         ToggleItem(
                             id = "pref_global_home_role",
-                            title = "OniiDroid is your home screen",
+                            title = "Use OniiDroid as Home",
                             subtitle = homeRoleSubtitle(context),
                             current = HomeRolePrefs.activeHomeImplementation(context) ==
                                 HomeRolePrefs.HomeImplementation.DROIDTOP && HomeRolePrefs.isDroidtopHome(context),
@@ -112,11 +112,6 @@ object DroidtopWideSettings {
                     items = listOf(
                         modeToggle(context, Mode.DESKTOP),
                         modeToggle(context, Mode.GAMING),
-                        dev.droidtop.library.settings.NestedScreenItem(
-                            id = "pref_standard_settings", title = "Mobile mode settings",
-                            subtitle = "Launcher and screen settings", registryId = SCREEN_STANDARD,
-                            icon = dev.droidtop.library.settings.CatalogIcon.STANDARD,
-                        ),
                     ),
                 ),
                 // Whether droidtop may change other apps for you (docs/SPEC.md "Risky actions"); off by default.
@@ -147,8 +142,8 @@ object DroidtopWideSettings {
                         dev.droidtop.app.AppLanguage.item(context),
                         ChoiceItem(
                             id = AccessibilityPrefs.KEY_COLOR_VISION,
-                            title = "Colour vision",
-                            subtitle = "OniiDroid's own screens only",
+                            title = "Color vision",
+                            subtitle = "Adjust colors on OniiDroid screens only.",
                             options = listOf(
                                 ChoiceOption(AccessibilityPrefs.VISION_NONE, "Off"),
                                 ChoiceOption(AccessibilityPrefs.VISION_PROTAN, "Protanopia (red-weak)"),
@@ -164,7 +159,7 @@ object DroidtopWideSettings {
                         ChoiceItem(
                             id = AccessibilityPrefs.KEY_TEXT_SCALE,
                             title = "Text size",
-                            subtitle = "On top of Android's font size",
+                            subtitle = "Adjust OniiDroid text in addition to Android’s font size.",
                             options = listOf(
                                 ChoiceOption("1.0", "Normal"),
                                 ChoiceOption("1.15", "Large"),
@@ -192,8 +187,8 @@ object DroidtopWideSettings {
                     items = listOf(
                         ActionItem(
                             id = "pref_global_app_migration",
-                            title = "Import from the other installation",
-                            subtitle = "Approve a one-time transfer from the other app",
+                            title = "Import from another installation",
+                            subtitle = "Approve a one-time transfer from another OniiDroid installation.",
                             run = { ctx ->
                                 ctx.startActivity(Intent(ctx, BackupMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             },
@@ -201,8 +196,8 @@ object DroidtopWideSettings {
                         // The emergency option for a lost signing key (owner, 2026-12-11, docs/SPEC.md "Moving to OniiDroid").
                         ActionItem(
                             id = "pref_global_app_migration_different_key",
-                            title = "Allow a transfer with a different key",
-                            subtitle = "Only if this app's signing key was lost. Turns itself off after 10 minutes",
+                            title = "Allow transfer with a different signing key",
+                            subtitle = "Use only if the original signing key was lost. This option turns off after 10 minutes.",
                             run = { ctx ->
                                 ctx.startActivity(
                                     Intent(ctx, DifferentKeyMigrationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -211,7 +206,7 @@ object DroidtopWideSettings {
                         ),
                         ActionItem(
                             id = "pref_global_rerun_onboarding",
-                            title = "Rerun onboarding",
+                            title = "Run setup again",
                             run = { ctx ->
                                 ctx.startActivity(
                                     Intent(ctx, OnboardingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -223,7 +218,7 @@ object DroidtopWideSettings {
                         AsyncActionItem(
                             id = "pref_global_share_diagnostics",
                             title = "Share diagnostics",
-                            subtitle = "Logs and settings, no passwords",
+                            subtitle = "Share logs and settings without passwords.",
                             run = { ctx, onStatus ->
                                 onStatus("Packing")
                                 shareDiagnostics(ctx)
@@ -231,8 +226,8 @@ object DroidtopWideSettings {
                         ),
                         ToggleItem(
                             id = KEY_BACKUP_CREDENTIALS,
-                            title = "Back up credentials",
-                            subtitle = "Passwords and keys go in backups, encoded",
+                            title = "Include credentials in backups",
+                            subtitle = "Back up passwords and keys only if you need them. Keep the backup private.",
                             current = CatalogPrefs.prefs(context).getBoolean(KEY_BACKUP_CREDENTIALS, false),
                             onToggle = { ctx, on -> CatalogPrefs.prefs(ctx).edit().putBoolean(KEY_BACKUP_CREDENTIALS, on).apply() },
                         ),
@@ -246,8 +241,8 @@ object DroidtopWideSettings {
                         ),
                         DocumentPickItem(
                             id = "pref_global_backup_with_plugin_data",
-                            title = "Back up OniiDroid with plugin data",
-                            subtitle = "Includes saved files from supported signed plugins. These files may contain credentials.",
+                            title = "Back up with plugin data",
+                            subtitle = "Includes files from supported signed plugins. These files may contain credentials.",
                             mimeType = "application/zip",
                             createName = "droidtop-backup-with-plugin-data.zip",
                             onPicked = { ctx, catalogUri -> val uri = catalogUri.toUri(); writeBackup(ctx, uri, includePluginData = true) },
@@ -262,8 +257,8 @@ object DroidtopWideSettings {
                         ),
                         DocumentPickItem(
                             id = "pref_global_restore_with_plugin_data",
-                            title = "Restore OniiDroid with plugin data",
-                            subtitle = "Keeps plugin files for reinstalling the matching signed plugins",
+                            title = "Restore with plugin data",
+                            subtitle = "Keep plugin files to reinstall the matching signed plugins.",
                             mimeType = "*/*",
                             confirmTitle = "Restore library and plugin data from a backup you trust?",
                             onPicked = { ctx, catalogUri ->
@@ -304,7 +299,8 @@ object DroidtopWideSettings {
                         // Every build's changelog, the same text as its release notes (docs/SPEC.md 7b, "Update onboarding").
                         ActionItem(
                             id = "pref_global_whats_new",
-                            title = "What's new",
+                            title = "What’s new",
+                            subtitle = "View the latest release notes.",
                             run = { ctx ->
                                 ctx.startActivity(
                                     dev.droidtop.app.WhatsNewActivity.intent(ctx, all = true)
@@ -319,6 +315,7 @@ object DroidtopWideSettings {
                             ActionItem(
                                 id = "pref_global_changes_since",
                                 title = "Changes since your last update",
+                                subtitle = "View changes since the previous version.",
                                 run = { ctx ->
                                     ctx.startActivity(dev.droidtop.app.WhatsNewActivity.since(ctx, from).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                 },
@@ -342,35 +339,57 @@ object DroidtopWideSettings {
     fun desktopScreen() = CatalogScreen(
         id = SCREEN_DESKTOP,
         title = "Desktop mode",
+        subtitle = "Configure the desktop environment.",
         groups = { context ->
             listOf(
                 CatalogGroup(
-                    id = "desktop",
-                    title = null,
-                    items = listOfNotNull(
+                    id = "desktop_display",
+                    title = "Display",
+                    items = listOf(
                         orientationChoice(context, Mode.DESKTOP),
+                        desktopScaleChoice(context),
+                        desktopResolutionChoice(context),
+                        ChoiceItem(
+                            id = "pref_desktop_background",
+                            title = "Desktop background",
+                            subtitle = "Choose a color or picture.",
+                            options = dev.droidtop.runtime.DesktopAppearance.Background.entries.map { ChoiceOption(it.id, it.label) },
+                            current = dev.droidtop.app.DesktopSetupPrefs.background(context).id,
+                            onSelect = { ctx, value ->
+                                val choice = dev.droidtop.runtime.DesktopAppearance.Background.fromId(value)
+                                if (choice == dev.droidtop.runtime.DesktopAppearance.Background.PICTURE) {
+                                    dev.droidtop.app.DesktopBackgroundPicture.choose(ctx)
+                                } else {
+                                    dev.droidtop.app.DesktopSetupPrefs.setBackground(ctx, choice)
+                                }
+                            },
+                        ),
+                    ),
+                ),
+                CatalogGroup(
+                    id = "desktop_windows",
+                    title = "Windows and input",
+                    items = listOf(
                         ToggleItem(
                             id = DesktopPrefs.KEY_TASKBAR_TOP,
                             title = "Taskbar at top",
+                            subtitle = "Place the desktop taskbar at the top of the screen.",
                             current = DesktopPrefs.read(context).taskbarAtTop,
                             onToggle = { ctx, on -> DesktopPrefs.setTaskbarAtTop(ctx, on) },
                         ),
-                        desktopScaleChoice(context),
-                        desktopResolutionChoice(context),
-                        // The seat's one input method, left to a container's fcitx5 or ibus (mytop-project/tracker#809).
                         ToggleItem(
-                            id = DesktopPrefs.KEY_CONTAINER_INPUT_METHOD,
-                            title = "A container's own input method",
-                            subtitle = "fcitx5 or ibus does the typing",
-                            current = DesktopPrefs.read(context).containerInputMethod,
-                            onToggle = { ctx, on -> DesktopPrefs.setContainerInputMethod(ctx, on) },
+                            id = "pref_desktop_tile_windows",
+                            title = "Tile windows",
+                            subtitle = "Arrange windows side by side instead of floating.",
+                            current = dev.droidtop.app.DesktopSetupPrefs.tileWindows(context),
+                            onToggle = { ctx, on -> dev.droidtop.app.DesktopSetupPrefs.setTileWindows(ctx, on) },
                         ),
                         ToggleItem(
-                            id = "pref_desktop_keep_running",
-                            title = "Keep the desktop running",
-                            subtitle = "Uses memory and battery while you're elsewhere",
-                            current = dev.droidtop.app.DesktopSetupPrefs.keepRunning(context),
-                            onToggle = { ctx, on -> dev.droidtop.app.DesktopSetupPrefs.setKeepRunning(ctx, on) },
+                            id = DesktopPrefs.KEY_CONTAINER_INPUT_METHOD,
+                            title = "Use the container’s input method",
+                            subtitle = "Let fcitx5 or IBus handle text input in the container.",
+                            current = DesktopPrefs.read(context).containerInputMethod,
+                            onToggle = { ctx, on -> DesktopPrefs.setContainerInputMethod(ctx, on) },
                         ),
                         keyboardLayoutChoice(context),
                         desktopSystemKeysItem(context),
@@ -384,50 +403,37 @@ object DroidtopWideSettings {
                                 dev.droidtop.app.DesktopSetupPrefs.setPanel(ctx, dev.droidtop.runtime.DesktopPanel.fromId(value))
                             },
                         ),
+                    ),
+                ),
+                CatalogGroup(
+                    id = "desktop_session",
+                    title = "Desktop session",
+                    items = listOfNotNull(
                         ToggleItem(
-                            id = "pref_desktop_tile_windows",
-                            title = "Tile windows",
-                            subtitle = "Side by side instead of floating",
-                            current = dev.droidtop.app.DesktopSetupPrefs.tileWindows(context),
-                            onToggle = { ctx, on -> dev.droidtop.app.DesktopSetupPrefs.setTileWindows(ctx, on) },
+                            id = "pref_desktop_keep_running",
+                            title = "Keep the desktop running",
+                            subtitle = "The desktop uses memory and battery while you’re in another mode.",
+                            current = dev.droidtop.app.DesktopSetupPrefs.keepRunning(context),
+                            onToggle = { ctx, on -> dev.droidtop.app.DesktopSetupPrefs.setKeepRunning(ctx, on) },
                         ),
-                        ChoiceItem(
-                            id = "pref_desktop_background",
-                            title = "Desktop background",
-                            subtitle = "A colour or a picture",
-                            options = dev.droidtop.runtime.DesktopAppearance.Background.entries.map { ChoiceOption(it.id, it.label) },
-                            current = dev.droidtop.app.DesktopSetupPrefs.background(context).id,
-                            onSelect = { ctx, value ->
-                                val choice = dev.droidtop.runtime.DesktopAppearance.Background.fromId(value)
-                                // A picture is chosen in the system's picker; the setting moves once it is saved.
-                                if (choice == dev.droidtop.runtime.DesktopAppearance.Background.PICTURE) {
-                                    dev.droidtop.app.DesktopBackgroundPicture.choose(ctx)
-                                } else {
-                                    dev.droidtop.app.DesktopSetupPrefs.setBackground(ctx, choice)
-                                }
-                            },
-                        ),
-                        // The rows above that apply "when the desktop next starts" can apply now (mytop-project/tracker#687).
-                        // What Android allows droidtop's programs before it ends them (mytop-project/tracker#816).
                         PhantomProcessRow.item(context, "pref_desktop_child_processes"),
                         PhantomBreakdownRow.item(context, "pref_desktop_child_processes_what"),
                         ActionItem(
                             id = "pref_desktop_restart",
                             title = "Restart the desktop",
-                            subtitle = "Closes every window",
+                            subtitle = "Closes all desktop windows.",
                             run = { ctx -> dev.droidtop.app.DesktopSessionService.restart(ctx) },
                         ),
                         ActionItem(
                             id = "pref_desktop_root_compositor_setup",
-                            title = "Desktop setup",
+                            title = "Set up the desktop",
+                            subtitle = "Open desktop setup.",
                             run = { ctx -> ctx.startActivity(dev.droidtop.app.DesktopSetupPrefs.setupIntent(ctx)) },
                         ),
-                        // The container manager is a catalog screen of its own
-                        // (docs/SPEC.md 3d), opened in place by whichever
-                        // surface is showing these settings.
                         dev.droidtop.library.settings.NestedScreenItem(
                             id = "pref_desktop_containers",
                             title = "Containers",
+                            subtitle = "View desktop containers and images.",
                             registryId = ContainersCatalog.SCREEN_ID,
                             icon = dev.droidtop.library.settings.CatalogIcon.CONTAINERS,
                         ),
@@ -440,22 +446,25 @@ object DroidtopWideSettings {
     fun standardScreen() = CatalogScreen(
         id = SCREEN_STANDARD,
         title = "Mobile mode",
-        groups = { context -> listOf(CatalogGroup(
-            id = "standard", title = null,
-            items = listOf(orientationChoice(context, Mode.LAUNCHER)) + launcherPreferenceLinks(),
-        )) },
-        // Native launcher preferences retain their own write paths as explicit leaf handoffs.
-        // The shared Modes category is the only primary Settings destination.
-        merged = true,
+        subtitle = "Configure the mobile home screen and app drawer.",
+        groups = { context ->
+            listOf(
+                CatalogGroup(
+                    id = "standard_display", title = "Display",
+                    items = listOf(orientationChoice(context, Mode.LAUNCHER)),
+                ),
+                CatalogGroup(id = "standard_home", title = "Home and apps", items = launcherPreferenceLinks()),
+            )
+        },
     )
 
-    /** Existing Murine root's exact five preference fragments; no second launcher catalog or preference storage. */
+    /** The launcher owns these preferences; keep its existing write paths. */
     private fun launcherPreferenceLinks() = listOf(
-        SubScreenItem("launcher-icons", "Icons", "Open launcher icon settings", "app.murinelauncher.settings.SettingsIconsFragment"),
-        SubScreenItem("launcher-home", "Home screen", "Open launcher home screen settings", "app.murinelauncher.settings.SettingsHomeFragment"),
-        SubScreenItem("launcher-drawer", "App drawer", "Open launcher app drawer settings", "app.murinelauncher.settings.SettingsDrawerFragment"),
-        SubScreenItem("launcher-search-bar", "Search bar", "Open launcher search bar settings", "app.murinelauncher.settings.SettingsQsbFragment"),
-        SubScreenItem("launcher-other", "Other launcher settings", "Open additional launcher preferences", "app.murinelauncher.settings.SettingsMiscFragment"),
+        SubScreenItem("launcher-icons", "Icons", "Customize launcher icons.", "app.murinelauncher.settings.SettingsIconsFragment"),
+        SubScreenItem("launcher-home", "Home screen", "Configure the launcher’s home screen.", "app.murinelauncher.settings.SettingsHomeFragment"),
+        SubScreenItem("launcher-drawer", "App drawer", "Configure the list of apps.", "app.murinelauncher.settings.SettingsDrawerFragment"),
+        SubScreenItem("launcher-search-bar", "Search bar", "Configure the launcher search bar.", "app.murinelauncher.settings.SettingsQsbFragment"),
+        SubScreenItem("launcher-other", "Other launcher settings", "Open additional launcher preferences.", "app.murinelauncher.settings.SettingsMiscFragment"),
     )
 
     /**
@@ -471,7 +480,7 @@ object DroidtopWideSettings {
         return ChoiceItem(
             id = dev.droidtop.runtime.DesktopScale.KEY,
             title = "Desktop scale",
-            subtitle = "Size of text and windows",
+            subtitle = "Adjust the size of desktop text and windows.",
             options = listOf(
                 ChoiceOption(dev.droidtop.runtime.DesktopScale.AUTOMATIC, "Automatic (${dev.droidtop.runtime.DesktopScale.label(automatic)})"),
             ) + dev.droidtop.runtime.DesktopScale.CHOICES.map { value ->
@@ -491,7 +500,7 @@ object DroidtopWideSettings {
         return ChoiceItem(
             id = key,
             title = "Desktop resolution",
-            subtitle = "Lower is faster and blurrier",
+            subtitle = "Lower resolutions can improve speed but look less sharp.",
             options = listOf(ChoiceOption(dev.droidtop.runtime.DesktopScale.FULL_RESOLUTION, "Full")) +
                 dev.droidtop.runtime.DesktopScale.RESOLUTION_CHOICES.map { value ->
                     ChoiceOption(value, "${(value.toDouble() * 100).toInt()}%")
@@ -517,7 +526,7 @@ object DroidtopWideSettings {
         }
         return AsyncActionItem(
             id = "pref_desktop_system_keys",
-            title = "Super and Alt+Tab",
+            title = "Desktop shortcuts",
             subtitle = line,
             value = if (on) "On" else "Off",
             statusMark = if (on) null else dev.droidtop.library.settings.StatusMark.ATTENTION,
@@ -568,6 +577,7 @@ object DroidtopWideSettings {
         return ChoiceItem(
             id = key,
             title = "Screen orientation",
+            subtitle = "Choose the orientation for Desktop mode.",
             options = values.map { dev.droidtop.library.settings.ChoiceOption(it.first, it.second) },
             current = ScreenOrientationPrefs.choice(context, mode),
             onSelect = { ctx, value -> CatalogPrefs.prefs(ctx).edit().putString(key, value).apply() },
@@ -593,8 +603,8 @@ object DroidtopWideSettings {
         }
         return ChoiceItem(
             id = "pref_global_default_mode",
-            title = "Home opens",
-            subtitle = "Also where the Home button goes",
+            title = "Home button opens",
+            subtitle = "Choose which mode opens when you press Home.",
             options = options,
             current = Modes.defaultMode(context)?.takeIf { id -> options.any { it.value == id } } ?: "",
             onSelect = { ctx, value -> Modes.setDefaultMode(ctx, Mode.byId(value.ifEmpty { null })) },
@@ -613,7 +623,8 @@ object DroidtopWideSettings {
         if (context.packageManager.resolveActivity(intent, 0) == null) return null
         return ActionItem(
             id = "pref_global_users",
-            title = "Android users",
+            title = "Manage Android users",
+            subtitle = "Open Android’s user settings.",
             run = { ctx -> ctx.startActivity(Intent(intent)) },
         )
     }
@@ -659,7 +670,7 @@ object DroidtopWideSettings {
                     items = listOf(
                         ToggleItem(
                             id = "developer_record_match_answers",
-                            title = "Record match answers",
+                            title = "Record matching results",
                             subtitle = "While on, each scrape adds what the source answered for every PC game, and every " +
                                 "ROM it matched by hash, to Download/droidtop/${dev.droidtop.library.identity.MatchRecorder.FILE_NAME}",
                             current = dev.droidtop.library.identity.MatchRecorder.on(context),
@@ -697,8 +708,8 @@ object DroidtopWideSettings {
                     items = listOf(
                         dev.droidtop.library.settings.AsyncActionItem(
                             id = "developer_audio_probe",
-                            title = "Probe per-app audio",
-                            subtitle = "Play a game first. Saves Android's audio dumps and dips each app for 4 s",
+                            title = "Test per-app audio",
+                            subtitle = "Play a game first. The test briefly changes each app’s audio and saves Android audio diagnostics.",
                             run = { ctx, _ -> AudioProbe.run(ctx).lineSequence().last() },
                         ),
                     ),
@@ -710,7 +721,7 @@ object DroidtopWideSettings {
                     items = listOf(
                         ToggleItem(
                             id = "developer_wine_sandbox_learning",
-                            title = "Learn what Wine reaches",
+                            title = "Learn Wine’s file access",
                             subtitle = "No protection while on: each game launched runs under the sandbox broker in " +
                                 "learning mode, which allows everything and records what a lockdown would refuse, " +
                                 "to OniiDroid's files, wine-sandbox (the newest five launches)",
@@ -725,8 +736,8 @@ object DroidtopWideSettings {
                     items = listOf(
                         ActionItem(
                             id = "developer_turn_off",
-                            title = "Turn off the Developer menu",
-                            subtitle = "Tap the version seven times to bring it back",
+                            title = "Hide Developer menu",
+                            subtitle = "To show it again, tap Version seven times.",
                             run = { ctx -> DeveloperMenu.set(ctx, false) },
                         ),
                     ),
@@ -739,7 +750,8 @@ object DroidtopWideSettings {
         if (!AppSettingsCatalogs.ctxIsDebuggable(context)) return null
         return ActionItem(
             id = "pref_global_debug_crash",
-            title = "Debug: force a crash",
+            title = "Force a test crash",
+            subtitle = "Crash the app to test recovery.",
             confirmTitle = "Crash OniiDroid now?",
             run = { _ ->
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -759,7 +771,8 @@ object DroidtopWideSettings {
         if (!AppSettingsCatalogs.ctxIsDebuggable(context)) return null
         return AsyncActionItem(
             id = "pref_global_debug_desktop_second_screen",
-            title = "Debug: desktop on the other screen",
+            title = "Show desktop on the second screen",
+            subtitle = "Test the desktop on the companion display.",
             run = { ctx, _ ->
                 val session = dev.droidtop.app.DesktopSessionService.state.value as? dev.droidtop.app.DesktopSessionState.Connected
                 if (session == null) {

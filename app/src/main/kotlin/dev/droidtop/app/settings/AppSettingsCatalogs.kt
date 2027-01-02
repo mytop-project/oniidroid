@@ -153,7 +153,8 @@ object AppSettingsCatalogs {
         // list looks wrong but the games have not changed.
         AsyncActionItem(
             id = "library_rebuild_index",
-            title = "Rebuild the library index",
+            title = "Rebuild library index",
+            subtitle = "Rebuild the search index for the library.",
             run = { ctx, onStatus ->
                 onStatus("Rebuilding...")
                 val result = withContext(Dispatchers.IO) {
@@ -402,8 +403,8 @@ object AppSettingsCatalogs {
                     // break updates on every already-installed build.
                     TextInputItem(
                         id = "console_systems_db_source",
-                        title = "Platform database source",
-                        subtitle = "Blank for the default",
+                        title = "Platform database address",
+                        subtitle = "Leave blank to use the default address.",
                         value = PlatformDatabaseSource.baseUrl(context)
                             .takeIf { it != PlatformDatabaseSource.DEFAULT_BASE_URL }
                             .orEmpty(),
@@ -422,8 +423,8 @@ object AppSettingsCatalogs {
                     listOf<CatalogItem>(
                         ActionItem(
                             id = "console_systems_no_folders",
-                            title = "No console system folders found",
-                            subtitle = "Name a folder after its system, e.g. snes or psx",
+                            title = "No system folders found",
+                            subtitle = "Name each folder after its system, such as SNES or PSX.",
                         ),
                     )
                 } else {
@@ -761,7 +762,7 @@ object AppSettingsCatalogs {
                                 AsyncActionItem(
                                     id = "enginehost_missing",
                                     title = "Install Enginehost",
-                                    subtitle = "Enginehost isn't installed. Needed for engine games",
+                                    subtitle = "Required for games that use an Enginehost runtime.",
                                     run = { ctx, _ ->
                                         val source = withContext(Dispatchers.IO) { installSource(ctx) }
                                         dev.droidtop.library.EnginehostInstallHandoff.open(ctx, source).line
@@ -800,7 +801,7 @@ object AppSettingsCatalogs {
                             ActionItem(
                                 id = "enginehost_bundles_unavailable",
                                 title = "Try again",
-                                subtitle = "Couldn’t read installed Enginehost runtimes",
+                                subtitle = "Couldn’t load installed runtimes.",
                                 run = { /* The catalog refreshes this screen after the action. */ },
                             ),
                         )
@@ -808,7 +809,8 @@ object AppSettingsCatalogs {
                         listOf(
                             ActionItem(
                                 id = "enginehost_no_bundles",
-                                title = "No runtime bundles installed yet",
+                                title = "No runtimes installed",
+                                subtitle = "Install an Enginehost runtime to run supported games.",
                             ),
                         )
                     } else {
@@ -987,8 +989,8 @@ object AppSettingsCatalogs {
                         add(
                             ActionItem(
                                 id = "windows_unavailable",
-                                title = "Windows support isn't loaded",
-                                subtitle = "Not available in this build",
+                                title = "Windows support unavailable",
+                                subtitle = "This build can’t load Windows support.",
                             ),
                         )
                         return@buildList
@@ -1291,7 +1293,7 @@ object AppSettingsCatalogs {
                 items = listOf(
                     ToggleItem(
                         id = "accounts_debrid_spread",
-                        title = "Spread mode",
+                        title = "Balance downloads across accounts",
                         subtitle = "When two accounts would cost the same, use the one fetching the fewest torrents for " +
                             "OniiDroid instead of the first in your order, so one account's slots do not fill while another's sit idle",
                         current = dev.droidtop.library.debrid.DebridAccounts.spread(context),
@@ -1299,7 +1301,7 @@ object AppSettingsCatalogs {
                     ),
                     ToggleItem(
                         id = "accounts_debrid_wait",
-                        title = "Wait for the service",
+                        title = "Wait for the debrid service",
                         subtitle = "When no account has a torrent yet, wait while the service fetches it instead of " +
                             "downloading it from other people. A torrent an account has is always fetched from it",
                         current = dev.droidtop.library.debrid.DebridAccounts.waits(context),
@@ -1729,7 +1731,8 @@ object AppSettingsCatalogs {
                     items = listOf(
                         ChoiceItem(
                             id = "scrape_filter",
-                            title = "Scrape these games",
+                            title = "Games to update",
+                            subtitle = "Choose which games get new artwork or metadata.",
                             options = dev.droidtop.library.scraper.ScrapeFilter.entries.map {
                                 ChoiceOption(it.name, it.label)
                             },
@@ -1744,7 +1747,7 @@ object AppSettingsCatalogs {
                         ChoiceItem(
                             id = "scrape_offer",
                             title = "After the first library scan",
-                            subtitle = "Fetch art and details for new games",
+                            subtitle = "Choose whether to fetch details for new games.",
                             options = dev.droidtop.library.scraper.ScrapeOffer.Answer.entries.map { ChoiceOption(it.id, it.label) },
                             current = dev.droidtop.library.scraper.ScrapeOffer.current(context).id,
                             onSelect = { ctx, value ->
